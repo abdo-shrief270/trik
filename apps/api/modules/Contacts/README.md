@@ -225,11 +225,13 @@ the customer's timeline and audited.
 customer, a conversation (fills in its customer) and a deal. The list puts open tasks oldest due first, so overdue ones
 are on top. `contacts:tick` (every minute, one server) finds due reminders on each shard's owner connection (ids only)
 and queues `SendTaskReminders` inside the workspace; the job claims each task once (`reminded_at`) and pushes
-`task.reminder` to `user:{owner}` after commit. Changing the due or reminder time reminds again.
+`task.reminder` to `user:{owner}` after commit (a toast that opens the task) and `TaskReminded`, which the Notifications module turns
+into a `task_due` notification. Changing the due or reminder time reminds again.
 
 ### Duplicates and merge (#273, #236)
 
-`Duplicates::scan()` (queued `ScanDuplicates`, one per workspace at a time, at most every 10 minutes) groups contacts by
+`Duplicates::scan()` (queued `ScanDuplicates`, one per workspace at a time, at most every 10 minutes; and nightly at 02:10 by
+`contacts:scan-duplicates` for workspaces with `crm` whose customers changed since their last scan) groups contacts by
 national number (`Domain\PhoneKey`: `+20`, `0020`, `0` and bare forms of the workspace's default country code), by email
 (case aside) and by folded name (two words or more, shared by at most 5 contacts), and writes pairs with a score (60,
 50, 30, summed, at most 100) to `contacts_duplicates`. Dismissed pairs are never suggested again.

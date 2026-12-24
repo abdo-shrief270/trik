@@ -33,7 +33,7 @@ X-Fake-Courier-Signature: sha256=<hex HMAC-SHA256 of the raw body with COURIERS_
 ```
 
 Statuses: `PICKED_UP`, `IN_TRANSIT`, `AT_HUB`, `OUT_FOR_DELIVERY`, `DELIVERY_FAILED`, `CUSTOMER_UNREACHABLE`, `DELIVERED`,
-`REFUSED` and `RETURNED_TO_SENDER` (both returned). On with `COURIERS_FAKE_ENABLED` (default: everywhere but production);
+`REFUSED` and `RETURNED_TO_SENDER` (both returned). On with `COURIERS_FAKE_ENABLED` (default: everywhere but production, which refuses it whatever the setting);
 the installation-wide webhook above needs `COURIERS_FAKE_SECRET`, an account's own webhook (below) its own secret. As an
 account it has every capability but `labels` (Trik prints its own): `api_key` `invalid-key` fails the account check, a key
 starting with `fail` makes every call fail like a courier that is down; return pickups are `FAKR…`. Tests script it with
@@ -270,7 +270,6 @@ currency, for the true profit of its order (#220).
 ## Not yet
 
 - Bosta checked against its live API (a sandbox account), and more couriers (Mylerz, Aramex, J&T).
-- Screens in the web app for accounts, handoff, labels, settlements, scorecard, rescue and returns (API only so far).
 - Refunds through a payment gateway for returns (recorded only).
 
 ## Delivery rescues in one list (W9)

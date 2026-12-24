@@ -2,7 +2,7 @@
 title: Workspaces
 description: Find a seller's workspace, read its page, and suspend it, change its features or limits, ask for support access or disconnect a number or store.
 order: 2
-updated: 2026-12-14
+updated: 2026-12-23
 ---
 
 # Workspaces
@@ -27,78 +27,97 @@ Every action asks for a **Reason** (at least 3 characters), needs a fresh code (
 
 1. Open **Workspaces**.
 2. In **Search**, type the name, the id, a member's email, or the digits of a WhatsApp number.
-3. To see test workspaces too, tick **Include System Lab workspaces**. They carry a **LAB** badge.
-4. Select the workspace's name to open its page.
+3. Or filter: **Plan**, **State** (**Trial**, **Active**, **Past due**, **Suspended** and so on), or **Needs a look**.
+4. To see test workspaces too, turn on **Include lab**. They carry the state **Lab**.
+5. Select a row to see the account beside the list, with why it needs a look and how far setup got. Select the name, or
+   **Open workspace**, for the whole page.
 
-The list shows **Owner**, **Connected** (numbers and stores), **Orders (30 d)** and **Last activity**.
+The list shows **Workspace and owner**, **Plan**, **State**, **Numbers · stores**, **Orders (30 d)** and **Last
+activity**. From anywhere, Ctrl K finds a workspace too.
 
 ## Read the workspace page
 
-The header shows the organization, when the workspace was created, its slug and id, and badges such as **Suspended**
-or **LAB**. The page has three tabs.
+The header shows the organization, when the workspace joined, its owner, and badges such as **Suspended** or **LAB**. The
+actions are there too: **Request access**, **Suspend**, and the **Actions** menu for the rest. The page has eight tabs.
 
-### Summary
+| Tab | What it shows |
+|---|---|
+| **Summary** | Orders, confirmations, messages and members at a glance, connections, **Inbox and confirmation**, **Setup**, **Recent activity**, the subscription, a few features, the ids and **Internal notes** |
+| **Members** | The people, their role and two-step sign-in, and the **Open invitations** |
+| **Channels and stores** | Numbers and stores, **Diagnostics**, **Parked webhooks**, and the **Limits** |
+| **Billing** | The subscription, invoices, credit and payments. See [Billing and codes](./billing.md) |
+| **Features** | What is on, and which rule decided it |
+| **Support** | **Trik support access**, the workspace's tickets, notes and **Access history** |
+| **Audit** | What Trik staff and the seller's team did, with the reason |
+| **Timeline** | Milestones, problems per day, team and staff events |
 
-- **Trik support access**: whether the seller has let support in (see below).
-- **Internal notes**: staff-only notes about this workspace.
-- **Setup**: **Email confirmed**, **WhatsApp number connected**, **Store connected**, **Confirmation turned on**,
-  **Team invited**.
-- **Orders**: **Total**, **30 days** and **COD**, with the confirmation results of the last 30 days.
-- **Inbox and confirmation**: open conversations, the last message, and whether confirmation is on and with which
-  template.
-- **WhatsApp numbers**: each number with **Status**, **Connected**, **Last message**, **Sent (24 h)** with failures and
-  Meta codes, and **Backlog**.
+### Members
+
+Filter by **No 2FA**, **Not verified** or the role. Select a person, then **Open user** for their account. Roles and
+removals belong to the seller: staff can't change them.
+
+### Channels and stores
+
+- **WhatsApp numbers**: each number with **Status**, **Connected**, **Last message**, **Sent (24 h)** with failures, and
+  **Backlog**.
 - **Stores**: each store with **Status**, **Last webhook**, **Backfill** and **Problems (7 d)**.
-- **Features**, **Members** (a **no 2FA** badge means the member has no two-step sign-in) and **Limits**.
+- **At WhatsApp**: each number's quality and messaging tier, as WhatsApp last said (owner, admin, engineer).
+
+Select **Diagnose** on a number or a store to open **Diagnostics** on it:
+
+- **Sends**: the last 50 sends of the number with their status, template and **Meta code**, and what the code means. It
+  opens on **Only failed sends**.
+- **Webhooks**: the last problem deliveries of the stores.
+- **Confirmations**: the ones that failed or needed a call in the last 30 days.
+
+Recipients are masked and message text is never shown.
 
 ### Timeline
 
 **Timeline** lists what happened, newest first, in Cairo time: the workspace created, numbers and stores connected,
 the first order and first confirmation, daily problems (failed messages, failed confirmations, store webhook
-problems), team changes, privacy requests and staff actions with their reason.
-
-### Diagnostics
-
-**Diagnostics** shows, per number, the last sends with their status, template and **Meta code**; per store, the last
-problem deliveries; and failed or escalated confirmations of the last 30 days. Recipients are masked and message text
-is never shown. Number quality and template review status live at the provider (360dialog or Meta), not in Trik.
+problems), team changes, privacy requests and staff actions with their reason. The filter at the top shows only
+**Problems**, **Trik staff**, **Team** or **Setup**.
 
 ## Suspend or reactivate a workspace
 
 Suspending stops everything going out: its pages answer "suspended", nothing is sent from it, and its confirmations
 wait. Incoming messages are still kept. The seller sees a banner telling them to contact Trik support.
 
-1. On the workspace page, select **Suspend workspace**.
+1. On the workspace page, select **Suspend**. The dialog says how many open conversations and members it touches.
 2. Enter the **Reason** (the ticket or what happened).
-3. Type the workspace's name in **Type {name} to confirm** (the field shows the name).
-4. Select **Suspend workspace**, then enter your code.
+3. Type the workspace's name to confirm.
+4. Enter your code if it is asked for, and select **Suspend workspace**.
 
-To undo it, select **Reactivate workspace**, enter a reason and confirm. Waiting confirmations continue. A workspace
+To undo it, select **Reactivate**, enter a reason and confirm. Waiting confirmations continue. A workspace
 scheduled for deletion can't be reactivated from here: cancel the deletion first (see
 [Deletions and privacy](./deletions-and-privacy.md)).
 
 ## Turn a feature on or off
 
-Features such as `commerce` (store connectors), `risk` (refusal risk) and `campaigns` are off for most workspaces by
-default. Turn them on per pilot workspace here.
+Which features a workspace has comes from the rules in **Features**: its plan, picked customers, everyone. On this page
+you can make an exception for this workspace only.
 
-1. In **Features**, find the feature. The line shows **On** or **Off** and where it comes from: **set here**,
-   **System Lab (all on)** or **server default**.
-2. Select **Turn on** or **Turn off**. To remove your override, select **Use default**.
-3. Enter the **Reason** (for example "pilot week 1") and select **Apply**, then enter your code.
+1. Open the **Features** tab. Each line says **On** or **Off**, and why.
+2. Select the feature. Beside the list, choose **On**, **Off** or **Follow the rules** (removes the exception).
+3. In **Ends on**, set a date if it is temporary. After it, the workspace follows the rules again.
+4. Enter the **Reason** (for example "pilot week 1") and select **Save override**, then enter your code.
 
-The change applies at once for the seller.
+The change applies at once for the seller. What each reason means, and how to change a feature for many workspaces, is in
+[Features and releases](./features-and-releases.md).
 
 ## Change a limit
 
-**Limits** shows the limits of **This workspace** (**Open invitations**, **Broadcast messages a day**) and of its
-organization (**Workspaces**, shared by every workspace in the organization). Each line shows the value, whether it is
-**Override** or **Default**, and the default and ceiling.
+**Limits** is on the **Channels and stores** tab. It shows the limits of **This workspace** (**Open invitations**,
+**Broadcast messages a day**) and of its organization (**Workspaces**, shared by every workspace in the organization).
+Each line shows the value, where it comes from (the platform default, the plan, or who set it and when), and the default
+and ceiling.
 
 1. Select **Change** on the limit.
 2. Enter the **New value**: a whole number from 0 (turns it off) to 1,000,000.
 3. Enter the **Reason** and select **Save**, then enter your code.
-4. To go back to the platform default, select **Reset to default ({d})** (the button shows the default value).
+4. To go back to the platform default, select **Change** again, enter a reason and choose the reset button, which shows
+   the default value.
 
 Lowering a limit removes nothing the account already has, and the seller is not emailed. Only the owner can set a value
 above the ceiling; the line then shows **above ceiling** and the audit log records it. Without the right permission,
@@ -110,15 +129,16 @@ Support access is the seller's consent for Trik support to look into their works
 the tools that would let you open the workspace with it (support sessions) are not built yet. Until then, you work
 from metadata and what the seller tells you.
 
-1. In **Trik support access**, select **Request access**.
+1. Select **Request access** at the top of the page. The same form is on the **Support** tab.
 2. Choose **For how long** (**One hour**, **24 hours** or **7 days**) and **What support may do** (**View only** or
    **View and act**).
 3. Write the **Message to the seller**, which they see on their screen (for example "To fix ticket #2291"), and the
    **Reason**.
 4. Select **Create the link**, then **Copy link**, and send it to the seller on WhatsApp or by email.
 
-The link works once, for 48 hours. It opens the seller's grant screen, filled in; the seller decides. The card then
-shows the active grant and when it ends. Only the seller's owners and admins can grant or revoke access, and every
+The link works once, for 48 hours. It opens the seller's grant screen, filled in; the seller decides. **Trik
+support access** on the **Support** tab then shows the active grant and when it ends, and **Access history** keeps every
+request. Only the seller's owners and admins can grant or revoke access, and every
 grant is in the workspace's own audit log.
 
 ## Disconnect a number or a store
@@ -126,7 +146,7 @@ grant is in the workspace's own audit log.
 Use this when a seller asks for it and can't do it themselves, or to stop damage (for example a number sending in a
 loop).
 
-1. In **WhatsApp numbers** or **Stores**, select **Disconnect** on the line.
+1. On **Channels and stores**, under **WhatsApp numbers** or **Stores**, select **Disconnect** on the line.
 2. Read the warning: for a number, sending and receiving stop at once and its credentials are wiped (conversations
    stay); for a store, its token is dropped and its webhooks stop.
 3. Enter the **Reason** and confirm with your code.
@@ -135,9 +155,9 @@ The seller can connect it again from their app.
 
 ## Replay parked webhooks
 
-After fixing the cause of a webhook problem, select **Replay parked webhooks** in the header (owner, admin, engineer).
-Deliveries that gave up after 5 attempts are tried again. Processed ones are never replayed. See
-[Health and alerts](./health-and-alerts.md).
+After fixing the cause of a webhook problem, select **Replay parked webhooks** on **Channels and stores**, or in the
+**Actions** menu (owner, admin, engineer). Deliveries that gave up after 5 attempts are tried again. Processed ones are
+never replayed. See [Health and alerts](./health-and-alerts.md).
 
 ## What each status means
 
@@ -147,22 +167,21 @@ Deliveries that gave up after 5 attempts are tried again. Processed ones are nev
 | **LAB** | A System Lab workspace: never calls WhatsApp, Shopify or EasyOrders, left out of every metric |
 | **No access** | The seller hasn't let support in: you see account details only |
 | **View only** / **View and act** | The seller granted support access in that mode, until the time shown |
-| **set here** | A staff member set this feature for this workspace |
-| **server default** | The feature follows the platform default |
-| **System Lab (all on)** | Every feature is on in lab workspaces |
-| **Override** / **Default** | A limit set for this account, or the platform default |
+| **Asked, not answered** | Staff sent a link and the seller hasn't used it yet |
+| **Payment overdue**, **Number quality low**, **No number yet**, **No recent orders**, **Trial ending** | Why the workspace needs a look |
+| **above ceiling** / **off** (a limit) | The owner set it above the ceiling, or it is 0 |
 
 ## Common problems
 
 ### The seller says nothing is sending
 
-Open **Diagnostics** and read the **Meta code** of the last sends. Check **Features** and whether the workspace is
-**Suspended**. Check **Health** for a queue that is falling behind.
+Open **Channels and stores**, select **Diagnose** on the number and read the **Meta code** of the last sends. Check
+**Features** and whether the workspace is **Suspended**. Check **Health** for a queue that is falling behind.
 
 ### Orders from the store stopped arriving
 
-Look at **Stores**: **Last webhook** and **Problems (7 d)**. A store **Status** other than active means it was
-disconnected or uninstalled; the seller connects it again in the app (**Settings**, then **Stores**).
+On **Channels and stores**, look at **Stores**: **Last webhook** and **Problems (7 d)**. **Disconnected** or
+**Uninstalled** means the seller has to connect it again in the app (**Settings** › **Stores**).
 
 ### I can't change a limit above the ceiling
 
@@ -175,3 +194,4 @@ Only the owner can. Choose the ceiling or less, or ask the owner.
 - [Deletions and privacy](./deletions-and-privacy.md)
 - [System Lab](./system-lab.md)
 - [Billing and codes](./billing.md)
+- [Features and releases](./features-and-releases.md)

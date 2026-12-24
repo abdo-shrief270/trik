@@ -5,14 +5,17 @@ import type { GuideSearchEntry } from '~~/modules/help/types'
  * the index built from docs/guides (modules/help). Pure, so tests/unit/help.spec.ts covers it.
  */
 export const HELP_CATEGORIES = [
-  { id: 'start', guides: ['getting-started'] },
-  { id: 'daily', guides: ['inbox', 'quick-replies', 'confirmation-board', 'call-queue', 'orders', 'customers', 'shipping-updates', 'address-capture'] },
-  { id: 'confirmation', guides: ['confirmation-rules', 'refusal-risk', 'results', 'reports'] },
-  { id: 'campaigns', guides: ['campaigns', 'chat-links'] },
-  { id: 'whatsapp', guides: ['connect-whatsapp', 'message-templates', 'costs-and-budget'] },
+  { id: 'start', guides: ['getting-started', 'guided-setup'] },
+  { id: 'daily', guides: ['inbox', 'quick-replies', 'comments', 'notifications', 'command-bar'] },
+  { id: 'orders', guides: ['confirmation-board', 'call-queue', 'orders', 'courier-labels', 'returns', 'shipping-updates', 'address-capture', 'products'] },
+  { id: 'confirmation', guides: ['confirmation-rules', 'payments', 'refusal-risk'] },
+  { id: 'customers', guides: ['customers', 'segments', 'deals', 'tasks'] },
+  { id: 'campaigns', guides: ['campaigns', 'automations', 'ai-agent', 'chat-links'] },
+  { id: 'reports', guides: ['results', 'reports', 'profit', 'ad-results', 'courier-report', 'costs-and-budget'] },
+  { id: 'whatsapp', guides: ['connect-whatsapp', 'message-templates'] },
   { id: 'store', guides: ['connect-store', 'custom-store-api', 'developer-api'] },
-  { id: 'team', guides: ['team-and-roles', 'team-and-hours', 'workspace-settings', 'billing', 'audit-log'] },
-  { id: 'privacy', guides: ['privacy-requests', 'get-support'] },
+  { id: 'team', guides: ['team-and-roles', 'team-and-hours', 'live-team', 'quality-and-targets', 'workspace-settings', 'billing', 'features', 'audit-log'] },
+  { id: 'privacy', guides: ['account-security', 'privacy-requests', 'get-support'] },
 ] as const
 export type HelpCategory = (typeof HELP_CATEGORIES)[number]['id']
 

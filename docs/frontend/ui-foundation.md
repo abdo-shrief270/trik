@@ -1,8 +1,8 @@
 # The UI foundation
 
-What the UI refresh builders build on: the tokens in light and dark, the fonts, the kit, the shell, motion, the 3D
-mark, feature states and the command bar. Everything here exists on `next/ui`. Read this, then
-[ui-kit.md](ui-kit.md) for the components that were there before (their names and props did not change).
+What every screen of the seller app and Trik HQ is built on: the tokens in light and dark, the fonts, the kit, the shell,
+motion, the 3D mark, feature states and the command bar. Read this, then [ui-kit.md](ui-kit.md) for the formatters, the
+older components and the rules for work screens and forms.
 
 See it running: `pnpm dev` in `apps/web`, then `/dev/kit` (every component, every state), `/dev/frame` (the shell and
 `UiFrame`) and `/dev/motion` (motion and 3D). Each page has a theme picker and a language switch.
@@ -19,10 +19,11 @@ See it running: `pnpm dev` in `apps/web`, then `/dev/kit` (every component, ever
 | The HQ shell | `apps/admin/app/layouts/default.vue`, `apps/admin/app/components/HqNav.vue` |
 | Tests | `apps/web/tests/unit/{foundation,kit,shell}.spec.ts` |
 
-## Rules for builders
+## Rules
 
-1. **Only the foundation edits** `packages/design-tokens`, `apps/web/layers/ui` and the shell files in
-   `apps/web/app`. Missing something? Build it in your own layer and say so in your PR.
+1. **The kit and the shell are shared.** A change in `packages/design-tokens`, `apps/web/layers/ui` or the shell files in
+   `apps/web/app` reaches every screen of both apps: keep it small and say so in your PR. Something only your screen needs
+   goes in your own layer.
 2. **Tokens and the kit only.** No hex colour, no `text-[13px]`, no one-off shadow in a page. A class from the
    tables below works in both themes; you never write `dark:` to recolour something.
 3. **Never write `bg-white/10`, `bg-ink` as a dark surface, or `text-white` on a surface.** See "Colour roles".
@@ -53,7 +54,7 @@ Light, dark, or "same as my device". The choice is kept per person on the device
   courier label and the PDF invoice come from the API and were never themed.)
 - The landing site and the status page follow the device: their builds rewrite the dark block to
   `prefers-color-scheme: dark` (`apps/landing/modules/theme`, `services/status-worker/src/build/deviceTheme.ts`).
-- The theme is not saved to the account: there is no field for it in `PATCH /auth/me` (see the PR, "needs an API").
+- The theme is not saved to the account: there is no field for it in `PATCH /auth/me` (it stays on the device).
 
 ### Colour roles
 
@@ -312,7 +313,7 @@ tokens.
 - It follows `scene`, `size` and the theme if they change, and goes back to the flat drawing when reduced motion is
   turned on or the browser takes the WebGL context away.
 - `three` is imported by name in one file and only through `import()`; a test keeps it out of every other file.
-  The landing site does not share the layer: its builder copies the two files or imports them by path.
+  The landing site does not share the layer: it has its own small twin, `TrikMark3D`.
 
 ## Feature states
 
@@ -326,17 +327,15 @@ mark('campaigns')      // 'new' | 'locked' | 'soon' | undefined  → <UiFeatureM
 detail('campaigns')    // { view, plan, newSince, seen, expected } | undefined
 ```
 
-- **Today's contract** says on or off, so a feature that is off is `hidden`. The fields of feature flags v2 (FLAGS.md)
-  are read as soon as the API sends them: `parseFeatureDetails()` (`app/utils/features.ts`) accepts the per-feature
-  list under `views` (also `details`, `list`, `items`), as an array of `{ key, view, plan, new_since, seen,
-  expected_at }` or an object keyed by feature. If the final contract names differ, that function is the one place
-  to change. The server's `false` is never shown as on.
+- **The contract:** `features` says on or off; `items` describes each feature the seller may know about (feature flags v2,
+  the Workspaces README). `parseFeatureDetails()` (`app/utils/features.ts`) is the one place that reads it. A feature that is
+  off and has no item is `hidden`. The server's `false` is never shown as on.
 - **Menus:** `shellNav(can, enabled, view)` keeps a `locked` or `coming_soon` destination in its place with a mark
   and drops a `hidden` one; the rail, the More page and the command bar all use it.
 - **Routes:** the layout replaces the page of a feature that is not on (`featureForPath()` in `shell.ts`: add your
   route there) with a panel that explains itself: hidden, locked (with "See plans" for someone who manages billing),
-  coming soon, and "turned off a moment ago" when it was on when the page opened. Never an error page. The rich
-  locked and just-turned-on pages (W60, W61) replace the generic panel when they are built.
+  coming soon, and "turned off a moment ago" when it was on when the page opened. Never an error page. What each
+  feature's page says is in `featurePage.*` of the locale files.
 - A link chosen at run time (`<component :is>`): `const NuxtLink = resolveComponent('NuxtLink')` in the script, never
   `resolveComponent()` in the template (it builds to a dead tag; a test rejects it).
 - **Buttons and panels** of a flagged feature inside another page: `v-if="view('deposits') !== 'hidden'"`, with
@@ -362,6 +361,5 @@ match first and already selected. A dangerous action sets `danger` and its `run`
 
 ## What is not here
 
-- Feature screens are not redrawn: that is wave 2. They run in the new shell with the new look.
-- Saving the theme to the account, the rich feature pages
-  (W60, W61), the landing site's dark theme and redrawn pages, HQ pages on `UiFrame`.
+- Saving the theme to the account (there is no field for it).
+- 3D on phones for the landing: it keeps the flat mark.

@@ -2,7 +2,7 @@
 title: Get support
 description: Ask Trik support for help from inside the app, follow your requests, and decide what support may see.
 order: 14
-updated: 2026-12-14
+updated: 2026-12-23
 ---
 
 # Get support
@@ -13,32 +13,36 @@ When something doesn't work or you have a question, write to Trik support from i
 or English. We answer in the app and by email, usually within the hour during working hours (Cairo time, Saturday to
 Thursday).
 
-Try the guide first: **Help** › **Guide to this page** opens the guide for the screen you are on.
+Try the guide first: **Help** › **Guide to this page** opens the guide for the screen you are on. **Help** is at the
+bottom of the icon bar on a computer, and under **More** on a phone.
 
 ## Send a request
 
 1. Open **Help** › **Contact support** (on a phone: **More** › **Contact support**). Error messages also have a
-   **Contact support** button.
+   **Contact support** button. **New request** is beside the list of your requests; on a phone, choose **New request**
+   at the bottom.
 2. In **What is it about?**, write a short subject, for example "Orders from Shopify stopped arriving".
 3. In **Tell us what happened**, describe what you did, what you expected and what happened instead. Include the order
    number if it is about an order.
 4. Choose **Send**. Trik shows "Sent. We'll answer here."
 
-Trik adds the page you came from, the app version and the last error code, so we can find the problem faster. Never
-your customers' data.
+Trik adds the page you came from, the app version and the last error code, so we can find the problem faster. The form
+shows them before you send. Never your customers' data.
 
 ## Follow your requests
 
-Your requests are listed under **Your requests** on the same page. Open one to read our answers and reply in
-**Write a reply…**. You also get an email when we answer.
+Your requests are on the same page, newest first. Narrow them with **All requests**, **Waiting for you**, **Open** and
+**Solved and closed**, or with **Search your requests**. Open one to read our answers and reply in **Write a reply…**. You
+also get an email when we answer.
 
 When an error message shows **Reference:** followed by a code, include that code: it points us to the exact error.
 
 ## Let support look inside your workspace
 
 Support sees only account details (numbers, stores, errors) by default. If we need to see your conversations or orders,
-we ask you, and an owner or admin allows it for a limited time in **Settings** › **Privacy** ›
-**Support access**. See [Team and roles](./team-and-roles.md).
+we ask you in the conversation of your request, and an owner or admin chooses **Allow access** or **Not now** there. You
+can end it at any time in **Settings** › **Privacy** › **Support access**. See
+[Team and roles](./team-and-roles.md).
 
 ## What each status means
 
@@ -52,7 +56,7 @@ we ask you, and an owner or admin allows it for a limited time in **Settings** �
 
 ## Common problems
 
-### The Send button stays grey
+### "Write at least 3 characters."
 
 The subject and the description need at least 3 characters each.
 

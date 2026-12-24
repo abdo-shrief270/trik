@@ -1,8 +1,8 @@
 ---
 title: Health and alerts
-description: Read the Health page, react to operational alerts, and retry or forget failed jobs safely.
+description: Read the Health page, react to operational alerts, replay parked webhooks, and retry or forget failed jobs safely.
 order: 5
-updated: 2026-12-14
+updated: 2026-12-23
 ---
 
 # Health and alerts
@@ -10,38 +10,40 @@ updated: 2026-12-14
 ## What it's for
 
 **Health** shows what the platform is doing right now: queues, scheduled tasks, webhook backlog, the database, Redis,
-disk, real time and failed jobs. It refreshes every 30 seconds. Owner, admin and engineer can open it.
+disk, real time and the quality of the WhatsApp numbers. It refreshes every 30 seconds. The list of failed jobs is on
+**Operations**. Owner, admin and engineer can open it.
 
 A watch runs every minute on the server and raises operational alerts. Owner staff get an email when an alert
 opens, a reminder while it stays open, and a "recovered" email when it closes. Trik HQ shows the same alerts at the top
-of Health.
+of Health, sums them up on **Overview**, and counts them beside **Health** in the menu.
 
 ## Read the page
 
 From top to bottom:
 
-- **Operational alerts**: one line per open alert, with its facts, **Started {when}** and a
-  **Runbook: first checks** link. When all is well: "Queues, webhooks, scheduled tasks, backups and Redis: all quiet".
-- **Failed jobs** watch: "Failed jobs: all quiet", or how many jobs failed in the last 5 minutes, what is failing most
+- The failed-jobs watch: "Failed jobs: all quiet", or how many jobs failed in the last 5 minutes, what is failing most
   and by queue, and whether "Trik's owners were alerted".
-- **Postgres** (connections and size, the longest active query), **Disk**, **Centrifugo** (connected clients) and
-  Redis: **Queue** and **Cache**.
-- **Queues**: per queue, **Waiting**, **Oldest** and **Failed (24 h)**.
-- **Scheduled tasks**: each task's last run; **Overdue** means more than 2 minutes late, **Failed** means its last run
-  failed.
+- The operational alerts: one line per open alert, with its facts, when it started and a **Runbook: first checks** link.
+  When all is well: "Queues, webhooks, scheduled tasks, backups and Redis: all quiet".
+- Five boxes: Postgres (connections and size, the longest active query), Redis for the **Queue** and for the **Cache**,
+  **Disk**, and Centrifugo (connected clients).
+- **Queues**: per queue, **Waiting**, **Oldest** and **Failed (24 h)**. **Failed jobs** opens the list on **Operations**.
+- **Scheduled tasks**: how often each runs, its last run and its **State**; **Overdue** means more than 2 minutes late,
+  **Failed** means its last run failed.
 - **Webhook backlog**: deliveries stored but not processed yet, per source and per workspace. Parked ones gave up after
   5 attempts.
 - **Slowest queries** (when the database extension is installed).
-- **Failed jobs**: the list of jobs that still failed after their retries.
+- **WhatsApp numbers**: how many have good, medium or low quality, and the ones that need care. Select one to open its
+  workspace.
 
 Select **Refresh** to read it again now.
 
 ## React to an alert
 
-1. Read the alert's title and facts. Examples: **The {name} queue is falling behind**, **Webhook deliveries are piling
+1. Read the alert's title and facts. Examples: a queue that is falling behind, **Webhook deliveries are piling
    up**, **A critical scheduled task is late**, **Backups need attention**, **The queue's Redis is filling up**.
-2. Select **Runbook: first checks**. It opens the matching section of the
-   [operational alerts runbook](../../../runbooks/ops-alerts.md).
+2. Select **Runbook: first checks**. It opens the matching section of the [operational alerts
+   runbook](../../../runbooks/ops-alerts.md).
 3. Follow the first checks. Fixing the server is for engineers with server access; everything on the server goes
    through the deploy process and Ansible, never ad-hoc changes.
 4. If sellers are affected, publish an incident on the [Status page](./status-page.md).
@@ -55,21 +57,22 @@ For failed jobs piling up, use the [failed jobs alert runbook](../../../runbooks
 
 Fix the cause first. Retrying a job that fails for the same reason only fills the list again.
 
-1. In **Failed jobs**, narrow the list: type part of the class name in **Job name** (case-sensitive, last 14 days) and
-   select **Find**. If the search runs out of time, select **Keep searching** or type a longer part of the name.
-2. Tick the jobs, or **Select all**.
-3. Select **Retry ({n})** to put them back on their queue, in their workspace, or **Forget ({n})** to delete their
-   records for good (they will not run).
-4. Enter the **Reason** and confirm with your code.
+1. Open **Operations**. **Failed jobs** is the first card.
+2. Narrow the list: type part of the class name in **Job name** (case-sensitive, last 14 days) and press Enter. If the
+   search runs out of time, select **Keep searching** or type a longer part of the name.
+3. Tick the jobs, or the box at the top of the list for all of them. The buttons appear above the list.
+4. Select **Retry** to put them back on their queue, in their workspace, or **Forget** to delete their records for good
+   (they will not run). Both buttons show how many jobs are ticked.
+5. Enter the **Reason** and confirm with your code.
 
-**Forget ({n})** can't be undone. Each action is in the audit log.
+**Forget** can't be undone. Each action is in the audit log.
 
 ## Replay parked webhooks
 
 A delivery is parked after 5 failed attempts. After fixing the cause (for example a bug that was released, or a store
 that answered errors):
 
-1. Open the workspace from the **Webhook backlog** list (or from **Workspaces**).
+1. Open the workspace from the **Webhook backlog** list, or its **Channels and stores** tab from **Workspaces**.
 2. Select **Replay parked webhooks**, enter the **Reason** and confirm.
 
 Parked WhatsApp and store deliveries of that workspace get a full set of attempts again. Processed deliveries are never
@@ -83,9 +86,9 @@ replayed.
 | **Alert, recovering** | Back under the line; the alert stays open for a while in case it comes back |
 | **Warning** | Over the warning line: nobody is emailed |
 | **Unknown** | The watch couldn't read this signal. Not an alert: nothing was decided or sent |
-| **Degraded** (Redis) | Working with a problem (no persistence, evicting, nearly full) |
-| **Down** (Redis) | Not answering |
-| **Overdue** (scheduled task) | More than 2 minutes late |
+| An amber box (Redis) | Working with a problem (no persistence, evicting, nearly full) |
+| A red box | Not answering, or very low disk space |
+| **On time** / **Overdue** / **Failed** (scheduled task) | Ran as planned / more than 2 minutes late / its last run failed |
 
 If the page says "The watch hasn't run for over 3 minutes: the scheduler may be down", the alerts you see may be
 old. The scheduler runs the watch: treat it as an incident and follow the runbook.
@@ -107,7 +110,7 @@ The search is case-sensitive and reads the last 14 days. Type a longer, exact pa
 
 ### An alert shows a System Lab count
 
-Failures from lab workspaces are counted and labelled (**{n} of them from the System Lab**). A load run in the lab can
+Failures from lab workspaces are counted, and the alert says how many come from the System Lab. A load run in the lab can
 cause them: check [System Lab](./system-lab.md) before acting.
 
 ## Related guides

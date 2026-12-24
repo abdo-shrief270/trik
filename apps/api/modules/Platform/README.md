@@ -111,7 +111,6 @@ It's **append-only**:
   - per store, the last 50 problem deliveries: topic, outcome, attempts, the error cut to 200 characters, never the payload;
   - failed and escalated confirmations.
 - **How it reads:** from `admin_workspace_timeline`, `admin_number_sends`, `admin_store_problems` and `admin_confirmation_problems`, which check that a number or store belongs to the workspace asked about.
-- **Not stored by Trik:** number quality rating and template review status. The provider holds them.
 
 **Feature flags (#422, v2):**
 - **`PUT /admin/workspaces/{id}/features/{feature}`** with `enabled` true, false or null (back to the rules), an optional `ends_at` (the override stops counting then) and a reason. It needs `platform.flags.manage` and step-up, and is audited as `flags.changed` with before and after. **`GET /admin/workspaces/{id}/features`** (`platform.workspaces.view`) lists every feature with the deciding `rule` and its `detail`.

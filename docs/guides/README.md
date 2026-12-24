@@ -66,8 +66,10 @@ needs a topic on the Help Center's front page: add its slug to `HELP_CATEGORIES`
   workspace) and add a row when you settle a new one.
 - **WhatsApp** is written in Latin letters in Arabic too ("على WhatsApp", not "على واتساب"), and Trik's staff are
   "فريق تريك" in the HQ guides.
-- **Arabic** is clear Modern Standard Arabic an Egyptian reads easily, written for the reader, not translated line by
-  line from the English. **English** is plain: short sentences, second person, no jargon.
+- **Arabic** is written for the reader, not translated line by line from the English. Guides written since the UI refresh
+  (2026-12-23) are in plain Egyptian Arabic, in the voice of the app; the older ones keep their simple Modern Standard
+  Arabic until they are rewritten. Don't mix the two in one guide. **English** is plain: short sentences, second person, no
+  jargon. No em dashes in either language.
 - **Only what the product does today.** Check the code (`apps/web`, `apps/admin`, the module READMEs in
   `apps/api/modules`) before describing behavior. A feature that isn't on for every seller (a feature flag) says what
   the seller sees until it is on.
@@ -99,7 +101,8 @@ Never rename or remove such an id without changing `HELP_TOPICS`; the unit tests
    unit test fails when a guide has no category.
 6. Run the web unit tests (`pnpm -s vitest run` in `apps/web`): `tests/unit/shell.spec.ts` fails if a listed guide is
    missing in a language, has no front matter, has more or fewer than one h1, uses Arabic-Indic digits, or lacks an
-   anchor a topic points at.
+   anchor a topic points at. `tests/unit/helpLinks.spec.ts` fails if a link from the app, an email or another guide leads
+   nowhere, if a guide isn't listed, or if a page of the menus has no guide.
 
 When a screen changes, update its guide in the same PR (and the `updated` date).
 
@@ -107,31 +110,58 @@ When a screen changes, update its guide in the same PR (and the `updated` date).
 
 | Order | Slug | Guide |
 |---|---|---|
-| 0 | `index` | The list of guides |
+| 0 | `index` | Trik guides |
 | 1 | `getting-started` | Getting started with Trik |
+| 1.5 | `guided-setup` | Set up step by step |
 | 2 | `connect-whatsapp` | Connect your WhatsApp number |
 | 3 | `message-templates` | Message templates and the 24-hour window |
 | 4 | `connect-store` | Connect your store |
 | 4.5 | `custom-store-api` | The store API for developers |
 | 4.6 | `developer-api` | The Trik developer API |
 | 5 | `confirmation-rules` | Confirmation rules |
+| 5.5 | `payments` | Payment links and deposits |
 | 6 | `confirmation-board` | The confirmation board |
 | 6.5 | `call-queue` | The call queue |
 | 7 | `address-capture` | Asking customers for their address |
 | 8 | `refusal-risk` | Refusal risk |
 | 9 | `inbox` | The inbox |
+| 9.3 | `comments` | Comments and messages from Facebook and Instagram |
+| 9.5 | `quick-replies` | Quick replies |
+| 9.6 | `notifications` | Notifications |
+| 9.7 | `command-bar` | Find anything with the command bar |
 | 10 | `orders` | Orders |
+| 10.1 | `courier-labels` | Hand orders to couriers and print labels |
+| 10.2 | `returns` | Delivery rescue, returns and exchanges |
 | 10.5 | `customers` | Customers |
+| 10.6 | `segments` | Customer segments |
+| 10.7 | `deals` | Deals |
+| 10.8 | `tasks` | Follow-up tasks |
+| 10.9 | `products` | Products, stock and selling in chat |
 | 11 | `team-and-roles` | Team and roles |
+| 11.2 | `account-security` | Your account and signing in safely |
 | 11.5 | `team-and-hours` | Team and working hours |
+| 11.7 | `live-team` | See the team live |
+| 11.8 | `quality-and-targets` | Quality reviews, targets and commission |
 | 12 | `results` | Results |
+| 12.3 | `reports` | Reports |
+| 12.4 | `profit` | Real profit per order |
+| 12.45 | `ad-results` | What your ads bring |
+| 12.5 | `courier-report` | Compare couriers |
+| 12.6 | `costs-and-budget` | WhatsApp costs and budget |
 | 13 | `privacy-requests` | Privacy requests |
 | 14 | `get-support` | Get support |
+| 14.5 | `features` | What is on in your workspace |
+| 15 | `campaigns` | Campaigns and consent |
+| 15.2 | `automations` | Automations |
+| 15.5 | `chat-links` | Chat links, QR codes and the website button |
+| 15.7 | `ai-agent` | The AI assistant and agent |
+| 16 | `audit-log` | The audit log |
+| 16 | `shipping-updates` | Shipping updates |
+| 17 | `workspace-settings` | Workspace settings |
 | 18 | `billing` | Billing |
 
-Not written yet, because the app has no screen for them: campaigns (customer consent and STOP words are in the API
-behind the `campaigns` flag; sending is still in review) and the workspace time zone and currency (API only). Add their
-guides with their screens.
+Not written, because the app has no screen for them: branches, recording a customer's own data request, and the cart in a chat
+(API only). Write their guides with their screens.
 
 ## Trik HQ handbook
 

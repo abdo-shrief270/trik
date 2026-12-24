@@ -104,5 +104,6 @@ per kind) are kept on the settings. Defaults in `config/compliance.php`.
 
 ## Not yet
 
-The web screens for requests and retention; a customer asking through a public form (today the seller records it);
+A form in the web app to record a customer's own request (`POST /compliance/requests` works; the page lists, exports and
+sets retention); a customer asking through a public form (today the seller records it);
 purging raw WhatsApp webhook events by customer (they age out in 2 months).

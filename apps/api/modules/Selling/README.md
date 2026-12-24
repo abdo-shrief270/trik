@@ -152,7 +152,8 @@ Every write refuses fields it doesn't take (422, e.g. a forged `workspace_id`, `
 
 ## Not yet
 
-- The web app's screens (cart panel in the inbox, catalogue, discounts, shipping rates, alerts): this is the API part.
+- In the web app: the cart in a chat, one-tap re-order, the stock answer and sending a receipt. The catalogue
+  (`/products`), discounts, delivery rates, waiting alerts and the settings have their screens.
 - A PDF receipt (#217 asks for one): the message is sent; a PDF needs a renderer with Arabic shaping.
 - WhatsApp Flows for a fully self-service checkout form (address entry): today a person completes an address the customer
   types in chat.
