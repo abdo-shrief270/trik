@@ -63,7 +63,7 @@ const shown = computed(() => (all.value ? items.value : items.value.slice(0, SHO
       <p v-if="!data?.run" class="mt-2 text-caption text-muted">{{ t('board.run.none') }}</p>
       <dl v-else class="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 rounded-control bg-surface-sunken px-3 py-2.5 text-caption" :aria-label="t('board.run.title')">
         <div><dt class="text-muted">{{ t('board.run.title') }}</dt><dd class="font-medium">{{ runStatus(data.run.status) }}</dd></div>
-        <div><dt class="text-muted">{{ t('board.run.messages') }}</dt><dd class="font-medium tabular-nums">{{ data.run.messages_sent ?? 0 }} · {{ t('board.run.reminders', { n: data.run.reminders_sent ?? 0 }) }}</dd></div>
+        <div><dt class="text-muted">{{ t('board.run.messages') }}</dt><dd class="font-medium tabular-nums">{{ data.run.messages_sent ?? 0 }} · {{ t('board.run.reminders', { n: data.run.reminders_sent ?? 0 }, data.run.reminders_sent ?? 0) }}</dd></div>
         <div v-if="data.run.outcome"><dt class="text-muted">{{ t('board.run.outcome') }}</dt><dd class="font-medium">{{ runOutcome(data.run.outcome) }}</dd></div>
         <div v-if="data.run.next_action_at"><dt class="text-muted">{{ t('board.run.next') }}</dt><dd class="font-medium">{{ sentenceStart(when(data.run.next_action_at)) }}</dd></div>
       </dl>

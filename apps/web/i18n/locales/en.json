@@ -306,6 +306,15 @@
     }
   },
   "verify": {
+    "change": {
+      "workingTitle": "Confirming your new email…",
+      "doneTitle": "Your email is changed.",
+      "doneBody": "From now on you sign in with",
+      "invalidTitle": "This link doesn't work.",
+      "invalidBody": "It was used already, or an hour passed. Your email stays as it was: ask for a new link from your profile.",
+      "failedTitle": "We couldn't confirm it.",
+      "again": "Open my profile"
+    },
     "banner": "Confirm your email ({email}) to connect a WhatsApp number. Check your inbox for the link.",
     "resend": "Send the link again",
     "sent": "We sent a new link to {email}.",
@@ -577,7 +586,7 @@
         "7d": "Confirmed in 7 days",
         "30d": "Confirmed in 30 days"
       },
-      "confirmedHint": "of {placed} cash orders placed",
+      "confirmedHint": "of {placed} cash order placed | of {placed} cash orders placed",
       "confirmedBoard": "Confirmed orders"
     },
     "next": {
@@ -624,7 +633,7 @@
     "profit": {
       "title": "Profit this month",
       "sub": "After products, shipping, ads and refusals",
-      "estimated": "{n} orders are still an estimate",
+      "estimated": "{n} order is still an estimate | {n} orders are still an estimate",
       "open": "Open analytics"
     },
     "cost": {
@@ -700,8 +709,8 @@
       "title": "Courier",
       "titleFor": "Courier for {area}",
       "delivered": "{share} delivered",
-      "days": "{n} days",
-      "finished": "{n} finished parcels",
+      "days": "{n} day | {n} days",
+      "finished": "{n} finished parcel | {n} finished parcels",
       "noHistory": "No history here yet",
       "booked": "Booked",
       "suggested": "Suggested",
@@ -1347,7 +1356,6 @@
       "older": "Earlier orders",
       "all": "All their orders",
       "profit": "Net profit",
-      "profitEstimated": "Net profit (estimate)",
       "shippingAds": "Shipping + ads",
       "otherCosts": "Product and fees",
       "riskOver": "Above your line ({n}).",
@@ -1386,10 +1394,24 @@
     "teamNotes": "Team notes",
     "addNote": "Note",
     "noteTab": "Internal note",
+    "products": {
+      "title": "Send products",
+      "sent": "Products sent.",
+      "sendMany": "Send {n} products",
+      "sendOne": "Send {name}",
+      "collection": "Collection · {n}",
+      "errors": {
+        "out-of-stock": "Out of stock now, so it wasn't sent. Pick another product.",
+        "product-has-no-link": "This product has no price or web page to send. Add one on the Products page.",
+        "feature-disabled": "Sending products is not turned on for this workspace.",
+        "catalog-not-connected": "Several products need a catalogue on this number. Send one at a time."
+      }
+    },
     "tools": {
       "quick": "Quick replies",
       "attach": "Attach a file",
       "suggest": "Suggest a reply",
+      "products": "Products",
       "payment": "Payment link",
       "order": "Order",
       "label": "Reply tools",
@@ -1694,7 +1716,7 @@
       "remind": "Send reminder",
       "cancel": "Cancel orders",
       "clear": "Clear selection",
-      "cancelTitle": "Cancel {n} orders?",
+      "cancelTitle": "Cancel {n} order? | Cancel {n} orders?",
       "done": {
         "confirm": "{n} confirmed",
         "cancel": "{n} cancelled",
@@ -1725,7 +1747,7 @@
       "none": "No confirmation message for this order (confirmation was off, or it was handled by hand).",
       "status": "Status",
       "messages": "Messages",
-      "reminders": "{n} reminders",
+      "reminders": "{n} reminder | {n} reminders",
       "outcome": "Outcome",
       "next": "Next step at",
       "statusName": {
@@ -1865,7 +1887,7 @@
     "placed": "Placed",
     "kpi": {
       "rate": "Confirmation rate",
-      "rateHint": "{confirmed} of {placed} orders placed",
+      "rateHint": "{confirmed} of {placed} order placed | {confirmed} of {placed} orders placed",
       "time": "Median time to confirm",
       "withinHour": "{share} within an hour",
       "self": "Confirmed on WhatsApp, no agent",
@@ -2103,7 +2125,7 @@
       "ready": "Ship ready orders",
       "n": "Hand {n} to couriers",
       "labels": "Print labels ({n})",
-      "running": "Booking {n} orders. They keep going in the background.",
+      "running": "Booking {n} order. It keeps going in the background. | Booking {n} orders. They keep going in the background.",
       "some": "{booked} booked, {failed} not booked: {why}. They stay ticked.",
       "done": "One shipment booked. | {n} shipments booked.",
       "none": "No confirmed order is waiting for a courier.",
@@ -2163,7 +2185,10 @@
     },
     "netProfit": "Net profit",
     "profitShort": "profit {amount}",
-    "profitEstimate": "Estimate: the order is not settled yet",
+    "profitEstimate": "Estimate: the order is not settled yet, or a cost is missing",
+    "est": "est.",
+    "addCosts": "Add product costs",
+    "noCosts": "No product costs entered yet",
     "count": {
       "one": "1 order",
       "two": "2 orders",
@@ -2293,9 +2318,9 @@
     "backfill": {
       "none": "Not started",
       "preparing": "Getting your recent orders ready…",
-      "importing": "Importing… {n} orders so far",
-      "done": "{n} orders imported since {since}",
-      "doneSkipped": "{n} orders imported since {since}; {skipped} without a phone number skipped",
+      "importing": "Importing… {n} order so far | Importing… {n} orders so far",
+      "done": "{n} order imported since {since} | {n} orders imported since {since}",
+      "doneSkipped": "{n} order imported since {since}; {skipped} without a phone number skipped | {n} orders imported since {since}; {skipped} without a phone number skipped",
       "failed": "The import didn't finish.",
       "unsupported": "This store can't share past orders; new orders arrive from now on."
     },
@@ -2407,7 +2432,7 @@
     "cancel": "Cancel",
     "counts": {
       "title": "From the store",
-      "line": "{products} products · {customers} customers · {carts} open carts"
+      "line": "Products {products} · Customers {customers} · Open carts {carts}"
     },
     "health": {
       "credentials-rejected": "The store refused Trik's access. Connect it again.",
@@ -2567,7 +2592,7 @@
       "secretRotated": "Your new signing secret",
       "secretOnce": "Use it to check the Trik-Signature header. Copy it now: it won't be shown again.",
       "active": "On",
-      "failing": "The last {n} deliveries failed.",
+      "failing": "The last delivery failed. | The last {n} deliveries failed.",
       "showLog": "Delivery log",
       "hideLog": "Hide the log",
       "test": "Send a test",
@@ -2733,12 +2758,12 @@
     "liveOn": "Trik went live on {date}",
     "liveSet": "date you set",
     "liveFirst": "your first WhatsApp confirmation",
-    "baselineDays": "compared with the {n} days before",
+    "baselineDays": "compared with the day before | compared with the {n} days before",
     "notLive": "Results start with your first WhatsApp confirmation, or the date you set.",
     "changeLive": "Change",
     "liveDate": "Went live on",
     "baselineLabel": "Compare with",
-    "days": "the {n} days before",
+    "days": "the day before | the {n} days before",
     "save": "Save",
     "useFirst": "Use the first confirmation",
     "saved": "Saved. The results use the new dates.",
@@ -2762,8 +2787,8 @@
     "points": "{n} pts",
     "of": {
       "refusal": "{n} of {total} that reached the door",
-      "confirmation": "{n} of {total} decided orders",
-      "cancellation": "{n} of {total} decided orders"
+      "confirmation": "{n} of {total} decided order | {n} of {total} decided orders",
+      "cancellation": "{n} of {total} decided order | {n} of {total} decided orders"
     },
     "wasBefore": "Before: {n} of {total}",
     "counts": "Orders",
@@ -2893,6 +2918,7 @@
       "workspace": "Workspace",
       "member": "Team",
       "role": "Roles",
+      "contacts": "Customers",
       "orders": "Orders",
       "campaign": "Campaigns",
       "compliance": "Privacy",
@@ -2914,7 +2940,7 @@
       "whatsapp": "WhatsApp"
     },
     "roleChange": "{from} → {to}",
-    "bulk": "{done} of {total} orders",
+    "bulk": "{done} of {total} order | {done} of {total} orders",
     "system": "Trik (automatic)",
     "empty": {
       "title": "Nothing recorded yet",
@@ -2938,7 +2964,7 @@
     "zoneSearchHint": "City, region or offset, e.g. Cairo or +3",
     "zonePick": "Time zone",
     "zoneNow": "Now there: {time}",
-    "zoneFound": "{n} time zones match",
+    "zoneFound": "{n} time zone matches | {n} time zones match",
     "zoneNone": "No time zone matches. Try the nearest big city.",
     "currency": "Currency",
     "currencyHint": "For amounts typed in Trik. Orders from your store keep their own currency.",
@@ -3686,8 +3712,8 @@
       "editOne": "Edit {name}",
       "disconnectOne": "Disconnect {name}",
       "add": "Add a number",
-      "limit": "{used} of {limit} numbers",
-      "limitPlan": "{used} of {limit} numbers on {plan}",
+      "limit": "{used} of {limit} number | {used} of {limit} numbers",
+      "limitPlan": "{used} of {limit} number on {plan} | {used} of {limit} numbers on {plan}",
       "limitFull": "You have connected every number a workspace can have. Disconnect one to add another, or ask support.",
       "limitFullPlan": "You have connected every number your plan includes. Disconnect one to add another, or choose a bigger plan.",
       "failed": "We couldn't load your WhatsApp numbers.",
@@ -3754,7 +3780,7 @@
       "unknown": "Not known yet",
       "usedLabel": "Used in the last 24 hours",
       "usedOf": "{used} of {limit}",
-      "usedOnly": "{used} customers",
+      "usedOnly": "{used} customer | {used} customers",
       "usage": {
         "near": "Close to the limit. Campaigns stop for the day when it is reached.",
         "full": "The limit is reached. New conversations wait until tomorrow."
@@ -4094,12 +4120,12 @@
     "sub": "Cash-on-delivery orders placed in the period: how many were confirmed, how fast, by whom, and why the rest were cancelled.",
     "empty": "No COD orders in this period yet.",
     "rate": "Confirmation rate",
-    "rateOf": "{c} of {n} decided orders",
+    "rateOf": "{c} of {n} decided order | {c} of {n} decided orders",
     "median": "Median time to confirm",
     "p90": "9 in 10 within {v}",
     "withinHour": "Confirmed within an hour",
     "open": "Still waiting",
-    "placed": "of {n} orders placed",
+    "placed": "of {n} order placed | of {n} orders placed",
     "minutes": {
       "one": "{n} minute",
       "two": "{n} minutes",
@@ -4399,7 +4425,7 @@
     "sub": "Send one approved WhatsApp template to every customer who may receive it.",
     "new": "New campaign",
     "backToList": "Back to campaigns",
-    "customers": "{n} customers",
+    "customers": "{n} customer | {n} customers",
     "quietShort": "Moved past quiet hours",
     "filter": {
       "all": "All"
@@ -4441,8 +4467,8 @@
       "body": "It may have been removed, or it belongs to another store."
     },
     "noPermission": {
-      "title": "Only owners and admins create campaigns",
-      "body": "Ask an owner or admin of this store."
+      "title": "Your role can't create campaigns",
+      "body": "Owners, admins and marketers can. Ask an owner or an admin."
     },
     "empty": {
       "filtered": "No campaigns in this state",
@@ -4517,7 +4543,7 @@
           "utility": "Utility templates go to your existing customers, unless they opted out."
         },
         "thisOne": "This campaign",
-        "stop": "A customer who writes STOP is opted out of marketing at once.",
+        "stop": "A customer who writes STOP gets no more campaigns at once, marketing or utility. Messages about their own orders still go out.",
         "frozen": "The list is fixed when the campaign starts: customers who opt out before then are left out.",
         "addConsent": "Import customers who agreed"
       },
@@ -4562,8 +4588,8 @@
         }
       },
       "confirm": {
-        "nowTitle": "Send to {n} customers now?",
-        "laterTitle": "Schedule for {n} customers?",
+        "nowTitle": "Send to {n} customer now? | Send to {n} customers now?",
+        "laterTitle": "Schedule for {n} customer? | Schedule for {n} customers?",
         "nowBody": "Messages start going out within a minute. You can cancel while it's sending: messages already sent stay sent.",
         "laterBody": "It starts {at}. You can cancel it any time before.",
         "deferredBody": "It's quiet hours, so it starts {at}. You can cancel it any time before.",
@@ -4600,7 +4626,7 @@
       "body": {
         "draft": "The draft will never be sent. This can't be undone.",
         "scheduled": "It will never start. This can't be undone.",
-        "sending": "The {n} messages still waiting won't be sent. Messages already sent stay sent. This can't be undone."
+        "sending": "The {n} message still waiting won't be sent. Messages already sent stay sent. This can't be undone. | The {n} messages still waiting won't be sent. Messages already sent stay sent. This can't be undone."
       }
     },
     "detail": {
@@ -4611,7 +4637,7 @@
       "deferred": "Moved to the end of quiet hours: marketing doesn't go out at night.",
       "scheduledBody": "The list of customers is fixed when it starts. You can cancel it any time before.",
       "draftBody": "This is a draft: nothing has been sent.",
-      "cancelledSending": "Cancelled while sending: {n} messages were not sent.",
+      "cancelledSending": "Cancelled while sending: {n} message was not sent. | Cancelled while sending: {n} messages were not sent.",
       "cancelledBefore": "Cancelled before it started: nothing was sent.",
       "stalledTitle": "The numbers stopped updating",
       "stalledBody": "We couldn't reach Trik for a while. The campaign itself keeps going.",
@@ -4695,10 +4721,10 @@
     "parts": {
       "badge": "Part {current} of {total}",
       "waitingTitle": "Part {current} of {total}: the rest sends {at}",
-      "waitingBody": "{n} customers are waiting for the next part. Your daily sending limit decides how many go each day.",
+      "waitingBody": "{n} customer is waiting for the next part. Your daily sending limit decides how many go each day. | {n} customers are waiting for the next part. Your daily sending limit decides how many go each day.",
       "cancelAction": "Cancel remaining parts",
       "cancelTitle": "Cancel the remaining parts?",
-      "cancelBody": "The {n} customers still waiting won't get this campaign. Messages already sent stay sent. This can't be undone.",
+      "cancelBody": "The {n} customer still waiting won't get this campaign. Messages already sent stay sent. This can't be undone. | The {n} customers still waiting won't get this campaign. Messages already sent stay sent. This can't be undone.",
       "keep": "Keep sending",
       "cancelledBody": "You cancelled the remaining parts. Only the parts already sent went out.",
       "toastCancelled": "Remaining parts cancelled.",
@@ -4712,7 +4738,7 @@
     "cost": {
       "title": "Estimated cost",
       "help": "Meta charges for each delivered template message, by its category and the country of the customer's number. This is an estimate: you only pay for messages that are delivered.",
-      "for": "{n} customers · {category} template.",
+      "for": "{n} customer · {category} template. | {n} customers · {category} template.",
       "free": "{n} of them are free: they came from an ad in the last 72 hours.",
       "byMarket": "Cost by country",
       "market": "Country",
@@ -4806,7 +4832,7 @@
       "soFar": "Results so far",
       "full": "Full results",
       "orders": "Orders",
-      "within": "within {n} days of the message",
+      "within": "within {n} day of the message | within {n} days of the message",
       "revenue": "Order value",
       "cost": "Cost",
       "about": "about {amount}",
@@ -4859,7 +4885,7 @@
       "approved": "Approved and filled in",
       "missing": "Missing",
       "oneDay": "Fits in one day",
-      "inParts": "Over {n} days",
+      "inParts": "Over {n} day | Over {n} days",
       "saving": "Saving…",
       "savedAt": "Saved as a draft · {at}",
       "asks": "You confirm the count and the cost before anything is sent.",
@@ -4952,12 +4978,12 @@
         "drop": "Drop the file here, or choose it"
       },
       "noPermission": {
-        "title": "Only owners and admins import consent",
-        "body": "Ask an owner or admin of this store."
+        "title": "Your role can't import consent",
+        "body": "Owners, admins and marketers can. Ask an owner or an admin."
       },
       "report": {
         "title": "Import finished",
-        "summary": "We read {rows} rows and found {accepted} valid numbers.",
+        "summary": "We read {rows} rows and found {accepted} valid number. | We read {rows} rows and found {accepted} valid numbers.",
         "granted": "Newly opted in",
         "already_granted": "Already opted in",
         "opted_out": "Opted out, left out",
@@ -4976,7 +5002,7 @@
         "invalid-phone": "Not a valid phone number"
       },
       "toast": {
-        "granted": "{n} customers opted in",
+        "granted": "{n} customer opted in | {n} customers opted in",
         "unchanged": "Nothing new: these customers were already recorded",
         "nothing": "No valid phone numbers in this file"
       },
@@ -5322,14 +5348,14 @@
       "overage": "Extra orders so far",
       "forecastOverage": "Extra orders, forecast",
       "trialNote": "During the trial {n} orders are included and extra orders are free.",
-      "overNote": "{n} orders over your bundle, {price} each. They are billed with your next invoice.",
+      "overNote": "{n} order over your bundle, {price}. It is billed with your next invoice. | {n} orders over your bundle, {price} each. They are billed with your next invoice.",
       "priceNote": "Each order over your bundle costs {price}.",
       "byDay": "Orders by day",
       "showChart": "Show as a chart",
       "showTable": "Show as a table",
       "day": "Day",
       "orders": "Orders",
-      "chartSummary": "{n} orders over {days} days."
+      "chartSummary": "{n} order over {days} days. | {n} orders over {days} days."
     },
     "plans": {
       "title": "Plans",
@@ -5487,10 +5513,10 @@
       "fromEmail": "The one from your email",
       "download": "Download",
       "count": {
-        "orders": "{n} orders",
-        "contacts": "{n} contacts",
-        "conversations": "{n} conversations",
-        "campaigns": "{n} campaigns"
+        "orders": "{n} order | {n} orders",
+        "contacts": "{n} contact | {n} contacts",
+        "conversations": "{n} conversation | {n} conversations",
+        "campaigns": "{n} campaign | {n} campaigns"
       }
     },
     "fake": {
@@ -5690,8 +5716,8 @@
       },
       "copyConfirm": {
         "title": "Copy {day}'s hours to all days?",
-        "body": "This replaces the hours of {n} other days with {day}'s. Nothing is saved until you press Save.",
-        "bodyClosed": "{day} is closed: this closes {n} other days too. Nothing is saved until you press Save.",
+        "body": "This replaces the hours of {n} other day with {day}'s. Nothing is saved until you press Save. | This replaces the hours of {n} other days with {day}'s. Nothing is saved until you press Save.",
+        "bodyClosed": "{day} is closed: this closes {n} other day too. Nothing is saved until you press Save. | {day} is closed: this closes {n} other days too. Nothing is saved until you press Save.",
         "yes": "Copy to all days"
       }
     },
@@ -5972,7 +5998,7 @@
         "high_risk_order": "An open order of theirs is at or above your refusal-risk line.",
         "manual": "Flagged by your team."
       },
-      "refusalsFacts": "Refused {refused} of {finished} finished orders.",
+      "refusalsFacts": "Refused {refused} of {finished} finished order. | Refused {refused} of {finished} finished orders.",
       "manualNoReason": "No reason written."
     },
     "value": {
@@ -6239,7 +6265,7 @@
       "consent": "These customers agreed to receive marketing messages",
       "consentHint": "Records a marketing opt-in for every number in the file. Numbers that opted out are never opted in again.",
       "consentResult": "Marketing opt-in: {granted} recorded, {already} already had it, {optedOut} skipped because they opted out.",
-      "run": "Import {n} contacts",
+      "run": "Import {n} contact | Import {n} contacts",
       "another": "Choose another file",
       "seeContacts": "See the contacts",
       "doneTitle": "Import finished",
@@ -6248,7 +6274,7 @@
       "failedTitle": "The import didn't finish",
       "failedBody": "Something went wrong while saving. Try the file again, or write to Trik support.",
       "toast": {
-        "done": "{n} contacts imported.",
+        "done": "{n} contact imported. | {n} contacts imported.",
         "queued": "Import started."
       },
       "errors": {
@@ -6282,16 +6308,16 @@
         "none": "No imports yet.",
         "failed": "We couldn't load the past imports.",
         "item": "Import",
-        "working": "{n} rows, still importing…",
+        "working": "{n} row, still importing… | {n} rows, still importing…",
         "summary": "{created} new · {updated} updated · {rejected} refused",
-        "progress": "{done} of {total} contacts read…",
+        "progress": "{done} of {total} contact read… | {done} of {total} contacts read…",
         "progressLabel": "Import progress",
         "finished": "finished {when}",
         "all": "All {n}"
       },
       "emptyCell": "(empty)",
       "previewOf": "{n} of {total}",
-      "downloadRows": "Download the {n} rows",
+      "downloadRows": "Download the row | Download the {n} rows",
       "inSeconds": "Under 2,000 rows: done in a few seconds.",
       "inBackground": "A big file: Trik finishes it in the background.",
       "hint": {
@@ -6316,7 +6342,7 @@
       "expired": "This file is no longer available: exports are deleted after 72 hours. Request a new one.",
       "recent": "Recent exports",
       "none": "No exports yet.",
-      "rows": "{n} contacts",
+      "rows": "{n} contact | {n} contacts",
       "size": {
         "kb": "{n} KB",
         "mb": "{n} MB"
@@ -6581,7 +6607,7 @@
       "costHelp": "From Meta's price list, in USD. The EGP amount uses 1 USD = {rate} EGP and is only an estimate: Meta bills you in USD.",
       "messages": "Messages delivered",
       "messagesHint": "Meta charges on delivery",
-      "messagesShort": "{n} messages",
+      "messagesShort": "{n} message | {n} messages",
       "billable": "Paid messages",
       "free": "Free messages",
       "freeHint": "Free replies and ad conversations",
@@ -6806,7 +6832,7 @@
       "refusalHint": "{r} of {n} that reached the door",
       "nothingYet": "Nothing to measure yet",
       "cost": "WhatsApp cost",
-      "costHint": "{n} messages · {free} free",
+      "costHint": "{n} message · {free} free | {n} messages · {free} free",
       "revenue": "Cash on delivery",
       "revenueHelp": "Confirmed: the value of orders that were confirmed or went further. Collected: the part already delivered, so the cash is yours. Orders placed in the period, by their status now.",
       "revConfirmed": "Confirmed orders",
@@ -6871,7 +6897,7 @@
         "courier": "By courier"
       },
       "refusedOf": "{p} of {n} that reached the door",
-      "cancelledOf": "{p} of the {n} orders that were decided",
+      "cancelledOf": "{p} of the {n} order that was decided | {p} of the {n} orders that were decided",
       "refusedChip": "{n} refused · {p}",
       "lostLabel": "Orders that were lost",
       "ofPlaced": "of placed",
@@ -6890,9 +6916,9 @@
       "agent": "Team member",
       "unnamed": "Team member",
       "handled": "Customers answered",
-      "messages": "{n} messages sent",
+      "messages": "{n} message sent | {n} messages sent",
       "firstResponse": "First reply (median)",
-      "firstHint": "{n} first replies",
+      "firstHint": "{n} first reply | {n} first replies",
       "resolved": "Conversations closed",
       "resolutionHint": "Median time to close: {v}",
       "missed": "Answered late",
@@ -6904,16 +6930,16 @@
         "body": "You see your own work here. Supervisors, admins and owners see the whole team.",
         "emptyTitle": "Nothing for you in this period",
         "emptyBody": "Your replies and confirmations will show here once you answer customers in these days.",
-        "missed": "{n} customers waited longer than your team's response target."
+        "missed": "{n} customer waited longer than your team's response target. | {n} customers waited longer than your team's response target."
       },
       "team": "Team",
       "allTeams": "All",
       "sorted": "Sorted by customers answered",
       "whole": "Whole team",
-      "messagesTeam": "{n} messages sent by the team",
+      "messagesTeam": "{n} message sent by the team | {n} messages sent by the team",
       "missedHint": "waits longer than your team's target",
       "confirmedByTeam": "Orders confirmed by the team",
-      "late": "{name}: {n} late answers for {m} customers.",
+      "late": "{name}: late answers {n}, customers {m}.",
       "overdue": {
         "one": "{n} customer is waiting past the target now.",
         "two": "{n} customers are waiting past the target now.",
@@ -6963,7 +6989,6 @@
       "pick": "Pick a campaign to see what it brought back",
       "ofDelivered": "{n} of delivered",
       "automations": "Automations that send templates are not campaigns: their messages are counted in",
-      "soFar": "These numbers are for the newest campaigns only ({n} so far). Load the rest for the whole period, or export all of them.",
       "moreFailed": "Couldn't load more campaigns. Try again."
     },
     "all": "All",
@@ -7096,11 +7121,11 @@
       "moving": "{n} on the way",
       "delivered": "{p} delivered",
       "firstReply": "{v} average first reply",
-      "chats": "{n} new chats · {late} answered late",
+      "chats": "{n} new chat · {late} answered late | {n} new chats · {late} answered late",
       "noCampaign": "No campaign",
       "reach": "{d} delivered · {r} read",
       "roas": "{n} back for every 1 spent",
-      "spent": "{v} spent · {n} orders",
+      "spent": "{v} spent · {n} order | {v} spent · {n} orders",
       "mostly": "{v} of it: {what}",
       "refused": "{p} refused",
       "sinceTrik": "{n} pts since Trik"
@@ -7202,9 +7227,9 @@
     },
     "couriers": {
       "delivered": "Delivered",
-      "deliveredOf": "{d} of {n} parcels that reached the door",
+      "deliveredOf": "{d} of {n} parcel that reached the door | {d} of {n} parcels that reached the door",
       "avgDays": "Average days to deliver",
-      "attempts": "{n} attempts a parcel",
+      "attempts": "{n} attempt a parcel | {n} attempts a parcel",
       "refused": "Refused",
       "fees": "Fees",
       "ofCash": "{p} of cash collected",
@@ -7214,7 +7239,7 @@
       "daysShort": "Days",
       "tries": "Tries",
       "pays": "Pays after",
-      "days": "{n} days",
+      "days": "{n} day | {n} days",
       "ofParcels": "{p} of parcels",
       "booked": "Parcels booked in the period",
       "byPlace": "By area",
@@ -7229,7 +7254,7 @@
       "best": "Best courier by area",
       "bestSub": "By delivery rate",
       "suggest": "Trik suggests the best courier when you book a parcel.",
-      "followed": "Your team followed {n} of {all} suggestions; {p} were changed by hand.",
+      "followed": "Your team followed {n} of {all} suggestion; {p} were changed by hand. | Your team followed {n} of {all} suggestions; {p} were changed by hand.",
       "rules": "Shipping settings",
       "finding": "In {place}, {n} parcels went with {courier} at {rate} delivered; {best} delivers {bestRate} there.",
       "fewer": {
@@ -7298,7 +7323,7 @@
       "noRate": "No rate yet",
       "noDays": "No spend in these days.",
       "moreDays": "Show more days",
-      "dayLine": "{i} impressions · {c} clicks · {s}",
+      "dayLine": "Impressions {i} · Clicks {c} · {s}",
       "from": {
         "api": "API",
         "csv": "CSV"
@@ -7319,6 +7344,7 @@
       },
       "accounts": "Ad accounts",
       "accountsOf": "{n} of {max}",
+      "unavailable": "Connecting ad accounts isn't available yet. Import the spend from a CSV.",
       "noAccounts": "No ad account is connected yet.",
       "accountLimit": "You can connect {n} ad accounts at most. Disconnect one first.",
       "state": {
@@ -7453,11 +7479,11 @@
       "reassignAll": "Reassign all {n}",
       "reassignTo": "Who takes it from here?",
       "backToQueue": "Back to the queue",
-      "chats": "{v} chats",
+      "chats": "{v} chat | {v} chats",
       "takeOver": "Take over",
       "taken": "The conversation is yours now.",
       "moved": "Conversation reassigned.",
-      "movedAll": "{n} conversations reassigned.",
+      "movedAll": "{n} conversation reassigned. | {n} conversations reassigned.",
       "movedSome": "{n} of {all} were moved.",
       "cannotView": "This person can't open conversations. Pick someone else.",
       "time": {
@@ -7522,7 +7548,7 @@
       "met": "Met",
       "notMet": "Not met",
       "na": "Doesn't apply",
-      "points": "Score · {n} of {of} points",
+      "points": "Score · {n} of {of} point | Score · {n} of {of} points",
       "comment": "Comment for {name}",
       "commentHint": "{name} sees the score and the comment.",
       "unanswered": {
@@ -7609,7 +7635,7 @@
     "notInTeam": "The call queue is worked by another team. Ask an owner to add you to it.",
     "current": "Your call",
     "next": "Next call",
-    "waiting": "{n} calls waiting",
+    "waiting": "{n} call waiting | {n} calls waiting",
     "none": "Nobody to call right now.",
     "empty": "No call is due right now.",
     "dial": "Call",
@@ -8154,6 +8180,8 @@
       "body": "Trik turns notifications on workspace by workspace. Write to support if you need them."
     },
     "event": {
+      "taskDueNamed": "Task due: {title}",
+      "taskDue": "A task is due",
       "mentioned": {
         "by": "{name} mentioned you in a note",
         "someone": "A teammate mentioned you in a note"
@@ -8221,7 +8249,7 @@
     "field": "Message",
     "placeholder": "Write a message",
     "send": "Send",
-    "left": "{n} characters left",
+    "left": "{n} character left | {n} characters left",
     "tooLong": "Too long: {max} characters at most. Remove {over}.",
     "tooManyLinks": "{max} links at most in one message.",
     "offline": "You are offline. Reconnect to send.",
@@ -8588,7 +8616,7 @@
     "flag": {
       "already": "Already on this customer",
       "byTrik": "Added by Trik",
-      "refusedOf": "refused {refused} of {finished} finished orders"
+      "refusedOf": "refused {refused} of {finished} finished order | refused {refused} of {finished} finished orders"
     },
     "errors": {
       "sameContact": "These are the same customer already.",
@@ -8661,7 +8689,7 @@
         "flagCarries": "The team's flag carries over.",
         "flagsRecounted": "Trik counts these again from all the orders."
       },
-      "sameFields": "{n} fields are the same or stay as they are",
+      "sameFields": "{n} field is the same or stays as it is | {n} fields are the same or stay as they are",
       "differencesOnly": "Differences only",
       "none": "None",
       "empty": "Empty",
@@ -8981,7 +9009,7 @@
       "up": "Move {name} up",
       "down": "Move {name} down",
       "remove": "Remove {name}",
-      "holds": "It holds {n} deals. Move them first.",
+      "holds": "It holds {n} deal. Move it first. | It holds {n} deals. Move them first.",
       "addStage": "Add stage",
       "reasons": "Lost reasons",
       "reasonsHint": "Asked when a deal is lost. A reason you remove stays on deals that have it.",
@@ -9262,7 +9290,7 @@
     "switch": "Turn on {name}",
     "unpublished": "Unpublished changes",
     "count": "1 automation | {n} automations",
-    "messages": "{n} messages",
+    "messages": "{n} message | {n} messages",
     "failedN": "{n} failed",
     "lastDays": "Last {n} days",
     "status": {
@@ -9534,7 +9562,7 @@
       "cost": "Cost so far",
       "openOrder": "Open the order",
       "failed": "We couldn't load this run.",
-      "summary": "{n} runs kept · {cost}",
+      "summary": "{n} run kept · {cost} | {n} runs kept · {cost}",
       "kept": "One run per customer each time it starts. Finished runs are kept for 90 days.",
       "empty": "No runs yet",
       "emptyBody": "The first customer it fits shows here.",
@@ -9647,7 +9675,7 @@
       },
       "customer_inactive": {
         "title": "When a customer goes quiet",
-        "detail": "No order for {n} days"
+        "detail": "No order for {n} day | No order for {n} days"
       },
       "contact_tagged": {
         "title": "When a customer is tagged"
@@ -9905,7 +9933,7 @@
       "limits": {
         "broadcast": "{n} campaign messages a day",
         "orders": "{n} orders a month",
-        "seats": "{n} team members",
+        "seats": "{n} team member | {n} team members",
         "numbers": "{n} WhatsApp numbers",
         "today": "{n} today",
         "label": "What the plan gives you"
@@ -10107,6 +10135,10 @@
       "testOpen": "Open the test number"
     },
     "store": {
+      "dontHave": "I don't have a store",
+      "noneTitle": "You work without a store",
+      "noneBody": "Add orders yourself or make them from a chat. You can connect a store any time.",
+      "haveOne": "I have a store",
       "which": "Which store do you use?",
       "shopify": "Your Shopify store address",
       "none": "No store?",
@@ -10331,6 +10363,10 @@
           "title": "An order is refused at the door",
           "hint": "The courier is bringing it back"
         },
+        "task_due": {
+          "title": "A follow-up task is due",
+          "hint": "The reminder you set, or its due time"
+        },
         "template_approved": {
           "title": "Meta approves a template",
           "hint": "It can be sent from now on"
@@ -10440,7 +10476,7 @@
       "roles": "Roles",
       "role": "Role",
       "rolesSub": "Pick a role to see what it can do. Custom roles are yours to change.",
-      "seats": "{n} of {seats} seats on {plan}.",
+      "seats": "{n} of {seats} seat on {plan}. | {n} of {seats} seats on {plan}.",
       "seatsHint": "A new person needs a free seat.",
       "search": "Search people",
       "nobody": "Nobody matches this search",
@@ -10632,7 +10668,7 @@
       "capField": "Extra orders at most",
       "capFieldHint": "In each period.",
       "capError": "Enter a whole number, 0 or more.",
-      "stopped": "Automatic confirmation is waiting now: {n} orders were held back this period. Raise the limit or upgrade to continue.",
+      "stopped": "Automatic confirmation is waiting now: {n} order was held back this period. Raise the limit or upgrade to continue. | Automatic confirmation is waiting now: {n} orders were held back this period. Raise the limit or upgrade to continue.",
       "allBrands": "The invoices of every brand are under",
       "chargedNow": "It is charged to {method} right away. The exact amount is on the invoice."
     },
@@ -10680,9 +10716,9 @@
       "problem": "Problem",
       "unfinished": "Not finished",
       "notNeeded": "Not needed",
-      "orders": "{n} orders",
-      "products": "{n} products",
-      "customers": "{n} customers",
+      "orders": "{n} order | {n} orders",
+      "products": "{n} product | {n} products",
+      "customers": "{n} customer | {n} customers",
       "another": "Connect another store",
       "anotherSub": "Each store sends its orders to this workspace.",
       "health": "Health",
@@ -10713,7 +10749,7 @@
       "where": "Where",
       "anywhere": "Anywhere",
       "search": "Search links",
-      "totals": "{links} links · {clicks} clicks · {orders} orders",
+      "totals": "Links {links} · Clicks {clicks} · Orders {orders}",
       "onOne": "{name} is on",
       "noMatch": "No link matches",
       "save": "Save link",
@@ -11584,7 +11620,7 @@
       "for": "Used for",
       "calls": "Calls",
       "cost": "Cost",
-      "minutes": "{n} minutes",
+      "minutes": "{n} minute | {n} minutes",
       "features": {
         "agent": "Agent replies",
         "assist": "Reply suggestions for your team",
@@ -11638,8 +11674,8 @@
     "where": "Where it went"
   },
   "csvImport": {
-    "saved": "{n} of {all} rows saved.",
-    "rejected": "{n} rows need fixing:",
+    "saved": "{n} of {all} row saved. | {n} of {all} rows saved.",
+    "rejected": "{n} row needs fixing: | {n} rows need fixing:",
     "line": "Line {n}",
     "unreadable": "Trik couldn't read this file. Check that it is a CSV with the right columns.",
     "reasons": {
@@ -11656,7 +11692,7 @@
   },
   "profitCosts": {
     "sub": "What your products and deliveries cost you, so every order shows its real profit",
-    "estimated": "Profit on {n} of {all} orders this month is an estimate: a cost is missing, or the order is still open.",
+    "estimated": "Profit on {n} of {all} order this month is an estimate: a cost is missing, or the order is still open. | Profit on {n} of {all} orders this month is an estimate: a cost is missing, or the order is still open.",
     "title": "Product costs",
     "titleSub": "What you pay for each item. Matched to orders by SKU.",
     "search": "Search by SKU",
@@ -11735,6 +11771,7 @@
       "rate": "Enter a rate above 0, like 50.25."
     },
     "ads": {
+      "unavailable": "Connecting ad accounts isn't available yet. Import the spend from a CSV.",
       "title": "Ad spend",
       "sub": "Connect your ad accounts so each order carries its share of the ads that brought it.",
       "connect": "Connect an ad account",
@@ -11873,6 +11910,8 @@
       "retention": "Data retention",
       "notifications": "Notifications",
       "command_bar": "Search everything",
+      "order_exports": "Orders export",
+      "customer_pages": "Tracking and payment pages",
       "gulf": "Gulf countries"
     },
     "about": {
@@ -11916,6 +11955,8 @@
       "retention": "Erase old conversations and files on a schedule",
       "notifications": "Everything that needs you, in one list",
       "command_bar": "Find an order, a customer or a page",
+      "order_exports": "Download your orders as a spreadsheet",
+      "customer_pages": "Customers follow and pay for their order on a page with your name",
       "gulf": "Sell and ship in the Gulf"
     },
     "sub": "What your plan includes and what your team sees",
@@ -12059,7 +12100,7 @@
     },
     "noKeys": "No API keys yet",
     "noKeysBody": "Make one for each tool that talks to Trik.",
-    "keysNote": "{n} keys. A key is shown once, when you make or replace it. A replaced key keeps working for 24 hours.",
+    "keysNote": "{n} key. A key is shown once, when you make or replace it. A replaced key keeps working for 24 hours. | {n} keys. A key is shown once, when you make or replace it. A replaced key keeps working for 24 hours.",
     "showRevoked": "Show revoked",
     "hideRevoked": "Hide revoked",
     "webhooks": "Webhooks",

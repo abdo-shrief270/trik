@@ -41,7 +41,7 @@ function explain(e: unknown): true {
 async function save() {
   errors.value = {}
   problem.value = ''
-  if (replacing.value && (!props.account || typed.value)) for (const f of missingCredentials(fields.value, credentials.value)) errors.value[f] = t('errors.fields.required')
+  if (replacing.value && (!props.account || typed.value)) for (const f of missingCredentials(fields.value, credentials.value)) errors.value[f] = t('forms.required')
   if (Object.keys(errors.value).length) return void nextTick(() => focusFirstInvalid(document))
   const sent = replacing.value && typed.value ? { credentials: Object.fromEntries(fields.value.map((f) => [f, credentials.value[f]!.trim()])) } : {}
   await run('save', async () => {
@@ -97,6 +97,7 @@ async function copy() {
     toast.error(t('settingsUi.secret.copyFailed'))
   }
 }
+const formId = useId() // more than one of these can be in the document
 </script>
 
 <template>
@@ -104,7 +105,7 @@ async function copy() {
     <UiAlert v-if="account?.last_error" tone="danger" :title="t('connect.lastErrorTitle', { name })">{{ te(`connect.errors.${account.last_error}`) ? t(`connect.errors.${account.last_error}`, { name }) : t('connect.lastErrorBody', { code: account.last_error }) }}</UiAlert>
     <UiAlert v-if="problem" tone="danger" live="assertive">{{ problem }}</UiAlert>
     <SettingsCard :title="t('connect.account')" :level="3" padded>
-      <form id="connection-form" class="flex flex-col gap-3" novalidate autocomplete="off" @submit.prevent="save">
+      <form :id="formId" class="flex flex-col gap-3" novalidate autocomplete="off" @submit.prevent="save">
         <UiSelect v-if="!account" v-model="provider" :label="t(`connect.provider.${kind}`)" :options="providers.map((p) => ({ value: p.key ?? '', label: p.name ?? p.key ?? '' }))" />
         <UiInput v-model="label" :label="t('connect.label')" :hint="t('connect.labelHint')" maxlength="80" dir="auto" :disabled="!mayEdit" />
         <template v-if="replacing">
@@ -127,7 +128,7 @@ async function copy() {
       </div>
     </SettingsCard>
     <template v-if="mayEdit" #footer>
-      <UiButton size="sm" type="submit" form="connection-form" :disabled="!!account && !dirty" :loading="busy === 'save'">{{ t(account ? 'connect.save' : 'connect.connect') }}</UiButton>
+      <UiButton size="sm" type="submit" :form="formId" :disabled="!!account && !dirty" :loading="busy === 'save'">{{ t(account ? 'connect.save' : 'connect.connect') }}</UiButton>
       <UiButton v-if="account" class="ms-auto" size="sm" variant="danger-quiet" :loading="busy === 'disconnect'" @click="disconnect">{{ t('connect.disconnect') }}</UiButton>
       <UiButton v-else size="sm" variant="secondary" @click="emit('close')">{{ t('ui.cancel') }}</UiButton>
     </template>

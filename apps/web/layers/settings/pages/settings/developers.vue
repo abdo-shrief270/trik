@@ -100,7 +100,7 @@ const sections = computed(() => [{ id: 'keys', label: t('developers.keys'), coun
         <template #empty><UiEmptyState compact icon="lock" :title="t('developers.noKeys')" :body="t('developers.noKeysBody')"><UiButton size="sm" @click="open({ kind: 'key', key: null })">{{ t('developers.newKey') }}</UiButton></UiEmptyState></template>
         <template #error><UiErrorState compact :message="t(problem ? problemMessageKey(problem.problem) : 'errors.generic')" :request-id="problem?.problem.requestId" @retry="keys.refresh()" /></template>
       </SettingsTable>
-      <template #footer><span class="flex flex-wrap items-center justify-between gap-2"><span>{{ t('developers.keysNote', { n: num(live) }) }}</span><button type="button" class="relative text-indigo hit-44 hover:underline" @click="revoked = !revoked">{{ t(revoked ? 'developers.hideRevoked' : 'developers.showRevoked') }}</button></span></template>
+      <template #footer><span class="flex flex-wrap items-center justify-between gap-2"><span>{{ t('developers.keysNote', { n: num(live) }, live) }}</span><button type="button" class="relative text-indigo hit-44 hover:underline" @click="revoked = !revoked">{{ t(revoked ? 'developers.hideRevoked' : 'developers.showRevoked') }}</button></span></template>
     </SettingsCard>
 
     <SettingsCard id="webhooks" :title="t('developers.webhooks')" :description="t('developers.webhooksSub')">

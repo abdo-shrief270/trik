@@ -76,7 +76,7 @@ const waited = (o: BoardOrder) => waiting(o.waiting_seconds)
       {{ column.label }}<UiHelp v-if="!compact" :title="t('help.risk.title')" :text="t('help.risk.body')" :href="helpUrl('refusal-risk', locale)" />
     </template>
     <template #cell-order="{ row: o }">
-      <button type="button" class="relative rounded-chip font-semibold text-indigo hit-44 hover:underline" :aria-label="t('board.openOrder', { n: orderNo(o.number) })" @click.stop="emit('open', o)"><bdi dir="ltr">#{{ orderNo(o.number) }}</bdi></button>
+      <button type="button" class="relative rounded-chip font-semibold whitespace-nowrap text-indigo hit-44 hover:underline" :aria-label="t('board.openOrder', { n: orderNo(o.number) })" @click.stop="emit('open', o)"><bdi dir="ltr">#{{ orderNo(o.number) }}</bdi></button>
       <span class="text-caption font-normal text-muted stacked:ms-2 unstacked:block">{{ t(`board.source.${o.source ?? 'chat'}`) }}</span>
     </template>
     <template #cell-customer="{ row: o }">

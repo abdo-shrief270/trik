@@ -173,7 +173,7 @@ const trigger = computed(() => (automation.value?.trigger ?? draft.value.trigger
     <template v-else>
       <AutomationTabs :id="id" class="shrink-0 px-gutter" current="runs" />
       <div class="flex flex-col gap-4 px-gutter py-4">
-        <p v-if="stats && total" class="text-caption text-muted">{{ t('automations.run.summary', { n: formatNumber(total, locale), cost: formatUsd(stats.cost_micros, locale) }) }}</p>
+        <p v-if="stats && total" class="text-caption text-muted">{{ t('automations.run.summary', { n: formatNumber(total, locale), cost: formatUsd(stats.cost_micros, locale) }, total) }}</p>
         <UiFilterChips v-model="chip" :label="t('automations.col.status')" :chips="chips" />
 
         <ul v-if="!tablet && runs.length" class="border-y border-line">

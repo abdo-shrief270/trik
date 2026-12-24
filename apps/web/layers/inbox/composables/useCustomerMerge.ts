@@ -346,6 +346,28 @@ export function useDuplicatePairs(status: () => PairStatus) {
     if (totals.value && pairs.value.some((p) => p.id === id)) totals.value = { ...totals.value, [status()]: Math.max(0, totals.value[status()] - 1) }
     pairs.value = pairs.value.filter((p) => p.id !== id)
   }
-  watch([status, allowed, () => session.workspaceId], reload, { immediate: true })
-  return { pairs, totals, lastScan, loading, loadingMore, error, refused, hasMore: computed(() => !!cursor.value), reload, more, remove }
+  /**
+   * A scan was just queued and nothing says when it is done: look a few times, further and further apart, until the time
+   * of the last scan moves, then show what it found. Leaving the page, the tab or the workspace ends it.
+   */
+  const SCAN_LOOKS = [2, 3, 5, 10, 20, 40, 60]
+  let look: ReturnType<typeof setTimeout> | undefined
+  function followScan() {
+    clearTimeout(look)
+    const before = lastScan.value?.at ?? null
+    const next = (at: number) => {
+      const seconds = SCAN_LOOKS[at]
+      if (seconds === undefined) return
+      look = setTimeout(async () => {
+        const mine = run
+        const last = (await page().catch(() => null))?.meta?.last_scan?.at ?? before
+        if (last === before || mine !== run) return next(at + 1)
+        await reload()
+      }, seconds * 1000)
+    }
+    next(0)
+  }
+  onScopeDispose(() => clearTimeout(look))
+  watch([status, allowed, () => session.workspaceId], () => { clearTimeout(look); void reload() }, { immediate: true })
+  return { followScan, pairs, totals, lastScan, loading, loadingMore, error, refused, hasMore: computed(() => !!cursor.value), reload, more, remove }
 }

@@ -68,8 +68,7 @@ final class ProfitReport
         if ($r === null) {
             return null;
         }
-        $missing = json_decode((string) $r->missing, true);
-        $missing = is_array($missing) ? array_values(array_map('strval', $missing)) : [];
+        $missing = self::missing($r->missing);
         $parts = [];
         foreach (ProfitDays::PARTS as $p) {
             $parts[$p] = (int) $r->{$p};
@@ -78,9 +77,28 @@ final class ProfitReport
         return [
             'order_id' => (string) $r->order_id, 'day' => substr((string) $r->day, 0, 10), 'status' => (string) $r->status,
             'outcome' => (string) $r->outcome, 'currency' => trim((string) $r->currency), ...$parts, 'profit' => (int) $r->profit,
-            'estimated' => $r->outcome === 'open' || $missing !== [], 'missing' => $missing, 'attribution' => $r->attribution,
+            'estimated' => $r->outcome === 'open' || $missing !== [], 'missing' => $missing,
+            'costed' => self::costed($missing, $parts['product_cost']), 'attribution' => $r->attribution,
             'computed_at' => CarbonImmutable::parse((string) $r->computed_at)->utc()->toIso8601String(),
         ];
+    }
+
+    /** @return list<string> */
+    public static function missing(mixed $json): array
+    {
+        $missing = json_decode((string) $json, true);
+
+        return is_array($missing) ? array_values(array_map('strval', $missing)) : [];
+    }
+
+    /**
+     * Is any product of the order costed? Without one, revenue less the other costs is not a profit: screens show "–".
+     *
+     * @param  list<string>  $missing
+     */
+    public static function costed(array $missing, int $productCost): bool
+    {
+        return $productCost !== 0 || ! in_array('product_cost', $missing, true);
     }
 
     /** @return array<string, mixed> */

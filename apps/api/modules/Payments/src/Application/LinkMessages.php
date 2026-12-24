@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Payments\Application;
 
-use Modules\Addresses\Domain\Currency;
 use Modules\Inbox\Application\ConversationReader;
 use Modules\Orders\Application\OrderSnapshot;
 use Modules\Payments\Infrastructure\Models\PaymentLink;
@@ -13,6 +12,7 @@ use Modules\WhatsApp\Application\NumberDirectory;
 use Modules\WhatsApp\Application\SendMessage;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Throwable;
 
 /**
@@ -52,15 +52,10 @@ final class LinkMessages
 
         return trans($key, [
             'number' => $order->number,
-            'amount' => self::money($link->amount, $link->currency),
-            'saved' => self::money($link->discount, $link->currency),
+            'amount' => WorkspaceLocale::money($link->amount, $link->currency, $language),
+            'saved' => WorkspaceLocale::money($link->discount, $link->currency, $language),
             'url' => PaymentPage::url($link) ?? (string) $link->url,
             'hours' => (int) round(max(1, $link->expires_at->diffInHours(now(), true))),
         ], $language);
-    }
-
-    private static function money(int $minor, string $currency): string
-    {
-        return Currency::major($minor, $currency).' '.($currency === 'EGP' ? 'ج.م' : $currency);
     }
 }

@@ -151,7 +151,7 @@ const parts = computed(() => {
     <UiErrorState v-if="error" :message="t(loadError ? problemMessageKey(loadError.problem) : 'errors.generic')" :request-id="loadError?.problem.requestId" :retrying="status === 'pending'" @retry="refresh()" />
     <template v-else>
       <UiAlert v-if="!canManage" tone="info">{{ t('settingsUi.readOnly') }}</UiAlert>
-      <UiAlert v-if="report?.estimated_orders" tone="warning">{{ t('profitCosts.estimated', { n: formatNumber(report.estimated_orders, locale), all: formatNumber(report.orders, locale) }) }}</UiAlert>
+      <UiAlert v-if="report?.estimated_orders" tone="warning">{{ t('profitCosts.estimated', { n: formatNumber(report.estimated_orders, locale), all: formatNumber(report.orders, locale) }, report.orders) }}</UiAlert>
       <SettingsCard :title="t('profitCosts.title')" :description="t('profitCosts.titleSub')">
         <template v-if="canManage" #actions>
           <UiButton size="sm" variant="secondary" @click="importing = true"><UiIcon name="upload" :size="14" />{{ t('shippingPage.paid.csv') }}</UiButton>
@@ -227,7 +227,7 @@ const parts = computed(() => {
     <template #aside>
       <SettingsCard v-if="example" :title="t('profitCosts.exampleTitle')" :description="t('profitCosts.example', { number: String(example.number).replace(/^#/, '') })" padded>
         <SettingsFacts :facts="parts" />
-        <p class="mt-2 flex justify-between gap-3 border-t border-line pt-2 text-caption font-semibold"><span>{{ t('profitCosts.net') }}</span><bdi :class="example.profit.profit < 0 ? 'text-danger' : 'text-success'">{{ money(example.profit.profit, example.profit.currency) }}</bdi></p>
+        <p class="mt-2 flex justify-between gap-3 border-t border-line pt-2 text-caption font-semibold"><span>{{ t('profitCosts.net') }}</span><NetProfit :profit="{ amount: example.profit.profit, currency: example.profit.currency, estimated: example.profit.estimated, costed: example.profit.costed }" /></p>
         <p v-if="example.profit.missing.length" class="mt-2 text-caption text-warning">{{ t('profitCosts.missing') }}</p>
       </SettingsCard>
       <SettingsNotes :title="t('riskPage.how')" :items="[t('profitCosts.how1'), t('profitCosts.how2'), t('profitCosts.how3')]" />

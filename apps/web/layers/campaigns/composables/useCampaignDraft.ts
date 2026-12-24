@@ -239,7 +239,7 @@ export function useCampaignDraft() {
   function ask(p: CampaignPreview, later: boolean): Promise<boolean> {
     const cost = p.cost_estimate ? ` ${t('campaigns.review.confirm.cost', { cost: formatUsd(p.cost_estimate.cost_micros, locale.value) })}` : ''
     return confirm({
-      title: t(later ? 'campaigns.review.confirm.laterTitle' : 'campaigns.review.confirm.nowTitle', { n: num(p.audience_count) }),
+      title: t(later ? 'campaigns.review.confirm.laterTitle' : 'campaigns.review.confirm.nowTitle', { n: num(p.audience_count) }, p.audience_count),
       body: (later ? t('campaigns.review.confirm.laterBody', { at: startsAt.value }) : p.deferred_for_quiet_hours ? t('campaigns.review.confirm.deferredBody', { at: startsAt.value }) : t('campaigns.review.confirm.nowBody')) + cost,
       confirmLabel: t(later ? 'campaigns.review.schedule.action' : 'campaigns.review.sendNow'),
     })

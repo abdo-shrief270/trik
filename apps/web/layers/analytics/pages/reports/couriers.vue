@@ -52,8 +52,8 @@ const refusedShare = (r: { delivered: number; refused: number }) => shareOf(r.re
 const kpis = computed<ReportKpi[]>(() => {
   const s = total.value
   return [
-    { id: 'delivered', label: t('reports.couriers.delivered'), value: pct(s.rate), hint: t('reports.couriers.deliveredOf', { d: num(s.delivered), n: num(s.delivered + s.refused) }), delta: points(pointsDelta(s.rate, was.value?.rate, false, [finishedOf(s), finishedOf(was.value)])) },
-    { id: 'days', label: t('reports.couriers.avgDays'), value: num(s.days, 1), hint: s.attempts === null ? undefined : t('reports.couriers.attempts', { n: num(s.attempts, 1) }) },
+    { id: 'delivered', label: t('reports.couriers.delivered'), value: pct(s.rate), hint: t('reports.couriers.deliveredOf', { d: num(s.delivered), n: num(s.delivered + s.refused) }, s.delivered + s.refused), delta: points(pointsDelta(s.rate, was.value?.rate, false, [finishedOf(s), finishedOf(was.value)])) },
+    { id: 'days', label: t('reports.couriers.avgDays'), value: num(s.days, 1), hint: s.attempts === null ? undefined : t('reports.couriers.attempts', { n: num(s.attempts, 1) }, s.attempts) },
     { id: 'refused', label: t('reports.dash.refusal'), value: s.refused, tone: s.refused ? 'danger' : 'default', hint: pct(refusedShare(s)) },
     { id: 'fees', label: t('reports.couriers.fees'), value: settled(s) ? round(s.fees) : '–', hint: s.collected ? t('reports.couriers.ofCash', { p: pct(s.fees / s.collected) }) : t('reports.couriers.notSettled') },
     { id: 'cash', label: t('reports.couriers.collected'), value: settled(s) ? round(s.collected) : '–', hint: t('reports.couriers.settlements') },
@@ -74,7 +74,7 @@ const columns = computed(() => [
 const lines = computed(() => {
   const list = rows.value.map((r) => ({
     id: r.provider, name: name(r.provider), share: t('reports.couriers.ofParcels', { p: pct(shareOf(r.shipments, everything.value.shipments), 0) }), parcels: num(r.shipments), moving: r.in_transit ? t('reports.line.moving', { n: num(r.in_transit) }) : '', delivered: num(r.delivered), refused: num(r.refused), refusedShare: pct(refusedShare(r)),
-    rate: r.delivery_rate ?? null, days: num(r.avg_days_to_deliver, 1), tries: num(r.avg_attempts, 1), pays: r.avg_settlement_days == null ? '–' : t('reports.couriers.days', { n: num(r.avg_settlement_days, 1) }), cash: settled(r) ? round(r.cod_collected ?? 0) : '–', fees: settled(r) ? round(r.fees ?? 0) : '–', others: otherCurrencies([r]), ofCash: r.cod_collected ? t('reports.couriers.ofCash', { p: pct((r.fees ?? 0) / r.cod_collected) }) : '',
+    rate: r.delivery_rate ?? null, days: num(r.avg_days_to_deliver, 1), tries: num(r.avg_attempts, 1), pays: r.avg_settlement_days == null ? '–' : t('reports.couriers.days', { n: num(r.avg_settlement_days, 1) }, r.avg_settlement_days), cash: settled(r) ? round(r.cod_collected ?? 0) : '–', fees: settled(r) ? round(r.fees ?? 0) : '–', others: otherCurrencies([r]), ofCash: r.cod_collected ? t('reports.couriers.ofCash', { p: pct((r.fees ?? 0) / r.cod_collected) }) : '',
   }))
   const s = total.value
   return list.length > 1 ? [...list, { id: 'all', name: t('reports.funnel.all.courier'), share: '', parcels: num(s.shipments), moving: '', delivered: num(s.delivered), refused: num(s.refused), refusedShare: pct(refusedShare(s)), rate: s.rate, days: num(s.days, 1), tries: num(s.attempts, 1), pays: ' ', cash: settled(s) ? round(s.collected) : '–', fees: settled(s) ? round(s.fees) : '–', others: others.value, ofCash: '' }] : list
@@ -101,7 +101,7 @@ const zoneColumns = computed(() => [
   { id: 'best', label: t('reports.couriers.bestHere') },
 ])
 const zoneRows = computed(() => shown.value.map((p) => ({ ...p, id: p.key, place: placeName(p), parcels: num(p.shipments) })))
-const cellNote = (c: Row) => [count('parcels', c.shipments), c.avg_days_to_deliver == null ? '' : t('reports.couriers.days', { n: num(c.avg_days_to_deliver, 1) })].filter(Boolean).join(' · ')
+const cellNote = (c: Row) => [count('parcels', c.shipments), c.avg_days_to_deliver == null ? '' : t('reports.couriers.days', { n: num(c.avg_days_to_deliver, 1) }, c.avg_days_to_deliver)].filter(Boolean).join(' · ')
 const lead = (p: CourierPlace) => (p.best ? t('reports.couriers.lead', { n: num(p.best.lead, 1) }) : '')
 
 /** One finding, when the numbers carry it (enough parcels with both, and more than chance): a place where parcels went with a courier that another one clearly beats. */
@@ -205,7 +205,7 @@ const tone = (rate: number | null) => (rate !== null && total.value.rate !== nul
               <ul v-if="compared.length" class="divide-y divide-line-soft">
                 <li v-for="p in compared" :key="p.key" class="flex items-center justify-between gap-2 py-2"><span class="min-w-0 truncate"><bdi>{{ placeName(p) }}</bdi></span><span class="flex shrink-0 items-center gap-2 text-caption text-muted"><bdi>{{ pct(p.best!.rate) }}</bdi><UiChip>{{ name(p.best!.provider) }}</UiChip></span></li>
               </ul>
-              <p class="mt-3 text-caption text-muted">{{ t('reports.couriers.bestNote', { n: num(MIN_FINISHED) }) }} {{ t('reports.couriers.suggest') }}<template v-if="suggestions?.decided">{{ ' ' }}{{ t('reports.couriers.followed', { n: num(suggestions.decided - (suggestions.overridden ?? 0)), all: num(suggestions.decided), p: pct(suggestions.override_rate) }) }}</template></p>
+              <p class="mt-3 text-caption text-muted">{{ t('reports.couriers.bestNote', { n: num(MIN_FINISHED) }) }} {{ t('reports.couriers.suggest') }}<template v-if="suggestions?.decided">{{ ' ' }}{{ t('reports.couriers.followed', { n: num(suggestions.decided - (suggestions.overridden ?? 0)), all: num(suggestions.decided), p: pct(suggestions.override_rate) }, suggestions.decided) }}</template></p>
               <UiButton v-if="rules" class="mt-3" size="sm" variant="secondary" :to="rules">{{ t('reports.couriers.rules') }}<UiIcon name="chevronRight" :size="14" /></UiButton>
             </UiCard>
           </div>

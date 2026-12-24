@@ -53,6 +53,7 @@ async function remove(r: Rate) {
     toast.error(e instanceof ApiError ? t(problemMessageKey(e.problem)) : t('errors.generic'))
   }
 }
+const formId = useId() // more than one of these can be in the document
 </script>
 
 <template>
@@ -71,12 +72,12 @@ async function remove(r: Rate) {
     <UiButton v-if="manage" class="mt-2.5 max-md:h-10 max-md:w-full" size="sm" variant="secondary" @click="start(gap)"><UiIcon name="plus" :size="14" />{{ gap ? t('reports.fx.addFor', { day: day(gap.day) }) : t('reports.fx.add') }}</UiButton>
 
     <UiModal v-model="open" size="sm" :title="t('reports.fx.add')" :dismissible="!saving">
-      <form id="fx-rate" class="space-y-3.5" novalidate @submit.prevent="save">
+      <form :id="formId" class="space-y-3.5" novalidate @submit.prevent="save">
         <UiSelect v-model="form.currency" :label="t('reports.ads.form.currency')" :options="options" />
         <UiDateField v-model="form.day" :label="t('reports.fx.day')" :max="todayIn(timeZone)" required />
         <UiInput v-model="form.rate" inputmode="decimal" dir="ltr" :label="t('reports.fx.rate', { currency: form.currency })" :suffix="currencyLabel(currency, locale)" :error="error || undefined" autocomplete="off" />
       </form>
-      <template #footer><UiButton variant="ghost" :disabled="saving" @click="open = false">{{ t('ui.cancel') }}</UiButton><UiButton type="submit" form="fx-rate" :loading="saving">{{ t('results.save') }}</UiButton></template>
+      <template #footer><UiButton variant="ghost" :disabled="saving" @click="open = false">{{ t('ui.cancel') }}</UiButton><UiButton type="submit" :form="formId" :loading="saving">{{ t('results.save') }}</UiButton></template>
     </UiModal>
   </section>
 </template>

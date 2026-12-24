@@ -14,13 +14,13 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Modules\Addresses\Domain\Currency;
 use Modules\Campaigns\Domain\QuietHours;
 use Modules\Confirmation\Application\Jobs\AdvanceRun;
 use Modules\Confirmation\Domain\ReplyAction;
 use Modules\Confirmation\Domain\RunStatus;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationRun;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationSettings;
+use Modules\Inbox\Application\ConversationReader;
 use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Application\OrderChangeRequests;
 use Modules\Orders\Application\OrderReader;
@@ -167,6 +167,29 @@ final class ConfirmationEngine
             'type' => 'confirmation.escalated', 'order_id' => $order->id, 'contact_id' => $order->contactId, 'reason' => $reason,
         ]]];
         DB::afterCommit(fn () => $this->realtime->publish($message));
+    }
+
+    /**
+     * Paying the deposit confirmed the order (Payments' DepositConfirmedOrder): the shop's "confirmed" reply, as after a
+     * Confirm tap. Payment may come a day after the customer last wrote, so only inside the 24-hour window, from the
+     * number they wrote to; outside it nothing goes out. A message that can't go out never undoes the payment.
+     */
+    public function confirmedByDeposit(string $orderId): void
+    {
+        $text = trim((string) ConfirmationSettings::current()->confirmed_reply);
+        $order = $text === '' ? null : $this->orders->find($orderId);
+        if ($order === null) {
+            return;
+        }
+        $window = app(ConversationReader::class)->windowForContact($order->contactId);
+        if (! $window['open'] || $window['number_id'] === null || ! $this->numbers->isActive($window['number_id'])) {
+            return;
+        }
+        try {
+            $this->send->fromNumber($window['number_id'], PhoneNumber::fromString($order->customerPhone), new TextMessage($text));
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     /** Nobody paid the deposit in time (Payments' DepositExpired): a person calls. */
@@ -494,7 +517,7 @@ final class ConfirmationEngine
             $message = $this->send->fromNumber($numberId, PhoneNumber::fromString($order->customerPhone), new TemplateMessage(
                 (string) $template,
                 $settings->template_language,
-                self::components($run->id, $order),
+                self::components($run->id, $order, $settings->template_language),
             ));
         } catch (Throwable $e) {
             report($e);
@@ -580,21 +603,23 @@ final class ConfirmationEngine
 
     /**
      * Template parameters: {{1}} customer name, {{2}} order number, {{3}} amount to pay on delivery;
-     * three quick-reply buttons in this order: Confirm, Change, Cancel.
+     * three quick-reply buttons in this order: Confirm, Change, Cancel. The amount and the stand-in name follow the
+     * template's language.
      *
      * Values come from stores as typed (a name on two lines, an order number padded with spaces): cleaned the way
      * WhatsApp accepts them (OutgoingMessages::cleanTemplateText), or Meta fails the message with 132018.
      *
      * @return list<array<string, mixed>>
      */
-    public static function components(string $runId, OrderSnapshot $order): array
+    public static function components(string $runId, OrderSnapshot $order, string $language = 'ar'): array
     {
-        $amount = Currency::major($order->total, $order->currency).' '.($order->currency === 'EGP' ? 'ج.م' : $order->currency);
+        $lang = str_starts_with($language, 'ar') ? 'ar' : 'en';
+        $amount = WorkspaceLocale::money($order->total, $order->currency, $lang); // three digits for KWD and the like
         $name = OutgoingMessages::cleanTemplateText($order->customerName ?? '');
 
         return [
             ['type' => 'body', 'parameters' => [
-                ['type' => 'text', 'text' => $name !== '' ? $name : 'عميلنا'],
+                ['type' => 'text', 'text' => $name !== '' ? $name : ($lang === 'ar' ? 'عميلنا' : 'there')],
                 ['type' => 'text', 'text' => OutgoingMessages::cleanTemplateText($order->number)],
                 ['type' => 'text', 'text' => OutgoingMessages::cleanTemplateText($amount)],
             ]],

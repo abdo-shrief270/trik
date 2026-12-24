@@ -81,13 +81,14 @@ final class OrderChecks
             return;
         }
         $this->manage->addChecks($order->id, ['not_on_whatsapp']);
-        if (! (bool) ConfirmationSettings::current()->section('checks')['sms_fallback']) {
+        $sms = app(SmsSender::class);
+        if (! (bool) ConfirmationSettings::current()->section('checks')['sms_fallback'] || ! $sms->usable()) {
             return;
         }
         $language = ConfirmationSettings::current()->customerLanguage();
         $text = trans('confirmation::checks.sms', ['number' => $order->number], $language);
         try {
-            $sent = app(SmsSender::class)->send($order->customerPhone, $text);
+            $sent = $sms->send($order->customerPhone, $text);
         } catch (Throwable $e) {
             report($e);
             $sent = null;

@@ -42,6 +42,7 @@ transaction that writes, so two workers can't both tell.
 | | Orders `OrderDeliveryChanged` (`failed_attempt`) → `delivery_failed` to the order's owner (after commit, best effort) |
 | | Orders `OrderDeliveryChanged` (`returned`) → `order_refused`, `OrderDepositPaid` → `deposit_paid`, `OrderNeedsCall` → `order_needs_call`: to the order's owner, or without one to whoever has the customer's open conversation (after commit, best effort) |
 | | Inbox `CustomersWrote` (WhatsApp) and `AssignedCustomersWrote` (the other channels) → `customer_replied` to the conversation's assignee: one until it is read; a job per webhook batch, and none when nobody has the conversations (`CustomerReplies`) |
+| | Contacts `TaskReminded` → `task_due` to the task's owner when its reminder time comes (`contacts:tick`; after commit, best effort) |
 | | WhatsApp `TemplatesApproved` → `template_approved` to whoever made the template, on its first approval (after commit, best effort) |
 | | `IntegrationEvent` `campaign.completed`/`campaign.failed` → `campaign_finished` to its creator (after commit, best effort) |
 

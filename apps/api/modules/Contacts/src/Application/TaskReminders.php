@@ -9,6 +9,7 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Modules\Contacts\Application\Events\TaskReminded;
 use Modules\Contacts\Application\Jobs\SendTaskReminders;
 use Modules\Inbox\Application\Channels;
 use stdClass;
@@ -17,7 +18,7 @@ use stdClass;
  * Task reminders (#272): `contacts:tick` finds due reminders on each shard's owner connection (ids only, the partial
  * index `contacts_tasks_remind_idx`) and queues one SendTaskReminders job per workspace (inside it: QueueTenancy). The
  * job claims them (`reminded_at`, once: a retried job or a second tick finds nothing) and sends `task.reminder` to each
- * owner's channel after the commit. Only workspaces with the `crm` feature.
+ * owner's channel, and TaskReminded for their notification, after the commit. Only workspaces with the `crm` feature.
  */
 final class TaskReminders
 {
@@ -75,6 +76,10 @@ final class TaskReminders
                 'conversation_id' => $r->conversation_id === null ? null : (string) $r->conversation_id,
             ]], array_values($rows));
             DB::afterCommit(fn () => $events === [] ? null : $this->realtime->publish($events));
+            foreach ($rows as $r) {
+                $told = new TaskReminded($workspace, (string) $r->id, (string) $r->owner_id);
+                DB::afterCommit(fn () => event($told)); // the owner's notification
+            }
 
             return count($rows);
         });

@@ -89,7 +89,7 @@ async function submit() {
     report.value = res.data
     reported.value = { name: f.name, at: new Date().toISOString() }
     keys.reset()
-    toast.success(t(`consent.import.toast.${importOutcome(res.data)}`, { n: num(res.data.granted) }))
+    toast.success(t(`consent.import.toast.${importOutcome(res.data)}`, { n: num(res.data.granted) }, res.data.granted))
     attempted.value = false
     attested.value = false
     clearFile()
@@ -129,7 +129,7 @@ const errorColumns = computed<TableColumn[]>(() => [
       <section v-if="allowed" class="rounded-card border border-line bg-surface p-4" aria-labelledby="consent-who" :aria-busy="!summary && !summaryLost">
         <header class="flex flex-wrap items-baseline justify-between gap-3">
           <h2 id="consent-who" class="text-title font-semibold">{{ t('consent.who.title') }}</h2>
-          <p v-if="summary" class="text-caption text-muted">{{ t('campaigns.customers', { n: num(summary.total_contacts) }) }}</p>
+          <p v-if="summary" class="text-caption text-muted">{{ t('campaigns.customers', { n: num(summary.total_contacts) }, summary.total_contacts) }}</p>
         </header>
         <UiErrorState v-if="summaryLost" compact class="mt-2" :message="t('consent.loadFailed')" @retry="refreshSummary" />
         <UiSkeletonRows v-else-if="!marketing" class="mt-3" shape="lines" :rows="3" />
@@ -153,7 +153,7 @@ const errorColumns = computed<TableColumn[]>(() => [
           <h2 ref="reportHeading" tabindex="-1" class="text-title font-semibold outline-none">{{ t('consent.import.report.title') }}</h2>
           <p v-if="reported" class="min-w-0 truncate text-caption text-muted"><bdi>{{ reported.name }}</bdi> · {{ formatTime(reported.at, locale) }}</p>
         </header>
-        <UiAlert tone="success" class="mt-2.5">{{ t('consent.import.report.summary', { rows: num(report.rows), accepted: num(report.accepted) }) }}</UiAlert>
+        <UiAlert tone="success" class="mt-2.5">{{ t('consent.import.report.summary', { rows: num(report.rows), accepted: num(report.accepted) }, report.accepted) }}</UiAlert>
         <CampaignFacts class="mt-1" :rows="reportRows" />
         <p v-if="report.opted_out > 0" class="mt-2 text-caption text-muted">{{ t('consent.import.report.optedOutNote') }}</p>
         <template v-if="report.errors.length">

@@ -35,7 +35,8 @@ final class AiServiceProvider extends ModuleServiceProvider
         $this->app->scoped(FakeLlmProvider::class);
         $this->app->bind(LlmProvider::class, fn (): LlmProvider => match (config('ai.provider')) {
             'anthropic' => new AnthropicLlmProvider,
-            'fake' => app(FakeLlmProvider::class),
+            // never in production (lab workspaces get it from AiClient): made-up answers would reach real customers
+            'fake' => app()->isProduction() ? new DisabledLlmProvider : app(FakeLlmProvider::class),
             default => new DisabledLlmProvider,
         });
     }

@@ -40,7 +40,7 @@ const rows = computed(() => {
 
 <template>
   <SettingsCard id="results" :title="t('ai.results.title')">
-    <template #actions><UiDateRange v-model="range" :label="t('reports.period')" :today="today" :max="today" /></template>
+    <template #actions><UiDateRange v-model="range" :label="t('reports.periodLabel')" :today="today" :max="today" /></template>
     <div v-if="status === 'pending' && !data" class="p-4"><UiSkeletonRows :rows="5" /></div>
     <UiErrorState v-else-if="error" compact :message="t('errors.generic')" @retry="refresh()" />
     <UiEmptyState v-else-if="!data?.now.conversations" compact :title="t('ai.results.empty')" :body="t('ai.results.emptyBody')" />

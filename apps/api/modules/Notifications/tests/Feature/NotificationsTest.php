@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Modules\Confirmation\Application\ConfirmationEngine;
+use Modules\Contacts\Application\TaskReminders;
 use Modules\Inbox\Application\ChannelActivity;
 use Modules\Inbox\Application\RecordChannelActivity;
 use Modules\Inbox\Infrastructure\Models\Conversation;
@@ -268,6 +269,19 @@ it('tells whoever made a template that Meta approved it, once', function (): voi
     inboxAs($this->supervisor['headers'])->getJson('/v1/notifications?kind=system')->assertOk()->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.event', 'template_approved')->assertJsonPath('data.0.target', ['type' => 'template', 'id' => $template->id])
         ->assertJsonPath('data.0.data.template_name', 'order_reminder_ar')->assertJsonPath('data.0.data.language', 'ar');
+});
+
+it('tells a task\'s owner when its reminder time comes, once, with the title only for who may see tasks', function (): void {
+    config(['trik.features.crm' => 'all']);
+    $h = $this->box['headers'];
+    $task = inboxAs([...$h, 'Idempotency-Key' => (string) Str::uuid()])->postJson('/v1/crm/tasks', ['title' => 'Call Mona back', 'due_at' => now()->addHour()->toIso8601String()])->assertCreated()->json('data');
+    inWs($this->ws, fn () => DB::table('contacts_tasks')->where('id', $task['id'])->update(['remind_at' => now()->subMinute()]));
+    foreach ([1, 2] as $tick) {
+        inWs($this->ws, fn () => app(TaskReminders::class)->send([$task['id']]));
+    }
+    $feed = inboxAs($h)->getJson('/v1/notifications')->assertOk()->json('data');
+    $mine = array_values(array_filter($feed, fn (array $n): bool => $n['event'] === 'task_due'));
+    expect($mine)->toHaveCount(1)->and($mine[0])->toMatchArray(['kind' => 'system', 'target' => ['type' => 'task', 'id' => $task['id']], 'actor' => null, 'data' => ['task_title' => 'Call Mona back']]);
 });
 
 it('tells a person once when a customer\'s reply is also what asks for the call', function (): void {

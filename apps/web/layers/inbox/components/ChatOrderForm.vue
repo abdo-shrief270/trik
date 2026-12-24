@@ -2,7 +2,7 @@
 import type { Conversation, Order } from '../composables/useInbox'
 import { useAttempt, useOpsError } from '../../orders/composables/useOrderOps'
 import { addressBody, addressLooksComplete, draftTotals, emptyAddress, type DraftErrors, type DraftItem } from '../../orders/utils/orders'
-import { riskLevel } from '../utils/inbox'
+import { riskBands, riskLevel } from '../utils/inbox'
 import { draftPrefill, emptyItem, itemsBody, validateItems } from '../../orders/utils/ops'
 
 /**
@@ -129,7 +129,8 @@ watch(() => (riskOn.value && totals.value.total > 0 ? JSON.stringify([phone.valu
   }, 700)
 })
 onBeforeUnmount(() => clearTimeout(riskTimer))
-const riskWords = computed(() => (risk.value ? t('inbox.orderForm.riskAbout', { n: formatNumber(risk.value.score, locale.value), level: t(`orderRisk.level.${risk.value.flagged ? 'high' : riskLevel(risk.value.score)}`) }) : ''))
+const riskWords = computed(() => (risk.value ? t('inbox.orderForm.riskAbout', { n: formatNumber(risk.value.score, locale.value), level: t(`orderRisk.level.${riskLevel(risk.value.score, riskBands(risk.value.threshold))}`) }) : ''))
+const formId = useId() // more than one of these can be in the document
 </script>
 
 <template>
@@ -149,7 +150,7 @@ const riskWords = computed(() => (risk.value ? t('inbox.orderForm.riskAbout', { 
     </div>
     <UiErrorState v-else-if="loadError" class="flex-1" compact :message="explain(loadError)" :request-id="loadError.problem.requestId" @retry="load" />
 
-    <form v-else id="chat-order-form" ref="form" class="flex flex-1 flex-col gap-2.5 p-3" novalidate @submit.prevent="submit">
+    <form v-else :id="formId" ref="form" class="flex flex-1 flex-col gap-2.5 p-3" novalidate @submit.prevent="submit">
       <UiEndPanelSection :title="t('inbox.customer')">
         <UiInput v-model="name" dir="auto" autocomplete="off" :label="t('create.name')" />
         <p class="mt-2 text-caption text-muted">{{ t('create.phone') }}: <bdi class="font-semibold text-ink" dir="ltr">{{ formatPhone(phone) }}</bdi></p>
@@ -190,7 +191,7 @@ const riskWords = computed(() => (risk.value ? t('inbox.orderForm.riskAbout', { 
     <footer v-if="!loading && !loadError" class="sticky bottom-0 flex shrink-0 flex-wrap items-center gap-2 border-t border-line bg-surface-page px-3 py-2.5">
       <p v-if="risk" class="min-w-0 flex-1 text-caption max-md:basis-full" :class="risk.flagged ? 'text-danger' : 'text-muted'" :title="t('inbox.orderForm.riskHint')" data-risk-estimate>{{ riskWords }}<template v-if="risk.flagged"> · {{ t('inbox.orderForm.riskOver', { n: risk.threshold }) }}</template></p>
       <UiButton variant="secondary" :size="page ? 'lg' : 'sm'" class="ms-auto" :disabled="create.busy.value" @click="emit('close')">{{ t('ui.cancel') }}</UiButton>
-      <UiButton type="submit" form="chat-order-form" :size="page ? 'lg' : 'sm'" class="max-md:flex-1" :loading="create.busy.value">{{ t('create.submit') }}</UiButton>
+      <UiButton type="submit" :form="formId" :size="page ? 'lg' : 'sm'" class="max-md:flex-1" :loading="create.busy.value">{{ t('create.submit') }}</UiButton>
     </footer>
   </div>
 </template>

@@ -73,7 +73,7 @@ async function save() {
             <UiButton icon="arrowUp" variant="ghost" :label="t('crm.pipeline.up', { name: s.name })" :disabled="i === 0" @click="stages = moveRow(stages, i, -1)" />
             <UiButton icon="arrowDown" variant="ghost" :label="t('crm.pipeline.down', { name: s.name })" :disabled="i === stages.length - 1" @click="stages = moveRow(stages, i, 1)" />
           </span>
-          <UiButton icon="trash" variant="ghost" :label="t('crm.pipeline.remove', { name: s.name })" :disabled="s.deals > 0 || stages.length === 1" :title="s.deals ? t('crm.pipeline.holds', { n: formatNumber(s.deals, locale) }) : undefined" @click="stages = stages.filter((x) => x.key !== s.key)" />
+          <UiButton icon="trash" variant="ghost" :label="t('crm.pipeline.remove', { name: s.name })" :disabled="s.deals > 0 || stages.length === 1" :title="s.deals ? t('crm.pipeline.holds', { n: formatNumber(s.deals, locale) }, s.deals) : undefined" @click="stages = stages.filter((x) => x.key !== s.key)" />
         </li>
       </ol>
       <UiButton class="mt-2.5" size="sm" variant="secondary" :disabled="stages.length >= STAGES_MAX" @click="stages.push({ key: key(), id: null, name: '', kind: 'open', deals: 0 })"><UiIcon name="plus" :size="14" />{{ t('crm.pipeline.addStage') }}</UiButton>

@@ -106,7 +106,7 @@ An order's first read (`GET /v1/profit/orders/{order}`) computes its day at once
 - **API** (`AdSpendSource`): Meta (insights per ad and day), TikTok (integrated report, `AUCTION_AD`), Google Ads (GAQL,
   `cost_micros`, needs `PROFIT_GOOGLE_ADS_DEVELOPER_TOKEN`), Snapchat (stats per ad, micros). **All four are untested
   against the live APIs:** built from each platform's documentation and tested with HTTP fakes only. With
-  `PROFIT_AD_SPEND_DRIVER=fake` (the default) and in Lab workspaces, accounts read deterministic fake spend and nothing
+  `PROFIT_AD_SPEND_DRIVER=fake` (the default outside production, refused there) and in Lab workspaces, accounts read deterministic fake spend and nothing
   calls a platform.
 - **Accounts** are connected with a token the seller gets from the platform (a Meta system-user token, a TikTok or
   Snapchat access token, a Google OAuth token). The token is encrypted with APP_KEY (`EncryptedColumns`), never returned
@@ -180,7 +180,7 @@ Logs: `profit.day_computed` (workspace, day, orders, unallocated, ms), `profit.a
 | Env | Default | Meaning |
 |---|---|---|
 | `FEATURE_PROFIT`, `FEATURE_AD_SPEND` | `none` in production, `all` elsewhere | The flags |
-| `PROFIT_AD_SPEND_DRIVER` | `fake` | `live` calls the platforms with each account's token |
+| `PROFIT_AD_SPEND_DRIVER` | `none` in production, `fake` elsewhere | `none`: accounts can't be connected (409 `ad-platforms-unavailable`), CSV only; `fake` is refused in production; `live` calls the platforms with each account's token |
 | `PROFIT_GOOGLE_ADS_DEVELOPER_TOKEN` | empty | Google Ads API access (empty: Google spend by CSV only) |
 | `PROFIT_SYNC_DAYS` | 3 | Days each sync reads |
 | `PROFIT_RECOMPUTE_DAYS` | 400 | How far back a cost, rate or settings change recomputes |

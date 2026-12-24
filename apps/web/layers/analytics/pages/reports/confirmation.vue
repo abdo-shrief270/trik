@@ -30,10 +30,10 @@ const kpis = computed<ReportKpi[]>(() => {
   const was = report.pending.value ? null : earlier.data.value?.data // never a new period beside the last one
   const decided = (x?: Report['totals']) => (x ? x.confirmed + x.cancelled : 0)
   return [
-    { id: 'rate', label: t('confirmationReport.rate'), value: pct(r.confirmation_rate), hint: t('confirmationReport.rateOf', { c: num(r.totals.confirmed), n: num(r.totals.confirmed + r.totals.cancelled) }), delta: points(pointsDelta(r.confirmation_rate, was?.confirmation_rate, false, [decided(r.totals), decided(was?.totals)])) },
+    { id: 'rate', label: t('confirmationReport.rate'), value: pct(r.confirmation_rate), hint: t('confirmationReport.rateOf', { c: num(r.totals.confirmed), n: num(r.totals.confirmed + r.totals.cancelled) }, r.totals.confirmed + r.totals.cancelled), delta: points(pointsDelta(r.confirmation_rate, was?.confirmation_rate, false, [decided(r.totals), decided(was?.totals)])) },
     { id: 'median', label: t('confirmationReport.median'), value: minutes(r.time_to_confirm.median_minutes), hint: t('confirmationReport.p90', { v: minutes(r.time_to_confirm.p90_minutes) }) },
     { id: 'hour', label: t('confirmationReport.withinHour'), value: pct(r.time_to_confirm.within_hour_share), hint: t('confirmationReport.ofTimed'), delta: points(pointsDelta(r.time_to_confirm.within_hour_share, was?.time_to_confirm.within_hour_share, false, [r.totals.confirmed, was?.totals.confirmed ?? 0])) },
-    { id: 'open', label: t('confirmationReport.open'), value: r.totals.open, ...(enabled('orders') && can('orders.orders.view') ? { link: { to: '/confirmations', label: t('confirmationReport.openBoard') } } : { hint: t('confirmationReport.placed', { n: num(r.totals.placed) }) }) },
+    { id: 'open', label: t('confirmationReport.open'), value: r.totals.open, ...(enabled('orders') && can('orders.orders.view') ? { link: { to: '/confirmations', label: t('confirmationReport.openBoard') } } : { hint: t('confirmationReport.placed', { n: num(r.totals.placed) }, r.totals.placed) }) },
   ]
 })
 const confirmed = computed(() => Object.values(data.value?.by_channel ?? {}).reduce((a, b) => a + b, 0))

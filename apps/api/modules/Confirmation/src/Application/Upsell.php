@@ -8,7 +8,6 @@ use App\Http\Middleware\EnsureFeatureEnabled;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
-use Modules\Addresses\Domain\Currency;
 use Modules\Confirmation\Domain\ReplyAction;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationRun;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationSettings;
@@ -24,6 +23,7 @@ use Modules\WhatsApp\Domain\Messages\ButtonsMessage;
 use Modules\WhatsApp\Domain\Messages\OutgoingMessage;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\Workspaces\Application\WorkspaceLocale;
 use Throwable;
 
 /**
@@ -68,7 +68,7 @@ final class Upsell
         }
         $language = $settings->customerLanguage();
         $price = (int) ($offer['price'] ?? 0);
-        $body = trans('confirmation::upsell.offer', ['title' => $offer['title'], 'price' => self::money($price, $order->currency)], $language);
+        $body = trans('confirmation::upsell.offer', ['title' => $offer['title'], 'price' => WorkspaceLocale::money($price, $order->currency, $language)], $language);
         $buttons = [
             ReplyAction::UpsellAdd->payload($run->id) => trans('confirmation::upsell.add', [], $language),
             ReplyAction::UpsellNo->payload($run->id) => trans('confirmation::upsell.no', [], $language),
@@ -131,10 +131,5 @@ final class Upsell
 
             return null;
         }
-    }
-
-    private static function money(int $minor, string $currency): string
-    {
-        return Currency::major($minor, $currency).' '.($currency === 'EGP' ? 'ج.م' : $currency);
     }
 }

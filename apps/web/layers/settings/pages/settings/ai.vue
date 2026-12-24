@@ -122,7 +122,7 @@ const sections = computed(() => (agent.value
         <SettingsRow :label="t('ai.usage.budget')" :hint="t('ai.usage.budgetHint')" auto><UiInput v-model="f.budget" class="w-full md:w-32" inputmode="decimal" dir="ltr" prefix="USD" :placeholder="String(AI_DEFAULT_BUDGET / 1_000_000)" :label="t('ai.usage.budget')" hide-label :error="errors.budget ? t('ai.errors.budget') : undefined" :disabled="off" /></SettingsRow>
         <UiTable v-if="usageRows.length" class="border-0" :caption="t('ai.usage.title')" :columns="usageColumns" :rows="usageRows">
           <template #cell-feature="{ row }">{{ t(`ai.usage.features.${row.feature}`) }}</template>
-          <template #cell-calls="{ row }">{{ formatNumber(row.calls ?? 0, locale) }}<template v-if="row.audio_seconds"> · {{ t('ai.usage.minutes', { n: formatNumber(Math.ceil(row.audio_seconds / 60), locale) }) }}</template></template>
+          <template #cell-calls="{ row }">{{ formatNumber(row.calls ?? 0, locale) }}<template v-if="row.audio_seconds"> · {{ t('ai.usage.minutes', { n: formatNumber(Math.ceil(row.audio_seconds / 60), locale) }, Math.ceil(row.audio_seconds / 60)) }}</template></template>
           <template #cell-cost="{ row }"><bdi>{{ usd(row.cost_micros) }}</bdi></template>
         </UiTable>
       </SettingsCard>

@@ -75,6 +75,13 @@ return [
             'not_you' => '**Not you?** Choose a new password right away with "Forgot password" on the sign-in page, then tell Trik support on WhatsApp.',
             'action' => 'Review signed-in devices',
         ],
+        'password_reset' => [
+            'subject' => 'Your Trik password was reset',
+            'title' => 'Your password was reset',
+            'line' => 'A new password was chosen with the link of a "Forgot password" email, and every device was signed out of your Trik account.',
+            'not_you' => '**Not you?** Someone may be reading your email. Change your email\'s password first, then choose a new one here with "Forgot password", and tell Trik support on WhatsApp.',
+            'action' => 'Open security settings',
+        ],
         'email_change_requested' => [
             'subject' => 'Someone asked to change the email on your Trik account',
             'title' => 'A new email was asked for',

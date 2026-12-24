@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { riskLevel } from '../../../inbox/utils/inbox'
 import type { components } from '~/types/api'
 import { callReasons, isCallReason } from '../../utils/board'
 import { useGovernorates } from '../../composables/useBoard'
@@ -20,6 +21,7 @@ const session = useSessionStore()
 const { can, loaded: permsLoaded } = usePermissions()
 const { optIn, pending: featuresPending } = useFeatures()
 const governorates = useGovernorates()
+const riskLine = useRiskBands()
 useHead({ title: () => `${t('calls.title')} · ${t('brand.name')}` })
 
 const scope = ref<'due' | 'all' | 'mine'>('due')
@@ -284,7 +286,7 @@ const asideOpen = ref(false)
             <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
               <NuxtLink :to="`/orders/${current.order?.id}`" class="font-semibold text-indigo hover:underline" dir="ltr">#{{ orderNo(current.order?.number ?? '') }}</NuxtLink>
               <UiChip :tone="reasonTone(current)">{{ reasonText(current) }}</UiChip>
-              <UiChip v-if="current.order?.risk_score != null" :tone="current.order.risk_score >= 60 ? 'bad' : current.order.risk_score >= 40 ? 'warn' : 'mute'">{{ t('calls.risk', { n: current.order.risk_score }) }}</UiChip>
+              <UiChip v-if="current.order?.risk_score != null" :tone="({ high: 'bad', medium: 'warn', low: 'mute' } as const)[riskLevel(current.order.risk_score, riskLine)]">{{ t('calls.risk', { n: current.order.risk_score }) }}</UiChip>
               <UiChip v-if="governorates.nameOf(current.order?.governorate)" tone="out">{{ governorates.nameOf(current.order?.governorate) }}</UiChip>
               <span class="ms-auto text-caption text-muted">{{ t('order.cod') }} <bdi class="font-semibold text-ink">{{ money(current.order?.cod_amount) }}</bdi></span>
             </p>
@@ -328,7 +330,7 @@ const asideOpen = ref(false)
 
         <div v-else class="m-auto flex max-w-sm flex-col items-center gap-3 px-gutter py-10 text-center">
           <UiSegmented v-model="scope" class="desk:hidden" :label="t('calls.queue')" :options="scopes" size="sm" />
-          <p class="text-body text-muted">{{ data.due ? t('calls.waiting', { n: data.due }) : t('calls.none') }}</p>
+          <p class="text-body text-muted">{{ data.due ? t('calls.waiting', { n: data.due }, data.due) : t('calls.none') }}</p>
           <UiButton size="lg" class="max-sm:w-full" :disabled="!data.due" :loading="busy === 'next'" @click="next"><UiIcon name="call" :size="18" />{{ t('calls.next') }}</UiButton>
         </div>
       </section>

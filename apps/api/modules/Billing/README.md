@@ -171,7 +171,8 @@ trialing ──plan chosen, trial ends, paid──▶ active ──renewal fails
   workspace is created (or at its first billing read for an older workspace). Reminders at 3 days and 1 day before
   the end (once each), and an email when it ends.
 - **Choosing a plan** during the trial records it; the first term starts when the trial ends: charged to the saved
-  method, or the invoice waits (past_due, `invoice_due` email). `start_now` ends the trial at once with a checkout.
+  method, or the invoice waits (past_due, `invoice_due` email). `start_now` ends the trial at once with a checkout;
+  leaving that checkout keeps the trial, the plan chosen last is billed at its end, and a code typed there is used on that bill.
 - **Expired / limited:** the least harmful end state. Orders keep coming in and being confirmed, scheduled and running
   campaigns carry on, the app shows a banner (`access.state = limited`, `access.reason`), and **new campaigns** are
   refused with 402 `billing-required` (`reason`: `trial_ended`, `payment_overdue`, `cancelled`). The gate is

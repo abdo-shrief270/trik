@@ -48,8 +48,8 @@ const kpis = computed<ReportKpi[]>(() => {
   const r = own.value ? me.value : null
   if (r) {
     return [
-      { id: 'handled', label: t('reports.agents.handled'), value: r.conversations_handled, hint: t('reports.agents.messages', { n: num(r.messages_sent) }) },
-      { id: 'first', label: t('reports.agents.firstResponse'), value: time(r.first_response_median_seconds), hint: t('reports.agents.firstHint', { n: num(r.first_responses) }) },
+      { id: 'handled', label: t('reports.agents.handled'), value: r.conversations_handled, hint: t('reports.agents.messages', { n: num(r.messages_sent) }, r.messages_sent) },
+      { id: 'first', label: t('reports.agents.firstResponse'), value: time(r.first_response_median_seconds), hint: t('reports.agents.firstHint', { n: num(r.first_responses) }, r.first_responses) },
       { id: 'resolved', label: t('reports.agents.resolved'), value: r.resolved, hint: t('reports.agents.resolutionHint', { v: time(r.resolution_median_seconds) }) },
       { id: 'confirmations', label: t('reports.agents.confirmations'), value: r.confirmations, hint: money(r.confirmed_revenue_minor) },
     ]
@@ -57,8 +57,8 @@ const kpis = computed<ReportKpi[]>(() => {
   const first = times.data.value?.data.first_response
   const missed = sum((a) => a.targets_missed)
   return [
-    { id: 'handled', label: t('reports.agents.handled'), value: sum((a) => a.conversations_handled), hint: t('reports.agents.messagesTeam', { n: num(sum((a) => a.messages_sent)) }) },
-    ...(!team.value && first?.average_seconds != null ? [{ id: 'first', label: t('responseTimes.firstResponse'), value: time(first.average_seconds), hint: t('reports.agents.firstHint', { n: num(first.count) }) }] : [{ id: 'resolved', label: t('reports.agents.resolved'), value: sum((a) => a.resolved) }]),
+    { id: 'handled', label: t('reports.agents.handled'), value: sum((a) => a.conversations_handled), hint: t('reports.agents.messagesTeam', { n: num(sum((a) => a.messages_sent)) }, sum((a) => a.messages_sent)) },
+    ...(!team.value && first?.average_seconds != null ? [{ id: 'first', label: t('responseTimes.firstResponse'), value: time(first.average_seconds), hint: t('reports.agents.firstHint', { n: num(first.count) }, first.count ?? 0) }] : [{ id: 'resolved', label: t('reports.agents.resolved'), value: sum((a) => a.resolved) }]),
     { id: 'missed', label: t('reports.agents.missed'), value: lateCount(missed) ?? '–', tone: missed ? 'warning' : 'default', hint: t(!missed && hasTarget.value === false ? 'reports.agents.noTarget' : 'reports.agents.missedHint') },
     { id: 'confirmations', label: t('reports.agents.confirmedByTeam'), value: sum((a) => a.confirmations), hint: revenue.value === null ? undefined : money(revenue.value) },
   ]
@@ -83,7 +83,7 @@ const columns = computed(() => [
 ])
 interface Line { id: string; name: string; role: string; handled: string; messages: string; first: string; firsts: string; resolved: string; resolution: string; missed: number; late: boolean; confirmations: string; revenue: string }
 const lines = computed<Line[]>(() => agents.value.map((a) => ({
-  id: a.user_id, name: nameOf(a), role: roleOf(a.user_id), handled: num(a.conversations_handled), messages: t('reports.agents.messages', { n: num(a.messages_sent) }), first: time(a.first_response_median_seconds), firsts: t('reports.agents.firstHint', { n: num(a.first_responses) }),
+  id: a.user_id, name: nameOf(a), role: roleOf(a.user_id), handled: num(a.conversations_handled), messages: t('reports.agents.messages', { n: num(a.messages_sent) }, a.messages_sent), first: time(a.first_response_median_seconds), firsts: t('reports.agents.firstHint', { n: num(a.first_responses) }, a.first_responses),
   resolved: num(a.resolved), resolution: a.resolution_median_seconds === null ? '' : t('reports.agents.resolutionHint', { v: time(a.resolution_median_seconds) }), missed: a.targets_missed, late: isLate(a),
   confirmations: num(a.confirmations), revenue: a.confirmed_revenue_minor === null ? '' : money(a.confirmed_revenue_minor),
 })))
@@ -117,7 +117,7 @@ const card = (r: Line) => [
             <ReportKpis :items="kpis" :label="t('reports.agents.title')">
               <template #help-first><UiHelp :title="t('reports.agents.firstResponse')" :text="t('reports.agents.medianHelp')" :href="helpUrl('reports-agents', locale)" /></template>
             </ReportKpis>
-            <UiAlert v-if="me.targets_missed > 0" tone="warning">{{ t('reports.agents.own.missed', { n: num(me.targets_missed) }) }}</UiAlert>
+            <UiAlert v-if="me.targets_missed > 0" tone="warning">{{ t('reports.agents.own.missed', { n: num(me.targets_missed) }, me.targets_missed) }}</UiAlert>
           </template>
         </div>
 

@@ -211,11 +211,19 @@ it('pages the campaigns report, and the CSV has every campaign', function (): vo
     $rows = array_map(fn (int $i): array => ['id' => (string) Str::uuid7(), 'workspace_id' => $this->ws, 'name' => "C{$i}", 'number_id' => $number, 'template_name' => 't',
         'template_language' => 'ar', 'template_category' => 'marketing', 'status' => 'completed', 'started_at' => now()->subDays(2)->subMinutes(intdiv($i, 2))], range(1, 130));
     inWs($this->ws, fn () => DB::table('campaigns_campaigns')->insert($rows));
+    // numbers on the newest and on the oldest campaign: the first page and the second one
+    foreach ([[$rows[0]['id'], 5, 1_000], [$rows[129]['id'], 7, 20_000]] as [$id, $read, $micros]) {
+        inWs($this->ws, function () use ($id, $number, $read, $micros): void {
+            DB::table('whatsapp_broadcast_stats')->insert(['broadcast_id' => $id, 'workspace_id' => $this->ws, 'number_id' => $number, 'sent' => 1, 'delivered' => 2, 'read' => $read, 'failed' => 1, 'updated_at' => now()]);
+            DB::table('message_costs_broadcasts')->insert(['broadcast_id' => $id, 'workspace_id' => $this->ws, 'billable' => 2, 'free' => 1, 'cost_micros' => $micros, 'updated_at' => now()]);
+        });
+    }
     $h = $this->owner['headers'];
 
-    $first = inboxAs($h)->getJson('/v1/analytics/campaigns')->assertOk()->assertJsonCount(100, 'data')->assertJsonPath('meta.per_page', 100);
+    $first = inboxAs($h)->getJson('/v1/analytics/campaigns')->assertOk()->assertJsonCount(100, 'data')->assertJsonPath('meta.per_page', 100)
+        ->assertJsonPath('meta.totals', ['campaigns' => 130, 'sent' => 18, 'delivered' => 16, 'read' => 12, 'failed' => 2, 'cost_micros' => 21_000, 'billable' => 4, 'free' => 2]);
     $next = (string) $first->json('meta.next_cursor');
-    $second = inboxAs($h)->getJson('/v1/analytics/campaigns?cursor='.urlencode($next))->assertOk()->assertJsonCount(30, 'data')->assertJsonPath('meta.next_cursor', null);
+    $second = inboxAs($h)->getJson('/v1/analytics/campaigns?cursor='.urlencode($next))->assertOk()->assertJsonCount(30, 'data')->assertJsonPath('meta.next_cursor', null)->assertJsonMissingPath('meta.totals');
     expect(collect([...$first->json('data'), ...$second->json('data')])->pluck('name')->unique())->toHaveCount(130);
     inboxAs($h)->getJson('/v1/analytics/campaigns?per_page=10')->assertOk()->assertJsonCount(10, 'data');
     inboxAs($h)->getJson('/v1/analytics/campaigns?cursor=nope')->assertStatus(400)->assertJsonPath('code', 'invalid-cursor');

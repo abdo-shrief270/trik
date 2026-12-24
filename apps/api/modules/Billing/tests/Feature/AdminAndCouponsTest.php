@@ -59,6 +59,30 @@ it('takes a partner code off the plan price for as many invoices as it says, onc
     billPost($other['headers'], '/v1/billing/subscription', ['plan' => 'starter', 'coupon' => 'NOPE'])->assertJsonPath('reason', 'unknown');
 });
 
+it('keeps a once code for the bill when the checkout it was typed at is left', function (bool $again): void {
+    couponCreate($this->hq, ['code' => 'HALF', 'kind' => 'percent', 'value' => 50, 'duration' => 'once'])->assertCreated();
+    $choose = fn () => billPost($this->h, '/v1/billing/subscription', ['plan' => 'starter', 'coupon' => 'half', 'start_now' => true])->assertOk()->json('data');
+    $left = $choose();
+    if ($again) { // back to the page, the same code typed again
+        $left = $choose();
+        expect($left['invoice'])->toMatchArray(['discount' => 24_950, 'total' => 24_950]);
+    }
+    $this->travel(14)->days();
+    $this->travel(1)->minutes();
+    billCycle($this->ws);
+    $bills = array_values(array_filter(inboxAs($this->h)->getJson('/v1/billing/invoices')->json('data'), fn (array $i): bool => $i['status'] !== 'void'));
+    expect($bills)->toHaveCount(1)->and($bills[0])->toMatchArray(['kind' => 'subscription', 'plan' => 'starter', 'discount' => 24_950, 'total' => 24_950]);
+    // used once: the next one is at the full price
+    expect(inboxAs($this->h)->getJson('/v1/billing/subscription')->json('data.coupon'))->toBeNull();
+    billPost($this->h, '/v1/billing/subscription', ['plan' => 'pro', 'coupon' => 'HALF'])->assertStatus(409); // past due: nothing to choose
+})->with(['left once' => [false], 'came back and left again' => [true]]);
+
+it('does not carry a code to a plan it is not for', function (): void {
+    couponCreate($this->hq, ['code' => 'STARTERS', 'kind' => 'percent', 'value' => 50, 'duration' => 'once', 'plans' => ['starter']])->assertCreated();
+    billPost($this->h, '/v1/billing/subscription', ['plan' => 'starter', 'coupon' => 'STARTERS', 'start_now' => true])->assertOk();
+    billPost($this->h, '/v1/billing/subscription', ['plan' => 'pro', 'start_now' => true])->assertOk()->assertJsonPath('data.invoice.discount', 0);
+});
+
 it('refuses expired, stopped, wrong-plan and reused codes', function (): void {
     couponCreate($this->hq, ['code' => 'SOON', 'kind' => 'fixed', 'value' => 1000, 'duration' => 'once', 'expires_at' => now()->addDay()->toIso8601String()])->assertCreated();
     $pro = couponCreate($this->hq, ['code' => 'PROONLY', 'kind' => 'percent', 'value' => 10, 'duration' => 'forever', 'plans' => ['pro']])->assertCreated()->json('data');

@@ -120,7 +120,7 @@ const left = computed(() => webchatCharactersLeft(draft.value))
 const hint = computed(() => {
   if (problem.value === 'too-long') return { bad: true, text: t('webchat.tooLong', { max: formatNumber(WEBCHAT_MAX_TEXT, lang.value), over: formatNumber(webchatTextLength(draft.value) - WEBCHAT_MAX_TEXT, lang.value) }) }
   if (problem.value === 'too-many-links') return { bad: true, text: t('webchat.tooManyLinks', { max: formatNumber(WEBCHAT_MAX_LINKS, lang.value) }) }
-  if (left.value !== null) return { bad: false, text: t('webchat.left', { n: formatNumber(left.value, lang.value) }) }
+  if (left.value !== null) return { bad: false, text: t('webchat.left', { n: formatNumber(left.value, lang.value) }, left.value) }
   return null
 })
 const canSend = computed(() => chat.status.value === 'ready' && problem.value === null && chat.online.value && waitLeft.value === 0)

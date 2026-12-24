@@ -9,6 +9,7 @@ use App\Support\Features\Features;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Modules\Campaigns\Application\CampaignDirectory;
+use Modules\Contacts\Application\Events\TaskReminded;
 use Modules\Inbox\Application\ConversationReader;
 use Modules\Inbox\Application\Events\AssignedCustomersWrote;
 use Modules\Inbox\Application\Events\ConversationAssigned;
@@ -34,6 +35,7 @@ use Modules\WhatsApp\Application\Events\TemplatesApproved;
  *    a person told about one of order_needs_call and customer_replied isn't told about the other for the same customer
  *    within a few minutes (SameCustomer);
  *  - template_approved: WhatsApp's TemplatesApproved, to whoever made the template (after commit);
+ *  - task_due: Contacts' TaskReminded, a follow-up task's reminder time came: to its owner (after commit);
  *  - campaign_finished: a campaign completed or failed (the `campaign.*` integration event), to whoever made it.
  */
 final class Listeners
@@ -120,6 +122,11 @@ final class Listeners
 
             return array_sum($told);
         });
+    }
+
+    public function taskReminded(TaskReminded $e): void
+    {
+        $this->safely($e->workspaceId, fn (): int => $this->notifier->notify(NotificationEvent::TASK_DUE, [$e->ownerId], ['task', $e->taskId], null));
     }
 
     public function integrationEvent(IntegrationEvent $e): void

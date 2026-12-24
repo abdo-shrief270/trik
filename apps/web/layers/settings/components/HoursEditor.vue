@@ -28,7 +28,7 @@ async function copyToAll(d: Weekday) {
   const changed = copyChanges(week.value, d)
   if (!changed) return
   const day = t(`teamHours.days.${d}`)
-  if (!(await confirm({ title: t('teamHours.hours.copyConfirm.title', { day }), body: t(week.value[d].length ? 'teamHours.hours.copyConfirm.body' : 'teamHours.hours.copyConfirm.bodyClosed', { day, n: formatNumber(changed, locale.value) }), confirmLabel: t('teamHours.hours.copyConfirm.yes') }))) return
+  if (!(await confirm({ title: t('teamHours.hours.copyConfirm.title', { day }), body: t(week.value[d].length ? 'teamHours.hours.copyConfirm.body' : 'teamHours.hours.copyConfirm.bodyClosed', { day, n: formatNumber(changed, locale.value) }, changed), confirmLabel: t('teamHours.hours.copyConfirm.yes') }))) return
   week.value = copyDay(week.value, d)
 }
 function setOpen(d: Weekday, open: boolean) {

@@ -53,6 +53,9 @@ export function templateState(statuses: string[]): StepState {
   return 'todo'
 }
 
+/** The store step: a shop that said it has no store has nothing left to do here. */
+export const storeState = (state: StepState | undefined, withoutStore: boolean | undefined): StepState => (withoutStore && state === 'todo' ? 'done' : state ?? 'unknown')
+
 /**
  * The setup step an empty screen should point at: the first of `needs` (in setup order) that is still to do, or
  * waiting on Meta. Null when they are all done, or their state is unknown (still loading, no access): the screen

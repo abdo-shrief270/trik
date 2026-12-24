@@ -13,6 +13,8 @@ const TOKEN_KEY = 'trik.admin.token'
 export function useAdminSession() {
   const token = useState<string | null>('admin-token', () => (import.meta.client ? sessionStorage.getItem(TOKEN_KEY) : null))
   const staff = useState<Staff | null>('admin-staff', () => null)
+  /** GET /admin/me got no answer about the session (rate limited, no network, the API restarting): app.vue says so, and the session stays. */
+  const unavailable = useState<ApiProblem | null>('admin-unavailable', () => null)
 
   function set(t: string, s: Staff) {
     token.value = t
@@ -23,6 +25,7 @@ export function useAdminSession() {
   function clear() {
     token.value = null
     staff.value = null
+    unavailable.value = null
     useStepUp().mark(new Date(0).toISOString()) // the next session starts with its own code
     sessionStorage.removeItem(TOKEN_KEY)
     // what was looked at stays with whoever looked: the next person in this tab starts clean
@@ -31,9 +34,19 @@ export function useAdminSession() {
     useState('desk-q').value = ''
   }
 
+  /** Who is signed in. Only the API saying so ends a session (adminCall clears it then); anything else is kept for another try. */
+  async function load() {
+    try {
+      staff.value = (await adminCall(() => useAdminApi().GET('/admin/me'))).data
+      unavailable.value = null
+    } catch (e) {
+      if (token.value) unavailable.value = e instanceof ApiError ? e.problem : { status: 0, code: 'network' }
+    }
+  }
+
   const can = (permission: string) => hasPermission(staff.value?.permissions, permission)
 
-  return { token, staff, set, clear, can }
+  return { token, staff, unavailable, set, clear, load, can }
 }
 
 /** How long a fresh code counts (the API's `platform.step-up`): signing in and stepping up both start it. */

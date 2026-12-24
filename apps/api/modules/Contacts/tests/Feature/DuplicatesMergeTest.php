@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Support\Realtime\Realtime;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -69,6 +70,24 @@ it('finds duplicates by national number, email and name', function (): void {
     $other = ownerWithWorkspace('Other');
     inboxAs($other['headers'])->postJson("/v1/crm/duplicates/{$pairs[0]['id']}/dismiss")->assertNotFound();
     inboxAs($other['headers'])->getJson("/v1/contacts/{$this->target}/duplicates")->assertNotFound();
+});
+
+it('looks every night in the workspaces whose customers changed since their last scan', function (): void {
+    $due = fn (): array => app(Duplicates::class)->due(DB::connection()); // the shard's owner connection can't see the test's rows
+    expect(inWs($this->ws, $due))->toContain($this->ws);
+
+    inWs($this->ws, fn () => app(Duplicates::class)->scan());
+    // the database's clock stands still inside the test's transaction: the scan happened after the customers came
+    inWs($this->ws, fn () => DB::table('contacts_duplicate_scans')->update(['scanned_at' => now()->addMinutes(11)]));
+    expect(inWs($this->ws, $due))->not->toContain($this->ws); // nothing new
+
+    $this->travel(1)->hours();
+    inWs($this->ws, fn () => DB::table('contacts_contacts')->where('id', $this->source)->update(['updated_at' => now()]));
+    expect(inWs($this->ws, $due))->toContain($this->ws);
+
+    $this->artisan('contacts:scan-duplicates')->assertSuccessful();
+    $nightly = collect(app(Schedule::class)->events())->first(fn ($e): bool => str_contains((string) $e->command, 'contacts:scan-duplicates'));
+    expect($nightly?->expression)->toBe('10 2 * * *');
 });
 
 it('merges two customers and their conversations, keeps the history and undoes it', function (): void {

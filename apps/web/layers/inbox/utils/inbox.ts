@@ -50,7 +50,12 @@ export function messageView(type: string, content: Content): MessageView {
     const buttons = ((obj(interactive.action)?.buttons as unknown[]) ?? [])
       .map((b) => str(obj(obj(b)?.reply)?.title))
       .filter((t): t is string => !!t)
-    return { ...base, kind: 'buttons', text: body, buttons }
+    // a list (products to choose from): its rows
+    const rows = ((obj(interactive.action)?.sections as unknown[]) ?? [])
+      .flatMap((s) => (obj(s)?.rows as unknown[]) ?? [])
+      .map((r) => str(obj(r)?.title))
+      .filter((t): t is string => !!t)
+    return { ...base, kind: 'buttons', text: body, buttons: buttons.length ? buttons : rows }
   }
 
   // Inbound parsed fields (and plain outbound text)
@@ -117,9 +122,16 @@ export function orderTone(status: string): Tone {
   }
 }
 
-/** The risk bands: relative to the seller's own limit where `bands` says it (GET /confirmation/summary), else high 60+, medium 40–59, low below 40. */
+/** The bands of the seller's own limit, as the API cuts them (Orders\Domain\RiskBand): high from the limit, medium in the 20 points below. */
+export const riskBands = (limit: number) => ({ high_from: limit, medium_from: Math.max(0, limit - 20) })
+
+/**
+ * The risk band of a score: by the seller's bands where the page has them (GET /confirmation/summary, or `riskBands` of
+ * an order's `threshold`), else by the limit a shop starts with (70). One rule, so an order never reads "Medium" beside a list that calls it low.
+ */
 export function riskLevel(score: number, bands?: { high_from: number; medium_from: number } | null): 'high' | 'medium' | 'low' {
-  return score >= (bands?.high_from ?? 60) ? 'high' : score >= (bands?.medium_from ?? 40) ? 'medium' : 'low'
+  const { high_from, medium_from } = bands ?? riskBands(70)
+  return score >= high_from ? 'high' : score >= medium_from ? 'medium' : 'low'
 }
 
 interface Sortable { id?: string; last_message?: { at?: string }; response?: { awaiting_since?: string | null } }

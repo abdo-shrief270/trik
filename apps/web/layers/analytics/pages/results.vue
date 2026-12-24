@@ -41,7 +41,7 @@ const tiles = computed(() => METRICS.map((m) => {
     after: pct(rate(data.value?.after, m.id), locale.value),
     before: pct(rate(data.value?.baseline, m.id), locale.value),
     change: c,
-    of: t(`results.of.${m.id}`, { n: num(n), total: num(total) }),
+    of: t(`results.of.${m.id}`, { n: num(n), total: num(total) }, total),
     was: t('results.wasBefore', { n: num(wasN), total: num(wasTotal) }),
   }
 }))
@@ -138,7 +138,7 @@ async function downloadWeekly() {
             <p class="flex min-w-0 flex-1 basis-64 items-start gap-3">
               <template v-if="data.live_at">
                 <UiIcon name="check" :size="16" class="mt-0.5 shrink-0 text-success" />
-                <span><b class="font-semibold">{{ t('results.liveOn', { date: formatDate(data.live_at, locale, locale === 'ar' ? 'long' : 'medium', data.timezone) }) }}</b><span class="text-muted"> · {{ data.live_at_source === 'set' ? t('results.liveSet') : t('results.liveFirst') }} · {{ t('results.baselineDays', { n: data.baseline_days }) }}</span></span>
+                <span><b class="font-semibold">{{ t('results.liveOn', { date: formatDate(data.live_at, locale, locale === 'ar' ? 'long' : 'medium', data.timezone) }) }}</b><span class="text-muted"> · {{ data.live_at_source === 'set' ? t('results.liveSet') : t('results.liveFirst') }} · {{ t('results.baselineDays', { n: data.baseline_days }, data.baseline_days) }}</span></span>
               </template>
               <template v-else>{{ t('results.notLive') }}</template>
             </p>
@@ -149,7 +149,7 @@ async function downloadWeekly() {
           </div>
           <form v-else class="flex flex-wrap items-end gap-3" @submit.prevent="saveLive()">
             <UiDateField v-model="liveDate" class="max-sm:w-full" :label="t('results.liveDate')" required :max="today" />
-            <UiSelect v-model="baselineDays" class="max-sm:w-full" :label="t('results.baselineLabel')" :options="[30, 60, 90, 120, 180].map((d) => ({ value: String(d), label: t('results.days', { n: d }) }))" />
+            <UiSelect v-model="baselineDays" class="max-sm:w-full" :label="t('results.baselineLabel')" :options="[30, 60, 90, 120, 180].map((d) => ({ value: String(d), label: t('results.days', { n: d }, d) }))" />
             <div class="flex flex-wrap gap-2">
               <UiButton type="submit" :loading="saving">{{ t('results.save') }}</UiButton>
               <UiButton variant="ghost" :disabled="saving" @click="saveLive(true)">{{ t('results.useFirst') }}</UiButton>

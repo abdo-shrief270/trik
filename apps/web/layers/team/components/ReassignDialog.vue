@@ -41,7 +41,7 @@ async function save() {
   }
   busy.value = false
   if (failure) toast.error(done ? `${t('reports.live.movedSome', { n: num(done), all: num(props.conversations.length) })} ${failure}` : failure)
-  else toast.success(t(done === 1 ? 'reports.live.moved' : 'reports.live.movedAll', { n: num(done) }))
+  else toast.success(t(done === 1 ? 'reports.live.moved' : 'reports.live.movedAll', { n: num(done) }, done))
   open.value = false
   if (done || taken) emit('moved') // the list is not what it was
 }
@@ -54,7 +54,7 @@ async function save() {
       <label v-for="c in [...choices, { id: QUEUE, name: t('reports.live.backToQueue'), status: '', load: '' }]" :key="c.id" class="flex min-h-11 cursor-pointer items-center gap-3 rounded-control border px-3 py-1.5 has-focus-visible:outline-2 has-focus-visible:outline-indigo" :class="to === c.id ? 'border-indigo bg-surface-selected' : 'border-line hover:bg-surface-hover'">
         <input v-model="to" type="radio" name="reassign-to" :value="c.id" class="accent-indigo">
         <span class="min-w-0 flex-1 truncate font-medium"><bdi>{{ c.name }}</bdi></span>
-        <span v-if="c.status" class="text-caption text-muted">{{ t(`agentStatus.${c.status}`, c.status) }} · {{ t('reports.live.chats', { v: c.load }) }}</span>
+        <span v-if="c.status" class="text-caption text-muted">{{ t(`agentStatus.${c.status}`, c.status) }} · {{ t('reports.live.chats', { v: c.load }, c.load) }}</span>
       </label>
     </fieldset>
     <template #footer><UiButton variant="ghost" :disabled="busy" @click="open = false">{{ t('ui.cancel') }}</UiButton><UiButton :disabled="!to" :loading="busy" @click="save">{{ t('reports.live.reassign') }}</UiButton></template>

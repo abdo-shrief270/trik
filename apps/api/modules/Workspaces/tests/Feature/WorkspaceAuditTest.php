@@ -89,6 +89,9 @@ it('has a label for every action the code writes to the workspace log', function
         $code = $file->getContents();
         // ->workspace($ws, 'member.left', …) and the two-way choices ('member.left' : 'member.removed')
         preg_match_all("/->workspace\\([^;]*?'([a-z_]+\\.[a-z_]+)'(?:\\s*:\\s*'([a-z_]+\\.[a-z_]+)')?/s", $code, $m);
+        // ->audit('contacts.contact_blocked', …) and ->audited('orders.export_requested', …): a module's own helper
+        preg_match_all("/->audit(?:ed)?\\('([a-z_]+\\.[a-z_]+)'/", $code, $helper);
+        $written = [...$written, ...$helper[1]];
         // ('orders.bulk_'.$action is completed below)
         $written = [...$written, ...array_filter([...$m[1], ...$m[2]], fn (string $a): bool => $a !== '' && ! str_ends_with($a, '_'))];
         // campaign.<action> (CampaignLifecycle) and orders.bulk_<action> (the board's bulk actions)
@@ -97,11 +100,11 @@ it('has a label for every action the code writes to the workspace log', function
             $written = [...$written, ...array_map(fn (string $a): string => 'campaign.'.$a, $c[1])];
         }
     }
-    foreach (['confirm', 'cancel', 'remind'] as $bulk) {
+    foreach (['confirm', 'cancel', 'remind', 'call'] as $bulk) {
         $written[] = 'orders.bulk_'.$bulk;
     }
 
     $written = array_values(array_unique($written));
-    expect($written)->toContain('campaign.started', 'campaign.failed', 'member.left', 'member.reinvited', 'support_access.granted')
+    expect($written)->toContain('campaign.started', 'campaign.failed', 'member.left', 'member.reinvited', 'support_access.granted', 'contacts.contact_blocked', 'orders.export_downloaded')
         ->and(array_values(array_filter($written, fn (string $a): bool => ! AuditActions::has($a))))->toBe([]);
 });

@@ -255,9 +255,8 @@ it('imports settlement sheets once, matches them to shipments, and feeds the sco
     $this->travel(2)->days();
     cpWebhook($account, $secret, [cpEvent($delivered[0], 'DELIVERED'), cpEvent($delivered[2], 'DELIVERED'), cpEvent($delivered[1], 'REFUSED')])->assertOk();
 
-    // the shop's day, as the scorecard counts it: between 22:00 and midnight UTC it is already tomorrow in Cairo
-    $settledOn = now('Africa/Cairo')->addDays(3)->format('Y-m-d');
-    $csv = "tracking_number,cod_collected,fees,settled_on\n{$delivered[0]},950.00,45.5,{$settledOn}\n{$delivered[2]},\"1,250.50\",50,{$settledOn}\nNOT-OURS,10,1,".now()->format('Y-m-d')."\n";
+    $day = fn (int $in): string => now('Africa/Cairo')->addDays($in)->format('Y-m-d'); // the shop's day: after 22:00 UTC it is already tomorrow there
+    $csv = "tracking_number,cod_collected,fees,settled_on\n{$delivered[0]},950.00,45.5,{$day(3)}\n{$delivered[2]},\"1,250.50\",50,{$day(3)}\nNOT-OURS,10,1,{$day(0)}\n";
     $import = fn (string $content, string $key = 'i') => inboxAs($this->owner['headers'])->post('/v1/couriers/settlements', [
         'account_id' => $account, 'file' => UploadedFile::fake()->createWithContent('settlement.csv', $content),
     ], ['Accept' => 'application/json']);

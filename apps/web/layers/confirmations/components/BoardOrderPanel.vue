@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { riskLevel } from '../../inbox/utils/inbox'
 import type { BoardOrder } from '../composables/useBoard'
 import { confirmBlock } from '../utils/board'
 import { canResendConfirmation } from '../../orders/utils/ops'
@@ -8,7 +9,7 @@ import { canResendConfirmation } from '../../orders/utils/ops'
  * shipping, and where its WhatsApp confirmation stands with the timeline. Confirm, resend and cancel stay at the
  * foot. From 1200 px it is the end panel; below that the same content is a drawer or a bottom sheet (UiFrame).
  */
-const props = defineProps<{ order: BoardOrder; canConfirm: boolean; canUpdate: boolean; canReply: boolean; canBook: boolean; busy: 'cancel' | 'resend' | null; playing: boolean; governorate: (code?: string | null) => string | null }>()
+const props = defineProps<{ order: BoardOrder; canConfirm: boolean; canUpdate: boolean; canReply: boolean; canBook: boolean; busy: 'cancel' | 'resend' | null; playing: boolean; governorate: (code?: string | null) => string | null; /** The shop's own risk line, as the board's rows use it. */ bands?: { high_from: number; medium_from: number } | null }>()
 const emit = defineEmits<{ close: []; confirm: [BoardOrder]; cancel: [BoardOrder]; resend: [BoardOrder]; changed: [BoardOrder] }>()
 const { t, locale } = useI18n()
 const when = useWhen()
@@ -45,7 +46,7 @@ function changed() {
       <UiTrikChip v-if="playing" playing />
       <OrderStatusChip v-else :status="order.status" />
       <OrderFlags :order="order" />
-      <UiChip v-if="order.risk_score !== null && order.risk_score !== undefined" :tone="order.risk_score >= 60 ? 'bad' : order.risk_score >= 40 ? 'warn' : 'mute'">{{ t('calls.risk', { n: order.risk_score }) }}</UiChip>
+      <UiChip v-if="order.risk_score !== null && order.risk_score !== undefined" :tone="({ high: 'bad', medium: 'warn', low: 'mute' } as const)[riskLevel(order.risk_score, bands)]">{{ t('calls.risk', { n: order.risk_score }) }}</UiChip>
       <bdi class="ms-auto font-semibold">{{ formatMoney(order.total, locale) }}</bdi>
     </div>
 

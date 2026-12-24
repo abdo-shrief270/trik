@@ -214,7 +214,7 @@ async function shipPicked() {
   rows.value = withBookings(rows.value, result.results)
   const booked = result.results?.filter((r) => r.status === 'booked' || r.status === 'existing').length ?? result.booked ?? 0
   const failed = result.failed ?? 0
-  if (result.status !== 'done') toast.info(t('orders.ship.running', { n: ids.length }))
+  if (result.status !== 'done') toast.info(t('orders.ship.running', { n: ids.length }, ids.length))
   else if (failed) toast.error(t('orders.ship.some', { booked, failed, why: whyFailed(result.results) }))
   else toast.success(t('orders.ship.done', { n: booked }, booked))
   await refreshQuietly()
@@ -242,7 +242,7 @@ const columns = computed<TableColumn[]>(() => [
   { id: 'customer', label: t('board.col.customer') },
   { id: 'city', label: t('orders.city') },
   { id: 'amount', label: t('orders.total'), numeric: true },
-  { id: 'payment', label: t('create.payment'), class: 'whitespace-nowrap' },
+  { id: 'payment', label: t('create.payment') },
   { id: 'status', label: t('orders.statusCol') },
   { id: 'courier', label: t('orders.courier') },
   ...(seesProfit.value ? [{ id: 'profit', label: t('orders.netProfit'), numeric: true }] : []),
@@ -342,10 +342,10 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
         <template #cell-placed="{ row: o }"><span class="text-muted">{{ when.cell(o.placed_at) }}</span><span class="block text-caption text-muted">{{ t(`board.source.${o.source ?? 'chat'}`) }}</span></template>
         <template #cell-customer="{ row: o }">
           <span class="flex items-center gap-2 stacked:justify-end">
-            <UiAvatar :id="o.contact_id" :name="o.customer?.name || '?'" size="xs" class="stacked:hidden" />
+            <UiAvatar :id="o.contact_id" :name="o.customer?.name || '?'" size="xs" class="max-2xl:hidden stacked:hidden" />
             <span class="min-w-0">
-              <span class="block font-medium"><bdi class="inline-block max-w-44 truncate align-bottom" :dir="o.customer?.name ? 'auto' : 'ltr'">{{ o.customer?.name || formatPhone(o.customer?.phone) }}</bdi></span>
-              <span class="block text-caption text-muted"><bdi class="inline-block max-w-40 truncate align-bottom">{{ summary(o).titles.join(locale === 'ar' ? '، ' : ', ') }}</bdi><template v-if="summary(o).more"> +{{ summary(o).more }}</template></span>
+              <span class="block font-medium"><bdi class="inline-block max-w-44 truncate align-bottom unstacked:max-w-36" :dir="o.customer?.name ? 'auto' : 'ltr'">{{ o.customer?.name || formatPhone(o.customer?.phone) }}</bdi></span>
+              <span class="block text-caption text-muted"><bdi class="inline-block max-w-40 truncate align-bottom unstacked:max-w-36">{{ summary(o).titles.join(locale === 'ar' ? '، ' : ', ') }}</bdi><template v-if="summary(o).more"> +{{ summary(o).more }}</template></span>
             </span>
           </span>
         </template>
@@ -361,7 +361,7 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
           </span>
         </template>
         <template #cell-courier="{ row: o }"><bdi :class="o.delivery?.courier ? '' : 'text-muted'">{{ o.delivery?.courier || '—' }}</bdi></template>
-        <template #cell-profit="{ row: o }"><NetProfit :profit="o.net_profit" /></template>
+        <template #cell-profit="{ row: o }"><NetProfit :profit="o.net_profit" below /></template>
 
         <template #error>
           <UiErrorState :message="t(problemMessageKey(error!.problem))" :request-id="error?.problem.requestId" :retrying="loading" support-to="/support" @retry="reload" />

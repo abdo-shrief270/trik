@@ -216,7 +216,7 @@ async function replay(ep: Endpoint, d: Delivery) {
             <div class="min-w-0">
               <p class="truncate font-mono text-caption" dir="ltr">{{ ep.url }}</p>
               <p class="mt-0.5 text-caption text-muted" dir="ltr">{{ ep.events.join(' · ') }}</p>
-              <p v-if="ep.consecutive_failures" class="mt-1 text-caption text-danger">{{ t('stores.dev.failing', { n: ep.consecutive_failures }) }}</p>
+              <p v-if="ep.consecutive_failures" class="mt-1 text-caption text-danger">{{ t('stores.dev.failing', { n: ep.consecutive_failures }, ep.consecutive_failures) }}</p>
             </div>
             <UiSwitch :model-value="ep.active" :label="t('stores.dev.active')" hide-label :disabled="!canManage" :loading="busy === `toggle:${ep.id}`" @update:model-value="(v: boolean) => toggle(ep, v)" />
           </div>

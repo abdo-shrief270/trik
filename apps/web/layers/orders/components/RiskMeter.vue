@@ -2,7 +2,7 @@
 import { riskLevel } from '../../inbox/utils/inbox'
 
 /** Refusal risk in a row: the score, a short bar and (with room) the level in words. Never colour alone. */
-const props = withDefaults(defineProps<{ score: number | null | undefined; words?: boolean; /** The seller's own bands (else 60 and 40). */ bands?: { high_from: number; medium_from: number } | null }>(), { words: false, bands: null })
+const props = withDefaults(defineProps<{ score: number | null | undefined; words?: boolean; /** The seller's own bands (else 70 and 50). */ bands?: { high_from: number; medium_from: number } | null }>(), { words: false, bands: null })
 const { t } = useI18n()
 const level = computed(() => (props.score === null || props.score === undefined ? null : riskLevel(props.score, props.bands)))
 const bar = { high: 'bg-danger', medium: 'bg-risk-medium', low: 'bg-success' } as const

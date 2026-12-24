@@ -178,7 +178,7 @@ const limitText = computed(() => {
   const l = limit.value
   if (typeof l?.limit !== 'number') return ''
   const args = { used: formatNumber(l.used ?? 0, locale.value), limit: formatNumber(l.limit, locale.value), plan: l.plan ?? '' }
-  return t(l.plan ? 'whatsapp.list.limitPlan' : 'whatsapp.list.limit', args)
+  return t(l.plan ? 'whatsapp.list.limitPlan' : 'whatsapp.list.limit', args, l.limit)
 })
 </script>
 
@@ -225,7 +225,7 @@ const limitText = computed(() => {
               <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-pill" :class="DOT[qualityTone(summaryOf(row)?.quality_rating)]" aria-hidden="true" />{{ t('whatsapp.health.qualityLabel') }}: {{ t(`whatsapp.health.quality.${qualityKey(summaryOf(row)?.quality_rating)}`) }}</span>
             </template>
             <template #phone-used="{ row }">
-              <span class="flex items-center justify-between gap-2">{{ t('settingsUi.whatsapp.used') }}<bdi class="font-medium text-ink">{{ typeof usageOf(row).limit === 'number' ? t('whatsapp.health.usedOf', { used: formatNumber(usageOf(row).used, locale), limit: formatNumber(usageOf(row).limit!, locale) }) : t('whatsapp.health.usedOnly', { used: formatNumber(usageOf(row).used, locale) }) }}</bdi></span>
+              <span class="flex items-center justify-between gap-2">{{ t('settingsUi.whatsapp.used') }}<bdi class="font-medium text-ink">{{ typeof usageOf(row).limit === 'number' ? t('whatsapp.health.usedOf', { used: formatNumber(usageOf(row).used, locale), limit: formatNumber(usageOf(row).limit!, locale) }) : t('whatsapp.health.usedOnly', { used: formatNumber(usageOf(row).used, locale) }, usageOf(row).used) }}</bdi></span>
               <UiProgress v-if="typeof usageOf(row).limit === 'number'" class="mt-1" :value="Math.round(Math.min(usageOf(row).share ?? 0, 1) * 100)" :tone="usageOf(row).level === 'near' ? 'warning' : usageOf(row).level === 'full' ? 'danger' : undefined" :label="t('settingsUi.whatsapp.used')" />
             </template>
             <template #cell-team="{ row }"><span :class="teamNameOf(row.default_team_id) ? '' : 'text-muted'">{{ teamNameOf(row.default_team_id) ?? t('whatsapp.list.noTeam') }}</span></template>
@@ -237,7 +237,7 @@ const limitText = computed(() => {
               <span v-if="row.test" class="text-caption text-muted">{{ t('settingsUi.whatsapp.never') }}</span>
               <span v-else-if="row.status !== 'active'" class="text-muted">—</span>
               <span v-else class="block min-w-28">
-                <span class="text-caption">{{ typeof usageOf(row).limit === 'number' ? t('whatsapp.health.usedOf', { used: formatNumber(usageOf(row).used, locale), limit: formatNumber(usageOf(row).limit!, locale) }) : t('whatsapp.health.usedOnly', { used: formatNumber(usageOf(row).used, locale) }) }}</span>
+                <span class="text-caption">{{ typeof usageOf(row).limit === 'number' ? t('whatsapp.health.usedOf', { used: formatNumber(usageOf(row).used, locale), limit: formatNumber(usageOf(row).limit!, locale) }) : t('whatsapp.health.usedOnly', { used: formatNumber(usageOf(row).used, locale) }, usageOf(row).used) }}</span>
                 <UiProgress v-if="typeof usageOf(row).limit === 'number'" class="mt-1" :value="Math.round(Math.min(usageOf(row).share ?? 0, 1) * 100)" :tone="usageOf(row).level === 'near' ? 'warning' : usageOf(row).level === 'full' ? 'danger' : undefined" :label="t('settingsUi.whatsapp.used')" />
               </span>
             </template>

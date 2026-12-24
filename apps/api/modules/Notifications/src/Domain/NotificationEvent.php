@@ -30,6 +30,8 @@ final class NotificationEvent
 
     public const string CAMPAIGN_FINISHED = 'campaign_finished';
 
+    public const string TASK_DUE = 'task_due';
+
     public const string DAILY_SUMMARY = 'daily_summary';
 
     /** event => feed kind */
@@ -43,6 +45,7 @@ final class NotificationEvent
         self::ORDER_REFUSED => 'order',
         self::CAMPAIGN_FINISHED => 'system',
         self::TEMPLATE_APPROVED => 'system',
+        self::TASK_DUE => 'system',
         self::DAILY_SUMMARY => 'system',
     ];
 
@@ -56,7 +59,7 @@ final class NotificationEvent
     /** @return array<string, bool> the channels' defaults for an event */
     public static function defaults(string $event): array
     {
-        $direct = in_array($event, [self::ASSIGNED, self::MENTIONED], true);
+        $direct = in_array($event, [self::ASSIGNED, self::MENTIONED, self::TASK_DUE], true);
 
         return [
             'in_app' => $event !== self::DAILY_SUMMARY,

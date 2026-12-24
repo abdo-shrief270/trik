@@ -86,7 +86,7 @@ const orgBilling = computed(() => mayOrganisationBilling(session.organizations.f
         <SettingsRow v-if="overage.draft.value.mode === 'cap'" :label="t('settingsUi.billing.capField')" :hint="t('settingsUi.billing.capFieldHint')" auto>
           <UiInput v-model="overage.draft.value.cap" class="md:w-40" inputmode="numeric" dir="ltr" :label="t('settingsUi.billing.capField')" hide-label :disabled="!canManage" :error="capError" />
         </SettingsRow>
-        <UiAlert v-if="usage?.overage?.confirmations_stopped" tone="warning" class="m-4">{{ t('settingsUi.billing.stopped', { n: formatNumber(usage.overage.held_back, locale) }) }}</UiAlert>
+        <UiAlert v-if="usage?.overage?.confirmations_stopped" tone="warning" class="m-4">{{ t('settingsUi.billing.stopped', { n: formatNumber(usage.overage.held_back, locale) }, usage.overage.held_back) }}</UiAlert>
       </SettingsCard>
       <BillingPlanTable :sub="sub" :plans="plans" :can-manage="canManage" :loading="plansState === 'loading'" :failed="plansState === 'failed'" @retry="loadPlans" />
       <BillingInvoices ref="invoices">

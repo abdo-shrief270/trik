@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Order } from '../composables/useInbox'
 import { useOrderExtras } from '../composables/useOrderExtras'
-import { orderTone, riskLevel } from '../utils/inbox'
+import { orderTone, riskBands, riskLevel } from '../utils/inbox'
 import { canResendConfirmation, nextStep, safeUrl } from '../../orders/utils/ops'
 
 /**
@@ -17,7 +17,7 @@ const { can } = usePermissions()
 const money = (m: Order['total'] | undefined) => formatMoney(m, locale.value)
 const { risk, profit, courier, rescues } = useOrderExtras(() => (props.compact ? null : props.order))
 const score = computed(() => (risk.value?.score ?? props.order.risk_score ?? null) as number | null)
-const level = computed(() => (score.value === null ? 'low' : risk.value?.flagged ? 'high' : riskLevel(score.value)))
+const level = computed(() => (score.value === null ? 'low' : riskLevel(score.value, risk.value && riskBands(risk.value.threshold))))
 const reasons = computed(() => (risk.value?.top ?? []).filter((r) => r.points > 0).map((r) => (locale.value === 'ar' ? r.text.ar : r.text.en)))
 const amount = (n: number) => formatMoney({ amount: n, currency: profit.value!.currency }, locale.value)
 const other = computed(() => (profit.value ? profit.value.product_cost + profit.value.return_cost + profit.value.cod_fee + profit.value.payment_fee + profit.value.message_cost : 0))
@@ -95,7 +95,7 @@ const needsPerson = computed(() => rescue.value && ['needs_agent', 'expired', 's
         <template v-if="profit">
           <div class="flex justify-between gap-3"><dt class="text-muted">{{ t('inbox.order.shippingAds') }}</dt><dd class="tabular-nums"><bdi>{{ amount(-(profit.shipping_cost + profit.ad_cost)) }}</bdi></dd></div>
           <div v-if="other" class="flex justify-between gap-3"><dt class="text-muted">{{ t('inbox.order.otherCosts') }}</dt><dd class="tabular-nums"><bdi>{{ amount(-other) }}</bdi></dd></div>
-          <div class="flex justify-between gap-3 font-semibold" data-order-profit><dt>{{ t(profit.estimated ? 'inbox.order.profitEstimated' : 'inbox.order.profit') }}</dt><dd class="tabular-nums" :class="profit.profit < 0 ? 'text-danger' : 'text-success'"><bdi>{{ amount(profit.profit) }}</bdi></dd></div>
+          <div class="flex justify-between gap-3 font-semibold" data-order-profit><dt>{{ t('inbox.order.profit') }}</dt><dd><NetProfit :profit="{ amount: profit.profit, currency: profit.currency, estimated: profit.estimated, costed: profit.costed }" /></dd></div>
         </template>
       </dl>
 

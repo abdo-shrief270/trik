@@ -2,8 +2,9 @@
 
 return [
     // Where ad spend comes from (#222): `fake` (deterministic rows, never calls an ad platform) or `live` (each
-    // account's platform API with its token). Lab workspaces always use the fake one.
-    'ad_spend_driver' => env('PROFIT_AD_SPEND_DRIVER', 'fake'),
+    // account's platform API with its token) or `none` (accounts can't be connected; a CSV still can be imported): the
+    // default in production, which refuses `fake`. Lab workspaces always use the fake one.
+    'ad_spend_driver' => env('PROFIT_AD_SPEND_DRIVER') ?: (env('APP_ENV', 'production') === 'production' ? 'none' : 'fake'),
     // Days of spend each sync asks for (spend of the last days still moves while the platforms settle it).
     'sync_days' => (int) env('PROFIT_SYNC_DAYS', 3),
     // How far back a cost, rate or settings change recomputes orders (days).

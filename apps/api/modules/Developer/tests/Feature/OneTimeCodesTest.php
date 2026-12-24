@@ -38,6 +38,8 @@ beforeEach(function (): void {
         /** @var list<array{0: string, 1: string}> */
         public array $sent = [];
 
+        public bool $usable = true;
+
         public function send(string $phoneDigits, string $text): string
         {
             $this->sent[] = [$phoneDigits, $text];
@@ -48,6 +50,11 @@ beforeEach(function (): void {
         public function name(): string
         {
             return 'test';
+        }
+
+        public function usable(): bool
+        {
+            return $this->usable;
         }
     };
     app()->instance(SmsSender::class, $this->sms);
@@ -152,6 +159,13 @@ it('uses 000000 in the sandbox and sends nothing; keys of other workspaces see n
     [, $foreign] = devKey($other, ['otp:write']);
     devApi($foreign, 'POST', "otp/{$live}/verify", ['code' => devSentCode()])->assertNotFound();
     devApi($test, 'POST', "otp/{$live}/verify", ['code' => '000000'])->assertNotFound();
+});
+
+it('says so where no SMS goes out, instead of a code that never comes', function (): void {
+    $this->sms->usable = false;
+    devCode($this->key, ['to' => '+201012345678', 'channel' => 'sms'])->assertStatus(409)->assertJsonPath('code', 'sms-unavailable');
+    devCode($this->key, ['to' => '+201012345678', 'template' => DEV_LOGIN, 'sms_fallback' => true])->assertAccepted()->assertJsonPath('data.sms_fallback', false);
+    expect($this->sms->sent)->toBe([]);
 });
 
 it('queues the SMS job encrypted', function (): void {

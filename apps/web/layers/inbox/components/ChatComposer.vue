@@ -39,6 +39,8 @@ const props = defineProps<{
   canCreateOrder?: boolean
   /** The order a payment link can be made for (null: none, or this person may not). */
   canPaymentLink?: boolean
+  /** Products of the catalogue can be sent here (features, permission, WhatsApp). */
+  canProducts?: boolean
   /** May ask for a suggested reply (`ai.assist.use`). */
   canAssist?: boolean
   /** The conversation is this person's already: nothing to take over. */
@@ -54,6 +56,7 @@ const emit = defineEmits<{
   windowClosed: []
   createOrder: []
   paymentLink: []
+  products: []
   takeOver: []
 }>()
 const { optIn } = useFeatures()
@@ -384,6 +387,7 @@ const phoneTools = computed(() => [
   ...(open.value ? [{ id: 'quick', icon: 'note' as const, label: t('inbox.tools.quick'), run: openQuick, attrs: { 'data-quick': '' } }] : []),
   ...(open.value && canAttach.value ? [{ id: 'attach', icon: 'clip' as const, label: t('inbox.tools.attach'), run: () => picking.value?.click(), disabled: attachment.uploading.value, attrs: { 'data-attach': '' } }] : []),
   ...(open.value && canSuggest.value ? [{ id: 'suggest', icon: 'sparkle' as const, label: t('inbox.tools.suggest'), run: () => assist.suggest(), attrs: { 'data-suggest': '' } }] : []),
+  ...(props.canProducts && open.value ? [{ id: 'products', icon: 'box' as const, label: t('inbox.tools.products'), run: () => emit('products'), attrs: { 'data-products': '' } }] : []),
   ...(props.canPaymentLink && open.value ? [{ id: 'payment', icon: 'card' as const, label: t('inbox.tools.payment'), run: () => emit('paymentLink'), attrs: { 'data-payment': '' } }] : []),
   ...(props.canCreateOrder ? [{ id: 'order', icon: 'orders' as const, label: t('ops.chatOrder.action'), run: () => emit('createOrder'), attrs: { 'data-create-order': '' } }] : []),
   ...(props.canNote ? [{ id: 'note', icon: 'eyeOff' as const, label: t('inbox.noteTab'), hint: t('inbox.notes.teamOnly'), run: focusNote, attrs: { 'data-mode': 'note' } }] : []),
@@ -583,6 +587,7 @@ defineExpose({
           <UiButton icon="note" variant="ghost" size="sm" :label="t('inbox.tools.quick')" data-quick @mousedown.prevent @click="openQuick" />
           <UiButton v-if="canAttach" icon="clip" variant="ghost" size="sm" :label="t('inbox.tools.attach')" :disabled="attachment.uploading.value" data-attach @click="picking?.click()" />
           <UiButton v-if="canSuggest" icon="sparkle" variant="ghost" size="sm" :label="t('inbox.tools.suggest')" :aria-pressed="assist.open.value" data-suggest @click="assist.open.value ? assist.close() : assist.suggest()" />
+          <UiButton v-if="canProducts" icon="box" variant="ghost" size="sm" :label="t('inbox.tools.products')" aria-haspopup="dialog" data-products @click="emit('products')" />
           <UiButton v-if="canPaymentLink" variant="ghost" size="sm" :aria-label="t('inbox.tools.payment')" :title="t('inbox.tools.payment')" aria-haspopup="dialog" data-payment @click="emit('paymentLink')"><UiIcon name="card" :size="14" /><span class="max-desk:hidden">{{ t('inbox.tools.payment') }}</span></UiButton>
           <UiButton v-if="canCreateOrder" variant="ghost" size="sm" data-create-order @click="emit('createOrder')"><UiIcon name="orders" :size="14" />{{ t('inbox.tools.order') }}</UiButton>
           <span v-if="text.length > max - 400" class="ms-auto text-caption tabular-nums" :class="tooLong ? 'font-semibold text-danger' : 'text-muted'" dir="ltr">{{ text.length }} / {{ max }}</span>

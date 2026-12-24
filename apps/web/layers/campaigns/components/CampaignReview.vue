@@ -11,7 +11,7 @@ const rows = computed<{ step: WizardStep; n: number; label: string; value: strin
   { step: 'template', n: 1, label: t('campaigns.wizard.name'), value: draft.name },
   { step: 'template', n: 1, label: t('campaigns.col.template'), value: draft.template?.name ?? '', note: category.value ? t(`campaigns.category.${category.value}`) : undefined },
   { step: 'template', n: 1, label: t('campaigns.wizard.number'), value: number.value?.label || number.value?.verified_name || '', note: formatPhone(number.value?.display_phone_number ?? '') },
-  { step: 'audience', n: 2, label: t('campaigns.wizard.step.audience'), value: t('campaigns.customers', { n: formatNumber(preview.value?.audience_count, locale.value) }), note: nameOf(draft.segmentId) ?? t(`campaigns.who.${preview.value?.purpose ?? 'marketing'}`) },
+  { step: 'audience', n: 2, label: t('campaigns.wizard.step.audience'), value: t('campaigns.customers', { n: formatNumber(preview.value?.audience_count, locale.value) }, preview.value?.audience_count ?? 0), note: nameOf(draft.segmentId) ?? t(`campaigns.who.${preview.value?.purpose ?? 'marketing'}`) },
   { step: 'when', n: 3, label: t('campaigns.review.when'), value: startsAt.value, note: `${t('campaigns.review.takes')} ${eta.value}` },
 ])
 </script>
