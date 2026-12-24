@@ -12,12 +12,7 @@ const { t, locale } = useI18n()
 const author = computed(() => props.comment.author?.name?.trim() || t('comments.unknownAuthor'))
 const outcome = computed(() => ruleOutcome(props.comment.rule_outcome))
 const inbox = computed(() => t(`comments.thread.inbox.${props.comment.channel === 'instagram' ? 'instagram' : 'facebook'}`))
-const day = computed(() => {
-  const d = props.comment.commented_at ? new Date(props.comment.commented_at) : null
-  if (!d || Number.isNaN(d.getTime())) return ''
-  const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  return dayLabel(key, locale.value, { today: t('comments.today'), yesterday: t('comments.yesterday') })
-})
+const day = computed(() => dayLabel(calendarDay(props.comment.commented_at), locale.value, { today: t('comments.today'), yesterday: t('comments.yesterday') }))
 const sender = (reply: { by?: string | null; automatic?: boolean } | null | undefined) => (reply?.automatic ? null : props.nameOf(reply?.by) ?? t('comments.thread.teammate'))
 /** The line under the thread: what a person still has to look at. */
 const missing = computed(() => {

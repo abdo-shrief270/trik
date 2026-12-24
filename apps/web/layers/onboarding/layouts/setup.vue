@@ -4,6 +4,7 @@
  * the progress and the way out ("Skip for now"). Notices (offline, suspended, maintenance) still show.
  */
 const { t } = useI18n()
+useShopClock()
 </script>
 
 <template>

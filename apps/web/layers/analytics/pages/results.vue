@@ -17,7 +17,7 @@ const report = useReport<Results>('results', () => useApi().GET('/analytics/pilo
 const data = report.data
 const canManage = computed(() => can('analytics.reports.manage'))
 const dateFmt = (iso?: string | null) => formatDate(iso, locale.value, 'short', data.value?.timezone)
-const dayFmt = (iso?: string) => (iso ? formatDate(`${iso}T12:00:00`, locale.value, 'short') : '')
+const dayFmt = (iso?: string) => (iso ? formatDate(iso, locale.value, 'short') : '')
 
 const METRICS: { id: Metric; of: (c: Record<string, number>) => [number, number] }[] = [
   { id: 'refusal', of: (c) => [c.refused ?? 0, (c.delivered ?? 0) + (c.refused ?? 0)] },

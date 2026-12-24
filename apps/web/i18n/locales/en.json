@@ -7699,7 +7699,7 @@
     "how": "How did it go?",
     "howHint": "Pick one to finish this call",
     "callbackNeeded": "Pick when to call back first.",
-    "callbackHint": "Used with \"Call back later\".",
+    "callbackHint": "Your shop's time. Used with \"Call back later\".",
     "notePlaceholder": "Anything the team should know",
     "dialName": "Call {name}",
     "cancelAsk": {

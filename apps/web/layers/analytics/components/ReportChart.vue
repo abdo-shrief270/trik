@@ -67,7 +67,7 @@ const columns = computed(() => props.days.map((d) => {
 }))
 // the drawing runs left to right: an Arabic label inside it keeps its own direction ("22 ديسمبر", not "ديسمبر 22")
 const own = (text: string) => (locale.value === 'ar' ? `\u2067${text}\u2069` : text)
-const day = (d: string) => formatDate(`${d}T12:00:00`, locale.value, 'short')
+const day = (d: string) => formatDate(d, locale.value, 'short')
 const labels = computed(() => axisDays(props.days.length, Math.max(2, Math.floor((width.value - LEFT) / 84))))
 const top = computed(() => props.days.reduce((best, d, i) => (total(d) > total(props.days[best]!) ? i : best), 0))
 const text = (v: number | undefined) => (v === undefined ? '–' : props.format(v))
@@ -93,7 +93,7 @@ function onKey(e: KeyboardEvent) {
 const el = ref<Element | null>(null)
 const seen = useInView(el, { once: true })
 const tableColumns = computed(() => [{ id: 'date', label: t('results.day') }, ...props.series.map((s) => ({ id: s.id, label: s.label, numeric: true }))])
-const rows = computed(() => [...props.days].reverse().map((d) => ({ id: d.date, date: formatDate(`${d.date}T12:00:00`, locale.value, 'medium'), ...Object.fromEntries(props.series.map((s, i) => [s.id, text(d.values[i])])) })))
+const rows = computed(() => [...props.days].reverse().map((d) => ({ id: d.date, date: formatDate(d.date, locale.value, 'medium'), ...Object.fromEntries(props.series.map((s, i) => [s.id, text(d.values[i])])) })))
 </script>
 
 <template>

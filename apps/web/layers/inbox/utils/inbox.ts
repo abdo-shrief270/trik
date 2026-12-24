@@ -1,6 +1,6 @@
 /** Pure helpers for the inbox (tested in tests/unit/inbox.spec.ts). */
 import { ApiError } from '../../../app/utils/problem'
-import { isMaskedPhone } from '../../ui/utils/format'
+import { calendarDay, isMaskedPhone } from '../../ui/utils/format'
 
 export type InboxFilter = 'open' | 'mine' | 'unassigned' | 'closed'
 
@@ -80,12 +80,11 @@ export function windowLeft(closesAt: string | null | undefined, now: number): { 
   return { hours: Math.floor(minutes / 60), minutes: minutes % 60 }
 }
 
-/** Messages (newest first from the API) → oldest first, grouped by calendar day (local time). */
+/** Messages (newest first from the API) → oldest first, grouped by calendar day (the shop's). */
 export function groupByDay<T extends { created_at?: string }>(newestFirst: T[]): { day: string; items: T[] }[] {
   const groups: { day: string; items: T[] }[] = []
   for (const m of [...newestFirst].reverse()) {
-    const d = m.created_at ? new Date(m.created_at) : null
-    const day = d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : ''
+    const day = calendarDay(m.created_at)
     const last = groups[groups.length - 1]
     if (last && last.day === day) last.items.push(m)
     else groups.push({ day, items: [m] })
