@@ -21,6 +21,7 @@ use Modules\Commerce\Domain\Shopify\ShopDomain;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Commerce\Infrastructure\Shopify\ShopifyAdminClient;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * The store's products (#116), 50 a page through GraphQL, one page per run (the next page is a new job, so a big
@@ -55,9 +56,9 @@ final class SyncShopifyProducts implements ShouldBeUnique, ShouldQueue
         return [new FailOnException([UnreadableSecret::class])];
     }
 
-    public function handle(TenantContext $context, ShopifyAdminClient $client, ShopifyCatalogMapper $mapper, StoreCatalog $catalog): void
+    public function handle(TenantContext $context, ShopifyAdminClient $client, ShopifyCatalogMapper $mapper, StoreCatalog $catalog, WorkspaceLocale $locale): void
     {
-        $context->run($this->workspaceId, function () use ($client, $mapper, $catalog): void {
+        $context->run($this->workspaceId, function () use ($client, $mapper, $catalog, $locale): void {
             $store = Store::query()->find($this->storeId);
             if ($store === null || $store->status !== StoreStatus::Active || $store->access_token === null) {
                 return;
@@ -75,9 +76,10 @@ final class SyncShopifyProducts implements ShouldBeUnique, ShouldQueue
                 return;
             }
 
+            $currency = $locale->get($this->workspaceId)['currency'];
             $products = [];
             foreach (Fields::list(data_get($data, 'products.nodes')) as $node) {
-                if (($p = $mapper->productNode($node, null)) !== null) {
+                if (($p = $mapper->productNode($node, $currency)) !== null) {
                     $products[] = $p;
                 }
             }

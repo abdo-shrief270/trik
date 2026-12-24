@@ -18623,8 +18623,8 @@ export interface components {
             sku?: string | null;
             /** @description Minor units (piastres). */
             price: number;
-            /** @default EGP */
-            currency: string;
+            /** @description Default: the workspace's currency. A cart sells in that one only */
+            currency?: string;
             /** @description Null: not tracked (never out of stock). A product with variants keeps each variant's stock instead. */
             stock?: number | null;
             /** @description For the shipping calculator; null uses the default weight of the selling settings. */
@@ -18666,8 +18666,7 @@ export interface components {
             sku?: string | null;
             /** @description Minor units (piastres). */
             price?: number;
-            /** @default EGP */
-            currency: string;
+            currency?: string;
             /** @description Null: not tracked (never out of stock). A product with variants keeps each variant's stock instead. */
             stock?: number | null;
             /** @description For the shipping calculator; null uses the default weight of the selling settings. */
@@ -37751,7 +37750,7 @@ export interface operations {
                     /** Format: binary */
                     file: string;
                     reference?: string;
-                    /** @default EGP */
+                    /** @description The amounts' currency. Default: the workspace's */
                     currency?: string;
                 };
             };

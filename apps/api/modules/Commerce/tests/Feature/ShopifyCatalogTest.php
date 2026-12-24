@@ -11,6 +11,7 @@ use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 require_once dirname(__DIR__).'/ShopifyHelpers.php';
 
@@ -63,6 +64,27 @@ it('keeps products, customers and abandoned checkouts from webhooks, newest vers
     // another workspace sees none of it
     $other = ownerWithWorkspace('Other');
     expect(inWs($other['workspace'], fn () => DB::table('commerce_products')->count()))->toBe(0);
+});
+
+it('reads a dinar shop\'s products and checkouts in fils, and shows them in dinars', function (): void {
+    app(WorkspaceLocale::class)->update($this->ws, ['currency' => 'KWD'], null);
+    shopifyHook('products/create', ['id' => 77, 'title' => 'Dates box', 'status' => 'active', 'updated_at' => '2026-12-15T10:00:00+02:00',
+        'variants' => [['id' => 78, 'title' => 'M', 'sku' => 'DB', 'price' => '12.345', 'inventory_quantity' => 4]]])->assertOk();
+    shopifyHook('checkouts/create', ['id' => 2, 'token' => 'chk-kwd', 'phone' => '01012345678', 'total_price' => '12.345', 'currency' => 'KWD',
+        'line_items' => [['title' => 'Dates box', 'quantity' => 1, 'price' => '12.345']], 'updated_at' => '2026-12-15T10:00:00+02:00'])->assertOk();
+
+    $found = inWs($this->ws, fn () => app(ProductCatalog::class)->search('dates')[0]);
+    expect($found)->toMatchArray(['price' => 12345, 'currency' => 'KWD'])->and($found['variants'][0]['price'])->toBe(12345)
+        ->and(inWs($this->ws, fn () => DB::table('commerce_carts')->value('total')))->toBe(12345);
+});
+
+it('shows a store\'s product without a currency in the workspace\'s, not in pounds', function (): void {
+    app(WorkspaceLocale::class)->update($this->ws, ['currency' => 'SAR'], null);
+    shopifyHook('products/create', ['id' => 79, 'title' => 'Oud', 'status' => 'active', 'updated_at' => '2026-12-15T10:00:00+02:00', 'variants' => [['id' => 80, 'title' => 'M', 'price' => '49.50']]])->assertOk();
+    inWs($this->ws, fn () => DB::table('commerce_products')->update(['currency' => null])); // synced before Trik kept it, or a WooCommerce one
+
+    expect(inWs($this->ws, fn () => app(ProductCatalog::class)->search('oud')[0]['currency']))->toBe('SAR');
+    inboxAs($this->owner['headers'])->getJson('/v1/catalog/products')->assertOk()->assertJsonPath('data.0.currency', 'SAR');
 });
 
 it('marks the order fulfilled in Shopify with its tracking number, only when the seller opted in', function (): void {

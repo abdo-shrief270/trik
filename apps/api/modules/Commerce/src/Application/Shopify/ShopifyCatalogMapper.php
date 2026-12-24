@@ -13,8 +13,11 @@ use Modules\Commerce\Application\Catalog\ProductInput;
 /** Shopify products, customers and checkouts (webhook REST JSON, or a GraphQL product node) into catalog rows (#116). */
 final class ShopifyCatalogMapper
 {
-    /** @param array<string, mixed> $p products/create|update; null when it has no id */
-    public function product(array $p, bool $deleted = false): ?ProductInput
+    /**
+     * @param  array<string, mixed>  $p  products/create|update; null when it has no id
+     * @param  string  $currency  the workspace's: Shopify's product carries a price without its currency
+     */
+    public function product(array $p, string $currency, bool $deleted = false): ?ProductInput
     {
         $id = F::str($p['id'] ?? null, 64);
         if ($id === null) {
@@ -25,7 +28,7 @@ final class ShopifyCatalogMapper
         foreach (F::list($p['variants'] ?? null) as $v) {
             $qty = F::int($v['inventory_quantity'] ?? null);
             $stock = $qty === null ? $stock : (int) $stock + max(0, $qty);
-            $variants[] = ['external_id' => (string) F::str($v['id'] ?? '', 64), 'title' => F::str($v['title'] ?? null) ?? '', 'sku' => F::str($v['sku'] ?? null, 100), 'price' => F::money($v['price'] ?? null), 'stock' => $qty];
+            $variants[] = ['external_id' => (string) F::str($v['id'] ?? '', 64), 'title' => F::str($v['title'] ?? null) ?? '', 'sku' => F::str($v['sku'] ?? null, 100), 'price' => F::money($v['price'] ?? null, $currency), 'stock' => $qty];
         }
         $image = F::arr($p['image'] ?? null)['src'] ?? (F::list($p['images'] ?? null)[0]['src'] ?? null);
 
@@ -36,6 +39,7 @@ final class ShopifyCatalogMapper
             status: $deleted ? 'deleted' : (in_array($p['status'] ?? null, ['active', 'draft', 'archived'], true) ? (string) $p['status'] : 'active'),
             sku: $variants[0]['sku'] ?? null,
             price: $variants[0]['price'] ?? null,
+            currency: $currency,
             stock: $stock,
             imageUrl: F::url($image),
             variants: $variants,
@@ -43,7 +47,7 @@ final class ShopifyCatalogMapper
     }
 
     /** @param array<string, mixed> $node a GraphQL product (ShopifyQueries::PRODUCTS) */
-    public function productNode(array $node, ?string $currency): ?ProductInput
+    public function productNode(array $node, string $currency): ?ProductInput
     {
         $rest = [
             'id' => $node['legacyResourceId'] ?? null, 'title' => $node['title'] ?? null, 'updated_at' => $node['updatedAt'] ?? null,
@@ -51,7 +55,7 @@ final class ShopifyCatalogMapper
             'image' => ['src' => data_get($node, 'featuredMedia.preview.image.url')],
             'variants' => array_map(fn (array $v): array => ['id' => $v['legacyResourceId'] ?? null, 'title' => $v['title'] ?? null, 'sku' => $v['sku'] ?? null, 'price' => $v['price'] ?? null, 'inventory_quantity' => $v['inventoryQuantity'] ?? null], F::list(data_get($node, 'variants.nodes'))),
         ];
-        $product = $this->product($rest);
+        $product = $this->product($rest, $currency);
         if ($product === null) {
             return null;
         }
@@ -92,15 +96,17 @@ final class ShopifyCatalogMapper
         $customer = F::arr($c['customer'] ?? null);
         $name = F::str($shipping['name'] ?? null) ?? (trim(((string) F::str($customer['first_name'] ?? null)).' '.((string) F::str($customer['last_name'] ?? null))) ?: null);
 
+        $currency = F::str($c['currency'] ?? $c['presentment_currency'] ?? null, 3);
+
         return new CartInput(
             externalId: $token,
             updatedAt: F::date($c['updated_at'] ?? null) ?? new DateTimeImmutable,
             phone: F::phone([$shipping['phone'] ?? null, F::arr($c['billing_address'] ?? null)['phone'] ?? null, $c['phone'] ?? null, $customer['phone'] ?? null]),
             name: $name,
             email: F::str($c['email'] ?? null),
-            currency: F::str($c['currency'] ?? $c['presentment_currency'] ?? null, 3),
-            total: F::money($c['total_price'] ?? null),
-            items: array_map(fn (array $l): array => ['title' => F::str($l['title'] ?? null) ?? 'Item', 'quantity' => max(1, (int) ($l['quantity'] ?? 1)), 'unit_price' => F::money($l['price'] ?? null), 'sku' => F::str($l['sku'] ?? null, 100), 'product_id' => F::str($l['product_id'] ?? null, 64)], F::list($c['line_items'] ?? null)),
+            currency: $currency,
+            total: F::money($c['total_price'] ?? null, $currency ?? 'EGP'),
+            items: array_map(fn (array $l): array => ['title' => F::str($l['title'] ?? null) ?? 'Item', 'quantity' => max(1, (int) ($l['quantity'] ?? 1)), 'unit_price' => F::money($l['price'] ?? null, $currency ?? 'EGP'), 'sku' => F::str($l['sku'] ?? null, 100), 'product_id' => F::str($l['product_id'] ?? null, 64)], F::list($c['line_items'] ?? null)),
             recoveryUrl: F::url($c['abandoned_checkout_url'] ?? null),
             completed: ($c['completed_at'] ?? null) !== null,
         );

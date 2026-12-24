@@ -25,13 +25,13 @@ final class Fields
         return mb_substr(trim($v), 0, $max);
     }
 
-    public static function money(mixed $amount): ?int
+    public static function money(mixed $amount, string $currency = 'EGP'): ?int
     {
         if (! is_string($amount) && ! is_int($amount) && ! is_float($amount)) {
             return null;
         }
         try {
-            return max(0, Money::minor($amount));
+            return max(0, Money::minor($amount, $currency));
         } catch (InvalidArgumentException) {
             return null;
         }
