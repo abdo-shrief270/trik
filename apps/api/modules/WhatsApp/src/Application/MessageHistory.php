@@ -199,13 +199,14 @@ final class MessageHistory
     }
 
     /**
-     * True when every one of these outgoing messages failed.
+     * True when WhatsApp took at least one of these outgoing messages (neither failed nor still queued).
      *
      * @param  list<string>  $messageIds
      */
-    public function allFailed(array $messageIds): bool
+    public function anySent(array $messageIds): bool
     {
-        return ! Message::query()->whereIn('id', $messageIds)->where('direction', Direction::Outbound->value)->where('status', '!=', MessageStatus::Failed->value)->exists();
+        return Message::query()->whereIn('id', $messageIds)->where('direction', Direction::Outbound->value)
+            ->whereNotIn('status', [MessageStatus::Queued->value, MessageStatus::Failed->value])->exists();
     }
 
     /**

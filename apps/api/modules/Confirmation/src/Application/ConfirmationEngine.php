@@ -113,10 +113,14 @@ final class ConfirmationEngine
         return $run;
     }
 
-    /** Does whatever is due on a run: the first message, a reminder, or the escalation. */
-    public function advance(string $runId): void
+    /**
+     * Does whatever is due on a run: the first message, a reminder, or the escalation.
+     *
+     * @param  bool  $waitForSending  false in the System Lab, whose clock moves faster than the queue
+     */
+    public function advance(string $runId, bool $waitForSending = true): void
     {
-        DB::transaction(function () use ($runId): void {
+        DB::transaction(function () use ($runId, $waitForSending): void {
             /** @var ConfirmationRun|null $run */
             $run = ConfirmationRun::query()->lockForUpdate()->find($runId);
 
@@ -141,7 +145,7 @@ final class ConfirmationEngine
             $settings = ConfirmationSettings::current();
             $first = $run->status === RunStatus::Pending;
 
-            if (! $first && ($wait = $this->stillSending($run, $settings)) !== null) {
+            if (! $first && $waitForSending && ($wait = $this->stillSending($run, $settings)) !== null) {
                 $run->fill(['next_action_at' => $wait])->save();
 
                 return;
@@ -165,8 +169,9 @@ final class ConfirmationEngine
             }
 
             if ($first || $run->reminders_sent < $settings->max_reminders) {
-                if (! $first && ($later = $this->quietUntil($settings)) !== null) {
-                    $run->fill(['next_action_at' => $later])->save(); // no reminder in the seller's quiet hours (#194)
+                // no reminder in the seller's quiet hours (#194), nor a first message that waited for a number
+                if ((! $first || $run->outcome === 'no_number') && ($later = $this->quietUntil($settings)) !== null) {
+                    $run->fill(['next_action_at' => $later])->save();
 
                     return;
                 }
@@ -638,7 +643,7 @@ final class ConfirmationEngine
         $ids = array_values(array_unique(array_map(strval(...), array_filter([...$ids, $run->last_message_id]))));
 
         // more messages than the log knows (sent before it, or a session message): the customer got something
-        return $run->messages_sent > count($ids) || ! app(MessageHistory::class)->allFailed($ids);
+        return $run->messages_sent > count($ids) || app(MessageHistory::class)->anySent($ids);
     }
 
     private function escalate(ConfirmationRun $run, OrderSnapshot $order, string $reason, ?string $actorId = null): void

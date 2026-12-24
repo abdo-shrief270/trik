@@ -3,10 +3,13 @@
 declare(strict_types=1);
 
 use App\Support\Realtime\Realtime;
+use App\Support\Sharding\Catalog;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Modules\Confirmation\Application\ConfirmationEngine;
+use Modules\Confirmation\Application\LabSetup;
 use Modules\Confirmation\Infrastructure\Models\Call;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationRun;
 use Modules\Orders\Application\RecordOrder;
@@ -15,6 +18,7 @@ use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\WhatsApp\Infrastructure\Models\Message;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 use Modules\WhatsApp\Tests\Fixtures\CloudApi;
+use Modules\Workspaces\Application\WorkspaceLocale;
 
 /*
  * A confirmation that can't go out reaches a person with its reason, whatever the ladder's flag says: at once when the
@@ -133,6 +137,10 @@ it('does not wait for ever for a message the queue lost', function (): void {
     $run = failOrder($this->ws);
     $this->travel(5)->hours();
     expect(failTick($this->ws, $run)->reminders_sent)->toBe(1);
+
+    $this->travel(2)->hours(); // neither ever left: the customer didn't fail to reply
+    failTick($this->ws, $run);
+    expect(failOrderRow($this->ws, $run)->needs_call_reason)->toBe('send_failed');
 });
 
 it('sends the first message once the number is back', function (): void {
@@ -159,7 +167,9 @@ it('hands the order to a person, once, when the shop still has no number', funct
         ->and(inWs($this->ws, fn () => $run->refresh()))->status->value->toBe('escalated')->messages_sent->toBe(0)
         ->and(inWs($this->ws, fn () => Call::query()->sole()->reason))->toBe('no_number')
         ->and(failCalls($this->ws))->toBe(1)
-        ->and(inWs($this->ws, fn () => DB::table('orders_events')->where('type', 'confirmation_failed')->count()))->toBe(1);
+        ->and(inWs($this->ws, fn () => DB::table('orders_events')->where('type', 'confirmation_failed')->count()))->toBe(1)
+        // Trik HQ's timeline still counts it as a confirmation that failed
+        ->and(DB::selectOne("select detail->>'outcome' as outcome from admin_workspace_timeline(?) where kind = 'confirmation.failed'", [$this->ws])?->outcome)->toBe('no_number');
 });
 
 it('tells a person when the number goes away between the first message and the reminder', function (): void {
@@ -186,4 +196,31 @@ it('sends the first message when the team asks for it after the number is back',
     expect($remind())->toBe('sent')
         ->and(failOrderRow($this->ws, $run))->status->value->toBe('confirming')->needs_call_at->toBeNull()
         ->and(inWs($this->ws, fn () => $run->refresh()))->messages_sent->toBe(1)->reminders_sent->toBe(0);
+});
+
+it("keeps a first message the number was missing for out of the seller's quiet hours", function (): void {
+    config(['trik.features.confirmation_ladder' => 'all']);
+    failNumber($this->ws, 'disconnected');
+    $run = failOrder($this->ws);
+    failNumber($this->ws, 'active');
+    $this->travel(31)->minutes();
+    $local = now()->setTimezone(app(WorkspaceLocale::class)->timezone($this->ws));
+    $range = $local->copy()->subHour()->format('H:i').'-'.$local->copy()->addHours(2)->format('H:i');
+    inboxAs($this->s['owner']['headers'])->putJson('/v1/confirmation/settings', ['ladder' => ['quiet_hours' => $range]])->assertOk();
+
+    expect(failTick($this->ws, $run))->messages_sent->toBe(0)->next_action_at->gt(now()->addHour())->toBeTrue();
+    $this->travel(3)->hours();
+    expect(failTick($this->ws, $run)->messages_sent)->toBe(1);
+});
+
+it("moves the System Lab's clock past a message that is still queued", function (): void {
+    $run = failOrder($this->ws);
+    failSent($this->ws, $run, 'wamid.F9');
+    app(TenantContext::class)->run($this->ws, fn () => Catalog::table('workspaces')->where('id', $this->ws)->update(['sandbox' => true]));
+    $state = inWs($this->ws, function () use ($run): ?array {
+        app(LabSetup::class)->fastForward($run->order_id); // the reminder, queued a moment ago
+
+        return app(LabSetup::class)->fastForward($run->order_id);
+    });
+    expect($state)->toMatchArray(['status' => 'escalated', 'outcome' => 'no_reply', 'reminders_sent' => 1]);
 });
