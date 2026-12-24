@@ -47,7 +47,7 @@ jobs:
           vendor/bin/pest --list-tests | sed 's/\x1b\[[0-9;]*m//g' | grep -cE '^ +- ' > ../../api-tests-result/expected
           cat ../../api-tests-result/expected
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with: { name: api-tests-expected, path: api-tests-result, retention-days: 1 }
+        with: { name: api-tests-expected, path: api-tests-result, retention-days: 1, overwrite: true } # overwrite: a re-run
 
   # single: production's shape. replica: reads on a real synchronous replica (ADR 0015); includes ReplicaTest, skipped
   # elsewhere: no stale read in 500 write-reads. shards: all tenant data in another database than the catalog; includes
@@ -67,7 +67,7 @@ jobs:
         with: { databases: "${{ matrix.databases }}" }
       - run: .github/scripts/api-tests.sh ${{ matrix.machine }} 3
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with: { name: "api-tests-${{ matrix.databases }}-${{ matrix.machine }}", path: api-tests-result, retention-days: 1 }
+        with: { name: "api-tests-${{ matrix.databases }}-${{ matrix.machine }}", path: api-tests-result, retention-days: 1, overwrite: true }
 
   probes:
     name: Security probes under Octane (${{ matrix.databases }})
@@ -90,12 +90,16 @@ jobs:
   every-test-ran:
     name: Every test ran in all three layouts
     needs: [static, tests]
+    # also after a failure: a skipped job counts as passed for a required check
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { pattern: "api-tests-*", path: results }
-      - run: |
+      - env: { STATIC: "${{ needs.static.result }}", TESTS: "${{ needs.tests.result }}" }
+        run: |
+          [ "$STATIC" = success ] && [ "$TESTS" = success ] || { echo "::error::static: $STATIC, tests: $TESTS"; exit 1; }
           expected=$(cat results/api-tests-expected/expected); failed=0
           for layout in single replica shards; do
             ran=$(cat results/api-tests-"$layout"-*/* | awk '{n += $1} END {print n}'); groups=$(cat results/api-tests-"$layout"-*/* | wc -l)
