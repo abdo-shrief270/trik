@@ -137,7 +137,7 @@ const TICKET = {
   ...TICKETS[0], context: { page: '/inbox', version: 'v1.7.0', error: '131049' }, first_response_at: ago(3.1), first_reply_seconds: 1080,
   events: [
     event(1, 'message', 'seller', 'منى أحمد', 'أهلاً، من امبارح فيه عملاء بيقولوا إن رسالة تأكيد الطلب مش بتوصلهم. الرقم التاني بس، الأول شغال عادي.', 3.4), event(2, 'assignment', 'staff', 'Abdo Sherif', null, 3.2, { to: id(500) }),
-    event(3, 'message', 'staff', 'Abdo Sherif', 'أهلاً يا منى، شايفين إن واتساب بيوقف جزء من رسايل الرقم التاني. ممكن تسمحيلنا ندخل على مساحة العمل عرض بس؟', 3.1), event(4, 'access', 'staff', 'Abdo Sherif', null, 3.05, { mode: 'view', duration: '24h' }),
+    event(3, 'message', 'staff', 'Abdo Sherif', 'أهلاً يا منى، شايفين إن WhatsApp بيوقف جزء من رسايل الرقم التاني. ممكن تسمحيلنا ندخل على مساحة العمل عرض بس؟', 3.1), event(4, 'access', 'staff', 'Abdo Sherif', null, 3.05, { mode: 'view', duration: '24h' }),
     event(5, 'note', 'staff', 'Abdo Sherif', 'Code 131049 on 33 sends today: marketing-looking template. Suggest the utility one.', 1.2), event(6, 'priority', 'staff', 'Abdo Sherif', null, 1.1, { from: 'normal', to: 'high' }), event(7, 'message', 'seller', 'منى أحمد', 'تمام، سمحتلكم. مستنية ردكم.', 0.4),
   ],
   seller: { user: { id: id(20), name: 'منى أحمد', email: 'owner0@example.test', email_verified: true, two_factor: true, suspended: false, since: ago(24 * 210) }, workspace: { id: id(1), name: 'بيت القطن', lab: false, suspended: false, role: 'owner', support_access: GRANT }, tickets: 4 },
