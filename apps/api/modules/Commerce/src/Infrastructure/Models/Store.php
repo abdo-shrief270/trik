@@ -21,6 +21,10 @@ use Modules\Commerce\Domain\StoreStatus;
  * @property string $shop_domain
  * @property string|null $name
  * @property string|null $access_token encrypted at rest, never serialised
+ * @property string|null $app_client_id Shopify: the app the token came from (null: the primary app, ShopifyApps)
+ * @property string|null $refresh_token encrypted; Shopify's expiring tokens (ShopifyTokens), null for one with no expiry
+ * @property Carbon|null $token_expires_at
+ * @property Carbon|null $refresh_expires_at
  * @property string $scopes comma-separated, as granted
  * @property StoreStatus $status
  * @property string|null $installed_by
@@ -48,9 +52,9 @@ final class Store extends Model
 
     protected $table = 'commerce_stores';
 
-    protected $fillable = ['platform', 'shop_domain', 'name', 'access_token', 'scopes', 'status', 'installed_by', 'installed_at', 'uninstalled_at', 'backfill', 'last_webhook_at', 'settings', 'webhook_token_hash', 'webhook_secret', 'config', 'last_sync_at', 'last_error', 'last_error_detail', 'last_error_at'];
+    protected $fillable = ['platform', 'shop_domain', 'name', 'access_token', 'app_client_id', 'refresh_token', 'token_expires_at', 'refresh_expires_at', 'scopes', 'status', 'installed_by', 'installed_at', 'uninstalled_at', 'backfill', 'last_webhook_at', 'settings', 'webhook_token_hash', 'webhook_secret', 'config', 'last_sync_at', 'last_error', 'last_error_detail', 'last_error_at'];
 
-    protected $hidden = ['access_token', 'webhook_token_hash', 'webhook_secret', 'config', 'last_sync_at', 'last_error', 'last_error_detail', 'last_error_at'];
+    protected $hidden = ['access_token', 'app_client_id', 'refresh_token', 'token_expires_at', 'refresh_expires_at', 'webhook_token_hash', 'webhook_secret', 'config', 'last_sync_at', 'last_error', 'last_error_detail', 'last_error_at'];
 
     /** @return array<string, string> */
     protected function casts(): array
@@ -59,6 +63,9 @@ final class Store extends Model
             'platform' => Platform::class,
             'status' => StoreStatus::class,
             'access_token' => 'encrypted',
+            'refresh_token' => 'encrypted',
+            'token_expires_at' => 'datetime',
+            'refresh_expires_at' => 'datetime',
             'webhook_secret' => 'encrypted',
             'backfill' => 'array',
             'settings' => 'array',

@@ -16,6 +16,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Modules\Commerce\Application\Outbound\OutboundWebhooks;
 use Modules\Commerce\Application\StoreApi\StoreApiKeys;
+use Modules\Commerce\Application\StorePages\PagePermissions;
 use Modules\Commerce\Application\StorePresenter;
 use Modules\Commerce\Domain\Platform;
 use Modules\Commerce\Domain\StoreStatus;
@@ -30,12 +31,6 @@ use Modules\Commerce\Infrastructure\Models\WebhookEndpoint;
  */
 final class DeveloperController
 {
-    /** What the pages inside the store let a key do that the app guards with permissions of their own. */
-    private const array PAGES_NEED = [
-        'pages:read' => ['orders.orders.view', 'confirmation.settings.view'],
-        'pages:write' => ['orders.orders.confirm', 'confirmation.settings.manage', 'whatsapp.numbers.manage'],
-    ];
-
     public function __construct(private readonly StorePresenter $presenter) {}
 
     public function createStore(Request $request): JsonResponse
@@ -70,7 +65,7 @@ final class DeveloperController
             'scopes' => ['required', 'array', 'min:1'],
             'scopes.*' => ['string', 'distinct', Rule::in(StoreApiKeys::SCOPES)],
         ]);
-        $pages = array_intersect(array_keys(self::PAGES_NEED), $data['scopes']);
+        $pages = array_intersect(array_keys(PagePermissions::NEED), $data['scopes']);
         if ($pages !== [] && ! Features::enabled('store_pages', $model->workspace_id)) {
             throw Problem::invalid(['scopes' => ['Trik\'s pages inside the store are not on for this workspace.']]);
         }
@@ -98,7 +93,7 @@ final class DeveloperController
      */
     private static function grantable(array $scopes): void
     {
-        foreach (self::PAGES_NEED as $scope => $permissions) {
+        foreach (PagePermissions::NEED as $scope => $permissions) {
             if (in_array($scope, $scopes, true) && array_filter($permissions, fn (string $p): bool => ! Gate::allows($p)) !== []) {
                 throw Problem::forbidden('scope-not-allowed', "You can only give a key what you can do yourself. Not allowed: {$scope}.");
             }

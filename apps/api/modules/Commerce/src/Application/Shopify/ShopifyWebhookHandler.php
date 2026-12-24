@@ -44,7 +44,7 @@ final class ShopifyWebhookHandler
     {
         if ($event->topic === 'app/uninstalled') {
             if ($store->status === StoreStatus::Active) {
-                $store->update(['status' => StoreStatus::Uninstalled, 'access_token' => null, 'uninstalled_at' => now()]);
+                $store->update(['status' => StoreStatus::Uninstalled, ...ShopifyTokens::NONE, 'uninstalled_at' => now()]);
             }
 
             return 'uninstalled';

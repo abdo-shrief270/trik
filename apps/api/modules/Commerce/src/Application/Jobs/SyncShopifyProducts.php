@@ -17,6 +17,7 @@ use Modules\Commerce\Application\Catalog\StoreCatalog;
 use Modules\Commerce\Application\Shopify\ShopifyCallFailed;
 use Modules\Commerce\Application\Shopify\ShopifyCatalogMapper;
 use Modules\Commerce\Application\Shopify\ShopifyQueries;
+use Modules\Commerce\Application\Shopify\ShopifyTokens;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
@@ -56,9 +57,9 @@ final class SyncShopifyProducts implements ShouldBeUnique, ShouldQueue
         return [new FailOnException([UnreadableSecret::class])];
     }
 
-    public function handle(TenantContext $context, ShopifyAdminClient $client, ShopifyCatalogMapper $mapper, StoreCatalog $catalog, WorkspaceLocale $locale): void
+    public function handle(TenantContext $context, ShopifyAdminClient $client, ShopifyTokens $tokens, ShopifyCatalogMapper $mapper, StoreCatalog $catalog, WorkspaceLocale $locale): void
     {
-        $context->run($this->workspaceId, function () use ($client, $mapper, $catalog, $locale): void {
+        $context->run($this->workspaceId, function () use ($client, $tokens, $mapper, $catalog, $locale): void {
             $store = Store::query()->find($this->storeId);
             if ($store === null || $store->status !== StoreStatus::Active || $store->access_token === null) {
                 return;
@@ -69,7 +70,7 @@ final class SyncShopifyProducts implements ShouldBeUnique, ShouldQueue
             }
 
             try {
-                $data = $client->graphql($shop, $store->access_token, ShopifyQueries::PRODUCTS, ['after' => $this->after], 120);
+                $data = $client->graphql($shop, $tokens->for($store), ShopifyQueries::PRODUCTS, ['after' => $this->after], 120);
             } catch (ShopifyCallFailed $e) {
                 StoreHealth::afterFailure($store, $e, $this);
 

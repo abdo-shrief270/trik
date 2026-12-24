@@ -1,0 +1,10 @@
+{
+  "button": {
+    "name": "WhatsApp button",
+    "text": "Words on the button",
+    "text_info": "Leave it empty for \"Ask us on WhatsApp\" in the shopper's language.",
+    "side": "Side",
+    "end": "End of the line",
+    "start": "Start of the line"
+  }
+}

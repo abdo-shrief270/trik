@@ -14,6 +14,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\Middleware\FailOnException;
 use Modules\Commerce\Application\Shopify\ShopifyCallFailed;
 use Modules\Commerce\Application\Shopify\ShopifyQueries;
+use Modules\Commerce\Application\Shopify\ShopifyTokens;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
@@ -51,9 +52,9 @@ final class BackfillShopifyOrders implements ShouldBeUnique, ShouldQueue
         return [new FailOnException([UnreadableSecret::class])];
     }
 
-    public function handle(TenantContext $context, ShopifyAdminClient $client): void
+    public function handle(TenantContext $context, ShopifyAdminClient $client, ShopifyTokens $tokens): void
     {
-        $context->run($this->workspaceId, function () use ($client): void {
+        $context->run($this->workspaceId, function () use ($client, $tokens): void {
             $store = Store::query()->find($this->storeId);
             if ($store === null || $store->status !== StoreStatus::Active || $store->access_token === null) {
                 return;
@@ -67,17 +68,20 @@ final class BackfillShopifyOrders implements ShouldBeUnique, ShouldQueue
             $since = now()->subDays($days)->startOfDay();
 
             try {
-                $name = data_get($client->graphql($shop, $store->access_token, ShopifyQueries::SHOP, [], 2), 'shop.name');
+                $token = $tokens->for($store);
+                $name = data_get($client->graphql($shop, $token, ShopifyQueries::SHOP, [], 2), 'shop.name');
                 if (is_string($name) && $name !== '') {
                     $store->update(['name' => mb_substr($name, 0, 255)]);
                 }
 
-                $run = $client->graphql($shop, $store->access_token, ShopifyQueries::BULK_RUN, ['query' => ShopifyQueries::bulkOrders($since)], 10);
+                $run = $client->graphql($shop, $token, ShopifyQueries::BULK_RUN, ['query' => ShopifyQueries::bulkOrders($since)], 10);
             } catch (ShopifyCallFailed $e) {
                 StoreHealth::afterFailure($store, $e, $this);
 
                 return;
             }
+
+            StoreHealth::recovered($store);
 
             $errors = (array) data_get($run, 'bulkOperationRunQuery.userErrors', []);
             $operation = data_get($run, 'bulkOperationRunQuery.bulkOperation.id');

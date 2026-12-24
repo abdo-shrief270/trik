@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commerce\Application;
 
+use Modules\Commerce\Application\Shopify\ShopifyTokens;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
 
@@ -21,7 +22,7 @@ final class DisconnectStore
         if ($store->status !== StoreStatus::Active) {
             return false;
         }
-        $store->update(['status' => StoreStatus::Disconnected, 'access_token' => null, 'uninstalled_at' => now()]);
+        $store->update(['status' => StoreStatus::Disconnected, ...ShopifyTokens::NONE, 'uninstalled_at' => now()]);
 
         return true;
     }

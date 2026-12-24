@@ -11,11 +11,13 @@ use App\Support\Privacy\PersonalDataRegistry;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Route;
 use Modules\Commerce\Application\Catalog\ProductStock;
 use Modules\Commerce\Application\CommercePersonalData;
 use Modules\Commerce\Application\Consent\BrowserBinding;
 use Modules\Commerce\Application\Outbound\OutboundWebhookListener;
 use Modules\Commerce\Application\Sheets\SheetsClient;
+use Modules\Commerce\Application\StorePages\ShopifyCaller;
 use Modules\Commerce\Application\StorePages\StoreKeyCaller;
 use Modules\Commerce\Application\WriteBackListener;
 use Modules\Commerce\Infrastructure\Console\SheetsSyncCommand;
@@ -41,7 +43,7 @@ final class CommerceServiceProvider extends ModuleServiceProvider
     protected function registerModule(): void
     {
         // the store pages API (StorePages): who a store key speaks for
-        $this->app->tag([StoreKeyCaller::class], StoreCallerResolver::TAG);
+        $this->app->tag([StoreKeyCaller::class, ShopifyCaller::class], StoreCallerResolver::TAG);
     }
 
     protected function bootModule(): void
@@ -50,6 +52,9 @@ final class CommerceServiceProvider extends ModuleServiceProvider
         // The consent cookies hold a random nonce (only its hash is kept) and are read by callbacks that run without the
         // cookie middleware: never encrypted (#564 review).
         EncryptCookies::except(BrowserBinding::cookieNames());
+        if (! $this->app->routesAreCached()) {
+            Route::group([], $this->modulePath().'/src/Http/public.php');
+        }
         Event::listen(OrderChanged::class, [WriteBackListener::class, 'orderChanged']);
         Event::listen(OrderChanged::class, [OutboundWebhookListener::class, 'orderChanged']);
         Event::listen(OrderDeliveryChanged::class, [OutboundWebhookListener::class, 'deliveryChanged']);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STORE_SETTINGS, backfillView, claimProblem, defaultSheetColumns, deliveryError, deliveryTone, healthKey, platformName, returnNotice, sheetColumnsProblem, spreadsheetId } from '../../layers/settings/utils/stores'
+import { STORE_SETTINGS, backfillView, claimProblem, defaultSheetColumns, deliveryError, deliveryTone, healthKey, linkProblem, platformName, returnNotice, sheetColumnsProblem, spreadsheetId } from '../../layers/settings/utils/stores'
 import { eventView } from '../../layers/confirmations/utils/board'
 
 describe('backfillView', () => {
@@ -33,6 +33,15 @@ describe('returnNotice', () => {
     expect(returnNotice({ sheets_error: '<img>' })).toEqual({ kind: 'error', key: 'stores.sheetsErrors.google-error' })
     expect(returnNotice({ woocommerce_error: 'not-received' })).toEqual({ kind: 'error', key: 'stores.wooErrors.not-received' })
     expect(returnNotice({ woocommerce_error: '<b>' })).toEqual({ kind: 'error', key: 'stores.wooErrors.expired' })
+  })
+
+  it('knows the page inside Shopify asks to link its shop', () => {
+    const link = 'A1b2'.repeat(10)
+    expect(returnNotice({ connect: 'shopify', shop: 'laila.myshopify.com', link })).toEqual({ kind: 'link', shop: 'laila.myshopify.com', link })
+    expect(returnNotice({ connect: 'shopify', shop: 'evil.com', link })).toBeNull()
+    expect(returnNotice({ connect: 'shopify', shop: 'laila.myshopify.com', link: '../x' })).toEqual({ kind: 'connect', shop: 'laila.myshopify.com', claim: false })
+    expect(['store-connected-elsewhere', 'forbidden', 'not-found', 'link-not-found', 'shop-mismatch', undefined].map(linkProblem))
+      .toEqual(['stores.claim.elsewhere', 'stores.claim.forbidden', 'stores.link.off', 'stores.link.expired', 'stores.link.expired', 'stores.link.expired'])
   })
 
   it('knows an install from Shopify waits to be claimed in this browser', () => {

@@ -2651,6 +2651,15 @@
       "again": "Connect again",
       "close": "Close"
     },
+    "link": {
+      "body": "Your shop asked for this from inside Shopify. Its orders will arrive in {workspace}, and people who manage the shop will see its numbers and change its confirmation settings there.",
+      "digits": "Type these digits in Shopify",
+      "digitsBody": "Go back to the Shopify tab and type them there. They finish connecting {shop} to {workspace}.",
+      "warning": "Didn't start this in your own Shopify admin just now? Don't go on, and don't give these digits to anybody.",
+      "done": "I typed them",
+      "expired": "This link has expired or was already used. Open Trik in Shopify and press \"Continue in Trik\" again.",
+      "off": "Trik's pages inside Shopify aren't open for this workspace yet. You can still connect the store from here."
+    },
     "wooErrors": {
       "expired": "The approval took too long. Try again.",
       "denied": "WooCommerce wasn't connected: the approval was cancelled.",

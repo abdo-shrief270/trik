@@ -16,13 +16,16 @@ use Modules\Commerce\Application\AcceptStoreWebhook;
 use Modules\Commerce\Application\Consent\BrowserBinding;
 use Modules\Commerce\Application\Shopify\InstallFailed;
 use Modules\Commerce\Application\Shopify\PendingInstall;
+use Modules\Commerce\Application\Shopify\ShopifyApps;
 use Modules\Commerce\Application\Shopify\ShopifyInstall;
 use Modules\Commerce\Application\Shopify\ShopifyWebhookHandler;
 use Modules\Commerce\Domain\Platform;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
+use Modules\Commerce\Domain\Shopify\ShopifyApp;
 use Modules\Commerce\Domain\Shopify\ShopifySignature;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Http\ConsentErrorPage;
+use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Commerce\Infrastructure\StoreRouter;
 use Modules\Compliance\Application\RecordPrivacyRequest;
 use Modules\Compliance\Domain\RequestKind;
@@ -97,7 +100,8 @@ final class ShopifyController
     {
         $this->refuseIfFlooding($request);
         $body = $request->getContent();
-        $lab = $this->verify($request, $body);
+        $app = $this->verify($request, $body);
+        $lab = $app === null;
 
         $topic = strtolower((string) $request->header('X-Shopify-Topic', ''));
         if (! in_array($topic, ShopifyWebhookHandler::TOPICS, true)) {
@@ -130,9 +134,25 @@ final class ShopifyController
 
         $delivery = (string) ($request->header('X-Shopify-Webhook-Id') ?: $request->header('X-Shopify-Event-Id') ?: hash('sha256', $topic.$body));
 
-        $context->run($route['workspace_id'], fn () => $accept->handle($route['store_id'], $topic, $delivery, $payload));
+        $kept = $context->run($route['workspace_id'], function () use ($accept, $route, $topic, $delivery, $payload, $app): bool {
+            // A shop may have two of Trik's apps for a while (the one connected from Trik, and the embedded one). Removing
+            // the app the store no longer uses must not disconnect it; the orders both send are versioned (stale once).
+            if ($topic === 'app/uninstalled' && $app !== null && ! $this->usesApp($route['store_id'], $app)) {
+                return false;
+            }
+            $accept->handle($route['store_id'], $topic, $delivery, $payload);
 
-        return response()->json(['ok' => true]);
+            return true;
+        });
+
+        return response()->json($kept ? ['ok' => true] : ['ok' => true, 'ignored' => 'other-app']);
+    }
+
+    private function usesApp(string $storeId, ShopifyApp $app): bool
+    {
+        $used = Store::query()->whereKey($storeId)->first(['id', 'app_client_id'])?->app_client_id;
+
+        return ($used ?? ShopifyApps::primary()?->clientId) === $app->clientId;
     }
 
     /**
@@ -145,7 +165,7 @@ final class ShopifyController
     {
         $this->refuseIfFlooding($request);
         $body = $request->getContent();
-        $lab = $this->verify($request, $body);
+        $lab = $this->verify($request, $body) === null;
 
         $kind = match (strtolower((string) $request->header('X-Shopify-Topic', ''))) {
             'customers/data_request' => RequestKind::DataRequest,
@@ -196,17 +216,19 @@ final class ShopifyController
     }
 
     /**
-     * Checks Shopify's signature. True when it was the System Lab's secret (ADR 0014): the caller must then also
-     * require a lab shop of a sandbox workspace, so that secret can never sign anything for a real store.
+     * Checks Shopify's signature: the app of Trik's whose secret signed it, or null when it was the System Lab's secret
+     * (ADR 0014): the caller must then also require a lab shop of a sandbox workspace, so that secret can never sign
+     * anything for a real store.
      */
-    private function verify(Request $request, string $body): bool
+    private function verify(Request $request, string $body): ?ShopifyApp
     {
         $signature = (string) $request->header('X-Shopify-Hmac-Sha256', '');
-        if (ShopifySignature::verifyWebhook($body, $signature, ShopifyInstall::secrets())) {
-            return false;
+        $app = ShopifyApps::signerOfWebhook($body, $signature);
+        if ($app !== null) {
+            return $app;
         }
         if (ShopifySignature::verifyWebhook($body, $signature, ShopifyInstall::labSecrets())) {
-            return true;
+            return null;
         }
 
         $this->refuse($request);

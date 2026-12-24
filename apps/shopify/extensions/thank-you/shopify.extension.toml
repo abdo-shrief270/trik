@@ -1,0 +1,18 @@
+# SH7: "One last step" on the thank-you page of a cash on delivery order. Every Shopify plan has it (only the information,
+# shipping and payment steps need Plus). The seller puts it in the checkout editor; it needs network access, granted at once
+# in the Dev Dashboard (Settings, Access requests).
+api_version = "2026-10"
+
+[[extensions]]
+name = "Confirm on WhatsApp"
+description = "Asks a cash on delivery customer to confirm the order on WhatsApp."
+handle = "trik-thank-you"
+type = "ui_extension"
+
+  [[extensions.targeting]]
+  target = "purchase.thank-you.block.render"
+  module = "./src/ThankYou.tsx"
+  default_placement = "ORDER_STATUS1"
+
+  [extensions.capabilities]
+  network_access = true

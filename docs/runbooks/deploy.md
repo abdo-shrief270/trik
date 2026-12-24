@@ -14,7 +14,7 @@ Cloudflare sits in front; the server accepts HTTPS **only from Cloudflare** and 
 ## First setup (once): the launch checklist
 
 Three addresses, all behind Cloudflare: `trik.chat` (landing), `app.trik.chat` (the web app), `api.trik.chat` (API and
-real time). The server's IP is never published: Cloudflare is in front before the first DNS record exists.
+real time). A fourth, `embed.trik.chat`, only once Trik's pages inside Shopify are wanted (`docs/integrations/shopify-pages.md`). The server's IP is never published: Cloudflare is in front before the first DNS record exists.
 
 0. **Code on `main`.** Merge the open PRs in the order listed in `CLAUDE.md` ("Where things stand"); the last one is the
    launch PR. Releases deploy from `main`.

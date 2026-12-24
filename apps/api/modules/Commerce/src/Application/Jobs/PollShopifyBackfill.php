@@ -13,6 +13,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\Middleware\FailOnException;
 use Modules\Commerce\Application\Shopify\ShopifyCallFailed;
 use Modules\Commerce\Application\Shopify\ShopifyQueries;
+use Modules\Commerce\Application\Shopify\ShopifyTokens;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
@@ -48,9 +49,9 @@ final class PollShopifyBackfill implements ShouldQueue
         return [new FailOnException([UnreadableSecret::class])];
     }
 
-    public function handle(TenantContext $context, ShopifyAdminClient $client): void
+    public function handle(TenantContext $context, ShopifyAdminClient $client, ShopifyTokens $tokens): void
     {
-        $context->run($this->workspaceId, function () use ($client): void {
+        $context->run($this->workspaceId, function () use ($client, $tokens): void {
             $store = Store::query()->find($this->storeId);
             if ($store === null || $store->status !== StoreStatus::Active || $store->access_token === null
                 || ($store->backfill['operation'] ?? null) !== $this->operationId) {
@@ -58,7 +59,7 @@ final class PollShopifyBackfill implements ShouldQueue
             }
 
             try {
-                $data = $client->graphql(ShopDomain::fromShopify($store->shop_domain), $store->access_token, ShopifyQueries::BULK_STATUS, ['id' => $this->operationId], 2);
+                $data = $client->graphql(ShopDomain::fromShopify($store->shop_domain), $tokens->for($store), ShopifyQueries::BULK_STATUS, ['id' => $this->operationId], 2);
             } catch (ShopifyCallFailed $e) {
                 StoreHealth::afterFailure($store, $e, $this);
 

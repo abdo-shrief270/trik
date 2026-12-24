@@ -26,7 +26,79 @@ final readonly class SessionToken
      *
      * @throws InvalidSessionToken invalid-signature (malformed, wrong algorithm, signature or audience), expired, shop-mismatch
      */
-    public static function verify(string $jwt, array $secrets, string $clientId, ShopDomain $shop, int $now, int $leeway = self::LEEWAY): self
+    public static function verify(#[\SensitiveParameter] string $jwt, #[\SensitiveParameter] array $secrets, string $clientId, ShopDomain $shop, int $now, int $leeway = self::LEEWAY): self
+    {
+        $claims = self::signed($jwt, $secrets, $clientId, $now, $leeway);
+
+        $dest = $claims['dest'] ?? null;
+        $iss = $claims['iss'] ?? null;
+        if (! is_string($dest) || ! hash_equals('https://'.$shop->value, strtolower($dest))) {
+            throw new InvalidSessionToken('shop-mismatch');
+        }
+        if (! is_string($iss) || ! hash_equals('https://'.$shop->value.'/admin', strtolower($iss))) {
+            throw new InvalidSessionToken('shop-mismatch');
+        }
+
+        return new self($claims);
+    }
+
+    /**
+     * A checkout extension's token (the thank-you page): the same signature, audience and time, but it speaks for a
+     * shopper, not for staff. `dest` is the shop without a scheme. What tells the two apart is Shopify's own rule: an `iss` that
+     * ends with "/admin" is the admin's, so it is refused here, and any other (or none) by verify(). It proves the shop and
+     * nothing about an order. https://shopify.dev/docs/api/checkout-ui-extensions/latest/target-apis/platform-apis/session-token-api
+     *
+     * @param  list<string>  $secrets
+     *
+     * @throws InvalidSessionToken
+     */
+    public static function verifyCheckout(#[\SensitiveParameter] string $jwt, #[\SensitiveParameter] array $secrets, string $clientId, ShopDomain $shop, int $now, int $leeway = self::LEEWAY): self
+    {
+        $claims = self::signed($jwt, $secrets, $clientId, $now, $leeway);
+        $dest = $claims['dest'] ?? null;
+        if (self::fromAdmin($claims) || ! is_string($dest) || ! hash_equals($shop->value, (string) preg_replace('#\Ahttps://#', '', strtolower($dest)))) {
+            throw new InvalidSessionToken('shop-mismatch');
+        }
+
+        return new self($claims);
+    }
+
+    /**
+     * What a token says before anything is checked: only to pick the app (`aud`) and the shop (`dest`) it must then be
+     * verified against.
+     *
+     * @return array{client_id: string, dest: string, admin: bool}|null
+     */
+    public static function claimed(#[\SensitiveParameter] string $jwt): ?array
+    {
+        $parts = explode('.', $jwt);
+        $claims = count($parts) === 3 && strlen($jwt) <= 4096 ? self::decodeJson($parts[1]) : null;
+        $aud = $claims['aud'] ?? null;
+        $dest = $claims['dest'] ?? null;
+        if ($claims === null || ! is_string($aud) || ! is_string($dest)) {
+            return null;
+        }
+
+        return ['client_id' => $aud, 'dest' => (string) preg_replace('#\Ahttps://#', '', strtolower($dest)), 'admin' => self::fromAdmin($claims)];
+    }
+
+    /** @param array<string, mixed> $claims */
+    private static function fromAdmin(array $claims): bool
+    {
+        $iss = $claims['iss'] ?? null;
+
+        return $iss !== null && (! is_string($iss) || str_ends_with(strtolower($iss), '/admin'));
+    }
+
+    /**
+     * The claims of a token whose header, signature, audience and time window check out.
+     *
+     * @param  list<string>  $secrets
+     * @return array<string, mixed>
+     *
+     * @throws InvalidSessionToken invalid-signature, expired
+     */
+    private static function signed(#[\SensitiveParameter] string $jwt, #[\SensitiveParameter] array $secrets, string $clientId, int $now, int $leeway): array
     {
         $parts = explode('.', $jwt);
         if (count($parts) !== 3 || strlen($jwt) > 4096) {
@@ -72,16 +144,7 @@ final readonly class SessionToken
             throw new InvalidSessionToken('expired');
         }
 
-        $dest = $claims['dest'] ?? null;
-        $iss = $claims['iss'] ?? null;
-        if (! is_string($dest) || ! hash_equals('https://'.$shop->value, strtolower($dest))) {
-            throw new InvalidSessionToken('shop-mismatch');
-        }
-        if (! is_string($iss) || ! hash_equals('https://'.$shop->value.'/admin', strtolower($iss))) {
-            throw new InvalidSessionToken('shop-mismatch');
-        }
-
-        return new self($claims);
+        return $claims;
     }
 
     /** @return array<string, mixed>|null */
