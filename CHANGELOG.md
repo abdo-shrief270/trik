@@ -6,16 +6,16 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
-Nothing here is live until the next release, v1.8.0, is published. Its notes and the deploy checklist are in
-`docs/releases/v1.8.0.md`.
+Nothing here is live until the next release, v1.9.0, is published. Its notes and the deploy checklist are in
+`docs/releases/v1.9.0.md`.
 
 ### Added
-- **A seller's own Meta app** (after v1.8.0; feature `own_meta_app`, off in production): a number connected with the seller's own app on Meta now receives too.
+- **A seller's own Meta app** (feature `own_meta_app`, off in production): a number connected with the seller's own app on Meta now receives too.
   Each app has its own callback address, verify token and app secret, checked with Meta before they are saved and kept encrypted. Trik sets the address at Meta
   where Meta allows it, and shows it to copy where not; "Waiting for the first message" turns green when a signed message arrives. A new token or secret, a move
   from Trik's app or 360dialog and back, and disconnecting keep the same number and its conversations. Guide: "Use your own Meta app". What Meta allows:
   `docs/integrations/own-meta-app.md`.
-- **Trik's pages inside a store, the API** (after v1.8.0; feature `store_pages`, off in production, needs `commerce`):
+- **Trik's pages inside a store, the API** (feature `store_pages`, off in production, needs `commerce`):
   `/v1/store-pages/*` for the WordPress plugin and the Shopify app. A connected store reads its day (the same numbers as the
   board and the reports), the orders that need a call, its connection and set-up, and where each of its orders stands; changes
   the few confirmation settings that matter (with a revision, 409 on somebody else's change), sends a confirmation again, sends
@@ -27,7 +27,7 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
   button, each off until the shop turns it on; carts from the block checkout, and from the classic one when the phone is typed last; Arabic and
   English. Installs of 0.1.1 keep their key and their carts. Sellers download it from Settings › Stores (`/downloads/trik-woocommerce.zip`, built
   with the app from the same commit).
-- **Trik inside Shopify** (#334, part of #337; after v1.8.0; feature `store_pages`, off in production, and nothing without
+- **Trik inside Shopify** (#334, part of #337; feature `store_pages`, off in production, and nothing without
   `SHOPIFY_EMBEDDED_APPS`): the pages in the Shopify admin (first time, every day, confirmation rules, when the connection breaks), in
   Shopify's own components, Arabic and English; a box on every order ("can I ship this?"); "Confirm on WhatsApp" on the thank-you page; a
   WhatsApp button for the shop's theme, with no code. On a host of their own, `embed.trik.chat`: the only pages of Trik's that can be framed,
@@ -40,6 +40,26 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
 - **A Shopify store is no longer disconnected by a refusal that isn't about it**: when Shopify refuses Trik's server or app (403: the IP allowlist, a
   missing scope), the store stays connected and shows the problem. Only a refused token means the app was removed.
 - Trik remembers when a WhatsApp number was disconnected (`whatsapp_numbers.disconnected_at`).
+
+### Changed
+- `pnpm visual` fails when an open menu, help bubble or tooltip is covered or outside the window, and `--sweep` opens every one of them on each page.
+
+### Fixed
+- **Menus no longer open under something else.** In Trik HQ the account menu and the icons' names opened behind the side panel, on every page; on
+  the deals board "Move" opened under the next cards; the "new feature" tip lay over the account menu. The rail is a layer above the
+  columns beside it, an open menu rises above its row or card, and menus and the period picker stay inside the window.
+- HQ's account menu shows the theme as three icons: in English their names were cut off.
+- **Replies to a number connected by hand on Meta's Cloud API never arrived**: they are signed by the seller's app, and Trik checked them with its own app's secret.
+  Such a number keeps sending, says it can't receive yet, and needs two values more (feature `own_meta_app`).
+- An access token that Meta quotes in an error is no longer kept with the failed message.
+- A member with a custom role who connected a store (Shopify, EasyOrders, WooCommerce, Google Sheets) got an error when the store
+  sent them back to Trik: their permissions could not be read outside the workspace.
+
+## [1.8.0] - 2026-12-24
+
+The notes and the deploy checklist: `docs/releases/v1.8.0.md`.
+
+### Added
 - **A new look for everything Trik shows** (#610 to #622): the seller app, Trik HQ, trik.chat, the status page and every
   email, in Arabic and English, for desktop, tablet and phone, in a light and a dark theme (light, dark or "same as my
   device" from the account menu; the website and the status page follow the device).
@@ -162,13 +182,6 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
   `PROFIT_AD_SPEND_DRIVER`, the AI ones and Meta's login (`META_LOGIN_REDIRECT_URI` points to `/settings/social`).
 - **One Arabic word for each thing** in the apps and the emails (#627): WhatsApp in Latin letters, خطة for a plan, المساعد الذكي
   للعملاء for the AI that answers customers and المساعد الذكي في صندوق الرسائل for the team's.
-
-### Fixed
-- **Replies to a number connected by hand on Meta's Cloud API never arrived**: they are signed by the seller's app, and Trik checked them with its own app's secret.
-  Such a number keeps sending, says it can't receive yet, and needs two values more (feature `own_meta_app`).
-- An access token that Meta quotes in an error is no longer kept with the failed message.
-- A member with a custom role who connected a store (Shopify, EasyOrders, WooCommerce, Google Sheets) got an error when the store
-  sent them back to Trik: their permissions could not be read outside the workspace.
 
 ### Fixed (confirmations, #632)
 - **Every yes passes the same checks.** A customer who tapped Confirm and then sent their address was confirmed without

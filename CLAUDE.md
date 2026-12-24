@@ -226,18 +226,16 @@ caches routes and config (`RouteCacheTest` guards duplicate route names). Migrat
 working. Server setup is Ansible (`infra/ansible`, run as `deploy`; passwords are off for everyone, root may sign in with a key only when `root_ssh_keys` lists one).
 #387 (waitlist API) is closed: there is no waitlist.
 
-**v1.7.0 is live** (published 2026-12-22 from `0fa3098`). It contains everything merged up to #602: what
-`docs/releases/v1.7.0.md` describes, both parts. Nearly every feature since v1.6.0 is off in production (`none`); the full
-list of keys is in `config/trik.php`. Owner steps still open are in the table at the top of that file: the Redis roles
-cutover first (Ansible refuses `--tags app` until then), then the tombstone key, the shared `app_private` volume, JSON logs
-and encrypted sessions.
+**v1.8.0 is live** (published 2026-12-24 from `5a46233`): the UI refresh of every screen and email, feature flags v2, and the APIs
+behind the new screens (#603 to #637). Nearly every feature is off in production; they are turned on in **HQ › Features**, not with
+`FEATURE_*` settings: `docs/runbooks/feature-rollout.md`. Owner steps still open: the Redis roles cutover first (Ansible refuses
+`--tags app` until then), and with it the tombstone key, the shared `app_private` volume, JSON logs, encrypted sessions and the
+workers' memory. The full list is in `docs/releases/v1.8.0.md`.
 
-**v1.8.0 is next** (from `next/ui`, through `main`; notes and the owner's steps in `docs/releases/v1.8.0.md`): the UI refresh of
-every screen and email, feature flags v2, and the APIs behind the new screens (#603 to #632). New flags, `none` in
-production: `notifications`, `command_bar`, `order_exports`, `customer_pages`. From this release features are released in
-**HQ › Features**, not with `FEATURE_*` settings: `docs/runbooks/feature-rollout.md`. Not done: real payment gateways and
-couriers (#149, #202), an SMS provider (#198), showing the website chat inside a shop's site (the edge forbids framing the app), the APP_KEY
-rotation itself, Meta templates for address requests, shipping and reviews.
+**v1.9.0 is next** (from `main`; notes in `docs/releases/v1.9.0.md`): Trik's pages inside Shopify and WordPress (`store_pages`), a
+seller's own Meta app (`own_meta_app`), both `none` in production. Not done: real payment gateways and couriers (#149, #202), an SMS
+provider (#198), showing the website chat inside a shop's site (the edge forbids framing the app), the APP_KEY rotation itself, Meta
+templates for address requests, shipping and reviews.
 
 Marketing site: `apps/landing` (static Nuxt, Arabic first, `/en`), see its README. Every call to action opens a WhatsApp
 chat (`NUXT_PUBLIC_WHATSAPP_NUMBER`). No public email address yet. Keep the copy in
