@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application;
 
-use App\Support\Sharding\Shards;
+use App\Support\Sharding\Catalog;
+use App\Support\Sharding\ShardRouter;
 use DateTimeInterface;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Domain\Direction;
 use Modules\WhatsApp\Domain\Provider;
@@ -106,32 +107,22 @@ final class LabNumbers
     }
 
     /**
-     * Deliveries waiting to be processed in every **real** (non-sandbox) workspace: the load runs' guard rail.
-     * Cross-workspace system work: each shard's owner connection (ADR 0015), counts only.
+     * Deliveries waiting to be processed in every **real** (non-sandbox) workspace: the load runs' guard rail and Trik
+     * HQ's overview. Counts only, from each shard's admin_webhook_backlog() (ADR 0013, 0015) as the app's own role: the
+     * API and the workers have no owner credentials in production, only the scheduler and migrations do.
      */
     public static function realBacklog(): int
     {
-        $n = 0;
-        foreach (app(Shards::class)->shardOwners() as $connection) {
-            $n += self::realBacklogOn($connection);
+        $waiting = [];
+        foreach (app(ShardRouter::class)->all(fn (Connection $db): array => $db->select('select workspace_id, pending + parked as n from admin_webhook_backlog()')) as $r) {
+            $waiting[(string) $r->workspace_id] = ($waiting[(string) $r->workspace_id] ?? 0) + (int) $r->n;
         }
+        if ($waiting === []) {
+            return 0;
+        }
+        $real = Catalog::table('workspaces')->whereIn('id', array_keys($waiting))->where('sandbox', false)->pluck('id')->all();
 
-        return $n;
-    }
-
-    private static function realBacklogOn(string $connection): int
-    {
-        return (int) DB::connection($connection)->selectOne(<<<'SQL'
-            select (
-                select count(*) from whatsapp_webhook_events e
-                join workspaces w on w.id = e.workspace_id and not w.sandbox
-                where e.processed_at is null
-            ) + (
-                select count(*) from commerce_webhook_events e
-                join workspaces w on w.id = e.workspace_id and not w.sandbox
-                where e.processed_at is null
-            ) as n
-            SQL)->n;
+        return array_sum(array_intersect_key($waiting, array_flip(array_map('strval', $real))));
     }
 
     /**
