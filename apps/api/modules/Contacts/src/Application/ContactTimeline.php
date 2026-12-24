@@ -29,7 +29,7 @@ final class ContactTimeline
     ) {}
 
     /**
-     * @return array{items: list<array{id: string, type: string, at: string, actor_id: string|null, data: array<string, mixed>}>, next: string|null}
+     * @return array{items: list<array{id: string, type: string, at: string, actor_id: string|null, data: object}>, next: string|null}
      */
     public function page(Contact $contact, ?Cursor $cursor, int $perPage, bool $withNotes): array
     {

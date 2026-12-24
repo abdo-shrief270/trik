@@ -23,7 +23,7 @@ final class RiskScorer
     {
         $code = strtoupper(trim($currency));
 
-        return isset(self::HIGH_VALUE[$code]) ? self::HIGH_VALUE[$code] * 10 ** Currency::minorDigits($code) : null;
+        return isset(self::HIGH_VALUE[$code]) ? self::HIGH_VALUE[$code] * (Currency::minorDigits($code) === 3 ? 1000 : 100) : null;
     }
 
     public function score(RiskInput $in, RiskWeights $w): RiskScore
