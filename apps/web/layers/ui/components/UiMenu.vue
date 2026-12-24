@@ -5,8 +5,8 @@
  * `placement`: `start` / `end` open below the trigger, `up-start` / `up-end` above it; `side` opens beside it going
  * down, `side-up` beside it going up (a trigger at the bottom of the rail).
  *
- * Inside a box that scrolls or cuts what sticks out of it (a table, a panel), a menu that would be clipped is lifted out: same
- * place, fixed to the window, and it follows its trigger while the page scrolls.
+ * A menu that would be clipped by a box that scrolls (a table, a panel) or by the window's edge is lifted out: same place,
+ * fixed to the window and moved inside it, and it follows its trigger while the page scrolls.
  *
  * Items are best written as UiMenuItem (icon, label, key cap, danger tone); any [role="menuitem"] works.
  *
@@ -30,6 +30,9 @@ function items(): HTMLElement[] {
 const lifted = ref<{ top: string; left: string } | null>(null)
 function wouldBeClipped(el: HTMLElement): boolean {
   const r = el.getBoundingClientRect()
+  // Past the window's own edge, or nearly: it is measured while it grows in (ui-pop), a few pixels smaller than it will be.
+  const near = 16
+  if (r.left < near || r.right > document.documentElement.clientWidth - near || r.top < 0 || r.bottom > window.innerHeight - near) return true
   for (let box = root.value?.parentElement; box && box !== document.body; box = box.parentElement) {
     const { overflowX, overflowY } = getComputedStyle(box)
     if (overflowX === 'visible' && overflowY === 'visible') continue
@@ -97,7 +100,8 @@ defineExpose({ close })
 </script>
 
 <template>
-  <div ref="root" class="relative">
+  <!-- raised while open: a trigger inside a row or a card with a layer of its own would open its menu under the next one -->
+  <div ref="root" class="relative" :style="open ? { zIndex: 'var(--trik-z-menu)' } : undefined">
     <slot name="trigger" :toggle="toggle" :open="open" :attrs="triggerAttrs" />
     <Transition name="ui-pop">
       <div

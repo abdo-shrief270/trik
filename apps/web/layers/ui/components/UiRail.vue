@@ -13,6 +13,8 @@
  * UiRailItem brings its own `<li>`; each icon has a tooltip and an accessible name (its `label`). On a short window
  * (a small laptop) the sections scroll and the logo and `#bottom` stay, so settings and the account are always there.
  * A menu whose trigger sits among the sections would be cut off by that scroller: put it in `#logo` or `#bottom`.
+ * z-nav: what opens out of the rail (the account menu, the tooltips) lies over the columns beside it. Without it a `sticky` rail is
+ * a layer of its own under the next `sticky` one, and hides everything that opens from it.
  */
 const props = withDefaults(defineProps<{ label: string; tone?: 'light' | 'night' }>(), { tone: 'light' })
 provide(UI_RAIL_TONE, props.tone)
@@ -21,7 +23,7 @@ provide(UI_RAIL_TONE, props.tone)
 <template>
   <nav
     :aria-label="label"
-    class="flex h-full w-rail shrink-0 flex-col items-center gap-1 border-e py-3.5"
+    class="z-nav flex h-full w-rail shrink-0 flex-col items-center gap-1 border-e py-3.5"
     :class="tone === 'night' ? 'on-dark border-transparent bg-night text-mist' : 'border-line bg-surface-page text-muted'"
   >
     <div v-if="$slots.logo" class="mb-2.5 grid shrink-0 place-items-center gap-1"><slot name="logo" /></div>

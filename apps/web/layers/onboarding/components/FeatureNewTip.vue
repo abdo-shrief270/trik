@@ -45,7 +45,7 @@ watch(locale, () => nextTick(measure))
 
 <template>
   <Teleport v-if="place" to="body">
-    <aside class="ui-rise fixed z-menu w-72 rounded-card border border-line bg-surface-raised p-3.5 shadow-3" :style="{ top: `${place.top}px`, insetInlineStart: `${place.inlineStart}px` }" :aria-label="t('featurePage.new.label')">
+    <aside class="ui-rise fixed z-sticky w-72 rounded-card border border-line bg-surface-raised p-3.5 shadow-3" :style="{ top: `${place.top}px`, insetInlineStart: `${place.inlineStart}px` }" :aria-label="t('featurePage.new.label')">
       <p class="flex items-center gap-2 font-semibold"><span class="size-2 shrink-0 rounded-pill bg-indigo" aria-hidden="true" />{{ t('featurePage.new.tipTitle', { name }) }}</p>
       <p class="mt-1 text-caption text-muted">{{ body }}</p>
       <div class="mt-2.5 flex items-center justify-between gap-3">

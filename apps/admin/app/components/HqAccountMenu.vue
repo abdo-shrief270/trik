@@ -22,7 +22,10 @@ const name = computed(() => session.staff.value?.name ?? '')
       <UiMenuDivider />
       <UiMenuItem icon="shield" @click="close(); access = true">{{ t('overview.yourAccess') }}</UiMenuItem>
       <UiMenuItem icon="globe" @click="close(); switchLanguage()"><span :lang="other.code">{{ other.name }}</span></UiMenuItem>
-      <UiThemePicker menu />
+      <div class="flex items-center justify-between gap-3 px-2.5 py-1.5">
+        <span class="text-ink">{{ t('ui.theme.label') }}</span>
+        <UiThemePicker compact menu />
+      </div>
       <UiMenuDivider />
       <UiMenuItem icon="logout" @click="close(); signOut()">{{ t('shell.signOut') }}</UiMenuItem>
     </template>

@@ -16,6 +16,7 @@ pnpm visual                             # all three apps; or: make visual (from 
 | `pnpm visual web` (`admin`, `landing`) | One app |
 | `pnpm visual web --no-build` | Reuses the last `pnpm generate` of the app (faster; make sure it is not stale) |
 | `pnpm visual --filter 'sign-(in|up)'` | Only the screenshots whose path matches the regular expression (`web/sign-in-ar-390.png`) |
+| `pnpm visual admin --sweep --filter …` | Also opens every menu, help bubble, tooltip and folded part of each page, one at a time, and fails when something covers it. Slow (about 10 seconds a page): use it after changing the frame, the rail or a floating piece of the kit. What it could not try (gone, or behind something) is counted in the summary and named in `report.json` (`swept.missed`) |
 | `pnpm visual --out <dir>` | Where the output goes. Default: `apps/web/tests/visual/output/` (ignored by git) |
 
 The seller app's build for these checks includes the kit preview pages (`/dev/kit`, `/dev/frame`, `/dev/motion`).
@@ -37,6 +38,7 @@ Each app needs its dependencies installed (`pnpm install` in `apps/web`, `apps/a
 |---|---|
 | The page scrolls sideways | `scrollWidth` of the document (and of `body`) is larger than the viewport's `clientWidth`. Not `innerWidth`: that includes a scrollbar and would hide a small overflow |
 | Content is cut off at the edge | A visible element reaches past the viewport edge and nothing scrolls to it. The landing clips its overflow, so a too-wide block does not scroll: it is silently cut, which the first check cannot see. Left out: decoration (`aria-hidden`, `pointer-events: none`) and anything inside its own scroller or clipping box |
+| Something floats under another thing | An open menu, help bubble, tooltip or list of choices: 36 points of it are tried, and each must hit the piece itself, inside the window. A `sticky` element is a layer of its own: what opens from it can't rise above its neighbours unless it has a `z-*` of its own (`z-nav` on the rail) |
 | A control has no name | A visible link, button, tab, menu item or switch with no text, `aria-label`, `aria-labelledby`, `title` or image `alt` |
 | A field has no label | A visible input, select or textarea with no `<label>`, `aria-label`, `aria-labelledby` or `title`. A placeholder is not a label |
 | A failed submit loses the keyboard | For the forms submitted with mistakes (`*.invalid-*`): focus must be on the first invalid field, with exactly one alert on the page |

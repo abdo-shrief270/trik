@@ -99,6 +99,7 @@ export function failures(result) {
   if (result.overflowX > 0) out.push(`scrolls sideways by ${result.overflowX} px`)
   else if (result.clipped.length) out.push(`content cut off at the edge: ${result.clipped.slice(0, 3).join(', ')}`)
   if (result.fits && result.tableOverflow > 0) out.push(`a table scrolls sideways by ${result.tableOverflow} px`)
+  for (const o of (result.overlays ?? []).slice(0, 6)) out.push(o)
   if (result.unnamed.length) out.push(`${result.unnamed.length} control(s) without a name: ${result.unnamed.slice(0, 3).join(', ')}`)
   if (result.unlabelled.length) out.push(`${result.unlabelled.length} field(s) without a label: ${result.unlabelled.slice(0, 3).join(', ')}`)
   if (result.expectFocusInvalid && !result.focus?.invalid) out.push('after a failed submit the keyboard is not on the first invalid field')

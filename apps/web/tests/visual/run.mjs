@@ -7,6 +7,7 @@
 //   pnpm visual                       all three apps (builds them first)
 //   pnpm visual web --no-build        one app, reusing its last `pnpm generate`
 //   pnpm visual landing --filter 390  only the screenshots whose path matches the regular expression
+//   pnpm visual admin --sweep         opens every menu, help bubble and tooltip of each page: none may be covered
 //   pnpm visual --out /tmp/shots      where the screenshots and the report go (default tests/visual/output)
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -15,6 +16,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { audit, crash, failures, mounted } from './audit.mjs'
+import { covered, sweep } from './overlays.mjs'
 import { FIRST_ID, mockApi, uuid, WA_STATE, WORKSPACES } from './mock.mjs'
 import { EXPECTED_ERRORS, jobsFor, KNOWN_FAILURES } from './pages.mjs'
 
@@ -30,12 +32,13 @@ const args = process.argv.slice(2)
 const flag = (name) => { const i = args.indexOf(name); if (i < 0) return undefined; const [, v] = args.splice(i, 2); return v }
 const has = (name) => { const i = args.indexOf(name); if (i >= 0) args.splice(i, 1); return i >= 0 }
 if (has('--help') || has('-h')) {
-  console.log('Usage: pnpm visual [web|admin|landing|all] [--no-build] [--filter <regex>] [--out <dir>]')
+  console.log('Usage: pnpm visual [web|admin|landing|all] [--no-build] [--sweep] [--filter <regex>] [--out <dir>]')
   process.exit(0)
 }
 const OUT = path.resolve(flag('--out') ?? process.env.VISUAL_OUT ?? path.join(HERE, 'output'))
 const FILTER = new RegExp(flag('--filter') ?? '')
 const BUILD = !has('--no-build')
+const SWEEP = has('--sweep')
 const which = args[0] ?? 'all'
 if (which !== 'all' && !APPS.includes(which)) {
   console.error(`Unknown app "${which}". Use web, admin, landing or all.`)
@@ -455,7 +458,9 @@ async function shoot(browser, base, job) {
     await act(page, job)
     fs.mkdirSync(path.join(OUT, app), { recursive: true })
     await page.screenshot({ path: path.join(OUT, file), fullPage: true })
-    result = { ...(await page.evaluate(audit)), expectFocusInvalid: job.variant === 'invalid', fits: !!job.fits }
+    const swept = SWEEP ? await sweep(page) : undefined
+    const overlays = swept?.found ?? await page.evaluate(covered)
+    result = { ...(await page.evaluate(audit)), overlays, swept, expectFocusInvalid: job.variant === 'invalid', fits: !!job.fits }
     const crashed = await page.evaluate(crash)
     const expected = EXPECTED_ERRORS[job.name]
     if (expected ? !crashed.startsWith(String(expected)) : crashed) result.failed = expected ? `no ${expected} page: ${crashed || 'the app shows something else'}` : `the app crashed: ${crashed}`
@@ -523,6 +528,10 @@ if (known.length) {
 if (stale.length) {
   lines.push('', 'These known failures no longer fail: delete them from `KNOWN_FAILURES` in `tests/visual/pages.mjs`:', '')
   for (const [pattern, why] of stale) lines.push(`- \`${pattern.source}\`: ${why}`)
+}
+if (SWEEP) {
+  const missed = report.flatMap((r) => r.swept?.missed ?? [])
+  lines.push('', `Opened ${report.reduce((n, r) => n + (r.swept?.tried ?? 0), 0)} menus, bubbles, tooltips and folded parts; ${missed.length} could not be tried (\`swept.missed\` in report.json).`)
 }
 const withErrors = report.filter((r) => r.errors?.length)
 if (withErrors.length) lines.push('', `Script errors in the console on ${withErrors.length} page(s) (not a failure; see report.json).`)
