@@ -10,7 +10,7 @@ updated: 2026-12-24
 ## What it's for
 
 Some orders need a person on the phone: the customer didn't answer the WhatsApp message, the refusal risk is high, the
-number isn't on WhatsApp, the deposit wasn't paid, or the customer wrote a message instead of tapping a button. The
+number isn't on WhatsApp, no message could be sent, the deposit wasn't paid, or the customer wrote a message instead of tapping a button. The
 **Call queue** collects all of them in one list, ordered so the most urgent call comes first: the order's value, its
 refusal risk, how long it has waited, and a call-back you promised at a set time.
 

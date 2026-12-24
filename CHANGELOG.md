@@ -133,6 +133,24 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
 - **One Arabic word for each thing** in the apps and the emails (#627): WhatsApp in Latin letters, خطة for a plan, المساعد الذكي
   للعملاء for the AI that answers customers and المساعد الذكي في صندوق الرسائل for the team's.
 
+### Fixed (confirmations, #632)
+- **Every yes passes the same checks.** A customer who tapped Confirm and then sent their address was confirmed without
+  the risk line's hold or call and without its deposit; so was an order the AI agent confirmed, or one whose risk rose
+  while it waited for a deposit. Confirmation's `ConfirmOrder` is now the one place: address and hold, risk line, deposit,
+  confirmed; once, also for two answers at the same moment. The team can still confirm on purpose. A held order is never
+  asked for a deposit.
+- **An order that can't be messaged reaches a person.** With no usable number the order stayed in New for good; now it
+  is tried again every 30 minutes and then goes to "Needs a call" (`no_number`). A customer who isn't on WhatsApp goes
+  there at once, also where `confirmation_ladder` is off. When the shop's own number, account or template is the trouble,
+  the reminder stays the next try, and an order no message reached says `send_failed`, not "no reply" (which also counted
+  against the customer's refusal risk). A reminder waits for a message that is still being sent.
+- Home's setup checklist leaves out a step whose feature is off (the stores in production), so it can be finished; the
+  older WhatsApp page asks before it deletes a template; "Ask the owner" comes back after its week; the assignment
+  history has words for `backlog` and `branch`; a template customers reported is no longer offered for editing; texts
+  that promised 90 days of Shopify orders, two automatic messages and "everything" in the export.
+- Ansible renders `GOOGLE_SHEETS_CLIENT_ID`/`_SECRET`, `D360_PARTNER_ID`/`_API_KEY`, `META_ES_CONFIG_ID` (empty),
+  `COURIERS_BOSTA_ENABLED` and `PAYMENTS_PAYMOB_ENABLED` (`false`): until now they never reached the app.
+
 ### Fixed (last reviews before the release, #629 and #630)
 - **Billing:** a payment on a replaced invoice, or over what was left on one, becomes credit. A code that no invoice used can be
   typed again (it is given back once); a code for another plan or in another currency is refused with its reason, not dropped

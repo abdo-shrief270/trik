@@ -106,7 +106,7 @@ A rejected template shows **WhatsApp's reason** and **What to change** in the li
 ## Delete a template
 
 Open the template and choose **Delete**. One that is **Waiting for approval** can't be opened: choose the bin under it.
-Where there is no **Templates** tab, choose the bin next to the template: it is deleted at once, without a question. A
+Where there is no **Templates** tab, choose the bin next to the template. Trik asks before it deletes. A
 draft is just removed. A sent template is removed from WhatsApp for this
 number, in every language with that name (that's how WhatsApp deletes templates). Don't delete a template your
 confirmation rules use: choose another one there first.
@@ -143,7 +143,7 @@ plain messages: they are allowed because the tap itself opens the window.
 | **Rejected** | Meta refused it. Trik shows Meta's reason and what to change; edit it and send it again. |
 | **Paused** | Customers reported or blocked it too often. Meta pauses it for a few hours; improve the wording. |
 | **Disabled** | Meta turned it off after repeated pauses. Create a new one with different wording. |
-| **Flagged** | Customers are reporting it. Improve the wording before Meta pauses it. |
+| **Flagged** | Customers are reporting it, and it can't be changed now: make a new one with better wording under another name before Meta pauses it. |
 | **Test** | The template is on your test number: approved at once, never sent to WhatsApp. |
 | **Unknown** | WhatsApp returned a status Trik doesn't know yet. Ask support if it stays. |
 
@@ -160,9 +160,10 @@ a new one with a new name (for example order_confirmation_ar_2).
 
 Names are unique per number and language. Change the name (for example add _2), or edit the existing template.
 
-### "WhatsApp is reviewing this template. Wait for its decision before you change it."
+### "WhatsApp doesn't let this template be changed now."
 
-A template that is **Waiting for approval** can't be changed. Wait for the decision, usually minutes.
+If it is **Waiting for approval**, wait for the decision, usually minutes. If it is **Flagged**, make a new one with better
+wording under another name.
 
 ### "This number's provider can't change a template after it was sent. Save it under a new name and send that one."
 

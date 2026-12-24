@@ -49,7 +49,7 @@ Dates can move. A feature with no date says **No date yet**.
 - Owners choose **Change plan**, or the button with the plan's name, and upgrade. The feature opens the moment the payment goes
   through. See [Billing](./billing.md#change-plan).
 - Everyone else chooses **Ask the owner** next to the feature. The owners get an email, and the line says **Asked**.
-  Trik sends at most one such email a week from you for the same feature.
+  Trik sends at most one such email a week from you for the same feature; after a week the button is back.
 
 <a id="hide"></a>
 

@@ -33,7 +33,8 @@ orders are paid on delivery or in your store.
 A deposit is asked in two ways:
 
 - by itself, at the refusal risk score in **Ask a deposit from**
-  ([Confirmation rules](./confirmation-rules.md#risk-actions)), after the customer taps Confirm;
+  ([Confirmation rules](./confirmation-rules.md#risk-actions)), after the customer taps Confirm, or sends the address Trik asked
+  for;
 - by your team: open a cash-on-delivery order that waits for confirmation and choose **Ask for a transfer**.
 
 Trik tells the customer on WhatsApp if the 24-hour window is open, and reminds them halfway to the deadline. If it is
@@ -46,8 +47,8 @@ Until the deposit is settled, the order stays in **Awaiting deposit** and can't 
 1. When the transfer arrives in your account, open the order and choose **Mark received**.
 2. Choose **Paid by**, attach the **Screenshot of the transfer**, and choose **Save**.
 
-The deposit comes off the cash to collect, and the order is confirmed (unless it is held or its address needs fixing). If
-the 24-hour window is open, Trik sends the customer your **When they confirm** message
+The deposit comes off the cash to collect, and the order is confirmed, unless it is held, its address needs fixing, or its
+risk score rose to your call or hold line meanwhile: then a person decides. If the 24-hour window is open, Trik sends the customer your **When they confirm** message
 ([Confirmation rules](./confirmation-rules.md#replies)); if you left it empty, nothing goes out.
 
 The new amount is in Trik only. If you ship from your store, change the cash to collect there too, or the courier asks

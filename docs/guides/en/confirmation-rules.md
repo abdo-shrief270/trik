@@ -17,8 +17,10 @@ The confirmation rules decide what happens to every new cash-on-delivery (COD) o
 
 When the customer taps a button:
 
-- **Confirm** confirms the order (it moves to **Trik'd**). If the address needs fixing, the order goes to
-  **Needs a call** instead, or Trik asks the customer for the address in the chat if you turned that on (below).
+- **Confirm** confirms the order (it moves to **Trik'd**), once it passes your checks, in this order: it isn't on hold and
+  its address is good; its [risk score](#risk-actions) doesn't ask for a call or a hold; its deposit is paid. If the address
+  needs fixing, the order goes to **Needs a call** instead, or Trik asks the customer for the address in the chat if you
+  turned that on (below).
 - **Cancel** cancels the order.
 - **Change** asks the customer what they want to change: the address, the items or something else (below).
 
@@ -72,8 +74,16 @@ If your plan has them, the same card also has:
   answers.
 - **Quiet hours**: no reminder goes out between these two times, in your workspace's time zone. A reminder that falls
   inside waits until they end. The first confirmation message still goes out at once.
-- A message that can't be delivered (for example, a number that isn't on WhatsApp) moves the order to **Needs a call**
-  right away, without waiting for the reminders.
+
+When a message can't be sent, no order is forgotten:
+
+- The customer's number is the reason (it isn't on WhatsApp, or they stopped your messages there): the order moves to **Needs a call** right
+  away.
+- Your own number, account or template is the reason: the reminder tries again. An order that no message reached moves to
+  **Needs a call** at the usual time, with **Message failed: call**, and it doesn't count against the customer in the refusal
+  risk.
+- No WhatsApp number is connected: Trik tries every 30 minutes, and sends the message by itself once a number is back.
+  At the time an unanswered order would move, it goes to **Needs a call** with **No WhatsApp: call**.
 
 A customer can still tap **Confirm** after the order moved to **Needs a call**: it counts. Every message and call is
 listed on the order page under **Confirmation attempts**, with what the messages cost (an estimate).
@@ -133,7 +143,9 @@ score you choose, for cash-on-delivery orders that confirmation handles. Leave a
 | **Hold from** | Nothing is sent and the order can't be confirmed until an owner, admin or supervisor taps **Release the hold** on the order. |
 
 When more than one applies, the strongest wins (hold, then call, then deposit). The score is checked again when the
-customer confirms: an order whose score rose gets the stronger action, never a weaker one. The order shows the action
+customer confirms, and after they send a better address: an order whose score rose gets the stronger action, never a weaker
+one. The same check runs when a deposit is paid and when the AI agent confirms. A person on your team who confirms an order
+does it on purpose: the score doesn't stop them, but a hold, a bad address and an unpaid deposit do. The order shows the action
 it got (**Held**, **Call first**, **Deposit due**) on the board and on its page.
 
 ## Ask for a deposit
@@ -174,13 +186,13 @@ The order page and the order panel on the board show the confirmation under **Wh
 
 | Status | What it means |
 |---|---|
-| **Waiting to send** | The message is queued and goes out in seconds. |
+| **Waiting to send** | The message is queued and goes out in seconds, or Trik waits for a connected number and tries every 30 minutes. |
 | **Sent, waiting for the customer** | The message (or a reminder) was sent. |
 | **Needs a call** | No answer after the reminders, or the customer asked for a change: a person takes over. |
 | **Done** | Settled: see **Outcome**. |
 | **Waiting for the customer's address** | Trik asked for the address in the chat. |
 | **Waiting for what the customer wants to change** | The customer tapped Change, and Trik asked what to change. |
-| **Failed** | The message couldn't be sent (see the problems below). |
+| **Failed** | An older order whose message couldn't be sent. Trik doesn't try it again by itself: choose **Send reminder** on the board, or call. |
 | **Skipped** | No message was sent for this order. |
 
 **Outcome**: **Customer confirmed**, **Customer cancelled**, **Customer asked for a change**, **No reply**,
@@ -210,12 +222,19 @@ Check that:
 - the order is cash on delivery (prepaid orders are skipped);
 - the order was placed less than 48 hours before it reached Trik;
 - the customer isn't blocked;
-- the number in **Send from** is still **Connected**.
+- the number in **Send from** is still **Connected**. If it isn't, connect it again: orders of the last hours get their message by
+  themselves.
 
 ### Orders land in "Needs a call" with "Message failed: call" or "Not on WhatsApp: call"
 
-The message couldn't be delivered: the phone number may be wrong, not on WhatsApp, or the template was disabled by
-Meta. Call the customer, and check the template status in **Settings** › **WhatsApp**.
+**Not on WhatsApp: call** is about the customer's number. **Message failed: call** on one order may be too. On many orders at
+once, it is your number, your account with Meta or the template: check them in **Settings** › **WhatsApp**. Call the
+customers meanwhile.
+
+### Many orders say "No WhatsApp: call"
+
+No WhatsApp number was connected when it was time to write to them. Connect it in **Settings** › **WhatsApp**, then tick the
+orders on the board and choose **Send reminder**.
 
 ## Related guides
 

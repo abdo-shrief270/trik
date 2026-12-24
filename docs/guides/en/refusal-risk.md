@@ -32,6 +32,8 @@ or coming soon, it isn't on for your workspace yet: ask [Trik support](./get-sup
 **High**, **Medium** and **Low** mean the same on every screen, **Home** and the call queue included: they follow your own
 flag line.
 
+A message that never reached the customer doesn't raise their score: only an unanswered one does.
+
 ## How the score is made
 
 Every order starts at the **Starting point**, then each rule adds or takes away points:

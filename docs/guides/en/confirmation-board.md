@@ -2,7 +2,7 @@
 title: The confirmation board
 description: Work through the orders waiting for confirmation, call the ones that need a person, confirm or cancel one or many at once.
 order: 6
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # The confirmation board
@@ -25,7 +25,7 @@ cancel here; marketers and read-only members can only look.
 |---|---|
 | **New** | Orders that just arrived and haven't had a message yet, or that confirmation doesn't handle (confirmation off, prepaid, old orders). |
 | **Awaiting customer** | Trik sent the confirmation message and waits for the customer's tap. |
-| **Needs a call** | No answer after the reminders, the customer wants a change, or the message couldn't be sent. Work this tab every day. |
+| **Needs a call** | No answer after the reminders, the customer wants a change, the message couldn't be sent, or your risk line asks for a person. Work this tab every day. |
 | **Trik'd** | Confirmed orders, ready to ship (and later: shipped, delivered, refused). |
 | **Cancelled** | Cancelled orders, by the customer or by your team. |
 
@@ -46,7 +46,7 @@ On a computer the tabs are in the side panel under **Queue**; on a phone they ar
 - **Step**: four small icons for WhatsApp, the reminder, the call and the SMS (green: done; blue: where it stands now;
   red: it didn't work), then where the order is, for example **Confirming**, **Address needs fixing**, or in
   **Needs a call** the reason: **No reply: call**, **Wants a change**, **Message failed: call**,
-  **Not on WhatsApp: call**.
+  **Not on WhatsApp: call**, **No WhatsApp: call** (no number of yours was connected).
 - **Waiting**: how long it has been waiting. It turns amber after an hour and red after 6 hours.
 
 Choose the order number (or the row) to open the order beside the list (on a phone it comes up from the bottom): the
@@ -181,8 +181,9 @@ A filter hides them. Choose **Clear filters**.
 ### Orders stay in "New"
 
 Confirmation is off, the template isn't chosen, or the orders are prepaid or older than 48 hours. Check
-[Confirmation rules](./confirmation-rules.md). If the order says **Failed** under **WhatsApp confirmation**, the message
-couldn't be sent: call the customer.
+[Confirmation rules](./confirmation-rules.md). If no WhatsApp number is connected, Trik tries every 30 minutes, then moves
+the order to **Needs a call**. If an older order says **Failed** under **WhatsApp confirmation**, tick it and choose
+**Send reminder**, or call the customer.
 
 ### "Fix the delivery address before confirming this order."
 

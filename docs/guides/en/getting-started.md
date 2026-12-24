@@ -64,7 +64,7 @@ one page, a step at a time: see [Set up step by step](./guided-setup.md).
    [Connect your WhatsApp number](./connect-whatsapp.md).
 3. **Get your confirmation message approved**: WhatsApp needs Meta to approve the message first. See
    [Message templates](./message-templates.md).
-4. **Connect your store**: Shopify and EasyOrders orders arrive by themselves. See
+4. **Connect your store** (only if stores are on for your workspace): Shopify and EasyOrders orders arrive by themselves. See
    [Connect your store](./connect-store.md). No store? Choose **I don't have a store** in the
    [guided setup](./guided-setup.md) and the step is done: you add orders by hand (see [Orders](./orders.md)).
 5. **Turn on order confirmation**: choose the message, the reminder and when to call. See
@@ -99,7 +99,6 @@ The checklist marks each step. A green tick means it is done, and a button means
 | **Waiting for Meta** | Meta is reviewing your confirmation message. Nothing to do but wait. |
 | **Confirm your email first** | The step needs a confirmed email. Open the link Trik emailed you. |
 | **Ask an admin** | Your role can't do this step. An owner or admin has to. |
-| **Coming soon** | This feature isn't switched on for your workspace yet. |
 | **optional** | Your workspace works without it. |
 
 ## Common problems
@@ -114,7 +113,7 @@ email shown in the notice. A typo in the address? Change it in **Settings** › 
 Your role can't do that step. Ask an owner or admin of the workspace to do it, or to change your role in **Settings** ›
 **Team**.
 
-### Store connection says "Coming soon"
+### The checklist has no store step
 
 Store connections are being opened to sellers in stages. Meanwhile, add orders by hand in **Orders** › **New order**.
 Ask [Trik support](./get-support.md) if you need it switched on.

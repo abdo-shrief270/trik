@@ -36,7 +36,8 @@ A fact Trik doesn't have is marked [?]: fill it in first. **Summarise the chat**
 2. **How it sounds**: the name of your shop, the **Tone**, the reply language and dialect, your own notes and a greeting.
 3. **What it may do**: answering questions is always on. Answering from your products and telling a customer where their
    order is are on until you turn them off. Turn on more only if you want it: confirming, changing, cancelling or taking
-   an order.
+   an order. A yes it takes passes the same checks as the **Confirm** button: the address, a hold, your risk line, the
+   deposit.
 4. **Hand-off**: the topics it must always leave to a person, the team that gets them, and after how many replies it steps
    back.
 5. Add what it should know (next section), then choose **Save changes**.

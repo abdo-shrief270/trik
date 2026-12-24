@@ -99,7 +99,8 @@ hours** for someone whose shift differs from the workspace's hours.
 
 In a conversation, the customer panel has an **Assignment** section. **Show assignment history** lists every change:
 who was assigned, by whom or **Automatic**, and why (**New conversation**, **The customer wrote again**, **Moved to a
-team**, **The agent went offline**).
+team**, **The agent went offline**, **It was waiting and someone had room**,
+**The order's branch**).
 
 ## Create teams
 

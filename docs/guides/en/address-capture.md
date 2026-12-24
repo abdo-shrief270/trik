@@ -2,7 +2,7 @@
 title: Asking customers for their address
 description: How Trik checks every delivery address, asks the customer for a better one on WhatsApp, and when your team has to fix it.
 order: 7
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Asking customers for their address
@@ -42,8 +42,9 @@ from the order page (below). When it is on:
 2. The customer taps **Confirm**. Instead of confirming straight away, Trik answers in the chat and asks for the full
    address: governorate and area, street, building, floor and apartment, a landmark, or simply a location pin.
 3. The customer answers with text or a location pin. Trik reads the answer together with the earlier ones:
-   - good enough → Trik saves the address on the order, thanks the customer with the address it saved, and
-     confirms the order (it moves to **Trik'd**);
+   - good enough → Trik saves the address on the order, thanks the customer with the address it saved, scores the order
+     again, and confirms it (it moves to **Trik'd**). If your [risk line](./confirmation-rules.md#risk-actions) still asks
+     for a deposit, a call or a hold, that comes first, as after any **Confirm**;
    - still missing something → Trik asks once more, for the exact missing part (the area and governorate, the
      district, the street and building number, or a landmark);
    - still unclear after that → Trik tells the customer someone will call, and the order moves to
@@ -102,7 +103,8 @@ The **Address confidence** card on the order shows the score from 0 to 100 and w
 ### The customer tapped Confirm but the order is not confirmed
 
 The address needed fixing, so Trik asked for it first. Look at the chat in the **Inbox**: the customer may not have
-answered yet.
+answered yet. If the address is good now, look at the order: it may wait for a deposit, a call or a release of its hold.
+An order on hold is not asked for its address.
 
 ### "A delivery address needs the governorate, the area and the street."
 
