@@ -40,6 +40,14 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
   - **Last wiring** (#625): nobody saves over somebody else's change to an automation, a chat's owner or a feature; the billing
     page says a payment is received only once the gateway has said so; a shop with `customer_pages` chooses the courier's
     tracking page or Trik's; the tracking page shows what is left to pay the courier; saved inbox views keep their sort.
+- **Products from a chat** (#626; flags `chat_commerce` and `interactive_messages`): search the catalogue, tick up to 10, send. One
+  goes as a card, several or a collection as a list.
+- **Task reminders** (#626; flag `crm`): when a task's reminder time comes, its owner gets a message on the screen that opens the
+  task and, with `notifications`, one under the bell (new kind `task_due`). **Sound** in the profile plays a short sound.
+- **"I don't have a store"** (#626): finishes the setup's store step (`workspaces.without_store`).
+- **Duplicate customers are looked for every night** (#626; flag `crm`): `contacts:scan-duplicates` at 02:10, for workspaces whose
+  customers changed since their last scan.
+- **An email when a password is reset** (#626), as when it is changed.
 - **User guides**: 20 new guides for the new pages, and every older one checked against the new screens; a runbook for
   releasing a feature (`docs/runbooks/feature-rollout.md`).
 - **UI refresh, API round 3** (backend; API-ROUND3.md): loose ends before the release.
@@ -115,6 +123,35 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
   menu. Old links keep working.
 - **In Trik HQ:** failed jobs and maintenance mode are on Operations; a workspace's diagnostics are in Channels and stores.
 - Queued jobs that take longer than 90 seconds no longer start a second time (`REDIS_QUEUE_RETRY_AFTER`, below).
+- **The API allows 600 requests a minute per signed-in person** (#626; it was 120, four or five page loads):
+  `API_RATE_PER_MINUTE`. Without a session it stays 120 per address.
+- **No invented data in production** (#626): the fake ad platform, AI model, courier and SMS sender are refused there, whatever the
+  settings say. `PROFIT_AD_SPEND_DRIVER` defaults to `none` (it was `fake`): ad accounts can't be connected, a CSV can be
+  imported. A login code asked for by SMS answers 409 `sms-unavailable`.
+- **This release's settings are in the Ansible template** with safe defaults (#626): `API_RATE_PER_MINUTE`, `SIGN_IN_NOTICES`,
+  `PROFIT_AD_SPEND_DRIVER`, the AI ones and Meta's login (`META_LOGIN_REDIRECT_URI` points to `/settings/social`).
+- **One Arabic word for each thing** in the apps and the emails (#627): WhatsApp in Latin letters, خطة for a plan, المساعد الذكي
+  للعملاء for the AI that answers customers and المساعد الذكي في صندوق الرسائل for the team's.
+
+### Fixed (found by running every screen against the real API, #626)
+- **The organisation pages load in a browser:** the API refused the `X-Organization-Id` header (CORS), in production too.
+- **Customer messages show amounts in the order's currency and the message's language:** a KWD order of 12.500 asked for 125, and an
+  English message wrote "ج.م". A new deal is in the shop's currency; it was always EGP, and the board stopped drawing.
+- **Leaving the checkout during a trial** keeps the trial and bills the plan chosen last at its end, not the trial's own; a code
+  typed there is used on that bill; an older checkout can't start its plan any more.
+- **The link in "Confirm your new email" opens a page;** it led to "page not found".
+- **Net profit is "–" until a product cost is entered:** the orders list, the order page, the chat, Home, the reports and the
+  export showed the sales as profit. Product costs can be imported: the CSV dialog sent the other form.
+- **A paid deposit that confirms the order tells the customer** (the shop's "confirmed" text, inside the 24-hour window only).
+- **One rule for the refusal risk levels on every screen:** the shop's own line, medium in the 20 points under it.
+- The campaigns report's totals are the whole period's, not the first 100 campaigns'.
+- Dialog buttons that did nothing where a dialog is on the page twice ("Add a workspace" on a phone, custom snooze, block, flag, new
+  automation, return); the ads report shows its own accounts panel.
+- The audit log names every action, and customers have a group of their own. Yes/no filters no longer answer 422 (Trik HQ's
+  overview, workspaces and audit log; stock, chat link, API key and discount filters).
+- Trik HQ keeps the staff session when the API doesn't answer. A 429 at start shows "slow down" instead of a blank page. A suspended
+  shop's lists say it is suspended. Before the email is confirmed, the app asks for nothing that would be refused.
+- Counts agree with their number in both languages; texts that showed their key; the icon EasyOrders' install page asks for.
 
 ### Fixed (found while the screens were redrawn)
 - **Order confirmations, reminders and address requests go out in the language their template is approved in** (#622). A

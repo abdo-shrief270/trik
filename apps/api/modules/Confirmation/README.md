@@ -121,7 +121,7 @@ never set comes from `ConfirmationSettings::DEFAULTS`, all off or empty).
   `customer_replied` (`Jobs\CustomerAnswered`, after the inbox's own routing: address capture and change requests
   keep their replies); a failed send (`WhatsApp\MessageStatusChanged`) escalates with `not_on_whatsapp` (Meta
   131026, and the order is marked) or `send_failed` (`Jobs\HandleFailedSend`); with `checks.sms_fallback`, an SMS
-  through `App\Support\Messaging\SmsSender` (only `FakeSmsSender` is bound). `Attempts` records every step (first,
+  through `App\Support\Messaging\SmsSender` (only `FakeSmsSender` is bound, which production doesn't use: nothing is sent). `Attempts` records every step (first,
   reminder, re-ask, upsell, call, SMS) with its estimated cost (MessageCosts' rate card, USD micros with an EGP estimate):
   `GET /v1/orders/{id}/attempts`.
 - **Checks (`order_checks`, #198):** `OrderChecks::atStart` on the first send: the same phone with another open order
@@ -161,6 +161,7 @@ deposit, done…) in one query for the page.
 | | `Orders\OrderChangeDecided` (tell the customer, queued) |
 | real time: `call.updated` on `inbox:{workspace}` | `WhatsApp\MessageStatusChanged` (failed sends, ladder flag) |
 | | `Payments\DepositExpired` (a call with `deposit_expired`) |
+| | `Payments\DepositConfirmedOrder` (a paid deposit confirmed the order: the shop's `confirmed_reply`, inside the 24-hour window only) |
 
 ## HTTP API
 
