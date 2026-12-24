@@ -15,13 +15,13 @@ use Illuminate\Support\Facades\DB;
  *    own_app_verified_at: the first delivery signed by that app that named the number. own_app_token_expires_at: when
  *    Meta says the access token ends (null: it doesn't, or not known).
  *  - three routing functions, ids only: the seller's address, and Trik's own shared address without the numbers that
- *    receive through their own app.
+ *    receive through their own app; and one that says which workspaces already receive an account through an app.
  *
  * Additive: v1.8.0 neither reads nor writes any of it, and its routing functions are untouched.
  */
 return new class extends Migration
 {
-    private const array FUNCTIONS = ['whatsapp_webhook_route_meta_app(uuid)', 'whatsapp_webhook_route_trik_app(varchar)', 'whatsapp_webhook_route_trik_waba(varchar)'];
+    private const array FUNCTIONS = ['whatsapp_webhook_route_meta_app(uuid)', 'whatsapp_webhook_route_trik_app(varchar)', 'whatsapp_webhook_route_trik_waba(varchar)', 'whatsapp_meta_app_workspaces(varchar, varchar)'];
 
     public function up(): void
     {
@@ -81,6 +81,18 @@ return new class extends Migration
                 where n.provider = 'meta_cloud' and n.waba_id = p_waba and n.status = 'active'
                   and (n.meta_app_id is null or n.own_app_verified_at is null)
                 order by n.workspace_id, n.created_at
+            $$
+            SQL);
+
+        // Meta keeps one address per app and business account: a second workspace on both would silence the first.
+        DB::statement(<<<'SQL'
+            create or replace function whatsapp_meta_app_workspaces(p_app varchar, p_waba varchar)
+            returns table (workspace_id uuid)
+            language sql stable security definer set search_path = pg_catalog, public
+            as $$
+                select distinct a.workspace_id from whatsapp_meta_apps a
+                join whatsapp_numbers n on n.meta_app_id = a.id and n.workspace_id = a.workspace_id
+                where a.app_id = p_app and n.waba_id = p_waba and n.provider = 'meta_cloud' and n.status = 'active'
             $$
             SQL);
 

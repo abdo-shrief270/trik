@@ -43,7 +43,7 @@ Meta changes the words on these pages from time to time.
 | **WhatsApp Business Account ID** | The same page, under it |
 | **Access token** | See below |
 
-The token on the **API Setup** page ends after a day, so Trik refuses it. Make a permanent one:
+The token on the **API Setup** page ends within hours, so Trik refuses it. Make a permanent one:
 
 1. Open Business settings (business.facebook.com/settings) › **Users** › **System users** and choose **Add**. The role Admin is the simplest.
 2. Choose **Assign assets**: your app, and your WhatsApp account with full control.
@@ -110,6 +110,11 @@ The token has an end date. Make one with **Never** and change it in Trik before 
 ### Another tool stopped getting this number's messages
 
 One WhatsApp account sends its messages to one address per app, and that is Trik now. Give the other tool its own app.
+
+### "Another Trik workspace gets this account's messages"
+
+Meta sends an account's messages to one address per app. If two of your workspaces share one WhatsApp account, connect both numbers in
+one workspace, or make a second Meta app for the other.
 
 ### "Too many tries"
 

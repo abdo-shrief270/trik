@@ -26,9 +26,12 @@ export function ownAppMode(number: Pick<WaNumber, 'own_app' | 'needs_own_app'> |
   return !number ? 'new' : number.own_app ? 'change' : number.needs_own_app ? 'add' : 'move'
 }
 
-/** The fields shown. The PIN only once Meta said the number is not registered. */
-export function ownAppFields(mode: OwnAppMode, provider: string | undefined, pin: boolean): OwnAppField[] {
-  const ids: OwnAppField[] = mode === 'new' || (mode === 'move' && provider !== 'meta_cloud') ? ['external_id', 'waba_id'] : []
+/**
+ * The fields shown. The PIN only once Meta said the number is not registered; the account id of a number already on Meta only
+ * once Meta said it is the wrong one (it was typed by hand, and never checked before).
+ */
+export function ownAppFields(mode: OwnAppMode, provider: string | undefined, pin: boolean, account = false): OwnAppField[] {
+  const ids: OwnAppField[] = mode === 'new' || (mode === 'move' && provider !== 'meta_cloud') ? ['external_id', 'waba_id'] : account ? ['waba_id'] : []
   return ['app_id', 'app_secret', ...ids, 'access_token', ...(pin ? (['pin'] as const) : [])]
 }
 
@@ -74,12 +77,16 @@ export const OWN_APP_ERRORS: Record<string, OwnAppField | null> = {
   'own-app-number-refused': 'access_token',
   'own-app-number-other-phone': 'external_id',
   'own-app-meta-unavailable': null,
+  'own-app-account-elsewhere': null,
   'number-already-connected': 'external_id',
   'number-connected-elsewhere': null,
   'number-connect-in-progress': null,
 }
 /** Refusals after which the form asks for the PIN. */
 export const needsPin = (code: string) => code === 'own-app-number-not-registered' || code === 'own-app-pin-wrong' || code === 'own-app-pin-wait'
+
+/** Refusals after which the form asks for the account id, when it didn't: the one Trik has is wrong, or the token can't open it. */
+export const needsAccount = (code: string) => code === 'own-app-account-not-found' || code === 'own-app-number-not-in-account'
 
 /** Days until the access token ends, when it has an end (0: today or already). */
 export function tokenDaysLeft(expiresAt: string | null | undefined, now: number = Date.now()): number | null {

@@ -66,6 +66,19 @@ final class WebhookRouter
         return $row === null ? null : ['workspace_id' => (string) $row->workspace_id, 'number_id' => (string) $row->number_id];
     }
 
+    /**
+     * The workspaces that receive a business account's messages through one Meta app (Meta's id of it), on every shard.
+     *
+     * @return list<string>
+     */
+    public function workspacesOnApp(string $appId, string $wabaId): array
+    {
+        return array_map(
+            fn (mixed $row): string => (string) $row->workspace_id,
+            $this->router->all(fn (Connection $db): array => $db->select('select workspace_id from whatsapp_meta_app_workspaces(?, ?)', [$appId, $wabaId])),
+        );
+    }
+
     /** The workspace of a seller's own Meta app that has a connected number on it. */
     public function byMetaApp(string $id): ?string
     {

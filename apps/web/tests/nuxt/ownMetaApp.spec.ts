@@ -81,6 +81,21 @@ describe('own Meta app dialog', () => {
     w.unmount()
   })
 
+  it('asks for the account id when the one typed long ago is wrong, so the form is a way out', async () => {
+    const { w, fill, submit } = await mount('n1', [number(null)])
+    await fill(['app_id', 'app_secret'])
+    expect(w.find('[data-field=waba_id]').exists()).toBe(false)
+    net.refuse = { code: 'own-app-number-not-in-account' }
+    await submit()
+    await vi.waitFor(() => expect(w.find('[data-field=waba_id]').exists()).toBe(true))
+    net.refuse = null
+    await fill(['waba_id'])
+    await submit()
+    await vi.waitFor(() => expect(net.sent).toHaveLength(2))
+    expect(net.sent[1]!.body).toEqual({ app_id: '4440001', app_secret: values.app_secret, waba_id: '7770001' })
+    w.unmount()
+  })
+
   it('turns green when the first message arrives', async () => {
     const { w } = await mount('n1', [number('waiting')])
     expect(w.find('[data-webhook=waiting]').exists()).toBe(true)

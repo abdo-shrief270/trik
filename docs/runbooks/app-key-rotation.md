@@ -7,6 +7,7 @@ This runbook says how to keep it, how to change it, and what to do if it may hav
 
 - **Encrypted columns** (each listed in the registry of `php artisan trik:keys:reencrypt`):
   - `whatsapp_numbers.credentials`: the provider API keys and webhook secrets of every number;
+  - `whatsapp_meta_apps.credentials`: the app secret and verify token of sellers' own Meta apps;
   - `commerce_stores.access_token` and `commerce_stores.webhook_secret`: Shopify and EasyOrders access;
   - `users.two_factor_secret` and `users.two_factor_recovery_codes`: two-step sign-in;
   - `compliance_requests.subject` and `.export`: privacy requests;

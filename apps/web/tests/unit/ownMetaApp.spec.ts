@@ -15,6 +15,8 @@ describe('the seller\'s own Meta app', () => {
     expect(ownAppFields('new', undefined, false)).toEqual(['app_id', 'app_secret', 'external_id', 'waba_id', 'access_token'])
     expect(ownAppFields('add', 'meta_cloud', false)).toEqual(['app_id', 'app_secret', 'access_token'])
     expect(ownAppFields('move', '360dialog', false)).toContain('external_id')
+    expect(ownAppFields('add', 'meta_cloud', false, true)).toEqual(['app_id', 'app_secret', 'waba_id', 'access_token'])
+    expect(ownAppFields('new', undefined, false, true)).toEqual(ownAppFields('new', undefined, false))
     expect(ownAppFields('move', 'meta_cloud', true)).toEqual(['app_id', 'app_secret', 'access_token', 'pin'])
   })
 

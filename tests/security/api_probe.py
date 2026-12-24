@@ -679,9 +679,9 @@ r = call("GET", "/webhooks/whatsapp/meta_cloud?hub.mode=subscribe&hub.verify_tok
 check("Meta handshake refused when no verify token is configured", r.status_code == 403, r.status_code)
 # a seller's own Meta app: its own address, which says nothing about whether it exists
 r = call("POST", f"/webhooks/whatsapp/meta_app/{uuid.uuid4()}", body={"object": "whatsapp_business_account", "entry": []}, headers={"X-Hub-Signature-256": "sha256=" + "0" * 64})
-check("an unknown Meta app address is refused", r.status_code == 404, r.status_code)
+check("an unknown Meta app address is refused as a wrong signature is", r.status_code == 401 and r.json().get("code") == "invalid-signature", f"{r.status_code} {r.text[:80]}")
 r = call("POST", f"/webhooks/whatsapp/meta_app/{NA}", body={"entry": []}, headers={"X-Hub-Signature-256": "sha256=" + "0" * 64})
-check("a number's id is not a Meta app address", r.status_code == 404, r.status_code)
+check("a number's id is not a Meta app address", r.status_code == 401, r.status_code)
 for q in ["hub.mode=subscribe&hub.verify_token=&hub.challenge=1", "hub.mode=subscribe&hub.verify_token[]=x&hub.challenge=1", "hub.mode=subscribe&hub.verify_token=x&hub.challenge=%3Cscript%3E"]:
     r = call("GET", f"/webhooks/whatsapp/meta_app/{uuid.uuid4()}?{q}")
     check("handshake at an unknown Meta app address refused, nothing echoed", r.status_code == 403 and "script" not in r.text, f"{r.status_code} {r.text[:80]}")

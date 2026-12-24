@@ -129,14 +129,13 @@ final class WebhookController
      */
     public function ownAppVerify(Request $request, string $app): Response
     {
-        $this->refuseIfFlooding($request, null, self::UNKNOWN_PER_MINUTE);
+        $this->refuseOwnAppFlood($request, $app);
         $workspace = $this->router->byMetaApp($app);
         if ($workspace === null) {
-            $this->failed($request);
+            $this->ownAppFailed($request, $app, known: false);
 
             return response('Forbidden', 403);
         }
-        $this->refuseIfFlooding($request, 'meta-app:'.$app);
 
         return $this->context->run($workspace, function () use ($request, $app): Response {
             $record = MetaApp::query()->findOrFail($app);
@@ -146,7 +145,7 @@ final class WebhookController
 
             if ($request->query('hub_mode') !== 'subscribe' || $token === '' || ! is_string($sent) || ! hash_equals($token, $sent)
                 || ! is_string($challenge) || preg_match('/^[A-Za-z0-9_-]{1,255}\z/', $challenge) !== 1) {
-                $this->failed($request, 'meta-app:'.$app);
+                $this->ownAppFailed($request, $app);
 
                 return response('Forbidden', 403);
             }
@@ -160,31 +159,31 @@ final class WebhookController
      * A delivery from a seller's own app: signed with that app's secret, and only for the numbers this workspace has on that
      * app. Whatever else the payload names (another seller's number, another workspace's account, a number of this seller's
      * that isn't in Trik) is dropped: the signature proves who sent it, not whose number it is. The answer is 200 either way:
-     * Meta sends a business account's every number, and repeats for days what it thinks was refused.
+     * Meta sends a business account's every number, and repeats for days what it thinks was refused. An unknown address
+     * answers what a wrong signature does.
      */
     public function ownApp(Request $request, string $app): JsonResponse
     {
-        $this->refuseIfFlooding($request, null, self::UNKNOWN_PER_MINUTE);
+        $this->refuseOwnAppFlood($request, $app);
         $workspace = $this->router->byMetaApp($app);
         if ($workspace === null) {
-            $this->failed($request);
+            $this->ownAppFailed($request, $app, known: false);
 
-            throw Problem::notFound('unknown-number', 'Unknown number.');
+            throw Problem::make(401, 'invalid-signature', 'Invalid signature.');
         }
-        $this->refuseIfFlooding($request, 'meta-app:'.$app);
 
         return $this->context->run($workspace, function () use ($request, $app): JsonResponse {
             $record = MetaApp::query()->findOrFail($app);
             $secret = $this->secret(fn (): string => $record->appSecret()); // '' never verifies
 
             if (! $this->providers->webhooks(Provider::MetaCloud)->verify($this->headers($request), $request->getContent(), $secret)) {
-                $this->failed($request, 'meta-app:'.$app);
+                $this->ownAppFailed($request, $app);
 
                 throw Problem::make(401, 'invalid-signature', 'Invalid signature.');
             }
 
             $numbers = WhatsAppNumber::query()->where('meta_app_id', $record->id)->where('provider', Provider::MetaCloud)->where('status', 'active')
-                ->orderBy('created_at')->orderBy('id')->get(['id', 'workspace_id', 'external_id', 'waba_id', 'own_app_verified_at']);
+                ->orderBy('created_at')->orderBy('id')->get(['id', 'workspace_id', 'external_id', 'waba_id', 'meta_app_id', 'own_app_verified_at']);
             foreach ($this->splitByNumber($this->payload($request)) as $names => $part) {
                 $names = (string) $names;
                 $number = str_starts_with($names, 'waba:') ? $numbers->firstWhere('waba_id', substr($names, 5)) : $numbers->firstWhere('external_id', $names);
@@ -204,7 +203,11 @@ final class WebhookController
     /** "Waiting for the first message" turns green, on every open screen. */
     private function firstDelivery(WhatsAppNumber $number): void
     {
-        $number->forceFill(['own_app_verified_at' => now()])->save();
+        // only while it is still on this app: it may have moved since it was read
+        $first = WhatsAppNumber::query()->whereKey($number->id)->where('meta_app_id', $number->meta_app_id)->whereNull('own_app_verified_at')->update(['own_app_verified_at' => now()]);
+        if ($first === 0) {
+            return;
+        }
         try {
             app(Realtime::class)->publish([['channel' => 'inbox:'.$number->workspace_id, 'data' => ['type' => 'whatsapp.number_receiving', 'number_id' => $number->id]]]);
         } catch (Throwable $e) {
@@ -245,7 +248,32 @@ final class WebhookController
         RateLimiter::hit($this->failureKey($request, $scope), 60);
     }
 
-    /** Unknown addresses and unsigned calls of Trik's app count per IP; a bad secret counts for its number or seller's app. */
+    /**
+     * A seller's own address. All of Meta's calls, for every seller, come from the same few IPs, so bad calls count for one
+     * address and one IP together: a stranger holds up only themselves, and an app that Meta keeps calling for days after
+     * it was disconnected holds up nobody. Going through many unknown addresses counts per IP, each address once a minute,
+     * and never against Trik's own shared address.
+     */
+    private function refuseOwnAppFlood(Request $request, string $app): void
+    {
+        $this->refuseIfFlooding($request, 'meta-apps-unknown:'.$request->ip(), self::UNKNOWN_PER_MINUTE);
+        $this->refuseIfFlooding($request, self::ownAppScope($request, $app));
+    }
+
+    private function ownAppFailed(Request $request, string $app, bool $known = true): void
+    {
+        $this->failed($request, self::ownAppScope($request, $app));
+        if (! $known && RateLimiter::attempts($this->failureKey($request, self::ownAppScope($request, $app))) === 1) {
+            $this->failed($request, 'meta-apps-unknown:'.$request->ip());
+        }
+    }
+
+    private static function ownAppScope(Request $request, string $app): string
+    {
+        return 'meta-app:'.strtolower($app).':'.$request->ip();
+    }
+
+    /** Unknown numbers and unsigned calls of Trik's app count per IP; a bad secret counts for its number. */
     private function failureKey(Request $request, ?string $scope): string
     {
         return 'webhook-failures:'.($scope ?? 'ip:'.$request->ip());

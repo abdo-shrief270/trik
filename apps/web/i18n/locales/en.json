@@ -4221,6 +4221,10 @@
           "title": "This ID belongs to another phone",
           "fix": "Copy the ID of this same number. To add a different one, connect it as a new number."
         },
+        "own-app-account-elsewhere": {
+          "title": "Another Trik workspace gets this account's messages",
+          "fix": "Meta sends an account's messages to one address per app. Connect the number in that workspace, or use another Meta app here."
+        },
         "own-app-meta-unavailable": {
           "title": "Meta didn't answer",
           "fix": "Nothing was saved. Try again in a minute."

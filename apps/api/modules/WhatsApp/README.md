@@ -174,8 +174,11 @@ by the seller's app, and Trik checked them with its own app's secret (401).
   Every refusal has a stable code (`own-app-…`) and saves nothing. Meta's own messages are never repeated: they can quote a token.
 - **Webhooks** (`WebhookController::ownApp`): the address finds the app and its workspace (definer function), the signature is checked with that app's secret only
   (an empty or unreadable one never verifies, and never falls back to Trik's), and only that workspace's connected numbers on that app are taken from
-  the payload. Another seller's number or account in it is dropped, with 200: a signature proves the sender, not whose number it names. Flood limits as for
-  the other addresses: per app for bad signatures and verify tokens, per caller for unknown addresses.
+  the payload. Another seller's number or account in it is dropped, with 200: a signature proves the sender, not whose number it names. An unknown address answers
+  as a wrong signature does (401). Bad calls count per address and caller together, and unknown addresses per caller: Meta calls from the same few IPs
+  for every seller, so one app that keeps calling after it was disconnected holds up nobody else, Trik's shared address included.
+- **One workspace per account and app**: Meta keeps one address for that pair, so a second workspace on both is refused (409 `own-app-account-elsewhere`), after
+  Meta agreed they are theirs. Two workspaces may share an app for different accounts; the app's own address stays the first one's.
 - **The verify token** is only in the answer that made it, until Meta's handshake confirmed the address; then `POST …/own-app/callback` makes a new one.
 - **`own_app.state`**: `waiting` until the first signed delivery that names the number (an account event doesn't count), then `receiving`
   (`whatsapp.number_receiving` on `inbox:{workspace}`).

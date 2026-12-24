@@ -281,7 +281,7 @@ it('answers the handshake only for the app\'s own verify token', function (): vo
     ownHandshake($mine['webhook_url'], $mine['verify_token'])->assertOk();
 });
 
-it('limits bad deliveries per app, and unknown addresses per caller', function (): void {
+it('limits bad deliveries per address and caller, and unknown addresses per caller', function (): void {
     $mine = ownConnect($this->owner['headers']);
     for ($i = 0; $i < 60; $i++) {
         ownDeliver($mine['webhook_url'], ['entry' => []], 'nope')->assertUnauthorized();
@@ -289,8 +289,9 @@ it('limits bad deliveries per app, and unknown addresses per caller', function (
     ownDeliver($mine['webhook_url'], ['entry' => []], OWN_SECRET)->assertStatus(429)->assertHeader('Retry-After');
     ownDeliver('/webhooks/whatsapp/meta_cloud', ['entry' => []], 'trik-app-secret')->assertOk(); // nobody else is held up
 
-    RateLimiter::hit('webhook-failures:ip:127.0.0.1', 60);
-    RateLimiter::increment('webhook-failures:ip:127.0.0.1', 60, 299);
+    for ($i = 0; $i < 300; $i++) { // somebody going through addresses
+        ownDeliver('/webhooks/whatsapp/meta_app/'.str()->uuid(), ['entry' => []], 'x')->assertUnauthorized();
+    }
     ownDeliver('/webhooks/whatsapp/meta_app/'.str()->uuid(), ['entry' => []], 'x')->assertStatus(429);
 });
 
@@ -430,7 +431,7 @@ it('disconnects: the address dies, the secrets go with the last number, and Meta
 
     inboxAs($this->owner['headers'])->deleteJson("/v1/whatsapp/numbers/{$second['id']}")->assertOk();
     Queue::assertPushed(ReleaseMetaCallback::class, 1);
-    ownDeliver($first['webhook_url'], CloudApi::inboundText('5550002', 'wamid.LATE'), OWN_SECRET)->assertNotFound();
+    ownDeliver($first['webhook_url'], CloudApi::inboundText('5550002', 'wamid.LATE'), OWN_SECRET)->assertUnauthorized();
     expect(inWs($this->ws, fn () => [MetaApp::query()->count(), WhatsAppNumber::query()->whereNotNull('meta_app_id')->count()]))->toBe([0, 0]);
 
     // connected again: a new address, the same number and history
@@ -465,7 +466,7 @@ it('moves a number from Trik\'s app to the seller\'s without losing a message, a
 
     // Trik's own signup connects the same number again
     inWs($this->ws, fn () => app(ConnectNumber::class)->handle(Provider::MetaCloud, '5550001', ['access_token' => 'trik-token'], '7770001'));
-    ownDeliver($moved['webhook_url'], CloudApi::inboundText('5550001', 'wamid.5'), OWN_SECRET)->assertNotFound();
+    ownDeliver($moved['webhook_url'], CloudApi::inboundText('5550001', 'wamid.5'), OWN_SECRET)->assertUnauthorized();
     ownDeliver($shared, CloudApi::inboundText('5550001', 'wamid.6'), 'trik-app-secret')->assertOk();
     expect(ownMessages($this->ws))->toBe(['wamid.1', 'wamid.2', 'wamid.3', 'wamid.6'])->and(inWs($this->ws, fn () => MetaApp::query()->count()))->toBe(0);
     Queue::assertPushed(ReleaseMetaCallback::class, 1);
@@ -491,7 +492,7 @@ it('moves a number between 360dialog and the seller\'s app as the same number, o
     $start = inboxAs($this->owner['headers'])->withHeader('Idempotency-Key', (string) str()->uuid())->postJson('/v1/whatsapp/onboarding', ['provider' => '360dialog'])->assertCreated()->json('data');
     inboxAs($this->owner['headers'])->withHeader('Idempotency-Key', (string) str()->uuid())->postJson("/v1/whatsapp/onboarding/{$start['id']}/complete", ['state' => $start['state'], 'client_id' => 'c', 'channel_id' => 'ch-2'])
         ->assertCreated()->assertJsonPath('data.number.id', $id)->assertJsonPath('data.number.provider', '360dialog');
-    ownDeliver($moved['webhook_url'], CloudApi::inboundText('5550001', 'wamid.2'), OWN_SECRET)->assertNotFound();
+    ownDeliver($moved['webhook_url'], CloudApi::inboundText('5550001', 'wamid.2'), OWN_SECRET)->assertUnauthorized();
     expect(inWs($this->ws, fn () => WhatsAppNumber::query()->count()))->toBe(1)->and(ownMessages($this->ws))->toBe(['wamid.1']);
 });
 
@@ -547,4 +548,90 @@ it('goes with its workspace, and the daily cleanup drops an app nobody uses', fu
 
     $rule = DB::selectOne("select confdeltype from pg_constraint where conrelid = 'whatsapp_meta_apps'::regclass and confrelid = 'workspaces'::regclass");
     expect($rule->confdeltype)->toBe('c');
+});
+
+/** A delivery from an address of its own: Meta's servers, or a stranger. */
+function ownDeliverFrom(string $ip, string $url, array $payload, string $secret): TestResponse
+{
+    $body = json_encode($payload, JSON_THROW_ON_ERROR);
+    app('auth')->forgetGuards();
+
+    return test()->flushHeaders()->call('POST', (string) parse_url($url, PHP_URL_PATH), [], [], [], [
+        'CONTENT_TYPE' => 'application/json', 'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $body, $secret), 'REMOTE_ADDR' => $ip,
+    ], $body);
+}
+
+it('lets a stranger\'s bad calls at an address hold up the stranger only, never Meta', function (): void {
+    $mine = ownConnect($this->owner['headers']);
+    for ($i = 0; $i < 60; $i++) {
+        ownDeliverFrom('203.0.113.7', $mine['webhook_url'], ['entry' => []], 'nope')->assertUnauthorized();
+    }
+    ownDeliverFrom('203.0.113.7', $mine['webhook_url'], ['entry' => []], 'nope')->assertStatus(429);
+    ownDeliverFrom('198.51.100.9', $mine['webhook_url'], CloudApi::inboundText('5550001', 'wamid.META'), OWN_SECRET)->assertOk();
+    expect(ownMessages($this->ws))->toBe(['wamid.META']);
+});
+
+it('lets a disconnected seller\'s app, which Meta keeps calling for days, hold up nobody else', function (): void {
+    Queue::fake([ReleaseMetaCallback::class]);
+    $gone = ownConnect($this->owner['headers']);
+    inboxAs($this->owner['headers'])->deleteJson("/v1/whatsapp/numbers/{$gone['id']}")->assertOk();
+    $live = ownConnect($this->owner['headers'], [], ['external_id' => '5550002']);
+
+    // all of it comes from the same few addresses of Meta's
+    for ($i = 0; $i < 320; $i++) {
+        ownDeliverFrom('198.51.100.9', $gone['webhook_url'], ['entry' => []], OWN_SECRET);
+    }
+    ownDeliverFrom('198.51.100.9', $gone['webhook_url'], ['entry' => []], OWN_SECRET)->assertStatus(429);
+    ownDeliverFrom('198.51.100.9', '/webhooks/whatsapp/meta_cloud', ['entry' => []], 'trik-app-secret')->assertOk();
+    ownDeliverFrom('198.51.100.9', $live['webhook_url'], CloudApi::inboundText('5550002', 'wamid.LIVE'), OWN_SECRET)->assertOk();
+    expect(ownMessages($this->ws))->toBe(['wamid.LIVE']);
+});
+
+it('answers a stranger the same whether the address exists or not', function (): void {
+    $mine = ownConnect($this->owner['headers']);
+    $answers = [];
+    foreach ([$mine['webhook_url'], '/webhooks/whatsapp/meta_app/'.str()->uuid()] as $url) {
+        $post = ownDeliver($url, ['entry' => []], 'nope');
+        $get = ownHandshake($url, 'nope');
+        $answers[] = [$post->status(), $post->json('code'), $post->json('detail'), $get->status(), $get->content()];
+    }
+    expect($answers[0])->toBe($answers[1])->and($answers[0][0])->toBe(401);
+});
+
+it('never takes an account\'s messages away from another workspace on the same app', function (): void {
+    $first = ownConnect($this->owner['headers']);
+    ownDeliver($first['webhook_url'], CloudApi::inboundText('5550001', 'wamid.1'), OWN_SECRET)->assertOk();
+    $posts = fn (string $end): int => Http::recorded(fn (Request $r): bool => $r->method() === 'POST' && str_ends_with((string) parse_url($r->url(), PHP_URL_PATH), $end))->count();
+    $other = ownerWithWorkspace('Second brand');
+
+    // the same account: Meta keeps one address per app and account, so the first workspace would go silent
+    $overrides = $posts('/subscribed_apps');
+    inboxAs($other['headers'])->postJson('/v1/whatsapp/numbers', ownBody([], ['external_id' => '5550002']))->assertConflict()->assertJsonPath('code', 'own-app-account-elsewhere');
+    expect($posts('/subscribed_apps'))->toBe($overrides)
+        ->and(inWs($other['workspace'], fn () => [WhatsAppNumber::query()->count(), MetaApp::query()->count()]))->toBe([0, 0]);
+
+    // somebody without the app's secret learns nothing from it
+    inboxAs($other['headers'])->postJson('/v1/whatsapp/numbers', ownBody(['app_secret' => str_repeat('0', 32)], ['external_id' => '5550002']))->assertStatus(422)->assertJsonPath('code', 'own-app-secret-wrong');
+
+    // another account of the same app is fine, and the app's own address stays the first workspace's
+    $this->meta->wabas['7770002'] = [['id' => '5550003', 'display_phone_number' => '+20 100 000 0003']];
+    $this->meta->app_callback = $first['webhook_url'];
+    $subscriptions = $posts('/subscriptions');
+    $second = ownConnect($other['headers'], [], ['external_id' => '5550003', 'waba_id' => '7770002']);
+    expect($posts('/subscriptions'))->toBe($subscriptions)->and($second['own_app']['callback'])->toBe('automatic');
+
+    // once the first is gone, its account and its address are free
+    Queue::fake([ReleaseMetaCallback::class]);
+    inboxAs($this->owner['headers'])->deleteJson("/v1/whatsapp/numbers/{$first['id']}")->assertOk();
+    ownConnect($other['headers'], [], ['external_id' => '5550002']);
+    expect($posts('/subscriptions'))->toBe($subscriptions + 1);
+});
+
+it('says a number is still kept by another workspace instead of "try again in a moment" for ever', function (): void {
+    Queue::fake([ReleaseMetaCallback::class]);
+    $first = ownConnect($this->owner['headers']);
+    inboxAs($this->owner['headers'])->deleteJson("/v1/whatsapp/numbers/{$first['id']}")->assertOk();
+    $other = ownerWithWorkspace('Other');
+    inboxAs($other['headers'])->postJson('/v1/whatsapp/numbers', ownBody())->assertConflict()->assertJsonPath('code', 'number-connected-elsewhere');
+    expect(inWs($other['workspace'], fn () => MetaApp::query()->count()))->toBe(0);
 });

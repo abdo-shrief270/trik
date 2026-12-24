@@ -161,6 +161,11 @@ final class OwnMetaApp
         }
 
         $checked = $this->checks->run($in['app_id'], $in['app_secret'], $in['access_token'], $in['waba_id'], $in['external_id'], $in['pin'] ?? null);
+        // Said only now: Meta has agreed that this app and this account are theirs. A workspace already on both keeps working.
+        $here = $this->router->workspacesOnApp($in['app_id'], $in['waba_id']);
+        if ($here !== [] && ! in_array($this->tenant->require(), $here, true)) {
+            throw Problem::conflict('own-app-account-elsewhere', 'Another Trik workspace receives this WhatsApp Business Account\'s messages through this app. Meta sends them to one address only: connect the number there, or use another Meta app here.');
+        }
         if ($moving !== null && $moving->provider !== Provider::MetaCloud && ! self::samePhone($moving->display_phone_number, $checked['display_phone_number'])) {
             throw Problem::unprocessable('own-app-number-other-phone', 'This phone number id belongs to another phone. Connect it as a new number.');
         }
@@ -178,8 +183,12 @@ final class OwnMetaApp
         } catch (ProviderRequestFailed $e) {
             throw $e->retryable ? OwnAppChecks::unavailable()
                 : Problem::unprocessable('own-app-number-refused', 'Meta did not give the number\'s details with this access token.');
-        } catch (UniqueConstraintViolationException) {
-            // the same number or app saved by another request a moment ago: trying again gives the real answer
+        } catch (UniqueConstraintViolationException $e) {
+            if (! str_contains($e->getMessage(), 'whatsapp_meta_apps')) {
+                // one connection of a number at a time (ConnectNumber's lock), so it is another workspace's, disconnected or not
+                throw Problem::conflict('number-connected-elsewhere', 'This number is connected to another Trik workspace. Disconnect it there first.');
+            }
+            // the same app saved by another request a moment ago: trying again works
             throw Problem::conflict(ConnectNumber::IN_PROGRESS, 'This number is being connected by another request. Try again in a moment.');
         }
     }
@@ -197,8 +206,8 @@ final class OwnMetaApp
 
     /**
      * Two things at Meta: the app is sent the `messages` field (its own callback address), and the business account sends
-     * its messages to this app at this address. An address of somebody else's on the app is never replaced: the account's
-     * own address (the override) is enough for messages then. Returns what is left for the seller: `app` (in the app's
+     * its messages to this app at this address. An address of somebody else's on the app is never replaced, another Trik
+     * workspace's neither: the account's own address (the override) is enough for messages then. Returns what is left for the seller: `app` (in the app's
      * dashboard) or `account` (the account did not accept it), or null.
      */
     private function setAtMeta(MetaApp $app, WhatsAppNumber $number): ?string
@@ -213,7 +222,9 @@ final class OwnMetaApp
             $current = collect((array) ($this->graph->call('get', $path, $appToken, $secret, $deadline)['data'] ?? []))
                 ->first(fn (mixed $s): bool => is_array($s) && ($s['object'] ?? null) === 'whatsapp_business_account');
             $set = is_array($current) && is_string($current['callback_url'] ?? null) ? $current['callback_url'] : '';
-            if ($set === '' || str_starts_with($set, WebhookUrls::base().'/webhooks/whatsapp/')) {
+            $theirs = WebhookUrls::metaAppIn($set);
+            $theirs = $theirs === null || $theirs === $app->id ? null : $this->router->byMetaApp($theirs);
+            if ($set === '' || (str_starts_with($set, WebhookUrls::base().'/webhooks/whatsapp/') && ($theirs === null || $theirs === $app->workspace_id))) {
                 $this->graph->call('post', $path, $appToken, $secret, $deadline, [
                     'object' => 'whatsapp_business_account', 'callback_url' => $url, 'verify_token' => $verify, 'fields' => implode(',', self::FIELDS),
                 ]);

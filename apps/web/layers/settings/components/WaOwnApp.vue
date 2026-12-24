@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
-import { OWN_APP_ERRORS, checkOwnApp, cleanOwnApp, emptyOwnApp, needsPin, ownAppFields, ownAppMode, ownAppOptional, tokenDaysLeft, type OwnAppField } from '../utils/ownMetaApp'
+import { OWN_APP_ERRORS, checkOwnApp, cleanOwnApp, emptyOwnApp, needsAccount, needsPin, ownAppFields, ownAppMode, ownAppOptional, tokenDaysLeft, type OwnAppField } from '../utils/ownMetaApp'
 import { limitReached, numberName, type NumberLimit, type WaNumber } from '../utils/whatsappSetup'
 
 /**
@@ -26,6 +26,7 @@ const form = reactive(emptyOwnApp())
 const errors = reactive<Partial<Record<OwnAppField, string>>>({})
 const problem = ref<{ code: string; missing?: string } | null>(null)
 const askPin = ref(false)
+const askAccount = ref(false)
 
 const number = computed(() => {
   const id = saved.value?.id ?? (target.value === 'new' ? null : target.value)
@@ -34,14 +35,14 @@ const number = computed(() => {
 const own = computed(() => number.value?.own_app ?? null)
 // what the form is for, as it was when the dialog opened: saving must not turn "add" into "change" under the fields
 const mode = ref(ownAppMode(null))
-const fields = computed(() => ownAppFields(mode.value, number.value?.provider, askPin.value))
+const fields = computed(() => ownAppFields(mode.value, number.value?.provider, askPin.value, askAccount.value))
 const full = computed(() => mode.value === 'new' && limitReached(props.limit))
 
 function start(to: 'form' | 'status') {
   Object.assign(form, emptyOwnApp())
   for (const k of Object.keys(errors)) errors[k as OwnAppField] = undefined
   problem.value = null
-  askPin.value = false
+  askPin.value = askAccount.value = false
   mode.value = ownAppMode(number.value)
   phase.value = to
 }
@@ -57,9 +58,11 @@ function show(e: unknown) {
   if (!p || (p.status === 422 && p.errors)) return void (p || toast.error(t('errors.generic')))
   if (!(p.code in OWN_APP_ERRORS)) return toast.error(t(problemMessageKey(p)))
   if (needsPin(p.code)) askPin.value = true
+  if (needsAccount(p.code)) askAccount.value = true
   const missing = p.extra?.missing
   problem.value = { code: p.code, missing: Array.isArray(missing) ? missing.join(', ') : undefined }
-  const field = OWN_APP_ERRORS[p.code]
+  const about = OWN_APP_ERRORS[p.code]
+  const field = about === 'external_id' && !fields.value.includes(about) && askAccount.value ? 'waba_id' : about
   if (field) errors[field] = t('whatsapp.ownApp.check')
   void nextTick(() => document.getElementById(formId)?.querySelector('[data-problem]')?.scrollIntoView?.({ block: 'nearest' })) // a phone's submit button is far below it
 }

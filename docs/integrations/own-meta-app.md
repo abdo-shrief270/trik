@@ -58,6 +58,12 @@ is what Trik is. Trik is on the way to being one (#336). This is a question for 
 - It sets the address in both places it can: the app's own (with the fields) and the account's override. If the app already
   sends to another tool, that address is left alone and only this account's messages are turned to Trik. If either is refused,
   the seller gets the address and the verify token to paste.
+- Two Trik workspaces can use one Meta app for different accounts (the app's own address stays the first one's). They can't share one
+  account through one app: Meta keeps one address for that pair, so the first workspace would silently stop receiving. The second is
+  refused (`own-app-account-elsewhere`) after Meta has agreed that the app and the account are theirs. A number's own address (Meta's
+  override per phone number) would lift this; build it if a seller asks.
+- Bad calls count per address and caller together: Meta calls from the same few IPs for every seller, so an app that keeps calling after it
+  was disconnected must not hold up the others. An unknown address answers 401, as a wrong signature does.
 - A signature proves which app sent a delivery, not whose number it names: only the workspace's own numbers on that app are taken
   from it, everything else in it is dropped.
 
@@ -66,6 +72,8 @@ is what Trik is. Trik is on the way to being one (#336). This is a question for 
 - Whether the API call that sets the app's own address works for WhatsApp (Meta's pages disagree). If not, the seller does that step by hand.
 - Whether Meta calls an override address's handshake when it is set. Trik answers it either way.
 - Which secret signs a delivery to an override address: the pages only speak of "your app secret". Trik expects the app's.
+- That a second override of the same app and account replaces the first: Meta's page describes setting and removing one address, and doesn't
+  say it. Trik assumes it does, and refuses the second workspace.
 - `platform_type` on a phone number: not in the current reference. If Meta stops answering it, Trik skips the "is it registered" check.
 - Which webhooks exactly are held back in Development mode, and the full list of what going Live asks for.
 - That a system user's token never ends: the page says "long-lived". Trik reads the real end date and warns before it.
