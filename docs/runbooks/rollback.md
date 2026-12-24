@@ -43,7 +43,8 @@ cat .live_tag .previous_tag          # what runs now, and before
 every PR), so the older release simply ignores new tables and columns. Each release's notes (`docs/releases/vX.Y.Z.md`,
 "Rolling back") list what stops working and whether any `down` is worth running; run one only when the notes say so,
 newest first, and **before** switching back, while the newer release's image is still set. The older image doesn't have the newer
-files: after the switch the command says "Migration not found" and does nothing:
+files: after the switch the command says "Migration not found" and does nothing. The newer release is still serving at that moment and
+may fail without what the `down` removes, so switch back right after it:
 
 ```bash
 # the release notes give the exact command; migrations run through the `migrate` service (the owner role). E.g. the

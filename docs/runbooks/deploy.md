@@ -285,10 +285,14 @@ the old cache (stale values otherwise), Ansible `--tags app`, `docker compose up
 Redis (about 26 seconds of errors in rehearsal), in this order, so that Redis serves while Ansible runs:
 
 1. Stop the consumers: `docker compose stop -t 120 worker lab-worker scheduler`.
-2. Run Ansible from the commit before #361 (`--tags app`). It only writes files. From here to step 4, no other `docker compose up`
+2. Run Ansible from the commit before #361 (`git checkout 64dbb2cc`, `--tags app`, with production's own `vars.yml` and vault). It only writes files. From here to step 4, no other `docker compose up`
    or `run`: it would start the old `redis` beside redis-queue on the same volume.
 3. `docker stop -t 60 trik-redis-queue-1`. Plain `docker`: the old compose file doesn't know that service.
 4. `docker compose up -d --remove-orphans`: the old `redis` starts on the same volume (same Redis version and format).
+5. Go back to `main` (`git checkout main`).
+
+It also takes away what came with the new files until the next cutover: the shared private disk (files written on it can't be
+opened meanwhile; the volume stays, nothing is deleted), the tombstone key, the workers' two minutes and memory.
 
 Rolling back the app (Actions → Deploy) to a release from before #361 while the cache is split is safe: that release
 reads `REDIS_CACHE_DB` (1) on `REDIS_HOST`, so its cache lands in database 1 of the queue instance, as before #361, never
