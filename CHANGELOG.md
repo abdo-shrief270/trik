@@ -134,6 +134,8 @@ Nothing here is live until the next release, v1.8.0, is published. Its notes and
   للعملاء for the AI that answers customers and المساعد الذكي في صندوق الرسائل for the team's.
 
 ### Fixed (release rehearsal, v1.7.0 to v1.8.0, #628)
+- Queue workers may use 384 MB (the Lab's 320 MB): PHP's 128 MB limit killed a big job half way, before the worker's own
+  256 MB check could restart it cleanly (#631; it arrives with the new `compose.yml`).
 - Trik HQ's overview answered 500 in production and a Lab load run couldn't
   start: both read the webhook backlog as the owner role, whose login only the scheduler and migrations have; they now
   read it as the app role (an architecture test keeps the owner connection to console commands). The rollback guard also
