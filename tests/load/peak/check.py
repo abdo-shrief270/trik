@@ -58,7 +58,7 @@ check("Each customer's messages are in the order they were written", disordered,
 twice = sum(1 for taken, *_ in got.values() if taken > 1)
 check("Nobody got a campaign message twice", twice, f"{len(got):,} people got one")
 status, wrong, unread, unknown, open_ = collections.Counter(), 0, 0, 0, 0
-delivered = collections.Counter()  # by campaign: the messages whose "delivered" or "read" got a 200, as Meta remembers it
+delivered = collections.Counter()  # by campaign: what the customers have, which the cost meter counts (each receipt's own check is below)
 for phone, state_, wamid, code, campaign in rows("select contact_phone, status, provider_message_id, error->>'code', broadcast_id from whatsapp_broadcast_sends s join workspaces w on w.id = s.workspace_id"
                                        f" where w.name like 'Load test {run} %'"):
     taken, known, answered, receipts = got.pop(phone, (0, "", False, "000"))
@@ -70,8 +70,9 @@ for phone, state_, wamid, code, campaign in rows("select contact_phone, status, 
         wrong += taken > 0 and code != "send-outcome-unknown"  # Trik says it failed, and the customer has it
     else:
         wrong += taken == 0 or wamid != known
-        unread += receipts == "111" and state_ != "read"
-        delivered[campaign] += "1" in receipts[1:]
+        # what Meta got a 200 for must show: the furthest of the three, whatever order they came in
+        unread += ("sent", "delivered", "read").index(state_) < max((i for i in range(3) if receipts[i] == "1"), default=0) if state_ in ("sent", "delivered", "read") else 1
+        delivered[campaign] += state_ in ("delivered", "read")
 if status:
     check("Every campaign message has an outcome", open_, ", ".join(f"{n:,} {s}" for s, n in status.most_common()))
     check("Trik's outcome is what happened", wrong + len(got), f"{unknown:,} are marked \"may have arrived\" and are not sent again")
@@ -145,8 +146,8 @@ for l in window:
     for name, x in l["services"].items():
         services[name].append(x)
 if services:
-    table(["Service", "CPUs, average", "most", "memory, most", "written to disk"], [
-        (name, f"{sum(x['cpu'] for x in xs) / len(xs):.2f}", f"{max(x['cpu'] for x in xs):.2f}", f"{max(x['memory'] for x in xs) / 1e6:,.0f} MB", f"{(max(x['written'] for x in xs) - min(x['written'] for x in xs)) / 1e6:,.0f} MB")
+    table(["Service", "crashed", "CPUs, average", "most", "memory, most", "written to disk"], [
+        (name, times["restarts"].get(name, 0), f"{sum(x['cpu'] for x in xs) / len(xs):.2f}", f"{max(x['cpu'] for x in xs):.2f}", f"{max(x['memory'] for x in xs) / 1e6:,.0f} MB", f"{(max(x['written'] for x in xs) - min(x['written'] for x in xs)) / 1e6:,.0f} MB")
         for name, xs in sorted(services.items(), key=lambda i: -sum(x["cpu"] for x in i[1]) / len(i[1]))])
 print(f"On disk at the end: {times['disk']}. Refused or unanswered calls, all sent again: " +
       (", ".join(f"{n:,} × {k if k != '0' else 'no answer'}" for f in (customers, receipts) for k, n in f["answers"].items() if k != "200") or "none") + ".\n")

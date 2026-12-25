@@ -44,9 +44,9 @@ cores=$(nproc) memory=$(awk '/MemTotal/ {print int($2 / 1048576)}' /proc/meminfo
 export WORKER_REPLICAS=${WORKERS:-$cores}
 # a quarter of the memory for PostgreSQL's cache, half as its limit; the Go services as in production unless there is plenty
 export PG_SHARED_BUFFERS=${PG_SHARED_BUFFERS:-$((memory * 256))MB} PG_EFFECTIVE_CACHE_SIZE=${PG_EFFECTIVE_CACHE_SIZE:-$((memory * 512))MB} PG_MEMORY=${PG_MEMORY:-$((memory * 512))m} API_MEMORY=${API_MEMORY:-1g}
-export REDPANDA_MIN_FREE_BYTES=${REDPANDA_MIN_FREE_BYTES:-5368709120}
+export EDGE_MEMORY=${EDGE_MEMORY:-1g} REDPANDA_MIN_FREE_BYTES=${REDPANDA_MIN_FREE_BYTES:-5368709120}
 if ((memory >= 28)); then
-  export REDPANDA_MEMORY=5g REDPANDA_RAM=4G REDPANDA_SMP=2 REDIS_QUEUE_MAXMEMORY=3gb REDIS_QUEUE_MEMORY=4g INTAKE_MEMORY=1g WRITER_MEMORY=1g DISPATCHER_MEMORY=2g
+  export EDGE_MEMORY=4g REDPANDA_MEMORY=5g REDPANDA_RAM=4G REDPANDA_SMP=2 REDIS_QUEUE_MAXMEMORY=3gb REDIS_QUEUE_MEMORY=4g INTAKE_MEMORY=1g WRITER_MEMORY=1g DISPATCHER_MEMORY=2g
 fi
 numbers=$((SENDS > 0 ? (SENDS + 75) / 76 : 10)) # an ordinary number sends 76 a second (95% of Meta's 80)
 each=$((SENDS > 0 ? 76 * SECONDS_LONG : 0))
@@ -174,8 +174,10 @@ ask "/state?without=$quiet" > "$results/state.json"
 ask /truth > "$results/truth.gz"
 early_jobs=$(compose logs --no-log-prefix worker 2> /dev/null | grep -c 'ApplyEarlyStatuses.*DONE' || true)
 disk="Redpanda $(compose exec -T redpanda du -sm /var/lib/redpanda/data | cut -f1) MB, PostgreSQL $(compose exec -T postgres du -sm /var/lib/postgresql | cut -f1) MB"
-python3 -c 'import json, sys; json.dump({"started": float(sys.argv[1]), "drained": float(sys.argv[2]), "machine": sys.argv[3], "disk": sys.argv[4], "early_jobs": sys.argv[5]}, sys.stdout)' \
-  "$started" "$drained" "$cores CPUs, $memory GB, $WORKER_REPLICAS workers" "$disk" "$early_jobs" > "$results/times.json"
+python3 -c 'import json, sys; json.dump({"started": float(sys.argv[1]), "drained": float(sys.argv[2]), "machine": sys.argv[3], "disk": sys.argv[4], "early_jobs": sys.argv[5],
+  "restarts": {s: int(n) for s, n in (l.split() for l in sys.argv[6].splitlines())}}, sys.stdout)' \
+  "$started" "$drained" "$cores CPUs, $memory GB, $WORKER_REPLICAS workers" "$disk" "$early_jobs" \
+  "$(compose ps -aq | xargs docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}} {{.RestartCount}}')" > "$results/times.json"
 code=0
 (cd "$live" && python3 "$OLDPWD/tests/load/peak/check.py" "$results") | tee "$results/result.md" || code=$?
 say "the table is in $results/result.md"

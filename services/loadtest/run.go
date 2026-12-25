@@ -121,7 +121,7 @@ func newRun(p plan) (*run, error) {
 		},
 		TLSClientConfig:     &tls.Config{ServerName: apiHost, InsecureSkipVerify: true}, // the test's own certificate
 		TLSNextProto:        map[string]func(string, *tls.Conn) http.RoundTripper{},     // HTTP/1.1, many connections, as a CDN keeps them
-		MaxIdleConnsPerHost: 2000, MaxConnsPerHost: 2000, IdleConnTimeout: 90 * time.Second, TLSHandshakeTimeout: 10 * time.Second,
+		MaxIdleConnsPerHost: 500, MaxConnsPerHost: 500, IdleConnTimeout: 90 * time.Second, TLSHandshakeTimeout: 10 * time.Second,
 	}
 	r.client = &http.Client{Transport: t, Timeout: 15 * time.Second}
 	for i, number := range p.Numbers {
@@ -142,7 +142,7 @@ func (r *run) start() {
 	if !r.began.CompareAndSwap(0, time.Now().UnixNano()) {
 		return
 	}
-	go func() { // the customers: what is due by now, whatever happened to what was written before
+	go func() { // the customers: what is due by now, whatever happened to what was written before; the first seconds slowly, as a day begins
 		tick := time.NewTicker(5 * time.Millisecond)
 		defer tick.Stop()
 		written, began := 0, time.Unix(0, r.began.Load())
@@ -152,7 +152,7 @@ func (r *run) start() {
 				return
 			case <-tick.C:
 			}
-			due := min(int(time.Since(began).Seconds()*float64(r.CustomersPerSecond)), r.CustomersPerSecond*r.Seconds)
+			due := min(r.due(time.Since(began).Seconds()), r.CustomersPerSecond*r.Seconds)
 			for ; written < due; written++ {
 				select {
 				case c := <-r.idle:
@@ -165,6 +165,15 @@ func (r *run) start() {
 			r.overdue.Store(int64(due - written))
 		}
 	}()
+}
+
+// due is how many messages were to be written by then: the rate grows for the first ten seconds, or a tenth of a short run.
+func (r *run) due(seconds float64) int {
+	slow := min(10, float64(r.Seconds)/10)
+	if seconds < slow {
+		return int(float64(r.CustomersPerSecond) * seconds * seconds / (2 * slow))
+	}
+	return int(float64(r.CustomersPerSecond) * (seconds - slow/2))
 }
 
 func (r *run) write(c *contact) {
@@ -190,7 +199,7 @@ func (r *run) deliver(kind int, number string, value map[string]any) bool {
 	mac.Write(body)
 	signature := "sha256=" + hex.EncodeToString(mac.Sum(nil))
 	r.waiting.Add(1)
-	for wait := 500 * time.Millisecond; ; wait = min(2*wait, 8*time.Second) {
+	for wait := 500 * time.Millisecond; ; wait = min(2*wait, 30*time.Second) {
 		asked := time.Now()
 		status := r.call(body, signature)
 		r.count(kind, asked, status)
