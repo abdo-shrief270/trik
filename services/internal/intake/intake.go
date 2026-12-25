@@ -138,9 +138,11 @@ func (i *Intake) answer(h http.Header, r *http.Request) answer {
 
 // read takes the body in, never more of it in memory than hold allows.
 func read(r *http.Request, hold func(int64) bool) ([]byte, *answer) {
-	size := r.ContentLength + 1 // one more, to see the end without growing
-	if size <= 0 || size > 64<<10 {
-		size = 4 << 10 // what a stranger announces isn't what he sends
+	// one more, to see the end without growing. No more than this for an announcement: memory a stranger only announces,
+	// and sends slowly, would be missing for Meta
+	size := int64(4 << 10)
+	if n := r.ContentLength; n >= 0 && n < size {
+		size = n + 1
 	}
 	if !hold(size * perByte) {
 		return nil, &busy

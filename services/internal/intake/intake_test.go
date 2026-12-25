@@ -282,6 +282,42 @@ func TestBodiesAreBounded(t *testing.T) {
 }
 
 // 40 slow requests with large bodies want five times the memory there is: some are told to come back, none is lost silently.
+// Strangers who announce much and send nothing: what they hold is what a small request holds, or a few hundred of them
+// would leave no memory for Meta.
+func TestAnAnnouncedBodyTakesNoMemoryUntilItArrives(t *testing.T) {
+	i := newIntake(t, &fakeProducer{}, func(c *Config) { c.Memory = 16 << 20 })
+	const strangers = 500
+	release, waiting := make(chan struct{}), make(chan struct{}, strangers)
+	var wg sync.WaitGroup
+	for range strangers {
+		wg.Go(func() {
+			r := httptest.NewRequest(http.MethodPost, Path, readerFunc(func([]byte) (int, error) {
+				waiting <- struct{}{}
+				<-release
+				return 0, io.ErrUnexpectedEOF
+			}))
+			r.ContentLength = 60_000
+			i.ServeHTTP(httptest.NewRecorder(), r)
+		})
+	}
+	for range strangers {
+		select {
+		case <-waiting:
+		case <-time.After(10 * time.Second):
+			t.Fatal("some were refused: the memory is gone")
+		}
+	}
+	if got := post(i, message("1"), sign(message("1"))).Code; got != 200 {
+		t.Errorf("Meta got %d", got)
+	}
+	close(release)
+	wg.Wait()
+}
+
+type readerFunc func([]byte) (int, error)
+
+func (f readerFunc) Read(b []byte) (int, error) { return f(b) }
+
 func TestOverloadIsRefusedNotQueued(t *testing.T) {
 	big := []byte(strings.Replace(string(message("1")), `"wamid.1"`, `"`+strings.Repeat("a", 1<<20)+`"`, 1))
 	p := &fakeProducer{answer: func(r *kgo.Record, done func(*kgo.Record, error)) {
