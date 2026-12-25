@@ -158,7 +158,8 @@ send_laravel() {
     [[ "$try" != 1 ]] || say "waiting for the dispatcher to finish $n batches (up to 6 minutes)"
     sleep 5
   done
-  stop "the dispatcher still holds $n batches: ./go-services.sh check"
+  # a send is the dispatcher's for 5 minutes at most, then it can't begin it any more: these are the workers' again
+  say "The dispatcher didn't finish $n batches in 6 minutes. Their time is over: the workers send what is left of them."
 }
 
 make_room() {
