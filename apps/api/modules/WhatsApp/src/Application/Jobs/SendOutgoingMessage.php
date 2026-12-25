@@ -39,9 +39,9 @@ use Throwable;
  * message carrying a secret goes through SendOutgoingSecretMessage (the same, encrypted on the queue).
  *
  * The messages to one customer from one number leave in the order they were written (Turns): the next one waits until
- * this one is sent or has failed. One that keeps failing holds the others for HOLD_SECONDS at most (about four tries;
+ * this one is sent or has failed. One that keeps failing holds the others for HOLD_SECONDS at most (five or six tries;
  * a pause Meta put on the number doesn't count), and is then marked failed (FailOvertakenMessage), so it never leaves
- * after a later one. With nothing waiting behind it, it has all its tries.
+ * after a later one. With nothing waiting behind it, it has all its tries (about 45 minutes).
  */
 class SendOutgoingMessage implements InOrder, ShouldQueue
 {
@@ -50,9 +50,10 @@ class SendOutgoingMessage implements InOrder, ShouldQueue
     use Queueable;
     use WaitsItsTurn;
 
-    public const int HOLD_SECONDS = 180;
+    /** Long enough for WhatsApp being slow or down for some minutes: then the later messages would fail too, and giving up the first gains nothing. */
+    public const int HOLD_SECONDS = 600;
 
-    public int $tries = 6;
+    public int $tries = 8;
 
     public function __construct(
         public readonly string $messageId,
@@ -78,7 +79,7 @@ class SendOutgoingMessage implements InOrder, ShouldQueue
     /** @return list<int> seconds between attempts */
     public function backoff(): array
     {
-        return [10, 30, 120, 600, 1800];
+        return [10, 30, 60, 120, 300, 900, 1200];
     }
 
     /** @return list<object> */

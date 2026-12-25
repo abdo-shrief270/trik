@@ -25,7 +25,8 @@ use RuntimeException;
  *    goes on with other work. The job ahead brings it back when it is done, at the head of the queue: no polling, no
  *    worker waiting for a lock, no attempt spent.
  *  - **Nobody waits for ever.** A job that is released or fails keeps its place for its next try, but only for the
- *    line's hold. Then the line goes on without it (WatchTurns, TurnLapsing). It leaves the line when it fails for good.
+ *    line's hold; one whose worker was killed (it would come back in an hour) for RUNNING_SECONDS. Then the line goes on
+ *    without it (WatchTurns, TurnLapsing). It leaves the line when it fails for good.
  *
  * It lives beside the queue, on its Redis connection, and each step is one script, so a payload is always in the queue or
  * in its line. With another queue driver (`sync` in tests) nothing here happens. A job whose place is unknown (queued by
@@ -33,7 +34,7 @@ use RuntimeException;
  */
 final class Turns
 {
-    /** A job counts as running for this long: over the workers' timeout, so a killed worker's job doesn't block a line. */
+    /** A job counts as running for this long: over the workers' timeout. After that its worker was killed, and the line goes on. */
     private const int RUNNING_SECONDS = 75;
 
     private const int KEEP_SECONDS = 86400;
@@ -132,7 +133,7 @@ final class Turns
             return 0
             LUA, [$turn->place, now()->getTimestamp(), self::RUNNING_SECONDS, $job->getQueue(), $job->getRawBody(), $token, $turn->hold]);
         if ($state === 2) {
-            WatchTurns::dispatch($turn->lane, $turn->hold, $token)->onConnection($job->getConnectionName())->onQueue($job->getQueue())->delay($turn->hold);
+            WatchTurns::dispatch($turn->lane, $turn->hold, $token)->onConnection($job->getConnectionName())->onQueue($job->getQueue())->delay(self::look($turn->hold));
         }
 
         return $state === 1;
@@ -181,16 +182,18 @@ final class Turns
                 return {0, ''}
             end
             local again = function (seconds)
+                seconds = math.min(seconds, tonumber(ARGV[5]))
                 redis.call('hset', KEYS[2], 'watched_until', now + seconds + 120)
                 return {1, tostring(seconds)}
             end
             if running(now) then return again(math.max(1, tonumber(redis.call('hget', KEYS[2], 'busy_until')) - now + 1)) end
             if resume(now) then return again(hold) end
             local due = tonumber(redis.call('hget', KEYS[2], 'since')) + hold
-            if due > now then return again(due - now) end
+            local killed = redis.call('hget', KEYS[2], 'busy') == lowest() -- it never said that it stopped
+            if due > now and not killed then return again(due - now) end
             redis.call('hset', KEYS[2], 'watched_until', now + hold + 120)
             return {2, lowest()}
-            LUA, [$token, now()->getTimestamp(), $hold]);
+            LUA, [$token, now()->getTimestamp(), $hold, self::look($hold)]);
         if ((int) $state === 0) {
             return null;
         }
@@ -206,7 +209,13 @@ final class Turns
             return 1
             LUA, [(string) $value, now()->getTimestamp()]);
 
-        return max(1, $hold);
+        return self::look($hold);
+    }
+
+    /** The watch looks at a line at least this often, so a killed worker's job doesn't keep it for a long hold. */
+    private static function look(int $hold): int
+    {
+        return max(1, min($hold, self::RUNNING_SECONDS + 1));
     }
 
     private function join(string $connection, Turn $turn): void
