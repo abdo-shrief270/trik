@@ -49,10 +49,13 @@ If A can't reach B: the provider's firewall must let A reach port 8443 of B, and
 ## Reading the table
 
 - **Proof** is what matters. Every line must say **ok**. A line with FAILED: keep both servers, and send the folder `~/trik-load/results` to the developers before you delete anything.
+- **"Everything was processed in time" FAILED** is not a loss: the machine is too small for this rate. The other lines still count.
 - **ack p99** (the first table) should be under 50 ms: that is how fast WhatsApp gets its answer. The seconds after a kill don't count.
 - **From the 200 to the inbox**: `messages` should stay at a few seconds, whatever `receipts` do. Receipts may fall behind at the peak.
 - **Everything was processed N s after…**: how long Trik needs to catch up.
 - **Service**: the one near its limit is the one to give more, or to split onto a server of its own. `worker` is Laravel applying what arrived: more CPUs, then `WORKERS=24 tests/load/peak/trik.sh …`.
+
+- **crashed** counts the restarts: 1 for each of the five that were killed, 0 for the others.
 
 Put both tables into the ADR (a pull request, or send them to the developers). Production is not turned on above what was measured.
 
@@ -73,7 +76,7 @@ Only one server left, or you want to start again on it: `tests/load/peak/trik.sh
 ## In CI
 
 The workflow **Load** runs the same scripts, small, for each change of the services, the drain and the production files: about 600 deliveries a second for 70 seconds with the same five kills, on one shared
-runner that also plays WhatsApp. A longer one: **Actions › Load › Run workflow**. The table is on the run's page.
+runner that also plays WhatsApp. It takes about 6 minutes; what bigger runs reached there is in the ADR. A longer one: **Actions › Load › Run workflow**. The table is on the run's page.
 
 ## How it works
 

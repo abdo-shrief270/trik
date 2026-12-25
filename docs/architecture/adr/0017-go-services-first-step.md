@@ -110,6 +110,26 @@ How to run it: [`docs/runbooks/load-test.md`](../../runbooks/load-test.md).
 Both: ack p99 under 50 ms, every acknowledged delivery processed exactly once and in order, also when each service, Redpanda and PostgreSQL is
 killed under load. The results, and the servers it took, go into this file: production has 4 vCPUs, shared with another product.
 
+**What one CI machine carries** (2026-12-25, GitHub's runner: 4 CPUs and 15 GB for everything, the fake Meta too; 120 seconds a run, three workers). Not the proof, but the same test: in all of
+these runs, also with each service, Redpanda and PostgreSQL killed on the way, no message was lost, doubled or out of order, nobody got a campaign message twice, and the counters and the cost meter agreed.
+
+| Asked for, a second | Reached, average (peak) | Ack p50 / p95 / p99 | From the 200 to the inbox, p50 / p95: messages; receipts |
+|---|---|---|---|
+| 1,500 messages of customers | 1,437 (1,502) | 22 / 166 / 271 ms | 5 / 17 s |
+| 380 campaign messages, 1,140 receipts, 380 messages | 1,365 (1,884) | 9 / 47 / 151 ms | 0.2 / 6 s; 0.1 / 7 s |
+| 608, 1,824, 600 | 1,716 (2,959) | 130 / 563 / 832 ms | 8 / 29 s; 1 / 27 s |
+| 608, 1,824, 600, five kills | 1,559 (3,189) | 25 / 400 / 684 ms outside the kills | 4 / 21 s; 0.5 / 21 s |
+| 760, 2,280, 750 | 1,896 (3,595) | 246 / 684 / 917 ms | 12 / 35 s; 1 / 31 s |
+
+All four CPUs were busy in each of them, so the 50 ms and the first step (3,000 deliveries a second) need a bigger machine. What it says about where the work is:
+
+- **PostgreSQL and Laravel's drain take most of the CPU** (1.1 to 1.6 and 1.1 to 2.1 CPUs), the edge 0.4 to 0.7, the four new parts together about half of one. The drain is the limit, as expected.
+- **With the CPUs full, customers' messages wait longer than receipts,** although they have their own lane: a number's messages are taken in order, one batch at a time, receipts by every worker. Look
+  at it with the first step's table before deciding on a Go service that applies statuses.
+- **Campaigns slow down when deliveries pile up:** Laravel plans them on the same workers. They finished 80 to 130 seconds late.
+- **The edge gave way first:** with 256 MB and many open connections it stopped answering, for every site behind it.
+- Receipts that came before their message's id: 130 to 1,200 of 136,000 to 272,000 receipts, never more than about 360 in the table (0.3 MB), 100 to 180 runs of the job in two minutes.
+
 A number sends 80 messages a second, or 1,000 after Meta raises it: 3,750 a second needs at least 47 ordinary numbers, or 4 raised ones.
 
 Measured while building the dispatcher (2026-12-25, a shared 4 vCPU server, PostgreSQL in memory with 1.5 CPUs, so only an order of magnitude): one dispatcher with

@@ -125,7 +125,7 @@ PY
 ask /plan --data-binary "@$results/plan.json" > /dev/null
 
 # ---------------------------------------------------------------- the load
-victims=""; [[ "$KILLS" != yes ]] || victims=${VICTIMS:-webhook-intake,message-writer,dispatcher,redpanda,postgres}
+victims=""; [[ "$KILLS" != yes ]] || victims=${VICTIMS:-dispatcher,webhook-intake,message-writer,redpanda,postgres}
 gap=$(python3 -c "print(max(6, $SECONDS_LONG / 6.5))")
 say "go: $SENDS campaign messages, $((3 * SENDS)) receipts and $CUSTOMERS customers' messages a second for $SECONDS_LONG seconds; to be killed on the way: ${victims:-nothing}"
 started=$(date +%s.%N)
