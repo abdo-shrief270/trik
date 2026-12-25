@@ -79,6 +79,19 @@ turnstile_enabled: false
 # instance (database 1, as with the single Redis); true: the cache moves to redis-cache. Rolling back = false again.
 redis_cache_split: false
 app_dir: /srv/trik
+# The edge's fixed address on Trik's own network, which the API trusts as its proxy. Keep it high: Docker gives the other containers the lowest
+# free address, and after a deploy or a reboot one of them can sit on a low one before the edge starts; then no site on this server answers.
+# Changing it takes a `docker compose up -d` (a few seconds without any site on this server).
+# edge_address: 172.30.0.250
+
+# Redpanda and the Go services (ADR 0017): receiving Meta's deliveries and sending campaigns at a high rate. false: none of it exists
+# on the server. true needs the go_* passwords in the vault, about 3 GB of free memory, and the steps of docs/runbooks/go-services.md.
+go_services: false
+# One entry per shard (ADR 0015), in the order of their ids
+go_databases:
+  - { shard: 1, host: postgres, port: 5432, database: trik }
+# Redpanda takes no more records when the disk has less than this free (Meta sends them again)
+go_redpanda_min_free_gb: 20
 
 # Cloudflare's ranges are fetched live on every run (the same list as infra/edge/cloudflare-ips.caddy).
 cloudflare_ips_urls:

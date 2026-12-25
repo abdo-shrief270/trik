@@ -22,6 +22,7 @@ you can.
 | Store tokens and webhook secrets (Shopify, WooCommerce, EasyOrders, custom API keys) | none: per store, encrypted or hashed | The seller reconnects the store, or rotates its API key in Settings › Stores (24 hours of overlap) | none |
 | Database passwords (`trik_owner`, `trik_api`) | `db_owner_password`, `db_api_password` | `alter role … password` as the superuser, update the vault, Ansible restarts the services | a few seconds of errors during the restart |
 | Redis passwords (queue, cache, operators) | `redis_password`, `redis_cache_password`, `redis_admin_password` | Update the vault, Ansible (`--tags app`) rewrites the Redis settings and `app.env` and restarts what changed | a few seconds; sessions survive on the queue instance |
+| Redpanda's users, the Go services' database users | `go_redpanda_*`, `go_db_*` | [`go-services.md`](go-services.md#changing-a-password) | none |
 | Centrifugo API key, token HMAC secret | `centrifugo_api_key`, `centrifugo_token_hmac_secret` | Update the vault, Ansible. Browsers reconnect with new tokens | live updates pause for seconds |
 | Backup cipher passphrase | `backup_cipher_pass` | **Not rotatable in place**: every backup in the repository is encrypted with it. A new passphrase needs a new pgBackRest repository and a fresh full backup ([`backups.md`](backups.md)) | none |
 | Off-server backup token (Cloudflare R2) | `backup_s3_key`, `backup_s3_key_secret` | [`backups.md`](backups.md#rotating-the-token) | none |

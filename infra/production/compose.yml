@@ -1,8 +1,10 @@
 # Trik production on one server (pilot, ADR 0011). Lives at /srv/trik on the server with its .env
 # (see .env.example here). Deploy with ./deploy.sh <image-tag>; never edit containers by hand.
 #
-# Not here yet (ADR 0010 scale path): Redpanda, ClickHouse, Meilisearch, the Go services. Add them when the
-# code uses them.
+# Redpanda and the Go services (ADR 0017) are here with the profile `go`: off until Ansible writes COMPOSE_PROFILES=go into .env
+# (go_services: true). Without it none of their containers, volumes or images is made. docs/runbooks/go-services.md
+#
+# Not here yet (ADR 0010 scale path): ClickHouse, Meilisearch. Add them when the code uses them.
 name: trik
 
 x-app: &app
@@ -20,6 +22,22 @@ x-app: &app
   logging: &logging
     driver: json-file
     options: { max-size: "20m", max-file: "5" }
+
+# A Go service: its settings and its own secrets only are in go/<service>.env (Ansible). Port 9100 (health, metrics) stays inside.
+x-go: &go
+  restart: unless-stopped
+  profiles: [go]
+  depends_on:
+    redpanda-setup: { condition: service_completed_successfully }
+  # /readyz: what it needs answers. The image has no shell: the service asks itself
+  healthcheck:
+    test: ["CMD", "/service", "healthcheck"]
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 30s
+  networks: [backend, stream]
+  logging: *logging
 
 # The owner role (migrations, scheduler maintenance) is given only to the services that need it.
 x-owner-env: &owner-env
@@ -179,6 +197,7 @@ services:
 
   api:
     <<: *app
+    networks: &app-networks [backend, stream]  # stream: Redpanda's HTTP proxy, and the Go services' metrics for Trik HQ
     # backup.sh and deploy.sh write status/*.json here (no secrets); Trik HQ → Operations reads them (#426).
     # app_private: the private local disks (media #94, deposit proofs, data exports), shared with the workers, so a file
     # a worker stores is there for the API to serve and survives a release (MEDIA_DISK=media_s3 uses a bucket instead)
@@ -193,6 +212,7 @@ services:
 
   worker:
     <<: *app
+    networks: *app-networks
     # PHP's own limit in the image is 128 MB: a big job died there, long before --memory=256 (checked between jobs) could
     # restart the worker cleanly. Above that, below the container's limit.
     command: ["php", "-d", "memory_limit=384M", "artisan", "queue:work", "redis", "--queue=default", "--sleep=1", "--tries=3", "--max-time=3600", "--memory=256"]
@@ -218,6 +238,7 @@ services:
   # Runs the Laravel schedule (whatsapp:maintain and whatsapp:sweep need the owner role, see docs/runbooks/database-roles.md).
   scheduler:
     <<: *app
+    networks: *app-networks
     command: ["php", "artisan", "schedule:work"]
     environment: *owner-env
     # platform:watch reads backups.json here for the backups.stale alert (docs/runbooks/ops-alerts.md); read-only
@@ -264,19 +285,116 @@ services:
       - caddy_data:/data
       # other apps' sites on this server (Ansible: shared_sites); compose.override.yml adds their networks
       - ./sites:/etc/caddy/sites:ro
+      # who takes Meta's deliveries (go-services.sh); empty: Laravel, as always
+      - ./switches:/etc/caddy/switches:ro
     depends_on: [api, centrifugo]
-    deploy: { resources: { limits: { memory: 256m } } }
+    deploy: { resources: { limits: { memory: "${EDGE_MEMORY:-256m}" } } }
     networks:
       backend:
-        ipv4_address: 172.30.0.10
+        ipv4_address: &edge-address ${EDGE_ADDRESS:-172.30.0.250}
     logging: *logging
+
+  # ------------------------------------------------------------ profile `go`: Redpanda and the Go services (ADR 0017)
+
+  # One node in production mode: an answer means "on disk". On the network `stream` only, no port on the server, a user and
+  # a password per service (redpanda/start.sh, redpanda/setup.sh). It holds customers' messages for up to 3 days.
+  redpanda:
+    image: &redpanda-image redpandadata/redpanda:v26.2.2
+    restart: unless-stopped
+    profiles: [go]
+    entrypoint: ["sh", "/trik/start.sh"]
+    environment:
+      REDPANDA_RAM: ${REDPANDA_RAM:-1G}
+      REDPANDA_SMP: ${REDPANDA_SMP:-1}
+    volumes:
+      - redpanda_data:/var/lib/redpanda/data
+      - ./redpanda/start.sh:/trik/start.sh:ro
+      - ./go/redpanda.env:/run/trik/passwords.env:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9644/v1/status/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 60s
+    stop_grace_period: 1m
+    deploy: { resources: { limits: { memory: "${REDPANDA_MEMORY:-1536m}" } } }
+    networks:
+      stream:
+        aliases: [redpanda]
+    logging: *logging
+
+  # Runs at every `docker compose up` and ends: users, their rights, settings, topics. The services wait for it.
+  redpanda-setup:
+    image: *redpanda-image
+    restart: "no"
+    profiles: [go]
+    entrypoint: ["sh", "/trik/setup.sh"]
+    environment:
+      # below this much free disk Redpanda takes no more records (Meta sends them again), so that it never fills the
+      # disk PostgreSQL and the other product are on
+      REDPANDA_MIN_FREE_BYTES: ${REDPANDA_MIN_FREE_BYTES:-21474836480}
+    volumes:
+      - ./redpanda/setup.sh:/trik/setup.sh:ro
+      - ./redpanda/topics.sh:/trik/topics.sh:ro
+      - ./go/redpanda.env:/run/trik/passwords.env:ro
+    depends_on:
+      redpanda: { condition: service_healthy }
+    deploy: { resources: { limits: { memory: 256m } } }
+    networks: [stream]
+    logging: *logging
+
+  # Takes Meta's deliveries when the edge sends them here (go-services.sh receive go). Knows one secret and no database.
+  webhook-intake:
+    <<: *go
+    image: ${IMAGE_REPO}/trik-webhook-intake:${IMAGE_TAG}
+    env_file: [{ path: go/webhook-intake.env, required: false }]
+    environment:
+      REDPANDA_BROKERS: redpanda:9092
+      TRUSTED_PROXIES: *edge-address  # the edge's own address: the client's is the one it sends, as for the API
+      GOMEMLIMIT: 200MiB
+    stop_grace_period: 20s
+    deploy: { resources: { limits: { memory: "${INTAKE_MEMORY:-256m}" } } }
+
+  # Stores the deliveries in PostgreSQL, as trik_ingest.
+  message-writer:
+    <<: *go
+    image: ${IMAGE_REPO}/trik-message-writer:${IMAGE_TAG}
+    env_file: [{ path: go/message-writer.env, required: false }]
+    environment:
+      REDPANDA_BROKERS: redpanda:9092
+      GOMEMLIMIT: 300MiB
+    stop_grace_period: 15s
+    deploy: { resources: { limits: { memory: "${WRITER_MEMORY:-384m}" } } }
+
+  # Sends the campaigns of the workspaces that have "Fast campaign sender" (HQ > Features), as trik_dispatch.
+  dispatcher:
+    <<: *go
+    image: ${IMAGE_REPO}/trik-dispatcher:${IMAGE_TAG}
+    env_file: [{ path: go/dispatcher.env, required: false }]
+    environment:
+      REDPANDA_BROKERS: redpanda:9092
+      GOMEMLIMIT: 400MiB
+    # a call in hand may take 20 s, then its outcome is stored
+    stop_grace_period: 40s
+    deploy: { resources: { limits: { memory: "${DISPATCHER_MEMORY:-512m}" } } }
+
+  # Wakes the drain for what message-writer stored. Ends every hour and is started again, like the workers.
+  wake:
+    <<: *app
+    profiles: [go]
+    command: ["php", "artisan", "whatsapp:wake"]
+    healthcheck: { disable: true }
+    deploy: { resources: { limits: { memory: 192m } } }
 
 networks:
   backend:
     ipam:
       config:
-        # Fixed so the API can trust exactly the edge as its proxy (TRUSTED_PROXIES=172.30.0.10).
-        - subnet: 172.30.0.0/24
+        # Fixed so the API can trust exactly the edge as its proxy (TRUSTED_PROXIES is EDGE_ADDRESS). Only tests set another.
+        - subnet: ${BACKEND_SUBNET:-172.30.0.0/24}
+  # Redpanda and who talks to it: no way in from the server's other networks, no way out to the internet
+  stream:
+    internal: true
 
 volumes:
   pg_data:
@@ -285,3 +403,4 @@ volumes:
   # the private local disks (storage/app/private): media, deposit proofs, data exports (#94)
   app_private:
   caddy_data:
+  redpanda_data:

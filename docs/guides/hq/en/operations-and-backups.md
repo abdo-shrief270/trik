@@ -64,7 +64,7 @@ previous release. See the [deploy runbook](../../../runbooks/deploy.md).
 | **Drill due** / **Never drilled** | The repository needs a restore drill |
 | **Live** (a release) | The release running now, or an older one that went live |
 | **Rolled back** | The deploy failed and the previous release was put back |
-| **Failed, nothing to roll back to** | The deploy failed and there was no previous release |
+| **Failed, not rolled back** | The deploy failed and the previous release did not start either, or there is none. Trik may be down: ask an engineer to look at the server now |
 | **Pull failed** | The server couldn't download the release images |
 | **Migration failed** | A database migration failed during the deploy |
 

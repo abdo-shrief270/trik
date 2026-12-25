@@ -30,7 +30,7 @@ ones, and expects security, load and edge cases checked before he merges.
   staff two-step sign-in): Nuxt 4, client-only. **Landing** (`apps/landing`, trik.chat): static Nuxt 4 + GSAP/Lenis,
   Arabic at `/`, English at `/en`.
 - **Mobile** (`apps/mobile`): Flutter, a folder skeleton only so far (`make scaffold-mobile` creates the app; Drift for
-  offline). **Go services** (`services/`) for hot paths later; `services/status-worker` is the Cloudflare Worker for
+  offline). **Go services** (`services/`, ADR 0017) for receiving WhatsApp and sending campaigns, off by default; `services/status-worker` is the Cloudflare Worker for
   status.trikhq.cloud.
 - **Infra** (`infra/`): Ansible (`infra/ansible`), the production compose and `deploy.sh` (`infra/production`), the edge
   Caddyfile (`infra/edge`), local replica/HA stacks (`infra/docker`). Runbooks are in `docs/runbooks/`.
@@ -226,7 +226,8 @@ caches routes and config (`RouteCacheTest` guards duplicate route names). Migrat
 working. Server setup is Ansible (`infra/ansible`, run as `deploy`; passwords are off for everyone, root may sign in with a key only when `root_ssh_keys` lists one).
 #387 (waitlist API) is closed: there is no waitlist.
 
-**v1.9.1 is live** (published 2026-12-24 from `85f9fba`: menus that opened under something else). It holds v1.9.0 (the same day, from `bc03987`; notes in
+**v1.9.2 is live** (published 2026-12-25 from `c635db9`: a customer's messages, what they set off and the replies keep their order; prepared as v1.10.0, a number that is not
+used; notes in `docs/releases/v1.9.2.md`). It holds v1.9.1 (2026-12-24, from `85f9fba`: menus that opened under something else) and v1.9.0 (the same day, from `bc03987`; notes in
 `docs/releases/v1.9.0.md`): Trik's pages inside Shopify and WordPress
 (`store_pages`) and a seller's own Meta app (`own_meta_app`), both `none` in production, on top of v1.8.0 (the same day, from `5a46233`): the UI
 refresh of every screen and email, feature flags v2, and the APIs behind the new screens (#603 to #637). Nearly every feature is off in
@@ -237,8 +238,10 @@ volume and two minutes for a worker to finish its job came with it. Owner steps 
 of the cutover in `docs/runbooks/deploy.md`), encrypted sessions (`session_encrypt: true`, signs web users out once), Ansible `--tags app` before
 the pages inside Shopify are turned on (`docs/releases/v1.9.0.md`), and the rest of the list in `docs/releases/v1.8.0.md`.
 
-**v1.10.0 is next** (from `main`; notes in `docs/releases/v1.10.0.md`): a customer's messages, what they set off and the replies keep their order. Not
-done: real payment gateways and couriers (#149, #202), an SMS provider (#198), showing the website chat inside a shop's site (the edge forbids
+**v1.11.0 is next** (from `main`; draft notes in `docs/releases/v1.11.0.md`): Redpanda and the Go services (ADR 0017), off in production until the owner takes
+the steps of `docs/runbooks/go-services.md`; the load test (`docs/runbooks/load-test.md`) comes first.
+
+Not done: real payment gateways and couriers (#149, #202), an SMS provider (#198), showing the website chat inside a shop's site (the edge forbids
 framing the app), the APP_KEY rotation itself, Meta templates for address requests, shipping and reviews.
 
 Marketing site: `apps/landing` (static Nuxt, Arabic first, `/en`), see its README. Every call to action opens a WhatsApp

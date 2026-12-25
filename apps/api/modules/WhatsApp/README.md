@@ -70,6 +70,7 @@ mixed in one number (they used to be dropped). `searchPrefix()` does the same fo
 | `whatsapp_messages` | conversation messages (inbox), both directions | monthly |
 | `whatsapp_broadcast_sends` | campaign sends, one row per contact; kept apart from conversations | monthly |
 | `whatsapp_broadcast_stats` | counters per broadcast and status (#354) | no |
+| `whatsapp_early_statuses` | statuses that came before their message's id was stored; a row lives for seconds, at most about 10 minutes | no |
 | `whatsapp_inbound_keys` | de-duplication of inbound provider ids (pruned after 30 days) | no |
 
 `php artisan whatsapp:maintain` (scheduled daily) creates partitions three months ahead, drops expired ones,
@@ -86,6 +87,26 @@ prunes keys and complains if rows ever land in a `_default` partition.
 4. Events: `MessageReceived` / `MessageStatusChanged` per conversation message,
    `BroadcastProgressed` per broadcast per batch (never per campaign message).
 
+### Statuses that come before their message
+
+WhatsApp can report on a message before Trik has stored its id (`provider_message_id`): a status and the answer to the send take different roads, and the
+Go dispatcher writes outcomes in batches. Such a status matches no row. It is kept in `whatsapp_early_statuses`, in the batch's own transaction, and
+`ApplyEarlyStatuses` applies it 2 seconds later (one job per workspace for all of them), or `whatsapp:sweep` within a minute or so, in the same way as any other.
+
+- **Whoever stores ids knows nothing of this.** The job looks which kept statuses have a message by now, so it doesn't matter whether a PHP drain, a single send
+  or `whatsapp_dispatch_finish` stored the id, who committed first, or who died in between. Looking for kept statuses while storing an id would need a lock against
+  the status arriving at that moment, in every writer, and the Go function can't price a message.
+- **Once each:** a status is deleted in the transaction that applies it, two runs never take the same one, and a status still only moves a message forward.
+- **Statuses of messages Trik didn't send** (the seller's phone app, another platform, an old number) can't be told apart one by one. They are kept only while Trik
+  sends from that number: a single message in the last 3 hours, or a campaign with sends waiting or that moved in the last 10 minutes. Otherwise one statement
+  per batch finds that out and nothing is written. What was kept and has no message after 10 minutes (`LIFE_MINUTES`) is deleted, right after a last look.
+- **Kept:** the number, WhatsApp's message id (it encodes the customer's phone, as in the raw deliveries), times, price category and error. No phone or text of its own.
+- **Not covered:** when a process dies with the id (the send is `send-outcome-unknown`), nothing links the status to its message. The same for an outcome that
+  takes longer than 10 minutes to be stored.
+
+Measured on 2026-12-25 on the shared server (one worker, batches of 500 campaign statuses, 6,000 a run): about 2,750 a second before and
+2,650 after for messages with an id (the runs differ by more than that); 2,400 when every one is early, then 3,400 a second in the job; looking at 6,000 that have no message takes 70 ms.
+
 ## Message order
 
 A customer who sends 1, 2, 3, 4 is shown and answered in that order, and replies to one customer leave in the order they were written, on any
@@ -93,11 +114,11 @@ number of workers.
 
 | Where | How | Limit |
 |---|---|---|
-| **Taking messages in** | One batch at a time per number (a lock per number, held until the batch's events are published). A worker that finds a number taken goes on to other work; the holder looks for more after it let go, so nothing waits for the minute sweep. Deliveries with only statuses (`only_statuses`, `DeliveryKind`) take no lock | A worker killed in the middle holds its number for up to 75 s; the next delivery or the sweep goes on from there |
+| **Taking messages in** | One batch at a time per number (a lock per number, held until the batch's events are published). A worker that finds a number taken goes on to other work; the holder looks for more after it let go, so nothing waits for the minute sweep. Deliveries with only statuses (`only_statuses`, `DeliveryKind`) take no lock. The order is `created_at`, the moment a delivery was accepted, to the microsecond, whether Laravel or the Go writer stored it | A worker killed in the middle holds its number for up to 75 s; the next delivery or the sweep goes on from there |
 | **The thread** | A message is stored at the time WhatsApp says it was written (`created_at`; `received_at` too), and ids follow the arrival. Threads, cursors, searches and exports sort by the two. Open screens hear where a late one belongs (`late_message_at` in `conversation.updated`) | WhatsApp's times are whole seconds: within one second, the order of arrival |
 | **What a message sets off** (buttons, address replies, automations, the welcome message, the AI agent) | One line per customer (`App\Support\Queue\Turns`): a job runs when the ones before it are done, and what it queues itself goes right behind it. A job out of turn is put aside, no worker waits | A job that keeps failing holds the customer's next ones for 60 s, then they go; its retry comes late |
 | **A button pressed earlier, delivered later** | Compared with the time of the last answer (`confirmation_runs.answered_at`, `couriers_rescues.answered_at`): it doesn't undo it | - |
-| **Replies** (`SendOutgoingMessage`) | One line per number and customer, in the order they were written | One that keeps failing holds the next for 10 minutes (five or six tries, so WhatsApp being slow or down for some minutes loses nothing; a pause Meta puts on the number doesn't count; 75 s when its worker was killed), is marked failed (`send-overtaken`) and never sent. With nothing behind it, it has all its tries |
+| **Replies** (`SendOutgoingMessage`) | One line per number and customer, in the order they were written | One that keeps failing holds the next for 10 minutes (five or six tries, so WhatsApp being slow or down for some minutes loses nothing; 75 s when its worker was killed), is marked failed (`send-overtaken`) and never sent. With nothing behind it, it has all its tries. A pause Meta puts on the number (a campaign's, as a rule, also one the Go dispatcher sends) spends neither the hold nor a try: the line waits, until `whatsapp:sweep` fails what is queued for two hours |
 
 **Developers' webhooks** go out one at a time per subscription, in the order things happened; one that failed comes again after newer ones (its `data` has the time).
 
@@ -107,6 +128,7 @@ What can't be guaranteed:
 - **The order in which WhatsApp delivers our messages to the phone.** Trik sends the second only after WhatsApp accepted the first.
 - **Campaign messages** and replies to the same customer are not in one line, nor are chats on two of the shop's numbers, nor the away notice in a
   conversation that was open already.
+- **While receiving moves between Laravel and the Go services,** a delivery that still waits in Redpanda is stored after a newer one Laravel stored itself: ADR 0017, 4, says how to switch.
 - A delivery that fails twice (a fault of ours) doesn't hold up the customer's later ones.
 
 A new job that answers a customer implements `InOrder` with `WaitsItsTurn` (`JobsInOrderTest`). The lines need the Redis queue; `sync` keeps the order by itself.
@@ -140,6 +162,12 @@ batch (`BroadcastCounters`): the insert, each drain run, each webhook batch (fro
 sweep. `BroadcastStats` reads them (and the daily cap's use) for other modules; reports never count the sends table.
 
 Workers must listen on `WHATSAPP_QUEUE` (default `default`).
+
+**Go in front (ADR 0017), off in production.** `services/webhook-intake` and `services/message-writer` can take step 1 over for Trik's own Meta address:
+the writer stores deliveries through `whatsapp_ingest_store()` (checks that the number is the workspace's, connected and on Trik's app; a second try stores
+nothing), and `php artisan whatsapp:wake` queues `ProcessWebhookEvents` for the workspaces that function names with `NOTIFY`. From step 2 on nothing
+changes. `only_statuses` marks deliveries with nothing but statuses. A change to `WebhookController::splitByNumber()`, `meta()` or its limits changes
+the Go intake and `packages/contracts/fixtures/meta-webhook.json` with it: `MetaWebhookFixtureTest` holds both to the file.
 
 ## HTTP API (`/v1`, signed in, `X-Workspace-Id` required)
 
@@ -249,8 +277,22 @@ by the seller's app, and Trik checked them with its own app's secret (401).
   `WHATSAPP_DEFAULT_MPS`), shared by the broadcast drains.
 - A throttle (HTTP 429 or Meta codes 4, 80007, 130429, 131056) pauses the **whole number**: the provider's Retry-After
   when it sends one (1–600 s), else 2, 5, 15, 30, 60 s by attempt; a pause is never shortened. Single sends
-  (`SendOutgoingMessage`) and broadcast drains wait it out without calling the provider. A 5xx or timeout backs off
+  (`SendOutgoingMessage`) and broadcast drains wait it out without calling the provider, and a single send spends no try on it (only
+  131056, too many messages to one customer, does). A 5xx or timeout backs off
   only that message (2^attempt, at most 60 s).
+
+### Campaigns through the Go dispatcher (`Application/Dispatcher`, ADR 0017)
+
+Where the feature `go_dispatcher` is on (off by default; numbers on Meta or 360dialog, and only with `REDPANDA_PROXY_URL`), a drain job plans instead
+of sending. `BroadcastHandover` leases the campaign's next sends (`WHATSAPP_DISPATCH_WINDOW_SECONDS`, 20, of them at the number's rate), fails those to
+blocked customers, adds the personal links and writes `whatsapp.send_batch.v1` records to `trik.whatsapp.sends`; it comes back every 5 seconds until
+nothing is queued. `services/dispatcher` sends them and writes outcomes and counters through the `whatsapp_dispatch_*` functions
+(migration `2026_12_31_002100`), so the campaign page, the tick, the reports and the webhooks work as before.
+
+- **A send belongs to whoever holds its exact `lease_until`.** Every claim writes a new one, and beginning a send (in PHP too) asks for it. Two senders,
+  a late record or a hung worker can't both send it. A send that was attempted and has no error is in doubt and never claimed again.
+- **One clock per number:** `whatsapp_number_pace` (`NumberPace`) once a number has been handed over; `SendRate` uses it for single messages and PHP drains.
+- **The switch may turn in the middle of a campaign**, both ways. Runbook: `docs/runbooks/dispatcher.md`.
 
 ## Several numbers (#267) and the test number (#268)
 

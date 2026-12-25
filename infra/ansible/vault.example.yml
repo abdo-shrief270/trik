@@ -18,6 +18,16 @@ redis_admin_password: ""
 centrifugo_api_key: ""
 centrifugo_token_hmac_secret: ""
 
+# Only with go_services: true in vars.yml (docs/runbooks/go-services.md): seven different passwords, letters and digits only, made with the
+# openssl line at the top. Redpanda's five users, and the two database users of the Go services.
+go_redpanda_admin_password: ""
+go_redpanda_intake_password: ""
+go_redpanda_writer_password: ""
+go_redpanda_dispatcher_password: ""
+go_redpanda_api_password: ""
+go_db_ingest_password: ""
+go_db_dispatch_password: ""
+
 # Backups (docs/runbooks/backups.md). The passphrase encrypts every backup: keep a copy outside the server, or
 # the off-server backups can't be read after losing it. Generate: openssl rand -base64 48 | tr -d '/+=\n'
 backup_cipher_pass: ""

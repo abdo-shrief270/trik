@@ -8,6 +8,7 @@ use App\Support\Http\Problem;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\WhatsApp\Application\Dispatcher\BroadcastHandover;
 use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
 use Modules\WhatsApp\Application\Jobs\ResumeBroadcastDrain;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
@@ -18,7 +19,7 @@ use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 /**
  * Queues one template to many contacts from one number (the Campaigns module calls this).
  * Rows are inserted in bulk, then drain jobs claim them 200 at a time and send within the number's rate
- * (DrainBroadcast). At scale (ADR 0010) the Go dispatcher takes over the sending; the table stays the same.
+ * (DrainBroadcast), or, where `go_dispatcher` is on, hand them to the Go dispatcher (ADR 0017); the table is the same.
  */
 final class SendBroadcast
 {
@@ -117,7 +118,7 @@ final class SendBroadcast
         });
 
         if ($queued > 0) {
-            $this->drain($number->id, $broadcastId, $template, $queued);
+            $this->drain($number, $broadcastId, $template, $queued);
             // the tier warning (#54): at most once a minute per number (a campaign queues in many parts)
             if (Cache::add('whatsapp-tier-check:'.$number->id, 1, 60)) {
                 app(NumberHealth::class)->checkTier($number);
@@ -134,15 +135,18 @@ final class SendBroadcast
      */
     public function resume(string $numberId, string $broadcastId, TemplateMessage $template): void
     {
-        foreach (range(1, self::drains()) as $slot) {
+        $number = WhatsAppNumber::query()->find($numberId);
+        foreach (range(1, $number !== null && BroadcastHandover::takes($number) ? 1 : self::drains()) as $slot) {
             ResumeBroadcastDrain::dispatch($numberId, $broadcastId, $template, $slot)->afterCommit();
         }
     }
 
-    private function drain(string $numberId, string $broadcastId, TemplateMessage $template, int $sends): void
+    private function drain(WhatsAppNumber $number, string $broadcastId, TemplateMessage $template, int $sends): void
     {
-        foreach (range(1, min(self::drains(), (int) ceil($sends / self::CHUNK))) as $_) {
-            DrainBroadcast::dispatch($numberId, $broadcastId, $template)->afterCommit();
+        // one job is enough to plan for the Go dispatcher
+        $jobs = BroadcastHandover::takes($number) ? 1 : min(self::drains(), (int) ceil($sends / self::CHUNK));
+        foreach (range(1, $jobs) as $_) {
+            DrainBroadcast::dispatch($number->id, $broadcastId, $template)->afterCommit();
         }
     }
 

@@ -1,0 +1,557 @@
+{
+    "about": "Meta's deliveries at Trik's own address, and what is made of them. Laravel (MetaWebhookFixtureTest.php) and the Go intake (services/internal) are both held to this file: `parts` is what PHP's json_encode writes for each number, with unescaped Unicode and slashes. Change it only together with WebhookController.",
+    "deliveries": [
+        {
+            "name": "a message",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"contacts\":[{\"profile\":{\"name\":\"Mona\"},\"wa_id\":\"201000000001\"}],\"messages\":[{\"from\":\"201000000001\",\"id\":\"wamid.1\",\"timestamp\":\"1766600000\",\"type\":\"text\",\"text\":{\"body\":\"عايز أأكد الأوردر 👍\"}}]}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"contacts\":[{\"profile\":{\"name\":\"Mona\"},\"wa_id\":\"201000000001\"}],\"messages\":[{\"from\":\"201000000001\",\"id\":\"wamid.1\",\"timestamp\":\"1766600000\",\"type\":\"text\",\"text\":{\"body\":\"عايز أأكد الأوردر 👍\"}}]}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "white space everywhere",
+            "body": " \n{ \"object\" : \"o\" ,\r\n\t\"entry\" : [ { \"id\" : \"1001\" , \"changes\" : [ {\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}} ] } ] }\n",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"o\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "many numbers in one delivery, and one twice",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"n\":1}},{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-2\"},\"n\":2}},{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"n\":3}}]},{\"id\":\"1002\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-3\"},\"n\":4}},{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"n\":5}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"n\":1}}]},{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"n\":3}}]},{\"id\":\"1002\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"n\":5}}]}]}"
+                },
+                {
+                    "for": "PNID-2",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-2\"},\"n\":2}}]}]}"
+                },
+                {
+                    "for": "PNID-3",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1002\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-3\"},\"n\":4}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "numbers past 64 bits",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":[9223372036854775807,9223372036854775808,-9223372036854775808,-9223372036854775809,123456789012345678901234567890]}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":[9223372036854775807,9.223372036854776e+18,-9223372036854775808,-9.223372036854776e+18,1.2345678901234568e+29]}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "floats",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":[1.0,10.0,-0.0,0.1,1e2,1E+2,1e-2,1.5e-7,0.0001,0.00001,1e15,1e16,1e17,1.25e22,123456789.123456789,1.7976931348623157e308,5e-324,1e-400]}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":[1,10,-0,0.1,100,100,0.01,1.5e-7,0.0001,1.0e-5,1000000000000000,10000000000000000,1.0e+17,1.25e+22,123456789.12345679,1.7976931348623157e+308,5.0e-324,0]}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "whole numbers",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":[0,-0,-1,42,1766600000]}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":[0,0,-1,42,1766600000]}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "empty objects become lists, as PHP stores them",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":{\"object\":{},\"list\":[],\"deep\":[{}],\"text\":\"\"}}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":{\"object\":[],\"list\":[],\"deep\":[[]],\"text\":\"\"}}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "keys that look like a list",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":[{\"0\":\"a\",\"1\":\"b\"},{\"1\":\"b\",\"0\":\"a\"},{\"0\":\"a\",\"2\":\"b\"},{\"00\":1},{\"0\":1},{\"-0\":1},{\"\":1}]}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":[[\"a\",\"b\"],{\"1\":\"b\",\"0\":\"a\"},{\"0\":\"a\",\"2\":\"b\"},{\"00\":1},[1],{\"-0\":1},{\"\":1}]}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "the same key twice: the last value, in the first place",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":[{\"a\":1,\"b\":2,\"a\":3},{\"0\":1,\"1\":2,\"0\":3},{\"a\":{\"b\":1},\"\\u0061\":{}}]}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":[{\"a\":3,\"b\":2},[3,2],{\"a\":[]}]}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "more keys than a short list, one twice",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":{\"k0\":0,\"k1\":1,\"k2\":2,\"k3\":3,\"k4\":4,\"k5\":5,\"k6\":6,\"k7\":7,\"k8\":8,\"k9\":9,\"k10\":10,\"k11\":11,\"k12\":12,\"k13\":13,\"k14\":14,\"k15\":15,\"k16\":16,\"k17\":17,\"k18\":18,\"k19\":19,\"k0\":20}}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":{\"k0\":20,\"k1\":1,\"k2\":2,\"k3\":3,\"k4\":4,\"k5\":5,\"k6\":6,\"k7\":7,\"k8\":8,\"k9\":9,\"k10\":10,\"k11\":11,\"k12\":12,\"k13\":13,\"k14\":14,\"k15\":15,\"k16\":16,\"k17\":17,\"k18\":18,\"k19\":19}}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "escapes",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":\"\\\"\\\\\\/\\b\\f\\n\\r\\t\\u0001\\u001F\\u007f\\u00e9\\u0645\\ud83d\\uDE00\\u2028\\u2029\"}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":\"\\\"\\\\/\\b\\f\\n\\r\\t\\u0001\\u001féم😀\\u2028\\u2029\"}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "line separators as they are",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":\"a b c‏﻿\"}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":\"a\\u2028b\\u2029c‏﻿\"}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "escaped keys",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":{\"\\u0061\\/\\\"b\":1,\"مفتاح\":2}}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":{\"a/\\\"b\":1,\"مفتاح\":2}}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "unknown fields at every level",
+            "body": "{\"new\":{\"a\":[1]},\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"time\":1766600000,\"new\":1,\"changes\":[{\"new\":null,\"field\":\"messages\",\"value\":{\"new\":true,\"metadata\":{\"phone_number_id\":\"PNID-1\",\"new\":false}}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"new\":null,\"field\":\"messages\",\"value\":{\"new\":true,\"metadata\":{\"phone_number_id\":\"PNID-1\",\"new\":false}}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "no object",
+            "body": "{\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "object is null",
+            "body": "{\"object\":null,\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "object is something else",
+            "body": "{\"object\":{\"a\":{}},\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":{\"a\":[]},\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "an entry without an id",
+            "body": "{\"object\":\"o\",\"entry\":[{\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"o\",\"entry\":[{\"id\":null,\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "an entry whose id is null, a number or an object",
+            "body": "{\"object\":\"o\",\"entry\":[{\"id\":null,\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]},{\"id\":7,\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]},{\"id\":{},\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"o\",\"entry\":[{\"id\":null,\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]},{\"id\":7,\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]},{\"id\":[],\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "a number id that is not text",
+            "body": "{\"object\":\"o\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":123}}},{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":null}}},{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"\"}}},{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":[\"PNID-1\"]}}}]}]}",
+            "parts": []
+        },
+        {
+            "name": "a number id in digits, and one with a zero first",
+            "body": "{\"object\":\"o\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"0\"}}},{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"0106540000001\"}}},{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"106540000001\"}}}]}]}",
+            "parts": [
+                {
+                    "for": "0",
+                    "json": "{\"object\":\"o\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"0\"}}}]}]}"
+                },
+                {
+                    "for": "0106540000001",
+                    "json": "{\"object\":\"o\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"0106540000001\"}}}]}]}"
+                },
+                {
+                    "for": "106540000001",
+                    "json": "{\"object\":\"o\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"106540000001\"}}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "a number id with escapes",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PN\\u0049D-1\"}}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "account news",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"time\":1766600000,\"changes\":[{\"field\":\"message_template_status_update\",\"value\":{\"event\":\"APPROVED\",\"message_template_id\":594425479261596,\"message_template_name\":\"order\",\"message_template_language\":\"ar\",\"reason\":null}}]}]}",
+            "parts": [
+                {
+                    "for": "waba:1001",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"message_template_status_update\",\"value\":{\"event\":\"APPROVED\",\"message_template_id\":594425479261596,\"message_template_name\":\"order\",\"message_template_language\":\"ar\",\"reason\":null}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "account news and a message together",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"account_update\",\"value\":{\"event\":\"X\"}},{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}},{\"field\":\"phone_number_quality_update\",\"value\":{}}]}]}",
+            "parts": [
+                {
+                    "for": "waba:1001",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"account_update\",\"value\":{\"event\":\"X\"}}]},{\"id\":\"1001\",\"changes\":[{\"field\":\"phone_number_quality_update\",\"value\":[]}]}]}"
+                },
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "account news that names a number",
+            "body": "{\"object\":\"o\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"smb_message_echoes\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"}}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"o\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"smb_message_echoes\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"}}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "account ids that are not digits in text",
+            "body": "{\"object\":\"o\",\"entry\":[{\"id\":1002,\"changes\":[{\"field\":\"account_update\",\"value\":1002}]},{\"id\":1002.0,\"changes\":[{\"field\":\"account_update\",\"value\":1002.0}]},{\"id\":true,\"changes\":[{\"field\":\"account_update\",\"value\":true}]},{\"id\":false,\"changes\":[{\"field\":\"account_update\",\"value\":false}]},{\"id\":\"12x\",\"changes\":[{\"field\":\"account_update\",\"value\":\"12x\"}]},{\"id\":\"\",\"changes\":[{\"field\":\"account_update\",\"value\":\"\"}]},{\"id\":\"-1\",\"changes\":[{\"field\":\"account_update\",\"value\":\"-1\"}]},{\"id\":\"1001\\n\",\"changes\":[{\"field\":\"account_update\",\"value\":\"1001\\n\"}]},{\"id\":\"12345678901234567890123456\",\"changes\":[{\"field\":\"account_update\",\"value\":\"12345678901234567890123456\"}]},{\"id\":[1],\"changes\":[{\"field\":\"account_update\",\"value\":[1]}]},{\"id\":null,\"changes\":[{\"field\":\"account_update\",\"value\":null}]},{\"id\":1e20,\"changes\":[{\"field\":\"account_update\",\"value\":1e20}]}]}",
+            "parts": [
+                {
+                    "for": "waba:1002",
+                    "json": "{\"object\":\"o\",\"entry\":[{\"id\":1002,\"changes\":[{\"field\":\"account_update\",\"value\":1002}]},{\"id\":1002,\"changes\":[{\"field\":\"account_update\",\"value\":1002}]}]}"
+                },
+                {
+                    "for": "waba:1",
+                    "json": "{\"object\":\"o\",\"entry\":[{\"id\":true,\"changes\":[{\"field\":\"account_update\",\"value\":true}]}]}"
+                },
+                {
+                    "for": "waba:1001\n",
+                    "json": "{\"object\":\"o\",\"entry\":[{\"id\":\"1001\\n\",\"changes\":[{\"field\":\"account_update\",\"value\":\"1001\\n\"}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "messages without a number, a field that is null, missing or not text",
+            "body": "{\"object\":\"o\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{}},{\"field\":null,\"value\":{}},{\"value\":{}},{\"field\":5,\"value\":{}},{\"field\":\"\",\"value\":{}},{\"field\":{},\"value\":{}}]}]}",
+            "parts": [
+                {
+                    "for": "waba:1001",
+                    "json": "{\"object\":\"o\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":5,\"value\":[]}]},{\"id\":\"1001\",\"changes\":[{\"field\":\"\",\"value\":[]}]},{\"id\":\"1001\",\"changes\":[{\"field\":[],\"value\":[]}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "a number id that looks like an account",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"waba:1001\"}}}]}]}",
+            "parts": [
+                {
+                    "for": "waba:1001",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"waba:1001\"}}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "lists where objects are expected, and the other way round",
+            "body": "{\"object\":\"o\",\"entry\":{\"a\":{\"id\":\"1001\",\"changes\":{\"b\":{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}},\"c\":{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-2\"}}}}}}}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"o\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]}]}"
+                },
+                {
+                    "for": "PNID-2",
+                    "json": "{\"object\":\"o\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-2\"}}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "values where lists are expected",
+            "body": "{\"object\":\"o\",\"entry\":[\"x\",1,null,[],{},{\"id\":\"1001\",\"changes\":\"x\"},{\"id\":\"1001\",\"changes\":[1,\"x\",null,[],{},[\"a\"]]},{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"o\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "value or metadata of another kind",
+            "body": "{\"object\":\"o\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":\"x\"},{\"field\":\"messages\",\"value\":{\"metadata\":[1]}},{\"field\":\"messages\",\"value\":[{\"metadata\":{\"phone_number_id\":\"PNID-1\"}}]}]}]}",
+            "parts": []
+        },
+        {
+            "name": "no entry",
+            "body": "{\"object\":\"whatsapp_business_account\"}",
+            "parts": []
+        },
+        {
+            "name": "entry is text",
+            "body": "{\"object\":\"o\",\"entry\":\"x\"}",
+            "parts": []
+        },
+        {
+            "name": "a list",
+            "body": "[{\"entry\":[]}]",
+            "parts": []
+        },
+        {
+            "name": "text",
+            "body": "\"x\"",
+            "parts": []
+        },
+        {
+            "name": "null",
+            "body": "null",
+            "parts": []
+        },
+        {
+            "name": "an empty object",
+            "body": "{}",
+            "parts": []
+        },
+        {
+            "name": "an empty body",
+            "body": "",
+            "parts": []
+        },
+        {
+            "name": "cut short",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]",
+            "parts": []
+        },
+        {
+            "name": "something after the end",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]}]}x",
+            "parts": []
+        },
+        {
+            "name": "a comma too many",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":[1,]}}]}]}",
+            "parts": []
+        },
+        {
+            "name": "a number with a zero first",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":01}}]}]}",
+            "parts": []
+        },
+        {
+            "name": "TRUE in capitals",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":TRUE}}]}]}",
+            "parts": []
+        },
+        {
+            "name": "half a surrogate pair",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":\"\\ud83d\"}}]}]}",
+            "parts": []
+        },
+        {
+            "name": "the other half",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":\"\\ude00\"}}]}]}",
+            "parts": []
+        },
+        {
+            "name": "a control character in text",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":\"a\nb\"}}]}]}",
+            "parts": []
+        },
+        {
+            "name": "a byte order mark first",
+            "body": "﻿{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"}}}]}]}",
+            "parts": []
+        },
+        {
+            "name": "as deep as PHP reads",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}]}]}",
+            "parts": [
+                {
+                    "for": "PNID-1",
+                    "json": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}]}]}"
+                }
+            ]
+        },
+        {
+            "name": "one level deeper",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}}]}]}",
+            "parts": []
+        },
+        {
+            "name": "broken UTF-8",
+            "body_base64": "eyJvYmplY3QiOiJ3aGF0c2FwcF9idXNpbmVzc19hY2NvdW50IiwiZW50cnkiOlt7ImlkIjoiMTAwMSIsImNoYW5nZXMiOlt7ImZpZWxkIjoibWVzc2FnZXMiLCJ2YWx1ZSI6eyJtZXNzYWdpbmdfcHJvZHVjdCI6IndoYXRzYXBwIiwibWV0YWRhdGEiOnsiZGlzcGxheV9waG9uZV9udW1iZXIiOiIxNTU1MDAwMDAwMSIsInBob25lX251bWJlcl9pZCI6IlBOSUQtMSJ9LCJ4Ijoi/yJ9fV19XX0=",
+            "parts": []
+        }
+    ],
+    "answers": {
+        "accepted": {
+            "status": 200,
+            "headers": {
+                "Content-Type": "application/json"
+            },
+            "body": {
+                "ok": true
+            }
+        },
+        "bad signature": {
+            "status": 401,
+            "headers": {
+                "Content-Type": "application/problem+json"
+            },
+            "body": {
+                "type": "https://trik.chat/problems/invalid-signature",
+                "title": "Unauthorized",
+                "status": 401,
+                "detail": "Invalid signature.",
+                "code": "invalid-signature",
+                "instance": "/webhooks/whatsapp/meta_cloud"
+            }
+        },
+        "too many bad calls": {
+            "status": 429,
+            "headers": {
+                "Content-Type": "application/problem+json"
+            },
+            "body": {
+                "type": "https://trik.chat/problems/rate-limited",
+                "title": "Too Many Requests",
+                "status": 429,
+                "detail": "Too many invalid webhook deliveries.",
+                "code": "rate-limited",
+                "instance": "/webhooks/whatsapp/meta_cloud"
+            }
+        },
+        "too large": {
+            "status": 413,
+            "headers": {
+                "Content-Type": "application/problem+json"
+            },
+            "body": {
+                "type": "https://trik.chat/problems/payload-too-large",
+                "title": "Content Too Large",
+                "status": 413,
+                "detail": "The request body is larger than 5242880 bytes.",
+                "code": "payload-too-large",
+                "instance": "/webhooks/whatsapp/meta_cloud"
+            }
+        }
+    },
+    "kinds": [
+        {
+            "name": "statuses",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}}]}]}",
+            "only_statuses": true
+        },
+        {
+            "name": "a message",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"messages\":[{\"id\":\"wamid.2\",\"from\":\"201000000001\",\"timestamp\":\"1\",\"type\":\"text\",\"text\":{\"body\":\"1\"}}]}}]}]}",
+            "only_statuses": false
+        },
+        {
+            "name": "both in one change",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"messages\":[{\"id\":\"wamid.2\",\"from\":\"201000000001\",\"timestamp\":\"1\",\"type\":\"text\",\"text\":{\"body\":\"1\"}}],\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}}]}]}",
+            "only_statuses": false
+        },
+        {
+            "name": "both in two changes",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}},{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"messages\":[{\"id\":\"wamid.2\",\"from\":\"201000000001\",\"timestamp\":\"1\",\"type\":\"text\",\"text\":{\"body\":\"1\"}}]}}]}]}",
+            "only_statuses": false
+        },
+        {
+            "name": "statuses twice",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}},{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}}]}]}",
+            "only_statuses": true
+        },
+        {
+            "name": "no field",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}}]}]}",
+            "only_statuses": true
+        },
+        {
+            "name": "a field that is null",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":null,\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}}]}]}",
+            "only_statuses": true
+        },
+        {
+            "name": "another field",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"account_update\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}}]}]}",
+            "only_statuses": false
+        },
+        {
+            "name": "messages null or an empty list or object",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"messages\":null,\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}},{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"messages\":[],\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}},{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"messages\":{},\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}}]}]}",
+            "only_statuses": true
+        },
+        {
+            "name": "statuses empty",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"statuses\":[]}}]}]}",
+            "only_statuses": false
+        },
+        {
+            "name": "statuses an empty object",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"statuses\":{}}}]}]}",
+            "only_statuses": false
+        },
+        {
+            "name": "neither",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"}}}]}]}",
+            "only_statuses": false
+        },
+        {
+            "name": "messages of another kind",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"messages\":\"\",\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}}]}]}",
+            "only_statuses": false
+        }
+    ]
+}

@@ -8,8 +8,14 @@
 --   trik_api    the login the API and queue workers use. Owns nothing and has no privileges of
 --               its own (NOINHERIT): it can only act as trik_app. If the app is compromised,
 --               RESET ROLE leaves an attacker with no access at all, so RLS can't be switched off.
+--   trik_ingest the Go services (ADR 0017). No right on any table: it can only call the functions migrations grant it.
+--               With -v ingest_password="$INGEST_PW" it can log in; without, it only exists, so that migrations can
+--               grant to it. An existing server: docs/runbooks/database-roles.md.
 
 \set ON_ERROR_STOP on
+-- the passwords below don't get into the server's log either, also when a statement fails
+set log_min_duration_statement = -1;
+set log_min_error_statement = panic;
 
 create role trik_owner login password :'owner_password' nosuperuser nocreatedb nocreaterole nobypassrls;
 create role trik_app nologin nosuperuser nobypassrls;
@@ -28,3 +34,28 @@ revoke create on schema public from public;
 alter role trik_api set statement_timeout = '15s';
 alter role trik_api set idle_in_transaction_session_timeout = '30s';
 alter role trik_api set lock_timeout = '5s';
+
+-- The server's log never holds the values of a query: they are customers' phone numbers and messages. Slow statements are logged with
+-- $1, $2, … and an error without its detail ("Key (phone)=(…) already exists"). Trik's own error report still has what is needed.
+-- An existing server: docs/runbooks/database-roles.md
+alter system set log_parameter_max_length = 0;
+alter system set log_error_verbosity = 'terse';
+select pg_reload_conf();
+
+\if :{?ingest_password}
+\else
+  \set ingest_password ''
+\endif
+create role trik_ingest nologin noinherit nosuperuser nocreatedb nocreaterole nobypassrls connection limit 40;
+grant connect on database trik to trik_ingest;
+alter role trik_ingest set statement_timeout = '15s';
+alter role trik_ingest set idle_in_transaction_session_timeout = '30s';
+alter role trik_ingest set lock_timeout = '5s';
+-- its parameters are customers' messages: never in the server's log, also when a statement is slow
+alter role trik_ingest set log_parameter_max_length = 0;
+-- and an error is logged without its detail: PostgreSQL quotes the line of JSON it can't read
+alter role trik_ingest set log_error_verbosity = terse;
+select :'ingest_password' <> '' as ingest_logs_in \gset
+\if :ingest_logs_in
+  alter role trik_ingest login password :'ingest_password';
+\endif

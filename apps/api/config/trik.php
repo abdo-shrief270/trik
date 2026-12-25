@@ -195,6 +195,21 @@ return [
             'queue_warn' => 0.6, 'queue_alert' => 0.8, 'queue_recover' => 0.7,
             'cache_warn' => 0.95,
         ],
+        // go.*: Redpanda and the Go services (ADR 0017, docs/runbooks/go-services.md), where they run. Read on the internal network.
+        'go' => [
+            'enabled' => (bool) env('GO_SERVICES', false),
+            'metrics' => [
+                'redpanda' => env('REDPANDA_METRICS_URL', 'http://redpanda:9644/public_metrics'),
+                'webhook-intake' => env('GO_INTAKE_METRICS_URL', 'http://webhook-intake:9100/metrics'),
+                'message-writer' => env('GO_WRITER_METRICS_URL', 'http://message-writer:9100/metrics'),
+                'dispatcher' => env('GO_DISPATCHER_METRICS_URL', 'http://dispatcher:9100/metrics'),
+            ],
+            'down_alert_seconds' => 180,
+            'behind_warn_seconds' => 150, 'behind_alert_seconds' => 300, // twice that for campaigns: a paused number keeps its batch
+            'refused_alert' => 20,      // deliveries answered 503 in a minute
+            // Redpanda's own line (storage_min_free_bytes, infra/production/compose.yml): it takes no more records under it
+            'min_free_bytes' => (int) env('REDPANDA_MIN_FREE_BYTES', 21_474_836_480),
+        ],
         // bounds every database read of the watch (a slow read is unknown, not a stuck scheduler)
         'statement_timeout_ms' => 5_000,
     ],
@@ -293,6 +308,9 @@ return [
         // The transactional outbox (#29): contract events of these workspaces go to events_outbox and the relay. Off
         // everywhere by default (System Lab workspaces have every feature, so the lab exercises it).
         'outbox' => env('FEATURE_OUTBOX', 'none'),
+        // Campaigns sent by the Go dispatcher (#97, ADR 0017) instead of the PHP drains: only numbers on Meta or 360dialog,
+        // and only with REDPANDA_PROXY_URL. Off everywhere by default. Safe to turn on or off in the middle of a campaign.
+        'go_dispatcher' => env('FEATURE_GO_DISPATCHER', 'none'),
         // Automations (WP21: #245, #131, #130, #240): rules, flows, journeys, keyword answers and the recipe library. Off in
         // production until Abdo turns it on for a pilot; on elsewhere. Off: nothing new starts and the API answers 404;
         // runs already waiting stay where they are until it is on again.

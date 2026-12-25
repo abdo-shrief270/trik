@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Modules\WhatsApp\Application\BroadcastCounters;
 use Modules\WhatsApp\Application\Contracts\WhatsAppProvider;
+use Modules\WhatsApp\Application\Dispatcher\BroadcastHandover;
+use Modules\WhatsApp\Application\Dispatcher\NumberPace;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Application\SendBroadcast;
@@ -56,7 +58,9 @@ trait DrainsBroadcastSends
     {
         $number = WhatsAppNumber::query()->find($this->numberId);
 
-        if ($number === null) {
+        // disconnected: its sends wait, unclaimed, until it is connected again (the campaigns tick wakes them) or the sweep
+        // gives them up; asking the provider without credentials would only put them in doubt one by one
+        if ($number === null || $number->status !== 'active') {
             return;
         }
 
@@ -92,6 +96,18 @@ trait DrainsBroadcastSends
             return;
         }
 
+        if (BroadcastHandover::takes($number)) {
+            $wait = app(BroadcastHandover::class)->run($number, $this->broadcastId, $this->template, $counters);
+            if ($wait !== null) {
+                $this->release($wait);
+            }
+
+            return;
+        }
+        if (BroadcastHandover::wasPlanned($this->broadcastId)) {
+            app(SendBroadcast::class)->resume($this->numberId, $this->broadcastId, $this->template); // switched off meanwhile
+        }
+
         $this->failInDoubt($counters);
         $claimed = $this->claim();
         // a customer blocked (#72) after the campaign was queued gets nothing: one query per batch
@@ -99,6 +115,7 @@ trait DrainsBroadcastSends
         // personal tracked links (#128): only a campaign whose components carry a marker pays for it
         $personal = str_contains((string) json_encode($this->template->components), PersonalLinks::MARKER) ? app(PersonalLinks::class) : null;
         $started = hrtime(true);
+        $alone = 0;
         $budget = max(0, (int) config('whatsapp.broadcast_run_seconds', DrainBroadcast::RUN_SECONDS));
 
         foreach ($claimed as $i => $send) {
@@ -110,11 +127,11 @@ trait DrainsBroadcastSends
                 return;
             }
             if (isset($blocked[$send->contact_phone])) {
-                $this->finish($send, 'failed', [json_encode(['message' => 'The customer is blocked: nothing automatic is sent to them.', 'retryable' => false, 'http_status' => null, 'code' => 'contact-blocked'])], 'failed_at = now(), error = ?::jsonb', $counters);
+                $this->finish($send, 'failed', [json_encode(DrainBroadcast::BLOCKED)], 'failed_at = now(), error = ?::jsonb', $counters);
 
                 continue;
             }
-            if (! $this->sendOne($adapter, $number, $send, $counters, $personal)) {
+            if (! $this->sendOne($adapter, $number, $send, $counters, $personal, $alone)) {
                 $this->unlease(array_slice($claimed, $i + 1));
 
                 return;
@@ -127,33 +144,46 @@ trait DrainsBroadcastSends
     }
 
     /**
-     * @param  object{id: string, created_at: string, contact_phone: string}  $send
+     * @param  object{id: string, created_at: string, contact_phone: string, attempts: int, lease_until: string}  $send
+     * @param  float|int  $alone  until then (hrtime) the number is known not to be shared with the Go dispatcher
      * @return bool false when this run stops here (rate limit, or a provider error worth waiting for)
      */
-    private function sendOne(WhatsAppProvider $adapter, WhatsAppNumber $number, object $send, BroadcastCounters $counters, ?PersonalLinks $personal = null): bool
+    private function sendOne(WhatsAppProvider $adapter, WhatsAppNumber $number, object $send, BroadcastCounters $counters, ?PersonalLinks $personal, float|int &$alone): bool
     {
         // the number's throughput (#330: 80 a second, 1,000 for high throughput) and any pause after a throttle
         $limit = SendRate::messagesPerSecond($number);
         $key = 'whatsapp-mps:'.$number->id;
-        $cooling = SendRate::coolingFor($number->id);
+        $cooling = SendRate::throttledFor($number->id);
 
-        if ($cooling > 0 || RateLimiter::tooManyAttempts($key, $limit)) {
+        // a number the Go dispatcher sends from too has one clock for both (NumberPace), not the limiter in Redis; without
+        // one, the question is asked once a second and not for every message
+        $moment = $cooling > 0 || hrtime(true) < $alone ? null : NumberPace::take($number->id);
+        if ($moment === null && $cooling === 0 && hrtime(true) >= $alone) {
+            $alone = hrtime(true) + 1_000_000_000;
+        }
+        $cooling = max($cooling, $moment['cooling'] ?? 0);
+
+        if ($cooling > 0 || ($moment === null && RateLimiter::tooManyAttempts($key, $limit))) {
             $this->unlease([$send]);
             $this->release(max(1, $cooling));
 
             return false;
         }
+        SendRate::sleepUntil($moment);
 
-        // still queued? (a cancelled broadcast's sends are not): counts the attempt in the same statement, and clears the
-        // last error, so a send with attempts and no error is one whose outcome was never written (failInDoubt)
+        // still queued? (a cancelled broadcast's sends are not) and still this run's? counts the attempt in the same
+        // statement, and clears the last error, so a send with attempts and no error is one whose outcome was never
+        // written (failInDoubt)
         $row = DB::selectOne(
-            "update whatsapp_broadcast_sends set attempts = attempts + 1, error = null where id = ? and created_at = ? and status = 'queued' returning attempts",
-            [$send->id, $send->created_at],
+            "update whatsapp_broadcast_sends set attempts = attempts + 1, error = null where id = ? and created_at = ? and status = 'queued' and attempts = ? and lease_until = ?::timestamptz and lease_until > now() returning attempts",
+            [$send->id, $send->created_at, $send->attempts, $send->lease_until],
         );
         if ($row === null) {
             return true;
         }
-        RateLimiter::hit($key, 1);
+        if ($moment === null) {
+            RateLimiter::hit($key, 1);
+        }
         $attempts = (int) $row->attempts;
 
         try {
@@ -213,25 +243,26 @@ trait DrainsBroadcastSends
         $failed = DB::update(
             "update whatsapp_broadcast_sends set status = 'failed', failed_at = now(), lease_until = null, updated_at = now(), error = ?::jsonb"
             ." where broadcast_id = ? and status = 'queued' and attempts > 0 and error is null and lease_until < now()",
-            [json_encode(['message' => 'The send stopped while the message was at WhatsApp; it is not sent again, so the customer never gets it twice.', 'retryable' => false, 'http_status' => null, 'code' => 'send-outcome-unknown']), $this->broadcastId],
+            [json_encode(DrainBroadcast::IN_DOUBT), $this->broadcastId],
         );
         $counters->move($this->broadcastId, 'queued', 'failed', $failed);
     }
 
     /**
-     * Takes up to SendBroadcast::CHUNK queued sends nobody holds, oldest first, and leases them.
+     * Takes up to SendBroadcast::CHUNK queued sends nobody holds, oldest first, and leases them. Never one in doubt:
+     * its lease may have ended after failInDoubt() looked.
      *
-     * @return list<object{id: string, created_at: string, contact_phone: string}>
+     * @return list<object{id: string, created_at: string, contact_phone: string, attempts: int, lease_until: string}>
      */
     private function claim(): array
     {
-        /** @var list<object{id: string, created_at: string, contact_phone: string}> $rows */
+        /** @var list<object{id: string, created_at: string, contact_phone: string, attempts: int, lease_until: string}> $rows */
         $rows = DB::select(
             'with c as (select id, created_at from whatsapp_broadcast_sends'
-            ." where broadcast_id = ? and status = 'queued' and (lease_until is null or lease_until < now())"
+            ." where broadcast_id = ? and status = 'queued' and (lease_until is null or lease_until < now()) and not (attempts > 0 and error is null)"
             .' order by id limit ? for update skip locked)'
             .' update whatsapp_broadcast_sends t set lease_until = now() + make_interval(secs => ?) from c'
-            .' where t.id = c.id and t.created_at = c.created_at returning t.id, t.created_at, t.contact_phone',
+            .' where t.id = c.id and t.created_at = c.created_at returning t.id, t.created_at, t.contact_phone, t.attempts, t.lease_until',
             [$this->broadcastId, SendBroadcast::CHUNK, DrainBroadcast::LEASE_SECONDS],
         );
         usort($rows, fn (object $a, object $b): int => strcmp((string) $a->id, (string) $b->id));
@@ -240,11 +271,12 @@ trait DrainsBroadcastSends
     }
 
     /**
-     * Hands sends back (lease cleared). Bounded by their created_at range as well as their ids: the table is
+     * Hands sends back (lease cleared), if they are still this run's: after a hang somebody else may have begun one, and
+     * without its lease that outcome could not be written. Bounded by their created_at range as well as their ids: the table is
      * partitioned by month on created_at, so only the partitions they live in are touched (by id alone every partition's
      * index is probed).
      *
-     * @param  list<object{id: string, created_at: string, contact_phone: string}>  $sends
+     * @param  list<object{id: string, created_at: string, contact_phone: string, lease_until: string}>  $sends  of one claim
      */
     private function unlease(array $sends): void
     {
@@ -254,8 +286,8 @@ trait DrainsBroadcastSends
         $times = array_map(fn (object $s): int => Carbon::parse((string) $s->created_at)->getTimestamp(), $sends);
 
         DB::update(
-            "update whatsapp_broadcast_sends set lease_until = null where id = any(?::uuid[]) and created_at >= to_timestamp(?) and created_at < to_timestamp(?) and status = 'queued'",
-            ['{'.implode(',', array_map(fn (object $s): string => (string) $s->id, $sends)).'}', min($times), max($times) + 1],
+            "update whatsapp_broadcast_sends set lease_until = null where id = any(?::uuid[]) and created_at >= to_timestamp(?) and created_at < to_timestamp(?) and status = 'queued' and lease_until = ?::timestamptz",
+            ['{'.implode(',', array_map(fn (object $s): string => (string) $s->id, $sends)).'}', min($times), max($times) + 1, $sends[0]->lease_until],
         );
     }
 }

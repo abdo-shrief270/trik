@@ -46,7 +46,8 @@ under its row lock, relayed oldest first, and keyed by the order id in Redpanda 
 
 ## Turning Redpanda on (later, owner step)
 
-1. Deploy Redpanda with its HTTP Proxy on the internal network (ADR 0010; a compose service in its own PR). Create the
+1. Redpanda runs with the Go services ([`go-services.md`](go-services.md)); its user `api` may write only `trik.whatsapp.sends`, so the outbox's topics need a rule in
+   `infra/production/redpanda/setup.sh` first. Create the
    topics (`trik.order.confirmed`, `trik.deposit.paid`) with the partitions you need; set the proxy's producer to
    `acks=all` and idempotence on.
 2. Set `outbox_transport: redpanda` and `redpanda_proxy_url` (vars) and run Ansible `--tags app`.

@@ -3,10 +3,10 @@ name: Infra
 # The production files (compose, deploy and backup scripts, the postgres image, Ansible).
 on:
   pull_request:
-    paths: ["infra/**", ".github/workflows/infra.yml"]
+    paths: ["infra/**", "services/topics.sh", ".github/workflows/infra.yml"]
   push:
     branches: [main]
-    paths: ["infra/**", ".github/workflows/infra.yml"]
+    paths: ["infra/**", "services/topics.sh", ".github/workflows/infra.yml"]
 
 permissions: { contents: read }
 
@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: ShellCheck
-        run: shellcheck -S warning infra/production/*.sh infra/production/postgres/trik-pgbackrest infra/production/postgres/*.sh infra/docker/redis/*.sh
+        run: shellcheck -S warning infra/production/*.sh infra/production/redpanda/*.sh services/topics.sh services/test/*.sh infra/production/postgres/trik-pgbackrest infra/production/postgres/*.sh infra/docker/redis/*.sh
 
       - name: Compose file
         working-directory: infra/production
@@ -31,6 +31,12 @@ jobs:
             CENTRIFUGO_API_KEY=x CENTRIFUGO_TOKEN_HMAC_SECRET=x BACKUP_CIPHER_PASS=x > .env
           touch app.env
           docker compose config --quiet
+          # the Go services are off by default: exactly the containers of v1.9.2, and their volume isn't made
+          test "$(docker compose config --services | sort | xargs)" = "api centrifugo edge lab-worker postgres redis-cache redis-queue scheduler worker"
+          docker compose --profile go config --quiet
+          # nothing but the edge has a port on the server, and Redpanda is on the internal network only
+          test "$(docker compose --profile go config --format json | jq -c '[.services | to_entries[] | select(.value.ports) | .key]')" = '["edge"]'
+          docker compose --profile go config --format json | jq -e '(.services.redpanda.networks | keys) == ["stream"] and .networks.stream.internal'
           # TLS verification of the off-server bucket stays on: only test-backups.sh's throwaway override turns it off
           if docker compose config | grep -i 'verify.tls' || grep -rIi 'verify.tls' ../ansible; then
             echo "::error::compose.yml or Ansible turns off TLS verification"; exit 1
@@ -81,7 +87,28 @@ jobs:
           grep -qx 'PAYMENTS_PAYMOB_ENABLED=false' /tmp/app0.env
           grep -qx 'API_RATE_PER_MINUTE=600' /tmp/app0.env
           grep -qx 'META_LOGIN_REDIRECT_URI=https://app.trik.chat/settings/social' /tmp/app0.env
+          # the Go services: off, nothing about them set
+          for v in GO_SERVICES=false TRUSTED_PROXIES=172.30.0.250 REDPANDA_PROXY_URL= REDPANDA_USERNAME= REDPANDA_PASSWORD=; do grep -qx "$v" /tmp/app0.env; done
           if grep -E '^[A-Z_]+=fake$' /tmp/app0.env; then echo "::error::a fake driver in production"; exit 1; fi
+
+      - name: Two shards in the Go services' settings
+        working-directory: infra/ansible
+        run: |
+          on='{"image_tag": "v1", "go_services": true, "go_db_ingest_password": "IN", "go_db_dispatch_password": "OUT", "go_redpanda_api_password": "API", "app_key": "base64:k",
+            "go_databases": [{"shard": 1, "host": "postgres", "database": "trik"}, {"shard": 2, "host": "db2", "port": 6432, "database": "two"}]}'
+          for f in env app.env go-message-writer.env go-dispatcher.env; do
+            ansible -i localhost, -c local localhost -o -m ansible.builtin.template -a "src=templates/$f.j2 dest=/tmp/go.$f" -e @vault.example.yml -e @vars.yml -e "$on" > /dev/null
+          done
+          grep -qx 'COMPOSE_PROFILES=go' /tmp/go.env
+          # the API trusts the address the edge has, and webhook-intake gets the same from compose.yml
+          grep -qx 'EDGE_ADDRESS=172.30.0.250' /tmp/go.env
+          grep -qx 'TRUSTED_PROXIES=172.30.0.250' /tmp/go.app.env
+          # the alert and Redpanda have the same line for a full disk
+          [ "$(grep REDPANDA_MIN_FREE_BYTES= /tmp/go.env)" = "$(grep REDPANDA_MIN_FREE_BYTES= /tmp/go.app.env)" ]
+          grep -qx 'GO_DATABASES=postgres:5432/trik db2:6432/two' /tmp/go.env
+          grep -qx 'DATABASE_URLS=postgres://trik_ingest:IN@postgres:5432/trik postgres://trik_ingest:IN@db2:6432/two' /tmp/go.go-message-writer.env
+          grep -qx 'DATABASE_URL=postgres://trik_dispatch:OUT@postgres:5432/trik' /tmp/go.go-dispatcher.env
+          grep -qx 'DATABASE_URL_SHARD_2=postgres://trik_dispatch:OUT@db2:6432/two' /tmp/go.go-dispatcher.env
 
       # production's redis-queue and redis-cache with the Ansible users: settings, ACLs, 1,000 jobs through clean and
       # hard restarts and an AOF rewrite, noeviction when full, the cache evicting and coming back empty (#361)
@@ -95,3 +122,55 @@ jobs:
       # row, and an unreachable repo2 fails `check` and its drill
       - name: Backups with an off-server S3 repository
         run: infra/production/test-backups.sh s3
+
+      # Why the edge has a high address: when the server starts, Docker starts all containers at once and gives each the lowest free
+      # address, so another one can sit on the edge's before it starts. .10 is only shown (it is a race); .250 must come back every time.
+      - name: The edge's address after Docker starts again
+        run: |
+          docker version --format 'Docker {{.Server.Version}}'
+          docker network create --subnet 172.31.78.0/24 boot > /dev/null
+          for n in 10 250; do docker run -d --name "edge$n" --restart unless-stopped --network boot --ip "172.31.78.$n" redis:8-alpine sleep 3600 > /dev/null; done
+          # the nine others that production has without the Go services
+          for n in $(seq 9); do docker run -d --name "other$n" --restart unless-stopped --network boot redis:8-alpine sleep 3600 > /dev/null; done
+          for round in 1 2 3; do
+            sudo systemctl reset-failed docker; sudo systemctl restart docker; sleep 10
+            for n in 10 250; do echo "start $round, .$n: $(docker inspect -f '{{.State.Status}} {{.State.Error}}' "edge$n")"; done
+            [ "$(docker inspect -f '{{.State.Status}}' edge250)" = running ]
+            docker start edge10 > /dev/null || true
+          done
+
+  # Production's own files (Ansible, compose.yml, deploy.sh, go-services.sh, the edge) from a server without the Go services to one with them
+  # and back, while Meta writes all the time: no call fails at a switch, every message is stored once and in order
+  go-services:
+    name: The Go services, ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { part: [switches, releases] }
+    env:
+      API_IMAGE: trik-api:check
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Ansible, beside the image
+        run: (pipx install ansible-core && ansible-galaxy collection install community.general ansible.posix) > /tmp/ansible-setup.log 2>&1 &
+      - name: API image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: apps/api
+          load: true
+          tags: trik-api:check
+          cache-from: type=gha,scope=api-check
+          cache-to: type=gha,mode=max,scope=api-check
+      - name: PostgreSQL image, as Ansible builds it on the server
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: infra/production/postgres
+          load: true
+          tags: trik-postgres:19
+          cache-from: type=gha,scope=postgres-check
+          cache-to: type=gha,mode=max,scope=postgres-check
+      - run: |
+          until ansible-galaxy collection list 2> /dev/null | grep -q ansible.posix; do pgrep -f 'pipx|ansible-galaxy' > /dev/null || { cat /tmp/ansible-setup.log; exit 1; }; sleep 1; done
+          infra/production/test-go-services.sh ${{ matrix.part }}

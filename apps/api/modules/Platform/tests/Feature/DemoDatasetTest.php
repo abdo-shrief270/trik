@@ -38,7 +38,7 @@ function demoCounts(): array
 {
     $out = [];
     $orgId = (string) Catalog::table('workspaces_organizations')->where('name', DemoDataset::ORGANIZATION)->value('id');
-    foreach (Catalog::table('workspaces')->where('organization_id', $orgId)->get(['id', 'name', 'sandbox']) as $workspace) {
+    foreach (Catalog::table('workspaces')->where('organization_id', $orgId)->orderBy('id')->get(['id', 'name', 'sandbox']) as $workspace) {
         $out[(string) $workspace->name] = app(TenantContext::class)->run((string) $workspace->id, fn (): array => [
             'id' => (string) $workspace->id,
             'sandbox' => (bool) $workspace->sandbox,

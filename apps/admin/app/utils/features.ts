@@ -30,7 +30,7 @@ export const FEATURE_AREAS = [
   { id: 'channels', features: ['instagram', 'messenger', 'webchat'] },
   { id: 'ai', features: ['ai_assist', 'ai_agent'] },
   { id: 'reports', features: ['reports', 'profit', 'ad_spend'] },
-  { id: 'team', features: ['supervision', 'branches', 'data_requests', 'retention', 'gulf', 'developer_api', 'outbox'] },
+  { id: 'team', features: ['supervision', 'branches', 'data_requests', 'retention', 'gulf', 'developer_api', 'outbox', 'go_dispatcher'] },
 ] as const
 
 export type AreaId = (typeof FEATURE_AREAS)[number]['id'] | 'other'

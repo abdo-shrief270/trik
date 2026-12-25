@@ -39,6 +39,9 @@ cat .live_tag .previous_tag          # what runs now, and before
 ./deploy.sh "$(cat .previous_tag)"
 ```
 
+**Going below v1.11.0 with the Go services on?** The deploy refuses while a workspace has "Fast campaign sender": turn it off in HQ first. Receiving goes back to
+Laravel by itself ([`go-services.md`](go-services.md#releases-and-going-back-to-an-older-one)).
+
 **Migrations are not undone.** Every migration is additive and safe while the previous release serves (the rule for
 every PR), so the older release simply ignores new tables and columns. Each release's notes (`docs/releases/vX.Y.Z.md`,
 "Rolling back") list what stops working and whether any `down` is worth running; run one only when the notes say so,

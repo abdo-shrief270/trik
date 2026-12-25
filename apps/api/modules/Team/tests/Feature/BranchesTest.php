@@ -66,7 +66,7 @@ it('keeps branches with the places they serve, validated and without overlaps', 
     inboxAs($agent['headers'])->postJson('/v1/team/branches', ['name' => 'Mine'])->assertForbidden();
     inboxAs($agent['headers'])->deleteJson("/v1/team/branches/{$giza}")->assertForbidden();
     inboxAs($this->owner['headers'])->deleteJson("/v1/team/branches/{$giza}")->assertNoContent();
-    expect(inWs($this->ws, fn () => Catalog::table('workspaces_audit_events')->where('action', 'like', 'branch.%')->orderBy('created_at')->pluck('action')->all()))
+    expect(inWs($this->ws, fn () => Catalog::table('workspaces_audit_events')->where('action', 'like', 'branch.%')->orderBy('created_at')->orderBy('id')->pluck('action')->all()))
         ->toBe(['branch.created', 'branch.created', 'branch.created', 'branch.updated', 'branch.deleted']);
 });
 

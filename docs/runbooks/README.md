@@ -14,13 +14,16 @@ One file per scenario. Each runbook says: how you notice, how bad it is, what to
 - [`backups.md`](backups.md): backups on and off the server, restore (point in time, new server), drills
 - [`database-failover.md`](database-failover.md): Patroni, HAProxy and etcd; guarantees, failover drills, step 4 rollout
 - [`shard-add.md`](shard-add.md): adding a database shard (ADR 0015)
-- [`database-roles.md`](database-roles.md): the three PostgreSQL roles and where each is used
+- [`database-roles.md`](database-roles.md): the PostgreSQL roles, where each is used, and the Go services' two
 - [`app-key-rotation.md`](app-key-rotation.md): APP_KEY escrow, rotation, re-encryption, rollback, a suspected leak
 - [`secret-rotation.md`](secret-rotation.md): every other secret: where it lives, how to rotate it, who notices
 - [`edge-proxy.md`](edge-proxy.md): client IPs and trusted proxies behind Cloudflare
 - [`failed-jobs-alert.md`](failed-jobs-alert.md): the failed jobs alert in HQ and by email, the first 10 minutes, healthchecks.io
 - [`ops-alerts.md`](ops-alerts.md): the other operational alerts (queue lag, webhook backlog, late scheduled tasks, backups, Redis memory): what each means, first checks, silencing and clearing
 - [`observability.md`](observability.md): structured logs with correlation ids and masking, traces (OpenTelemetry), error tracking
+- [`go-services.md`](go-services.md): Redpanda and the Go services: turning them on step by step, the way back, alerts, a full or lost disk, privacy
+- [`load-test.md`](load-test.md): the load test on rented servers: what to rent, what to type, reading the table, deleting it
+- [`dispatcher.md`](dispatcher.md): campaigns sent by the Go dispatcher: on, off, what to look at
 - [`outbox.md`](outbox.md): the transactional outbox, its relay and transports (log today, Redpanda later)
 - [`wordpress-plugin.md`](wordpress-plugin.md): the WooCommerce plugin: how sellers get it, their problems, a leaked key, WordPress.org later
 - [`admin.md`](admin.md): platform staff, the admin area, access reviews
