@@ -133,7 +133,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
 
                     $published = $processor->process($events, $this->workspaceId);
                     $this->markProcessed($events);
-                }, attempts: 3); // messages are locked in a fixed order; two batches can still meet on campaigns' counters (a deadlock): once more
+                }, attempts: 3); // batches lock in a fixed order, but the sweep and deletions in theirs: after a deadlock, once more
             } catch (Throwable $e) {
                 report($e);
                 $processor->settle();

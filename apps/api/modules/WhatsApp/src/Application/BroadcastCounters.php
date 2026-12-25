@@ -63,8 +63,11 @@ final class BroadcastCounters
         $set = implode(', ', array_map(fn (string $s): string => "\"{$s}\" = t.\"{$s}\" + v.\"{$s}\"", self::STATUSES));
         $columns = implode(', ', array_map(fn (string $s): string => "\"{$s}\"", self::STATUSES));
 
+        // the broadcasts are locked first, in the order of their ids: two batches with the same ones never wait for each other
         DB::connection($connection)->update(
-            "update whatsapp_broadcast_stats t set {$set}, updated_at = now() from (values ".implode(', ', $values).") v (broadcast_id, {$columns}) where t.broadcast_id = v.broadcast_id",
+            "with v (broadcast_id, {$columns}) as (values ".implode(', ', $values).'),'
+            .' locked as materialized (select v.* from whatsapp_broadcast_stats t join v on v.broadcast_id = t.broadcast_id order by t.broadcast_id for no key update of t)'
+            ." update whatsapp_broadcast_stats t set {$set}, updated_at = now() from locked v where t.broadcast_id = v.broadcast_id",
             $bindings,
         );
     }

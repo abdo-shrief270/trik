@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /*
- * Two workers apply statuses of the same messages at the same time: each is a process of its own with its own connection
+ * Two workers apply the same messages, or statuses of the same messages, at the same time: each is a process of its own with its own connection
  * to PostgreSQL, so their rows are committed through the owner's connection and removed afterwards, as in IngestTest.
  */
 beforeEach(function (): void {
@@ -42,17 +42,19 @@ afterEach(function (): void {
  * A worker that applies one batch, once: the queue's job would try again and hide a deadlock. It says how many
  * events came of it, or the error.
  *
- * @param  list<string>  $ids  the messages' ids, in the order of their statuses in the batch
+ * @param  list<string>  $ids  the messages' ids, in the order of the batch
+ * @param  bool  $inbound  customers' messages with these ids, not statuses
  * @return array{0: resource, 1: array<int, resource>} the process and its pipes
  */
-function slWorker(array $ids): array
+function slWorker(array $ids, bool $inbound = false): array
 {
     $process = proc_open([PHP_BINARY, '-r', <<<'PHP'
         require 'vendor/autoload.php';
         (require 'bootstrap/app.php')->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-        [, $ws, $number, $ids] = $argv;
+        [, $ws, $number, $ids, $inbound] = $argv;
         $events = array_map(fn (string $id) => new Modules\WhatsApp\Infrastructure\Models\WebhookEvent(['number_id' => $number, 'provider' => 'meta_cloud',
-            'payload' => Modules\WhatsApp\Tests\Fixtures\CloudApi::status($id, 'delivered', timestamp: time())]), explode(',', $ids));
+            'payload' => $inbound === '1' ? Modules\WhatsApp\Tests\Fixtures\CloudApi::inboundText(messageId: $id)
+                : Modules\WhatsApp\Tests\Fixtures\CloudApi::status($id, 'delivered', timestamp: time())]), explode(',', $ids));
         try {
             app(App\Support\Tenancy\TenantContext::class)->run($ws, function () use ($events, $ws): void {
                 Illuminate\Support\Facades\DB::statement("set application_name = 'locks-{$ws}'");
@@ -61,7 +63,7 @@ function slWorker(array $ids): array
         } catch (Throwable $e) {
             echo $e->getMessage();
         }
-        PHP, '--', test()->ws, test()->number, implode(',', $ids)], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, base_path(), [
+        PHP, '--', test()->ws, test()->number, implode(',', $ids), $inbound ? '1' : '0'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, base_path(), [
         ...getenv(), 'DB_DATABASE' => (string) config('database.connections.pgsql.database'),
     ]);
     expect($process)->not->toBeFalse();
@@ -78,6 +80,22 @@ function slWaiting(): int
     return (int) $db->scalar("select count(*) from pg_stat_activity where application_name = ? and wait_event_type = 'Lock'", ['locks-'.test()->ws]);
 }
 
+/**
+ * Lets the workers go once both wait, and gives what each said.
+ *
+ * @return list<string>
+ */
+function slSaid(Closure $go): array
+{
+    for ($until = microtime(true) + 20; slWaiting() < 2 && microtime(true) < $until; usleep(20_000));
+    expect(slWaiting())->toBe(2);
+    $go();
+    $said = array_map(fn (array $worker): string => stream_get_contents($worker[1][1]).stream_get_contents($worker[1][2]), test()->workers);
+    sort($said);
+
+    return $said;
+}
+
 it('applies statuses of the same messages in two workers without a deadlock', function (string $table, int $events): void {
     $db = ($this->owner)();
     // enough others that PostgreSQL looks each message up, in the order of the batch, as it does with a table of real size
@@ -91,17 +109,45 @@ it('applies statuses of the same messages in two workers without a deadlock', fu
     $db->statement("analyze {$table}");
     $ids = array_slice($all, 0, 3);
 
-    // a third session holds the message in the middle: each worker takes what comes before it and stops there. When the
+    // a third session makes the message in the middle read, and holds it: each worker takes what comes before it and stops there. When the
     // two come from opposite ends, each now holds the row that the other one needs next
     $db->beginTransaction();
-    $db->select("select 1 from {$table} where id = ? for update", [$rows[1]['id']]);
+    $db->table($table)->where('id', $rows[1]['id'])->update(['status' => 'read', 'read_at' => now()]);
     $this->workers = [slWorker($ids), slWorker(array_reverse($ids))];
-    for ($until = microtime(true) + 20; slWaiting() < 2 && microtime(true) < $until; usleep(20_000));
-    expect(slWaiting())->toBe(2);
-    $db->commit();
+    expect(slSaid(fn () => $db->commit()))->toBe(['0', (string) $events]) // whoever came second found nothing left to move: each change counts once, and what is read stays read
+        ->and($db->table($table)->where('workspace_id', $this->ws)->whereIn('provider_message_id', $ids)->pluck('status', 'provider_message_id')->sortKeys()->all())
+        ->toBe([$ids[0] => 'delivered', $ids[1] => 'read', $ids[2] => 'delivered']);
+})->with(['messages' => ['whatsapp_messages', 2], 'a campaign' => ['whatsapp_broadcast_sends', 1]]);
 
-    $said = array_map(fn (array $worker): string => stream_get_contents($worker[1][1]).stream_get_contents($worker[1][2]), $this->workers);
-    sort($said);
-    expect($said)->toBe(['0', (string) $events]) // whoever came second found nothing left to move: each change counts once
-        ->and($db->table($table)->where('workspace_id', $this->ws)->where('status', 'delivered')->pluck('provider_message_id')->sort()->values()->all())->toBe($ids);
-})->with(['messages' => ['whatsapp_messages', 3], 'a campaign' => ['whatsapp_broadcast_sends', 1]]);
+it('counts for the same campaigns in two workers without a deadlock', function (): void {
+    $db = ($this->owner)();
+    // enough others that PostgreSQL looks each campaign up, in the order of the batch
+    $campaigns = array_map(fn (): string => (string) Str::uuid7(), range(1, 3000));
+    foreach (array_chunk($campaigns, 1000) as $chunk) {
+        $db->table('whatsapp_broadcast_stats')->insert(array_map(fn (string $id): array => ['broadcast_id' => $id, 'workspace_id' => $this->ws, 'number_id' => $this->number, 'sent' => 2], $chunk));
+    }
+    $db->statement('analyze whatsapp_broadcast_stats');
+    // messages of their own: the first worker's go through the three campaigns forwards, the second one's backwards
+    $db->table('whatsapp_broadcast_sends')->insert(array_map(fn (int $i, int $campaign): array => ['id' => (string) Str::uuid7(), 'workspace_id' => $this->ws, 'number_id' => $this->number,
+        'broadcast_id' => $campaigns[$campaign], 'provider_message_id' => "wamid.COUNT{$i}", 'contact_phone' => '201012345678', 'template' => 'sale', 'status' => 'sent', 'created_at' => now()],
+        range(1, 6), [0, 1, 2, 2, 1, 0]));
+
+    $db->beginTransaction();
+    $db->select('select 1 from whatsapp_broadcast_stats where broadcast_id = ? for update', [$campaigns[1]]);
+    $this->workers = [slWorker(['wamid.COUNT1', 'wamid.COUNT2', 'wamid.COUNT3']), slWorker(['wamid.COUNT4', 'wamid.COUNT5', 'wamid.COUNT6'])];
+    expect(slSaid(fn () => $db->commit()))->toBe(['3', '3']);
+    $stats = $db->table('whatsapp_broadcast_stats')->whereIn('broadcast_id', array_slice($campaigns, 0, 3))->get(['sent', 'delivered']);
+    expect($stats->map(fn (stdClass $s): array => [$s->sent, $s->delivered])->all())->toBe([[0, 2], [0, 2], [0, 2]]);
+});
+
+it('stores the same messages once from two workers without a deadlock', function (): void {
+    $db = ($this->owner)();
+    $ids = ['wamid.SAME1', 'wamid.SAME2', 'wamid.SAME3'];
+
+    // the third session has the one in the middle, and gives it back
+    $db->beginTransaction();
+    $db->table('whatsapp_inbound_keys')->insert(['number_id' => $this->number, 'provider_message_id' => $ids[1], 'workspace_id' => $this->ws]);
+    $this->workers = [slWorker($ids, true), slWorker(array_reverse($ids), true)];
+    expect(slSaid(fn () => $db->rollBack()))->toBe(['0', '3'])
+        ->and($db->table('whatsapp_messages')->where('workspace_id', $this->ws)->pluck('provider_message_id')->sort()->values()->all())->toBe($ids);
+});

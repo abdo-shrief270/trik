@@ -105,18 +105,17 @@ final class WebhookBatchProcessor
 
         $now = now();
         $keys = [];
-        $bindings = [];
 
         foreach ($items as [$numberId, $m]) {
-            $keys[] = '(?::uuid, ?, ?::uuid, ?::timestamptz)';
-            array_push($bindings, $numberId, $m->messageId, $workspaceId, $now);
+            $keys[$numberId.'|'.$m->messageId] = [$numberId, $m->messageId, $workspaceId, $now];
         }
+        ksort($keys, SORT_STRING); // in one order: two batches with the same messages never wait for each other
 
         // Only ids seen for the first time come back: redeliveries stop here.
         $fresh = DB::select(
             'insert into whatsapp_inbound_keys (number_id, provider_message_id, workspace_id, created_at) values '
-            .implode(', ', $keys).' on conflict do nothing returning number_id, provider_message_id',
-            $bindings,
+            .implode(', ', array_fill(0, count($keys), '(?::uuid, ?, ?::uuid, ?::timestamptz)')).' on conflict do nothing returning number_id, provider_message_id',
+            array_merge(...array_values($keys)),
         );
 
         $isFresh = [];

@@ -48,7 +48,8 @@ Nothing here is live until it is released. What is under "Fixed", but for its fi
 - Developers' webhooks reach each address in the order things happened.
 - **Incoming messages and statuses are applied about three times as fast**: most of the time went into work that no message needed.
 - A reply to a customer is no longer failed because WhatsApp paused the number again and again, as it can during a big campaign: it waits, up to two hours.
-- Two workers with statuses of the same messages no longer wait for each other until PostgreSQL stops one (a deadlock; it was tried again, nothing was lost): the messages are locked in one order.
+- Two workers with the same messages, statuses of the same messages, or messages of the same campaigns no longer wait for each other until PostgreSQL stops one
+  (a deadlock; it was tried again, nothing was lost): what they share is locked in one order.
 
 ## [1.9.1] - 2026-12-24
 

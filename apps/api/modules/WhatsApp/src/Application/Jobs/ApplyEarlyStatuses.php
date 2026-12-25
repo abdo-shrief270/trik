@@ -64,7 +64,7 @@ final class ApplyEarlyStatuses implements ShouldBeUniqueUntilProcessing, ShouldQ
             $until = hrtime(true) + self::RUN_SECONDS * 1_000_000_000;
             $last = null;
             do {
-                // three times: like two batches of statuses, it may meet one on campaigns' counters (a deadlock)
+                // three times: messages and counters are locked in a fixed order, but the sweep and deletions take them in theirs (a deadlock)
                 ['events' => $events, 'taken' => $taken, 'last' => $last] = DB::transaction(
                     fn (): array => $processor->processEarly($this->workspaceId, self::BATCH, $last, $this->all), attempts: 3);
                 foreach ($events as $event) {
