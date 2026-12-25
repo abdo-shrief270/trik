@@ -101,7 +101,7 @@ The alerts are in Trik HQ › Health and in the owner's email. Start with `./go-
 | Campaign messages wait in Redpanda | The dispatcher is behind, or numbers are paused by WhatsApp | [dispatcher.md](dispatcher.md). Turn the feature off if campaigns must go out now |
 | Records were put aside | A few messages can't be read or stored: a version mismatch, or something new from Meta | They are kept 14 days and nothing else waits for them. Tell the developers the day it happened; don't delete anything |
 | Meta's webhook deliveries are refused | Redpanda doesn't take them: down, or no room | The next two sections. Meta sends them again for up to 7 days, so nothing is lost yet |
-| A Go service can't finish its work | PostgreSQL or Redpanda refuses it, again and again | `docker compose logs --tail 50 message-writer dispatcher`. "permission denied": `./go-services.sh roles` |
+| A Go service can't finish its work | PostgreSQL or Redpanda refuses it, again and again | `docker compose logs --tail 50 message-writer dispatcher`. `42501` or `28P01` in it (a right or the password is wrong): `./go-services.sh roles` |
 | The disk is almost too full for Redpanda | Under 30 GB free | "The disk is full" below, today |
 
 If customers' messages don't arrive and you don't see why within ten minutes: `./go-services.sh receive laravel`. That is always a good decision. If it refuses,
