@@ -16,6 +16,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 
 	"trik.chat/services/internal/deliveries"
+	"trik.chat/services/internal/platform"
 )
 
 // Lane is one topic with its own reader, so a flood in one never holds up the other. Statuses and messages need no order
@@ -278,9 +279,7 @@ func (w *Writer) store(ctx context.Context, shard Shard, rows []Row, holdBack fu
 
 // bury puts a record that can't be stored into the topic's .dead, with the reason and where it was.
 func (w *Writer) bury(ctx context.Context, r *kgo.Record, why string) error {
-	dead := &kgo.Record{Topic: w.lane.Topic + deliveries.DeadSuffix, Key: r.Key, Value: r.Value, Headers: append(slices.Clone(r.Headers),
-		kgo.RecordHeader{Key: "reason", Value: []byte(why)},
-		kgo.RecordHeader{Key: "from", Value: []byte(strconv.Itoa(int(r.Partition)) + ":" + strconv.FormatInt(r.Offset, 10))})}
+	dead := platform.DeadRecord(w.lane.Topic, r, why, kgo.RecordHeader{Key: "from", Value: []byte(strconv.Itoa(int(r.Partition)) + ":" + strconv.FormatInt(r.Offset, 10))})
 	if err := w.retry(ctx, "redpanda", func(ctx context.Context) error { return w.publish(ctx, dead) }); err != nil {
 		return err
 	}

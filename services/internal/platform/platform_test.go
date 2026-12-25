@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"errors"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -36,6 +37,44 @@ func TestEnvNamesEveryProblemAndNoValue(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "s3cret") {
 		t.Errorf("the value is in the error: %q", err)
+	}
+}
+
+func TestTheTwoWaysToNameTheShards(t *testing.T) {
+	t.Setenv("DATABASE_URLS", " postgres://one  postgres://two ")
+	t.Setenv("DATABASE_URL", "postgres://one")
+	t.Setenv("DATABASE_URL_SHARD_2", "postgres://two")
+	t.Setenv("DATABASE_URL_SHARD_3", " ")
+	t.Setenv("DATABASE_URL_SHARD_X", "postgres://no")
+	e := &Env{}
+	if got := e.ShardList(); !slices.Equal(got, []string{"postgres://one", "postgres://two"}) {
+		t.Errorf("DATABASE_URLS: %v", got)
+	}
+	if got := e.Shards(); !maps.Equal(got, map[int]string{1: "postgres://one", 2: "postgres://two"}) {
+		t.Errorf("DATABASE_URL and the others: %v", got)
+	}
+	if err := e.Err(); err != nil {
+		t.Error(err)
+	}
+	t.Setenv("DATABASE_URLS", "")
+	t.Setenv("DATABASE_URL", "")
+	e = &Env{}
+	e.ShardList()
+	e.Shards()
+	if err := e.Err(); err == nil || err.Error() != "settings: DATABASE_URLS is not set; DATABASE_URL is not set" {
+		t.Errorf("without them: %v", err)
+	}
+}
+
+func TestADeadRecordKeepsWhatItWas(t *testing.T) {
+	r := &kgo.Record{Topic: "t", Key: []byte("k"), Value: []byte("v"), Headers: []kgo.RecordHeader{{Key: "id", Value: []byte("1")}}}
+	d := DeadRecord("t", r, "too large", kgo.RecordHeader{Key: "from", Value: []byte("3:7")})
+	var headers []string
+	for _, h := range d.Headers {
+		headers = append(headers, h.Key+"="+string(h.Value))
+	}
+	if d.Topic != "t.dead" || string(d.Key) != "k" || string(d.Value) != "v" || !slices.Equal(headers, []string{"id=1", "reason=too large", "from=3:7"}) || len(r.Headers) != 1 {
+		t.Errorf("%s %s %s %v; the record itself: %v", d.Topic, d.Key, d.Value, headers, r.Headers)
 	}
 }
 

@@ -326,7 +326,7 @@ func TestEachDeliveryReachesItsWorkspaceOnItsShard(t *testing.T) {
 	}
 
 	// what PostgreSQL can't take is in .dead, with its words and the reason
-	reader, err := kgo.NewClient(kgo.SeedBrokers(brokers), kgo.ConsumeTopics(deliveries.Topic+deliveries.DeadSuffix), kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()))
+	reader, err := kgo.NewClient(kgo.SeedBrokers(brokers), kgo.ConsumeTopics(platform.DeadTopic(deliveries.Topic)), kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,14 +3,12 @@ package main
 import (
 	"context"
 	"log/slog"
-	"net/http"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"trik.chat/services/internal/deliveries"
 	"trik.chat/services/internal/platform"
 	"trik.chat/services/internal/writer"
 )
@@ -29,7 +27,7 @@ func run(log *slog.Logger) error {
 	env := &platform.Env{}
 	ops := env.Str("OPS_ADDR", ":9100")
 	brokers := env.Brokers()
-	urls := strings.Fields(env.Required("DATABASE_URLS"))
+	urls := env.ShardList()
 	wanted := strings.Split(env.Str("WRITER_LANES", "messages,statuses"), ",")
 	cfg := writer.Config{
 		Batch:    env.Int("WRITER_BATCH", 1000, 1, 10_000),
@@ -77,11 +75,10 @@ func run(log *slog.Logger) error {
 			return err
 		}
 		defer reader.CloseAllowingRebalance() // leaves the group: another writer goes on at once
-		checks["redpanda "+lane.Name] = platform.Topics(reader, lane.Topic, lane.Topic+deliveries.DeadSuffix)
+		checks["redpanda "+lane.Name] = platform.Topics(reader, lane.Topic, platform.DeadTopic(lane.Topic))
 		parts = append(parts, writer.New(cfg, lane, reader, writer.Publish(dead), shards, log).Run)
 	}
-	health := &http.Server{Addr: ops, Handler: platform.Ops(checks), ReadHeaderTimeout: 5 * time.Second}
-	parts = append(parts, func(ctx context.Context) error { return platform.Serve(ctx, health, 5*time.Second) })
+	parts = append(parts, func(ctx context.Context) error { return platform.ServeOps(ctx, ops, checks, 5*time.Second) })
 	log.Info("started", "ops", ops, "databases", len(urls), "lanes", len(lanes))
 	return platform.Run(ctx, parts...)
 }
