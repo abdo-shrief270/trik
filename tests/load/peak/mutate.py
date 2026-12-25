@@ -69,6 +69,7 @@ many = 2 * plan["sends_per_second"] * kills + state["faults"].get("gateway", 0) 
 
 LOST, TWICE, ORDER = "Every message a customer got a 200 for is in the inbox", "None is there twice", "Each customer's messages are in the order they were written"
 PLACE, LIST, RIGHT = "Each is in the right seller's inbox, under the right customer, with its own text", "The list of conversations says the same", "Trik's outcome is what happened"
+THROUGH = "All of it went through Redpanda and the Go services"
 COST = "The cost meter counts each delivered message once"
 stored = [  # what is broken, the line that must fail, how, and back
     ("a customer's message is gone", LOST, f"update {msg} set provider_message_id = 'x' || provider_message_id where {one}", f"update {msg} set provider_message_id = '{first}' where provider_message_id = 'x{first}'"),
@@ -107,6 +108,8 @@ remembered = [
     ("Meta's list lacks a customer", "Meta's list is complete", lines("truth.gz", lambda t: [l for l in t if not l.startswith(f"c {who} ")])),
     ("there was no load at all", "Meta's list is complete", lambda at: (lines("truth.gz", lambda t: [])(at), edit("state.json", lambda s: s["customers"].update(acked=0))(at))),
     ("a record was put aside", "Nothing was put aside (.dead)", lines("watch.jsonl", lambda t: [*t, '{"at": 0, "dead": 1}'])),
+    ("some deliveries went past Redpanda", THROUGH, lines("watch.jsonl", lambda t: [re.sub(r'"taken": \d+', '"taken": 9', l) for l in t])),
+    ("Laravel sent a campaign message itself", THROUGH, edit("state.json", lambda s: s.update(calls_by_laravel=1))),
     ("a service crashed by itself", "Nothing else crashed", edit("times.json", lambda t: t["restarts"].update(edge=1))),
     ("Trik took half of what was asked for", "Customers' messages: the rate asked for", edit("state.json", halve)),
     ("slow answers", "The ack p99 is under 50 ms", edit("state.json", lambda s: s["customers"].update(p99_ms=51))),

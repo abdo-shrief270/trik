@@ -128,6 +128,9 @@ for only, n, unprocessed, p50, p95, p99 in rows("select only_statuses, count(*),
     waits["receipts" if only == "t" else "messages"] = (int(n), p50, p95, p99)
     pending += int(unprocessed)
 check("Nothing accepted is left undone", pending, f"{sum(w[0] for w in waits.values()):,} deliveries processed")
+# the old way would pass every other line too
+acked, taken = state["customers"]["acked"] + state["receipts"]["acked"], max((l.get("taken", 0) for l in look), default=0)
+check("All of it went through Redpanda and the Go services", max(0, acked - taken) + state["calls_by_laravel"], f"{taken:,} records for {acked:,} deliveries; {state['calls']:,} calls to Meta, {state['calls_by_laravel']} by Laravel itself")
 dead = max((l.get("dead", 0) for l in look), default=0)
 check("Nothing was put aside (.dead)", dead, "0 records")
 to_kill = [v for v in times["victims"].split(",") if v]

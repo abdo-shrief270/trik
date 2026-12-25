@@ -63,6 +63,7 @@ def look(line):
             done.setdefault((label["topic"], label["group"]), {})[label["partition"]] = float(m[3])
     if end:
         line["waiting"] = {lane: int(sum(max(0, n - done.get(key, {}).get(p, 0)) for p, n in end.get(key[0], {}).items())) for lane, key in LANES.items()}
+        line["taken"] = int(sum(sum(end.get(LANES[lane][0], {}).values()) for lane in ("messages", "statuses")))
         line["dead"] = int(sum(sum(v.values()) for t, v in end.items() if t.endswith(".dead")))
     # counts only what waits, up to a line: a long backlog must not make the look itself the load
     rows = out(*compose, "exec", "-T", "postgres", "psql", "-U", "postgres", "-d", "trik", "-XAtc",

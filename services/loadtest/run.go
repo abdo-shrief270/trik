@@ -106,6 +106,7 @@ type run struct {
 	index  map[string]int
 	perSec map[[2]int]int // number, second: messages taken
 	calls  int
+	others int // calls that didn't come from a Go program: Laravel sent them itself
 	early  int
 	again  int
 
@@ -379,6 +380,9 @@ func (r *run) graph(w http.ResponseWriter, req *http.Request) {
 	taken := fault == "" || fault == "no answer" || (fault == "gateway" && rand.N(2) == 0)
 	r.mu.Lock()
 	r.calls++
+	if !strings.HasPrefix(req.UserAgent(), "Go-http-client/") {
+		r.others++
+	}
 	if fault != "" {
 		r.faults[fault]++
 	}
@@ -512,7 +516,7 @@ func (r *run) state(without [][2]int) map[string]any {
 		}
 		r.looked, r.worked = now, worked
 	}
-	out := map[string]any{"elapsed": r.elapsed().Seconds(), "waiting": r.waiting.Load(), "coming": r.coming.Load(), "overdue": r.overdue.Load(), "calls": r.calls, "early": r.early, "errors": r.errors, "faults": r.faults, "sent_again": r.again,
+	out := map[string]any{"elapsed": r.elapsed().Seconds(), "waiting": r.waiting.Load(), "coming": r.coming.Load(), "overdue": r.overdue.Load(), "calls": r.calls, "calls_by_laravel": r.others, "early": r.early, "errors": r.errors, "faults": r.faults, "sent_again": r.again,
 		"calls_at_once": r.busiest.Load(), "calls_at_most": cap(r.turns), "cpus_most": r.cpusMost, "cpus": runtime.NumCPU()}
 	busiest, taken := 0, []int{}
 	for k, n := range r.perSec {
