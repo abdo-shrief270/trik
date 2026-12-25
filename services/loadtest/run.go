@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -17,10 +18,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/big"
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -33,6 +36,7 @@ const (
 	graphHost = "graph.load.test"
 	path      = "/webhooks/whatsapp/meta_cloud"
 	giveUp    = 10 * time.Minute // after the last message, how long a refused delivery is sent again
+	inARow    = 4                // messages a customer writes one right after the other, as people do
 )
 
 // plan is what tests/load/peak/trik.sh asks for.
@@ -50,6 +54,7 @@ type plan struct {
 	AnswerMs   int       `json:"answer_ms"`   // the Graph API's usual answer time
 	ReceiptsMs [3]int    `json:"receipts_ms"` // sent, delivered, read: after the answer
 	Early      int       `json:"early"`       // of 100,000 sends: the receipts start before the answer
+	Again      int       `json:"again"`       // of 100,000 deliveries that got their 200: Meta sends them once more all the same
 	Faults     faultRate `json:"faults"`
 }
 
@@ -66,6 +71,7 @@ type contact struct {
 	number, id int
 	phone      string
 	taken      int // messages 1…taken got their 200; only one is on its way at a time, so this is the order to expect
+	more       int // messages left to write in a row
 }
 
 type sent struct {
@@ -73,6 +79,7 @@ type sent struct {
 	taken    int    // how often the customer got it: more than once is what must never happen
 	wamid    string // the last one's
 	answered bool
+	refused  bool    // Meta said no, for good
 	receipts [3]bool // got their 200
 }
 
@@ -86,20 +93,27 @@ type run struct {
 	turns chan struct{} // one per call at a time: what waits for its turn waits here, where no clock runs
 	began atomic.Int64  // unix nanoseconds; 0: not yet
 	idle  chan *contact
+	next  chan *contact // customers in the middle of several messages: they go first
 	all   []*contact
 
 	waiting atomic.Int64 // deliveries that haven't got their 200 yet
 	overdue atomic.Int64 // messages no customer was free to write
+	busiest atomic.Int64 // the most calls there ever were at a time; as many as turns: Trik was too slow for more
 
-	mu      sync.Mutex
-	sends   map[string]*sent
-	index   map[string]int
-	perSec  map[[2]int]int // number, second: messages taken
-	calls   int
-	early   int
-	faults  map[string]int
-	errors  map[string]int // why there was no answer
-	seconds [2][]tally     // customers' messages, receipts
+	mu     sync.Mutex
+	sends  map[string]*sent
+	index  map[string]int
+	perSec map[[2]int]int // number, second: messages taken
+	calls  int
+	early  int
+	again  int
+	late   histogram // from when a call was due to when it began
+
+	cpusMost, worked float64 // CPUs this program used in its busiest seconds: near the machine's, Meta is the slow one
+	looked           time.Time
+	faults           map[string]int
+	errors           map[string]int // why there was no answer
+	seconds          [2][]tally     // customers' messages, receipts
 }
 
 // tally is one second of one kind of delivery.
@@ -138,8 +152,9 @@ func newRun(p plan) (*run, error) {
 		}
 	}
 	rand.Shuffle(len(r.all), func(i, j int) { r.all[i], r.all[j] = r.all[j], r.all[i] })
-	r.idle = make(chan *contact, len(r.all))
+	r.idle, r.next = make(chan *contact, len(r.all)), make(chan *contact, len(r.all))
 	for _, c := range r.all {
+		c.more = inARow - 1
 		r.idle <- c
 	}
 	return r, nil
@@ -161,13 +176,11 @@ func (r *run) start() {
 			}
 			due := min(r.due(time.Since(began).Seconds()), r.CustomersPerSecond*r.Seconds)
 			for ; written < due; written++ {
-				select {
-				case c := <-r.idle:
-					go r.write(c)
-					continue
-				default:
+				c := r.free()
+				if c == nil {
+					break // everybody waits for an answer: later
 				}
-				break // everybody waits for an answer: later
+				go r.write(c, began.Add(r.at(written+1)))
 			}
 			r.overdue.Store(int64(due - written))
 		}
@@ -183,29 +196,60 @@ func (r *run) due(seconds float64) int {
 	return int(float64(r.CustomersPerSecond) * (seconds - slow/2))
 }
 
-func (r *run) write(c *contact) {
+// at is when a message is due: due() the other way round. What a slow answer holds up is late from here on, not from when it could begin at last.
+func (r *run) at(message int) time.Duration {
+	slow, rate := min(10, float64(r.Seconds)/10), float64(r.CustomersPerSecond)
+	seconds := float64(message)/rate + slow/2
+	if seconds < slow {
+		seconds = math.Sqrt(2 * slow * float64(message) / rate)
+	}
+	return time.Duration(seconds * float64(time.Second))
+}
+
+// free is who writes next: one with more to say, at once after the last answer, before one who begins.
+func (r *run) free() *contact {
+	select {
+	case c := <-r.next:
+		return c
+	default:
+	}
+	select {
+	case c := <-r.idle:
+		return c
+	default:
+		return nil
+	}
+}
+
+func (r *run) write(c *contact, due time.Time) {
 	n := c.taken + 1
 	value := map[string]any{
 		"contacts": []any{map[string]any{"profile": map[string]any{"name": "Load " + c.phone}, "wa_id": c.phone}},
 		"messages": []any{map[string]any{"from": c.phone, "id": id(r.Run, c.number, c.id, n), "timestamp": fmt.Sprint(time.Now().Unix()), "type": "text",
 			"text": map[string]any{"body": fmt.Sprintf("Message %d of a load test. رسالة رقم %d", n, n)}}},
 	}
-	if r.deliver(0, r.Numbers[c.number], value) {
+	r.waiting.Add(1)
+	if r.deliver(0, r.Numbers[c.number], value, due) {
 		r.mu.Lock()
 		c.taken = n
 		r.mu.Unlock()
-		r.idle <- c // until here this customer was busy: their next message can't overtake this one
+		// until here this customer was busy: their next message can't overtake this one
+		if c.more--; c.more >= 0 {
+			r.next <- c
+		} else {
+			c.more = inARow - 1
+			r.idle <- c
+		}
 	}
 }
 
-// deliver sends one delivery until it gets its 200, as Meta does (Meta waits longer between tries).
-func (r *run) deliver(kind int, number string, value map[string]any) bool {
+// deliver sends one delivery until it gets its 200, as Meta does (Meta waits longer between tries). The caller counted it as waiting.
+func (r *run) deliver(kind int, number string, value map[string]any, due time.Time) bool {
 	value["messaging_product"], value["metadata"] = "whatsapp", map[string]any{"display_phone_number": number, "phone_number_id": number}
 	body, _ := json.Marshal(map[string]any{"object": "whatsapp_business_account", "entry": []any{map[string]any{"id": "load", "changes": []any{map[string]any{"field": "messages", "value": value}}}}})
 	mac := hmac.New(sha256.New, r.secret)
 	mac.Write(body)
 	signature := "sha256=" + hex.EncodeToString(mac.Sum(nil))
-	r.waiting.Add(1)
 	for wait := 500 * time.Millisecond; ; wait = min(2*wait, 30*time.Second) {
 		select {
 		case <-r.ctx.Done():
@@ -213,24 +257,48 @@ func (r *run) deliver(kind int, number string, value map[string]any) bool {
 		case r.turns <- struct{}{}:
 		}
 		asked := time.Now()
+		if now := int64(len(r.turns)); now > r.busiest.Load() {
+			r.busiest.Store(now) // two at the same moment may lose one: near enough
+		}
 		status := r.call(body, signature)
 		<-r.turns
 		if r.ctx.Err() != nil {
 			return false // cut off by the end of the run, not by Trik
 		}
-		r.count(kind, asked, status)
+		r.count(kind, due, asked, status)
 		if status == http.StatusOK {
-			r.waiting.Add(-1)
+			if rand.N(100_000) < r.Again {
+				go r.repeat(body, signature)
+			} else {
+				r.waiting.Add(-1)
+			}
 			return true
 		}
 		if r.elapsed() > time.Duration(r.Seconds)*time.Second+giveUp {
 			return false
 		}
+		pause := wait/2 + rand.N(wait)
+		due = time.Now().Add(pause)
 		select {
 		case <-r.ctx.Done():
 			return false
-		case <-time.After(wait/2 + rand.N(wait)):
+		case <-time.After(pause):
 		}
+	}
+}
+
+// repeat sends a delivery again that already got its 200, seconds later: Meta promises "at least once", not "once".
+func (r *run) repeat(body []byte, signature string) {
+	defer r.waiting.Add(-1)
+	select {
+	case <-r.ctx.Done():
+		return
+	case <-time.After(time.Second + rand.N(4*time.Second)):
+	}
+	if r.call(body, signature) == http.StatusOK {
+		r.mu.Lock()
+		r.again++
+		r.mu.Unlock()
 	}
 }
 
@@ -272,8 +340,9 @@ func (r *run) elapsed() time.Duration {
 	return 0
 }
 
-func (r *run) count(kind int, asked time.Time, status int) {
-	took := time.Since(asked)
+// count adds a call to the second it began in; its time runs from when it was due, waiting on this side included.
+func (r *run) count(kind int, due, asked time.Time, status int) {
+	took := time.Since(due)
 	second := max(0, int(asked.Sub(time.Unix(0, r.began.Load())).Seconds()))
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -283,6 +352,7 @@ func (r *run) count(kind int, asked time.Time, status int) {
 	t := &r.seconds[kind][second]
 	t.tries++
 	t.answers[status]++
+	r.late.add(asked.Sub(due))
 	if status == http.StatusOK {
 		t.acked++
 		t.times.add(took)
@@ -322,6 +392,11 @@ func (r *run) graph(w http.ResponseWriter, req *http.Request) {
 		wamid = id(r.Run, "s", message.To, s.taken)
 		s.wamid, s.answered = wamid, fault == ""
 		r.perSec[[2]int{number, int(r.elapsed().Seconds())}]++
+	} else if fault == "refused" {
+		if r.sends[message.To] == nil {
+			r.sends[message.To] = &sent{number: number}
+		}
+		r.sends[message.To].refused = true
 	}
 	r.mu.Unlock()
 	if taken {
@@ -335,11 +410,16 @@ func (r *run) graph(w http.ResponseWriter, req *http.Request) {
 				receipts = [3]int{}
 			}
 		}
-		go r.receipts(req.PathValue("number"), message.To, wamid, after, receipts)
+		r.waiting.Add(3) // from now on: the run isn't over while a receipt is still to come
+		r.receipts(req.PathValue("number"), message.To, wamid, time.Now().Add(after), receipts)
 	}
 	time.Sleep(wait)
 	switch fault {
 	case "throttled":
+		if rand.N(2) == 0 {
+			answer(w, http.StatusBadRequest, 131056, "Pair rate limit hit")
+			return
+		}
 		w.Header().Set("Retry-After", "2")
 		answer(w, http.StatusTooManyRequests, 130429, "Rate limit hit")
 	case "refused":
@@ -375,14 +455,14 @@ func answer(w http.ResponseWriter, status, code int, message string) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"message": message, "code": code, "type": "OAuthException"}})
 }
 
-func (r *run) receipts(number, to, wamid string, after time.Duration, receipts [3]int) {
+func (r *run) receipts(number, to, wamid string, answer time.Time, receipts [3]int) {
 	for i, status := range []string{"sent", "delivered", "read"} {
-		at := after + time.Duration(receipts[i])*time.Millisecond
+		due := answer.Add(time.Duration(receipts[i]) * time.Millisecond)
 		go func() {
-			time.Sleep(at)
+			time.Sleep(time.Until(due))
 			receipt := map[string]any{"id": wamid, "status": status, "timestamp": fmt.Sprint(time.Now().Unix()), "recipient_id": to,
 				"pricing": map[string]any{"billable": true, "pricing_model": "PMP", "type": "regular", "category": "marketing"}}
-			if r.deliver(1, number, map[string]any{"statuses": []any{receipt}}) {
+			if r.deliver(1, number, map[string]any{"statuses": []any{receipt}}, due) {
 				r.mu.Lock()
 				if s := r.sends[to]; s.wamid == wamid {
 					s.receipts[i] = true
@@ -394,7 +474,8 @@ func (r *run) receipts(number, to, wamid string, after time.Duration, receipts [
 }
 
 // truth is what Trik's database must agree with, a line each: `c` a customer and how many of their messages got a 200;
-// `s` who got a campaign message, how often, its id, whether Trik was told, and which receipts got a 200.
+// `s` who was called for a campaign message, how often they got it, its id, whether Trik was told, which receipts got a 200, and
+// whether Meta refused it for good.
 func (r *run) truth(w io.Writer) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -405,7 +486,7 @@ func (r *run) truth(w io.Writer) {
 		}
 	}
 	for to, s := range r.sends {
-		fmt.Fprintf(w, "s %s %d %s %s %s%s%s\n", to, s.taken, s.wamid, flag[s.answered], flag[s.receipts[0]], flag[s.receipts[1]], flag[s.receipts[2]])
+		fmt.Fprintf(w, "s %s %d %s %s %s%s%s %s\n", to, s.taken, cmp.Or(s.wamid, "-"), flag[s.answered], flag[s.receipts[0]], flag[s.receipts[1]], flag[s.receipts[2]], flag[s.refused])
 	}
 }
 
@@ -422,7 +503,14 @@ type figures struct {
 func (r *run) state(without [][2]int) map[string]any {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	out := map[string]any{"elapsed": r.elapsed().Seconds(), "waiting": r.waiting.Load(), "overdue": r.overdue.Load(), "calls": r.calls, "early": r.early, "errors": r.errors, "faults": r.faults, "recipients": len(r.sends)}
+	if now, worked := time.Now(), cpuSeconds(); now.Sub(r.looked) > 2*time.Second { // since the last look
+		if !r.looked.IsZero() {
+			r.cpusMost = max(r.cpusMost, (worked-r.worked)/now.Sub(r.looked).Seconds())
+		}
+		r.looked, r.worked = now, worked
+	}
+	out := map[string]any{"elapsed": r.elapsed().Seconds(), "waiting": r.waiting.Load(), "overdue": r.overdue.Load(), "calls": r.calls, "early": r.early, "errors": r.errors, "faults": r.faults, "sent_again": r.again,
+		"late_p99_ms": r.late.at(.99), "calls_at_once": r.busiest.Load(), "calls_at_most": cap(r.turns), "cpus_most": r.cpusMost, "cpus": runtime.NumCPU()}
 	busiest, taken := 0, []int{}
 	for k, n := range r.perSec {
 		busiest = max(busiest, n)
@@ -451,6 +539,13 @@ func (r *run) state(without [][2]int) map[string]any {
 		out[name] = f
 	}
 	return out
+}
+
+// cpuSeconds is what this program worked so far.
+func cpuSeconds() float64 {
+	var u syscall.Rusage
+	_ = syscall.Getrusage(syscall.RUSAGE_SELF, &u)
+	return time.Duration(u.Utime.Nano() + u.Stime.Nano()).Seconds()
 }
 
 // histogram counts times in steps of 5%, from 0.1 ms up.
