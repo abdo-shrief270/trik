@@ -405,6 +405,71 @@ func TestLaravelAndTheDispatcherTogether(t *testing.T) {
 	c.CheckCounters()
 }
 
+// WhatsApp reports on messages while the answers to their sends are still on the way: Laravel applies those statuses before
+// the dispatcher has written one id. None may be lost, and none may count twice.
+func TestStatusesThatComeBeforeTheDispatcherWritesItsBatch(t *testing.T) {
+	laravel := dispatchtest.Need(t, "TEST_LARAVEL_URL")
+	w := newWorld(t)
+	answers := make(chan struct{})
+	w.provider.Decide = func(string, int) dispatchtest.Answer { return dispatchtest.Answer{Hold: answers} }
+	const sends, early = 60, 30
+	c := w.db.Campaign(sends, 100)
+	w.publish(c.Number, c.Plan(20)...)
+	w.start()
+	dispatchtest.Eventually(t, "messages are at the provider", func() bool { return w.provider.Calls() >= early })
+
+	tell := func(path string, statuses [][2]string) {
+		t.Helper()
+		body, _ := json.Marshal(statuses)
+		r, err := http.Post(laravel+path+"?"+url.Values{"workspace": {c.Workspace}, "number": {c.Number}}.Encode(), "application/json", bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Body.Close()
+		if said, _ := io.ReadAll(r.Body); r.StatusCode != http.StatusOK || string(said) != "{}" {
+			t.Fatalf("Laravel answered %d: %.2000s", r.StatusCode, said)
+		}
+	}
+	var statuses [][2]string
+	for _, phone := range c.Phones() {
+		if w.provider.To(phone) == 0 || len(statuses) == 3*early {
+			continue
+		}
+		id := "wamid." + phone + ".1"
+		statuses = append(statuses, [2]string{id, "delivered"}, [2]string{id, "delivered"}, [2]string{id, "sent"})
+		if len(statuses) <= early { // a third of them
+			statuses[len(statuses)-1][1] = "read"
+		}
+	}
+	tell("/statuses", statuses)
+	if n := c.Count("queued"); n != sends {
+		t.Fatalf("the statuses came too late: %d of %d are queued", n, sends)
+	}
+	close(answers)
+	dispatchtest.Eventually(t, "everything is sent", func() bool { return c.Count("queued") == 0 })
+
+	for _, when := range []string{"what came early", "and Meta says it all again"} {
+		if when != "what came early" {
+			tell("/statuses", statuses)
+		}
+		tell("/early", nil)
+		delivered, read, sent := c.Count("delivered"), c.Count("read"), c.Count("sent")
+		if read != early/3 || delivered != early-read || sent != sends-early {
+			t.Errorf("%s: %d sent, %d delivered, %d read", when, sent, delivered, read)
+		}
+		c.CheckCounters()
+		if n := w.db.Int("select delivered * 1000 + read from whatsapp_broadcast_stats where broadcast_id = $1", c.Broadcast); n != delivered*1000+read {
+			t.Errorf("%s: the counters say %d delivered, %d read", when, n/1000, n%1000)
+		}
+		if n := w.db.Int("select coalesce(sum(billable + free), 0)::int from message_costs_daily where workspace_id = $1", c.Workspace); n != early {
+			t.Errorf("%s: the cost meter has %d messages, %d were delivered", when, n, early)
+		}
+		if n := w.db.Int("select count(*) from whatsapp_early_statuses where workspace_id = $1", c.Workspace); n != 0 {
+			t.Errorf("%s: %d statuses are still kept", when, n)
+		}
+	}
+}
+
 func TestItNamesWhatIsMissingAndNoSecret(t *testing.T) {
 	cmd := exec.Command(os.Args[0])
 	cmd.Env = []string{"DISPATCHER_CHILD=1", "APP_KEY=not-a-key", "DATABASE_CONNS=1"}

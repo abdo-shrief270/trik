@@ -117,6 +117,8 @@ run, target, secret, seconds, customers, numbers, contacts, faults = sys.argv[1:
 json.dump({"run": run, "target": target, "secret": secret, "seconds": int(seconds), "customers_per_second": int(customers), "contacts": int(contacts), "numbers": json.load(open(numbers)),
            # Meta answers in 75 to 225 ms, one in a hundred five times as slowly; the receipts come 1, 2 and 4 seconds later
            "answer_ms": 150, "receipts_ms": [1000, 2000, 4000],
+           # one in twenty reports before its own answer is there
+           "early": 5000,
            # of 100,000: a throttle pauses the whole number for seconds, so there are few
            "faults": {"throttled": 5, "refused": 500, "busy": 200, "gateway": 50, "no_answer": 20} if faults == "yes" else {}}, sys.stdout)
 PY
@@ -142,7 +144,8 @@ while (($(date +%s) < limit)); do
 import json, sys
 s, last = json.load(sys.stdin), [json.loads(l) for l in open(sys.argv[1])][-8:]
 l = next((x for x in reversed(last) if "waiting" in x and "drain" in x), None)
-now = lambda series: sum(series[-6:-1]) // 5 if len(series) > 6 else 0
+second = int(s["elapsed"])
+now = lambda series: sum(series[max(0, second - 6):max(0, second - 1)]) // 5
 waiting = sum(l["waiting"].values()) if l else -1
 drain = sum(l["drain"].values()) if l else -1
 over = s["elapsed"] > int(sys.argv[2]) + 6 and s["waiting"] == 0 and s["overdue"] == 0 and l and waiting + drain + l.get("queued", 0) == 0
@@ -169,9 +172,10 @@ PY
 )
 ask "/state?without=$quiet" > "$results/state.json"
 ask /truth > "$results/truth.gz"
+early_jobs=$(compose logs --no-log-prefix worker 2> /dev/null | grep -c 'ApplyEarlyStatuses.*DONE' || true)
 disk="Redpanda $(compose exec -T redpanda du -sm /var/lib/redpanda/data | cut -f1) MB, PostgreSQL $(compose exec -T postgres du -sm /var/lib/postgresql | cut -f1) MB"
-python3 -c 'import json, sys; json.dump({"started": float(sys.argv[1]), "drained": float(sys.argv[2]), "machine": sys.argv[3], "disk": sys.argv[4]}, sys.stdout)' \
-  "$started" "$drained" "$cores CPUs, $memory GB, $WORKER_REPLICAS workers" "$disk" > "$results/times.json"
+python3 -c 'import json, sys; json.dump({"started": float(sys.argv[1]), "drained": float(sys.argv[2]), "machine": sys.argv[3], "disk": sys.argv[4], "early_jobs": sys.argv[5]}, sys.stdout)' \
+  "$started" "$drained" "$cores CPUs, $memory GB, $WORKER_REPLICAS workers" "$disk" "$early_jobs" > "$results/times.json"
 code=0
 (cd "$live" && python3 "$OLDPWD/tests/load/peak/check.py" "$results") | tee "$results/result.md" || code=$?
 say "the table is in $results/result.md"

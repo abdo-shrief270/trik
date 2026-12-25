@@ -47,6 +47,7 @@ type plan struct {
 
 	AnswerMs   int       `json:"answer_ms"`   // the Graph API's usual answer time
 	ReceiptsMs [3]int    `json:"receipts_ms"` // sent, delivered, read: after the answer
+	Early      int       `json:"early"`       // of 100,000 sends: the receipts start before the answer
 	Faults     faultRate `json:"faults"`
 }
 
@@ -92,6 +93,7 @@ type run struct {
 	index   map[string]int
 	perSec  map[[2]int]int // number, second: messages taken
 	calls   int
+	early   int
 	faults  map[string]int
 	seconds [2][]tally // customers' messages, receipts
 }
@@ -280,7 +282,17 @@ func (r *run) graph(w http.ResponseWriter, req *http.Request) {
 	}
 	r.mu.Unlock()
 	if taken {
-		go r.receipts(req.PathValue("number"), message.To, wamid, wait)
+		after, receipts := wait, r.ReceiptsMs
+		if rand.N(100_000) < r.Early { // the receipts take another road than the answer: "sent" is there before it, for one in three all of them
+			r.mu.Lock()
+			r.early++
+			r.mu.Unlock()
+			after, receipts[0] = wait/3, 0
+			if rand.N(3) == 0 {
+				receipts = [3]int{}
+			}
+		}
+		go r.receipts(req.PathValue("number"), message.To, wamid, after, receipts)
 	}
 	time.Sleep(wait)
 	switch fault {
@@ -320,12 +332,14 @@ func answer(w http.ResponseWriter, status, code int, message string) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"message": message, "code": code, "type": "OAuthException"}})
 }
 
-func (r *run) receipts(number, to, wamid string, after time.Duration) {
+func (r *run) receipts(number, to, wamid string, after time.Duration, receipts [3]int) {
 	for i, status := range []string{"sent", "delivered", "read"} {
-		at := after + time.Duration(r.ReceiptsMs[i])*time.Millisecond
+		at := after + time.Duration(receipts[i])*time.Millisecond
 		go func() {
 			time.Sleep(at)
-			if r.deliver(1, number, map[string]any{"statuses": []any{map[string]any{"id": wamid, "status": status, "timestamp": fmt.Sprint(time.Now().Unix()), "recipient_id": to}}}) {
+			receipt := map[string]any{"id": wamid, "status": status, "timestamp": fmt.Sprint(time.Now().Unix()), "recipient_id": to,
+				"pricing": map[string]any{"billable": true, "pricing_model": "PMP", "type": "regular", "category": "marketing"}}
+			if r.deliver(1, number, map[string]any{"statuses": []any{receipt}}) {
 				r.mu.Lock()
 				if s := r.sends[to]; s.wamid == wamid {
 					s.receipts[i] = true
@@ -365,7 +379,7 @@ type figures struct {
 func (r *run) state(without [][2]int) map[string]any {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	out := map[string]any{"elapsed": r.elapsed().Seconds(), "waiting": r.waiting.Load(), "overdue": r.overdue.Load(), "calls": r.calls, "faults": r.faults, "recipients": len(r.sends)}
+	out := map[string]any{"elapsed": r.elapsed().Seconds(), "waiting": r.waiting.Load(), "overdue": r.overdue.Load(), "calls": r.calls, "early": r.early, "faults": r.faults, "recipients": len(r.sends)}
 	busiest, taken := 0, []int{}
 	for k, n := range r.perSec {
 		busiest = max(busiest, n)

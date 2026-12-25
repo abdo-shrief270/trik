@@ -20,7 +20,7 @@ import (
 
 const testSecret = "load-test-secret-of-this-test"
 
-// trik is an intake that refuses every third call and remembers what it took.
+// trik is an intake that refuses every third call at first and remembers what it took.
 type trik struct {
 	sync.Mutex
 	calls    int
@@ -39,7 +39,7 @@ func (s *trik) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	if s.calls%3 == 0 {
+	if s.calls%3 == 0 && s.calls < 100 { // then it is well again: a test that waits longer and longer proves nothing more
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
@@ -85,7 +85,7 @@ func TestItTellsTheTruthAboutWhatItDid(t *testing.T) {
 	if code, _ := ask("POST", "/start", "wrong", nil); code != http.StatusForbidden {
 		t.Fatalf("a stranger got %d", code)
 	}
-	p := plan{Run: "t", Target: "trik.chat:443", Secret: testSecret, Numbers: []string{"100", "200"}, Seconds: 2, CustomersPerSecond: 60, Contacts: 20, AnswerMs: 10, ReceiptsMs: [3]int{1, 2, 3}}
+	p := plan{Run: "t", Target: "trik.chat:443", Secret: testSecret, Numbers: []string{"100", "200"}, Seconds: 2, CustomersPerSecond: 60, Contacts: 20, AnswerMs: 10, ReceiptsMs: [3]int{1, 2, 3}, Early: 100_000}
 	if code, _ := ask("POST", "/plan", m.token, p); code != http.StatusBadRequest {
 		t.Fatalf("a plan against a real name got %d", code)
 	}

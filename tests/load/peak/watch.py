@@ -55,10 +55,16 @@ def look(line):
     rows = out(*compose, "exec", "-T", "postgres", "psql", "-U", "postgres", "-d", "trik", "-XAtc",
                "select (select count(*) from (select 1 from whatsapp_webhook_events where processed_at is null and not only_statuses limit 200000) x),"
                " (select count(*) from (select 1 from whatsapp_webhook_events where processed_at is null and only_statuses limit 200000) x),"
-               " (select sum(queued) from whatsapp_broadcast_stats)").strip()
+               " (select sum(queued) from whatsapp_broadcast_stats),"
+               # statuses that came before their message's id: those that have it by now and wait to be applied, all that are kept, the
+               # table's size, and how many were ever kept (PostgreSQL forgets that count in a crash: added up below)
+               " (select count(*) from whatsapp_early_statuses e where exists (select 1 from whatsapp_broadcast_sends s where s.number_id = e.number_id and s.provider_message_id = e.provider_message_id)),"
+               " (select count(*) from whatsapp_early_statuses), pg_total_relation_size('whatsapp_early_statuses'),"
+               " (select n_tup_ins from pg_stat_user_tables where relname = 'whatsapp_early_statuses')").strip()
     if rows:
-        messages, statuses, queued = (int(float(x or 0)) for x in rows.split("|"))
-        line["drain"] = {"messages": messages, "statuses": statuses}
+        messages, statuses, queued, early, kept, size_, ever = (int(float(x or 0)) for x in rows.split("|"))
+        line["drain"] = {"messages": messages, "statuses": statuses, "early statuses": early}
+        line["early"] = {"kept": kept, "bytes": size_, "ever": ever}
         line["queued"] = queued
 
 

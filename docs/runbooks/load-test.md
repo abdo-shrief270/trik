@@ -78,7 +78,7 @@ runner that also plays WhatsApp. A longer one: **Actions › Load › Run workfl
 ## How it works
 
 `services/loadtest` plays Meta: customers who write their next message only when the last one got its 200 (so the right order is known), the Graph API (75 to 225 ms, one in a hundred much slower; some
-refusals, throttles, 502s and calls without an answer), and three receipts for each message it took. A delivery without a 200 is sent again, sooner than Meta would. `trik.sh` runs production's `compose.yml`, the settings
-Ansible writes, `go-services.sh` and Laravel's own code. `watch.py` looks every 5 seconds and kills; `check.py` compares what Meta remembers with the database, row by row.
+refusals, throttles, 502s and calls without an answer), and three receipts for each message it took, for one in twenty before the call itself is answered. A delivery without a 200 is sent again, sooner than Meta would. `trik.sh` runs production's `compose.yml`, the settings
+Ansible writes, `go-services.sh` and Laravel's own code. `watch.py` looks every 5 seconds and kills; `check.py` compares what Meta remembers with the database, row by row, with the campaigns' counters and the cost meter.
 
 What it leaves out: Cloudflare, media, the browsers of the sellers' teams, automations, and a second server for the database.

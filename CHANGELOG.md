@@ -33,6 +33,9 @@ Nothing here is live until it is released. What is under "Fixed", but for its la
 - Five of Trik HQ's database functions could be called by any database role. Only the app's role can now.
 
 ### Fixed
+- **A status that WhatsApp sends before Trik has stored its message's id is no longer lost.** The ticks in the chat, a campaign's counters and the cost meter stayed too
+  low then. It can happen today, and more with the Go dispatcher, which stores ids in batches. It is kept for some minutes and applied as soon as the id is there. One new small table
+  (`whatsapp_early_statuses`), safe while the release before serves.
 - **Messages keep their order.** With two workers, a customer's later messages could be stored and answered before the earlier ones, "confirm" then "cancel"
   could be applied the wrong way round, and a second reply could leave before the first. Now a number's messages are taken in one batch at a time, what a
   customer's messages set off runs in their order, and replies to a customer leave in the order they were written, retries included. A message that

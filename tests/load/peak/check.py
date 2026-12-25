@@ -58,7 +58,8 @@ check("Each customer's messages are in the order they were written", disordered,
 twice = sum(1 for taken, *_ in got.values() if taken > 1)
 check("Nobody got a campaign message twice", twice, f"{len(got):,} people got one")
 status, wrong, unread, unknown, open_ = collections.Counter(), 0, 0, 0, 0
-for phone, state_, wamid, code in rows("select contact_phone, status, provider_message_id, error->>'code' from whatsapp_broadcast_sends s join workspaces w on w.id = s.workspace_id"
+delivered = collections.Counter()  # by campaign: the messages whose "delivered" or "read" got a 200, as Meta remembers it
+for phone, state_, wamid, code, campaign in rows("select contact_phone, status, provider_message_id, error->>'code', broadcast_id from whatsapp_broadcast_sends s join workspaces w on w.id = s.workspace_id"
                                        f" where w.name like 'Load test {run} %'"):
     taken, known, answered, receipts = got.pop(phone, (0, "", False, "000"))
     status[state_] += 1
@@ -70,10 +71,24 @@ for phone, state_, wamid, code in rows("select contact_phone, status, provider_m
     else:
         wrong += taken == 0 or wamid != known
         unread += receipts == "111" and state_ != "read"
+        delivered[campaign] += "1" in receipts[1:]
 if status:
     check("Every campaign message has an outcome", open_, ", ".join(f"{n:,} {s}" for s, n in status.most_common()))
     check("Trik's outcome is what happened", wrong + len(got), f"{unknown:,} are marked \"may have arrived\" and are not sent again")
     check("Every receipt that got a 200 is applied", unread, f"{state['receipts']['acked']:,} receipts")
+
+    # the counters a seller sees, and what they are told it costs: made by other statements than the messages' own state
+    names = ("queued", "sent", "delivered", "read", "failed", "cancelled")
+    counted = {c: tuple(map(int, n)) for c, *n in rows(f"select broadcast_id, {', '.join(f'{chr(34)}{n}{chr(34)}' for n in names)} from whatsapp_broadcast_stats t join workspaces w on w.id = t.workspace_id where w.name like 'Load test {run} %'")}
+    real = {c: tuple(map(int, n)) for c, *n in rows("select broadcast_id, " + ", ".join(f"count(*) filter (where status = '{n}')" for n in names) +
+                                                    f" from whatsapp_broadcast_sends s join workspaces w on w.id = s.workspace_id where w.name like 'Load test {run} %' group by 1")}
+    check("Each campaign's counters are its messages'", sum(counted.get(c) != n for c, n in real.items()), f"{len(real)} campaigns")
+    meter = {c: (int(n), int(cost)) for c, n, cost in rows("select broadcast_id, billable + free, cost_micros - billable::bigint * (select rate_micros from message_costs_rates where market = 'egypt' and category = 'marketing'"
+             f" and effective_from <= current_date order by effective_from desc limit 1) from message_costs_broadcasts b join workspaces w on w.id = b.workspace_id where w.name like 'Load test {run} %'")}
+    off = sum(meter.get(c, (0, 0)) != (n, 0) for c, n in delivered.items())
+    check("The cost meter counts each delivered message once", off, f"{sum(n for n, _ in meter.values()):,} counted, {sum(delivered.values()):,} delivered")
+    left = int(next(rows("select count(*) from whatsapp_early_statuses e where exists (select 1 from whatsapp_broadcast_sends s where s.number_id = e.number_id and s.provider_message_id = e.provider_message_id)"))[0])
+    check("No receipt that came before its message's id is left waiting", left, f"{state['early']:,} messages reported before their own answer")
 
 # ---- the deliveries themselves, and how long they took from the 200 to the inbox
 waits = {}
@@ -119,7 +134,12 @@ steps = [window[i * (len(window) - 1) // 7] for i in range(8)] if len(window) >=
 thousands = lambda n: f"{n:,}" + ("+" if n >= 200_000 else "")
 table(["Waiting, over the run"] + [f"{l['at'] - began:.0f} s" for l in steps],
       [(f"Redpanda: {lane}", *(f"{l['waiting'][lane]:,}" if "waiting" in l else "–" for l in steps)) for lane in ("messages", "statuses", "campaigns")]
-      + [(f"PostgreSQL: {lane}", *(thousands(l["drain"][lane]) if "drain" in l else "–" for l in steps)) for lane in ("messages", "statuses")])
+      + [(f"PostgreSQL: {lane}", *(thousands(l["drain"][lane]) if "drain" in l else "–" for l in steps)) for lane in ("messages", "statuses", "early statuses")])
+kept = [l["early"] for l in look if "early" in l]
+if kept and state["early"]:
+    ever = sum(max(0, b["ever"] - a["ever"]) if b["ever"] >= a["ever"] else b["ever"] for a, b in zip([{"ever": 0}] + kept, kept))
+    print(f"Receipts that came before their message's id: {ever:,} kept for a moment, at most {max(k['kept'] for k in kept):,} at once, the table at most {max(k['bytes'] for k in kept) / 1e6:.1f} MB;"
+          f" {times['early_jobs']} runs of ApplyEarlyStatuses. At the end {kept[-1]['kept']:,} are left, of messages whose id Trik never got.\n")
 services = collections.defaultdict(list)
 for l in window:
     for name, x in l["services"].items():
