@@ -123,7 +123,8 @@ these runs, also with each service, Redpanda and PostgreSQL killed on the way, n
 
 All four CPUs were busy in each of them, so the 50 ms and the first step (3,000 deliveries a second) need a bigger machine. What it says about where the work is:
 
-- **PostgreSQL and Laravel's drain take most of the CPU** (1.1 to 1.6 and 1.1 to 2.1 CPUs), the edge 0.4 to 0.7, the four new parts together about half of one. The drain is the limit, as expected.
+- **PostgreSQL takes the most** (1.1 to 1.6 CPUs), then the three workers together and the edge (0.4 to 0.7 each); the intake, Redpanda, the writer and the dispatcher need about half a CPU together.
+  Redpanda is nearly empty all the time and the rows wait in PostgreSQL: the drain is the limit, as expected.
 - **With the CPUs full, customers' messages wait longer than receipts,** although they have their own lane: a number's messages are taken in order, one batch at a time, receipts by every worker. Look
   at it with the first step's table before deciding on a Go service that applies statuses.
 - **Campaigns slow down when deliveries pile up:** Laravel plans them on the same workers. They finished 80 to 130 seconds late.
