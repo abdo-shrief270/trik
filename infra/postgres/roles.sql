@@ -13,6 +13,9 @@
 --               grant to it. An existing server: docs/runbooks/database-roles.md.
 
 \set ON_ERROR_STOP on
+-- the passwords below don't get into the server's log either, also when a statement fails
+set log_min_duration_statement = -1;
+set log_min_error_statement = panic;
 
 create role trik_owner login password :'owner_password' nosuperuser nocreatedb nocreaterole nobypassrls;
 create role trik_app nologin nosuperuser nobypassrls;

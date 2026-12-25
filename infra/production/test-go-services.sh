@@ -79,9 +79,12 @@ without="api centrifugo edge lab-worker postgres redis-cache redis-queue schedul
 [[ "$(sql "select rolcanlogin from pg_roles where rolname = 'trik_ingest'")" == f ]] || die "trik_ingest can log in"
 # a new database's log never holds what a query was given: customers' numbers and messages (roles.sql)
 (cd "$live" && docker compose exec -T postgres psql -X -q -U postgres -d trik) <<< "set log_min_duration_statement = 0; select \$1::text \\bind 'value-of-a-customer' \\g /dev/null"
+(cd "$live" && docker compose exec -T postgres psql -X -q -U postgres -d trik) <<< "create temp table once (phone text primary key); insert into once values (\$1) \\bind 'value-of-a-customer' \\g
+insert into once values (\$1) \\bind 'value-of-a-customer' \\g" 2> /dev/null
 sleep 1
 (cd "$live" && docker compose logs --no-log-prefix postgres) > "$work/postgres.log" 2>&1
 grep -q 'select \$1::text' "$work/postgres.log" || die "the test's statement isn't in PostgreSQL's log"
+grep -q 'duplicate key value violates unique constraint "once_pkey"' "$work/postgres.log" || die "the test's error isn't in PostgreSQL's log"
 ! grep -q 'value-of-a-customer' "$work/postgres.log" || die "PostgreSQL's log holds what a query was given"
 
 new_number() { number=$(printf '9%05d%05d' $RANDOM $RANDOM); }

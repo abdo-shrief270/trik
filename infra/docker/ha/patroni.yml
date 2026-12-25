@@ -49,6 +49,9 @@ bootstrap:
         max_replication_slots: 10
         max_connections: 300
         timezone: UTC
+        # no values of a query in any node's log (infra/postgres/roles.sql): here, because `alter system` stays on one node
+        log_parameter_max_length: 0
+        log_error_verbosity: terse
   initdb:
     - encoding: UTF8
     - data-checksums
