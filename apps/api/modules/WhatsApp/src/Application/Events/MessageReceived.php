@@ -15,4 +15,10 @@ final readonly class MessageReceived
         public string $messageId,
         public InboundMessage $message,
     ) {}
+
+    /** When the customer wrote it, by WhatsApp's clock (never ahead of ours: an absurd time must not outrank every later answer); null when it didn't say. */
+    public function writtenAt(): ?int
+    {
+        return $this->message->timestamp > 0 ? min($this->message->timestamp, now()->getTimestamp()) : null;
+    }
 }

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Queue\Turns;
 use App\Support\Realtime\Realtime;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -10,6 +11,7 @@ use Modules\Confirmation\Domain\ReplyAction;
 use Modules\Orders\Application\RecordOrder;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\DeliveryKind;
+use Modules\WhatsApp\Application\Events\MessageReceived;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Jobs\ProcessWebhookEvents;
@@ -97,6 +99,29 @@ describe('the drain', function (): void {
             expect($late->fresh()->processed_at)->not->toBeNull();
         });
         expect(array_slice(threadOf($inbox), -2))->toBe(['first', 'second']);
+    });
+
+    it('sets off the first message\'s work before it takes the second one, also when a delivery of the batch fails', function (): void {
+        $inbox = inboxWithConversation();
+        $seen = [];
+        Event::listen(MessagesLogged::class, function (MessagesLogged $e) use (&$seen): void {
+            $text = $e->messages[0]->preview;
+            throw_if(in_array('bad', array_map(fn ($m) => $m->preview, $e->messages), true), RuntimeException::class, 'not this one');
+            DB::afterCommit(function () use (&$seen, $text): void {
+                $seen[] = "stored {$text}";
+            });
+        });
+        Event::listen(MessageReceived::class, function (MessageReceived $e) use (&$seen): void {
+            $seen[] = "told {$e->message->text}";
+        });
+        inWs($inbox['workspace'], function () use ($inbox): void {
+            foreach (['1', 'bad', '2'] as $text) {
+                storeUnprocessed($inbox['number'], writtenAt($inbox['number']->external_id, time(), $text));
+            }
+            ProcessWebhookEvents::dispatchSync($inbox['workspace']);
+            expect(WebhookEvent::query()->whereNull('processed_at')->sole()->attempts)->toBe(1);
+        });
+        expect($seen)->toBe(['stored 1', 'told 1', 'stored 2', 'told 2']);
     });
 
     it('knows deliveries that hold only statuses', function (array $payload, bool $only): void {
@@ -223,6 +248,14 @@ describe('what a message sets off', function (): void {
         deliver($this->number, writtenAt('PNID-1', $t + 20, 'تأكيد', button: ReplyAction::Confirm->payload($this->run)));
         expect(($this->orderStatus)())->toBe('confirmed');
     });
+
+    it('does not let a time in the far future outrank every later answer', function (): void {
+        deliver($this->number, writtenAt('PNID-1', 4_000_000_000, 'تعديل', button: ReplyAction::Change->payload($this->run)));
+        expect(($this->orderStatus)())->not->toBe('confirmed');
+        $this->travel(5)->seconds();
+        deliver($this->number, writtenAt('PNID-1', now()->getTimestamp(), 'تأكيد', button: ReplyAction::Confirm->payload($this->run)));
+        expect(($this->orderStatus)())->toBe('confirmed');
+    });
 });
 
 describe('replies', function (): void {
@@ -261,25 +294,54 @@ describe('replies', function (): void {
     });
 
     it('never leave after a later one: one that keeps failing is marked failed after its hold, and the next goes', function (): void {
-        foreach (range(1, 4) as $_) {
+        foreach (range(1, 6) as $_) {
             app(FakeWhatsApp::class)->failNext(new ProviderRequestFailed('bad gateway', true, 502));
         }
         $one = ($this->reply)('1');
         $two = ($this->reply)('2');
-        foreach ([0, 11, 31, 121] as $wait) { // its four tries, in under three minutes
+        foreach ([0, 11, 31, 61, 121, 301] as $wait) { // its six tries, in under ten minutes
             $this->travel($wait)->seconds();
             queueWork();
         }
         expect(($this->sent)())->toBe([])->and(($this->message)($two)->status->value)->toBe('queued');
 
-        $this->travel(20)->seconds();
+        $this->travel(90)->seconds();
         queueWork();
         expect(($this->sent)())->toBe(['2'])
             ->and(($this->message)($one)->status->value)->toBe('failed')
             ->and(($this->message)($one)->error['code'])->toBe('send-overtaken');
 
-        $this->travel(600)->seconds(); // its own next try finds that and sends nothing
+        $this->travel(901)->seconds(); // its own next try finds that and sends nothing
         queueWork();
+        expect(($this->sent)())->toBe(['2']);
+    });
+
+    it('all arrive, in order, when WhatsApp is down for some minutes', function (): void {
+        foreach (range(1, 5) as $_) {
+            app(FakeWhatsApp::class)->failNext(new ProviderRequestFailed('Could not reach meta_cloud', true));
+        }
+        ($this->reply)('order confirmation');
+        ($this->reply)('2');
+        foreach ([0, 15, 35, 70, 135, 310] as $wait) { // each call takes its time, too
+            $this->travel($wait)->seconds();
+            queueWork();
+        }
+        expect(($this->sent)())->toBe(['order confirmation', '2']);
+    });
+
+    it('do not wait for ten minutes when the first one\'s worker was killed', function (): void {
+        $one = ($this->reply)('1');
+        ($this->reply)('2');
+        $killed = queueTake();
+        expect(app(Turns::class)->enter($killed, app(Turns::class)->of($killed)))->toBeTrue(); // running, and never heard of again
+        queueWork();
+        $this->travel(70)->seconds();
+        queueWork();
+        expect(($this->sent)())->toBe([]);
+        $this->travel(8)->seconds();
+        queueWork();
+        expect(($this->sent)())->toBe(['2'])->and(($this->message)($one)->error['code'])->toBe('send-overtaken');
+        queueRun($killed); // it comes back in an hour
         expect(($this->sent)())->toBe(['2']);
     });
 
@@ -309,7 +371,7 @@ describe('replies', function (): void {
             app(FakeWhatsApp::class)->failNext(new ProviderRequestFailed('bad gateway', true, 502));
         }
         ($this->reply)('1');
-        foreach ([0, 11, 31, 121, 601] as $wait) {
+        foreach ([0, 11, 31, 61, 121] as $wait) {
             $this->travel($wait)->seconds();
             queueWork();
         }

@@ -102,7 +102,7 @@ final class Listeners
         $parsed = ReplyAction::parse($event->message->replyId);
 
         if ($parsed !== null) {
-            HandleReply::dispatch($parsed[1], $parsed[0], $event->message->from, $event->messageId, $event->message->timestamp > 0 ? $event->message->timestamp : null);
+            HandleReply::dispatch($parsed[1], $parsed[0], $event->message->from, $event->messageId, $event->writtenAt());
 
             return;
         }

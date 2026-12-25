@@ -73,7 +73,7 @@ final class CouriersServiceProvider extends ModuleServiceProvider
             }
             $rescue = RescueAnswer::parse($event->message->replyId);
             if ($rescue !== null) {
-                HandleRescueReply::dispatch($rescue[1], $rescue[0], $event->message->from, $event->messageId, $event->message->timestamp > 0 ? $event->message->timestamp : null);
+                HandleRescueReply::dispatch($rescue[1], $rescue[0], $event->message->from, $event->messageId, $event->writtenAt());
             }
         });
         // the corrected address after a failed attempt (#196): in the batch's transaction (documented in MessagesLogged),

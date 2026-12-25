@@ -137,7 +137,8 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
             } catch (Throwable $e) {
                 report($e);
                 $processor->settle();
-                [$claimed, $published] = $this->oneByOne($processor, $numberId);
+                $published = [];
+                $claimed = $this->oneByOne($processor, $publisher, $numberId);
             }
 
             foreach ($published as $event) {
@@ -151,17 +152,16 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
     }
 
     /**
-     * Fallback when a batch fails: isolate the bad delivery so the others still go through.
-     *
-     * @return array{0: int, 1: list<object>}
+     * Fallback when a batch fails: isolate the bad delivery so the others still go through. Each one's events are
+     * published before the next is taken: what a customer's second message sets off never comes before the first one's.
      */
-    private function oneByOne(WebhookBatchProcessor $processor, ?string $numberId): array
+    private function oneByOne(WebhookBatchProcessor $processor, EventPublisher $publisher, ?string $numberId): int
     {
-        $published = [];
         $count = 0;
 
         foreach (range(1, self::BATCH) as $_) {
             $failed = null;
+            $published = [];
 
             $done = DB::transaction(function () use ($processor, $numberId, &$published, &$failed): bool {
                 $events = $this->claim(1, $numberId);
@@ -172,7 +172,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
 
                 try {
                     // twice at once: what a passing fault stopped (a deadlock) keeps its place before the next delivery
-                    array_push($published, ...rescue(fn (): array => $this->apply($processor, $events), fn (): array => $this->apply($processor, $events), report: false));
+                    $published = rescue(fn (): array => $this->apply($processor, $events), fn (): array => $this->apply($processor, $events), report: false);
                 } catch (Throwable $e) {
                     $failed = $e;
                     $this->failed[] = $events[0]->id;
@@ -191,12 +191,17 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
 
             $count++;
 
+            foreach ($published as $event) {
+                $publisher->publish($event);
+            }
+            $processor->settle();
+
             if ($failed !== null) {
                 report($failed);
             }
         }
 
-        return [$count, $published];
+        return $count;
     }
 
     /**
@@ -215,7 +220,8 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
 
     /**
      * What waits in this workspace: the numbers with deliveries to apply in order (one probe per number of
-     * whatsapp_webhook_events_ordered_idx), then null when there are statuses.
+     * whatsapp_webhook_events_ordered_idx: the oldest one, where an `exists` read the whole backlog), then null when there
+     * are statuses.
      *
      * @return list<string|null>
      */
@@ -223,10 +229,11 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
     {
         $failed = '{'.implode(',', $this->failed).'}';
         $rows = DB::select(<<<'SQL'
-            select n.id from whatsapp_numbers n where exists (
+            select n.id from whatsapp_numbers n cross join lateral (
                 select 1 from whatsapp_webhook_events e
                 where e.number_id = n.id and e.processed_at is null and not e.only_statuses and e.attempts < ? and e.id <> all(?::uuid[])
-            )
+                order by e.created_at, e.id limit 1
+            ) w
             union all
             select null where exists (
                 select 1 from whatsapp_webhook_events e
