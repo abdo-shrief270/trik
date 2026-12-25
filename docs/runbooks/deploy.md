@@ -367,7 +367,7 @@ docker compose exec postgres psql -U postgres trik
 - The API and workers log in as `trik_api` and work as `trik_app` (row-level security). Only `migrate` and
   `scheduler` get the owner password. The superuser is for administration only.
 - The edge replaces `X-Forwarded-For` with the visitor's IP from Cloudflare, so per-IP limits can't be
-  dodged with a forged header; the API trusts only the edge (`TRUSTED_PROXIES=172.30.0.10`).
+  dodged with a forged header; the API trusts only the edge (`TRUSTED_PROXIES`, the same address as the edge's `EDGE_ADDRESS`).
 - Secrets live in the Ansible vault and on the server (`.env`, `app.env`, `certs/`, all `0600`), never in Git.
 
 ## Before public sign-up
