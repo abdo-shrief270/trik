@@ -20,7 +20,7 @@ use Modules\Orders\Domain\OrderStatus;
 /**
  * Wires the triggers (all events arrive inside their workspace). On the webhook path (CustomersWrote, after the batch
  * commits) the work is the feature check and the cached index (no query on a hit, one on a miss), keywords matched in
- * memory; one job per batch only when something matched.
+ * memory; one job per customer whose message matched, in their line (Queue\Turn): their messages are answered in order.
  */
 final class Listeners
 {
@@ -29,16 +29,16 @@ final class Listeners
         if (! Features::enabled('automations', $event->workspaceId)) {
             return;
         }
-        $items = [];
-        foreach ($event->conversations as $wrote) {
-            $matches = InboundMatches::for($event->workspaceId, $wrote->text, $wrote->opened, $wrote->replyId);
-            if ($matches !== []) {
-                $items[] = ['contact_id' => $wrote->contactId, 'conversation_id' => $wrote->conversationId, 'number_id' => $wrote->numberId,
-                    'message_id' => $wrote->messageId, 'reply_id' => $wrote->replyId, 'matches' => $matches];
-            }
+        $index = InboundMatches::index($event->workspaceId); // once for the batch
+        if ($index === []) {
+            return;
         }
-        if ($items !== []) {
-            HandleInbound::dispatch($items);
+        foreach ($event->conversations as $wrote) {
+            $matches = InboundMatches::for($event->workspaceId, $wrote->text, $wrote->opened, $wrote->replyId, $index);
+            if ($matches !== []) {
+                HandleInbound::dispatch([['contact_id' => $wrote->contactId, 'conversation_id' => $wrote->conversationId, 'number_id' => $wrote->numberId,
+                    'message_id' => $wrote->messageId, 'reply_id' => $wrote->replyId, 'matches' => $matches]], $wrote->phone);
+            }
         }
     }
 

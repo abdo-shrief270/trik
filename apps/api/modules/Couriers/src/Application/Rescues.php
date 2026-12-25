@@ -10,6 +10,7 @@ use App\Support\Http\Problem;
 use App\Support\Realtime\Realtime;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -197,10 +198,11 @@ final class Rescues
     }
 
     /** The customer tapped a rescue button. Only the order's own customer counts. */
-    public function answer(string $rescueId, string $choice, string $fromPhone): void
+    public function answer(string $rescueId, string $choice, string $fromPhone, ?int $sentAt = null): void
     {
         $chosen = null;
-        DB::transaction(function () use ($rescueId, $choice, $fromPhone, &$chosen): void {
+        $at = $sentAt === null ? now() : Carbon::createFromTimestamp($sentAt); // when the customer pressed it
+        DB::transaction(function () use ($rescueId, $choice, $fromPhone, $sentAt, $at, &$chosen): void {
             /** @var Rescue|null $rescue */
             $rescue = Rescue::query()->lockForUpdate()->find($rescueId);
             if ($rescue === null || ! in_array($rescue->status, [RescueStatus::Sent, RescueStatus::AwaitingAddress], true)) {
@@ -210,6 +212,11 @@ final class Rescues
                 Log::warning('delivery rescue answer from a different number ignored', ['rescue' => $rescueId]);
 
                 return;
+            }
+            if ($sentAt !== null && $rescue->answered_at !== null && $sentAt < $rescue->answered_at->getTimestamp()) {
+                Log::info('delivery rescue answer older than the last one ignored', ['rescue' => $rescueId]);
+
+                return; // WhatsApp delivered it late: it must not undo what they answered after it
             }
             $order = $this->orders->find($rescue->order_id);
             if ($order === null) {
@@ -228,7 +235,7 @@ final class Rescues
                 return;
             }
             if ($choice === 'addr') {
-                $rescue->fill(['status' => RescueStatus::AwaitingAddress, 'answer' => 'address', 'answered_at' => now(),
+                $rescue->fill(['status' => RescueStatus::AwaitingAddress, 'answer' => 'address', 'answered_at' => $at,
                     'expires_at' => now()->addHours(self::answerHours())])->save();
                 self::awaitingChanged($rescue->workspace_id);
                 $prompt = $this->reply($rescue, $order, new TextMessage(trans('couriers::rescue.ask_address', ['number' => $order->number], $language)));
@@ -240,7 +247,7 @@ final class Rescues
             if (! $day instanceof CarbonImmutable || $day->startOfDay()->lte($today) || $day->startOfDay()->gt($today->addDays(5))) {
                 return; // an old or forged day
             }
-            $rescue->fill(['answer' => 'date', 'chosen_date' => $day->toDateString(), 'answered_at' => now()])->save();
+            $rescue->fill(['answer' => 'date', 'chosen_date' => $day->toDateString(), 'answered_at' => $at])->save();
             $chosen = [$rescue, $order, $day->startOfDay(), $language];
         });
         if ($chosen === null) {
@@ -281,7 +288,7 @@ final class Rescues
         foreach ($inbound as $m) {
             $rescueId = $waiting[$m['phone']] ?? null;
             if ($rescueId !== null) {
-                HandleRescueAddress::dispatch((string) $rescueId, $m['message_id'])->afterCommit();
+                HandleRescueAddress::dispatch((string) $rescueId, $m['message_id'], $m['phone'])->afterCommit();
             }
         }
     }

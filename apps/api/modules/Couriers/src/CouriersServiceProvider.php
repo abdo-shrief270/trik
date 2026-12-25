@@ -67,13 +67,13 @@ final class CouriersServiceProvider extends ModuleServiceProvider
         Event::listen(MessageReceived::class, function (MessageReceived $event): void {
             $review = ReviewRating::parse($event->message->replyId);
             if ($review !== null) {
-                HandleReviewReply::dispatch($review[1], $review[0]->value, $event->message->from);
+                HandleReviewReply::dispatch($review[1], $review[0]->value, $event->message->from, $event->messageId);
 
                 return;
             }
             $rescue = RescueAnswer::parse($event->message->replyId);
             if ($rescue !== null) {
-                HandleRescueReply::dispatch($rescue[1], $rescue[0], $event->message->from);
+                HandleRescueReply::dispatch($rescue[1], $rescue[0], $event->message->from, $event->messageId, $event->message->timestamp > 0 ? $event->message->timestamp : null);
             }
         });
         // the corrected address after a failed attempt (#196): in the batch's transaction (documented in MessagesLogged),

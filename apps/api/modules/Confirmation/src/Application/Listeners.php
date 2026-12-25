@@ -96,19 +96,20 @@ final class Listeners
         app(TenantContext::class)->run($event->workspaceId, fn () => $this->engine->depositExpired($event->orderId));
     }
 
-    public function messageReceived(MessageReceived $event): void
+    /** Static: called for every customer message in the webhook drain, and most are none of ours (building the engine for each took most of a batch's time). */
+    public static function messageReceived(MessageReceived $event): void
     {
         $parsed = ReplyAction::parse($event->message->replyId);
 
         if ($parsed !== null) {
-            HandleReply::dispatch($parsed[1], $parsed[0], $event->message->from);
+            HandleReply::dispatch($parsed[1], $parsed[0], $event->message->from, $event->messageId, $event->message->timestamp > 0 ? $event->message->timestamp : null);
 
             return;
         }
         // "Confirm on WhatsApp" on the shop's thank-you page; a chat link's code is Channels' (the job finds nothing); null where the store pages are off
         $code = ShopperCodes::in($event->message->text);
         if ($code !== null) {
-            HandleOrderCode::dispatch($code, ShopperCodes::fingerprint((string) $event->message->text), $event->message->from, $event->numberId, now()->getTimestamp());
+            HandleOrderCode::dispatch($code, ShopperCodes::fingerprint((string) $event->message->text), $event->message->from, $event->numberId, now()->getTimestamp(), $event->messageId);
         }
     }
 }

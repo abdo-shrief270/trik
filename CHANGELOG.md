@@ -6,12 +6,22 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
-Nothing here is live until the next release, v1.9.1, is published. Its notes: `docs/releases/v1.9.1.md`.
+Nothing here is live until it is released. v1.9.1 (the menus; `docs/releases/v1.9.1.md`) is next; the message order and its migrations are v1.10.0's
+(`docs/releases/v1.10.0.md`).
 
 ### Changed
 - `pnpm visual` fails when an open menu, help bubble or tooltip is covered or outside the window, and `--sweep` opens every one of them on each page.
 
 ### Fixed
+- **Messages keep their order.** With two workers, a customer's later messages could be stored and answered before the earlier ones, "confirm" then "cancel"
+  could be applied the wrong way round, and a second reply could leave before the first. Now a number's messages are taken in one batch at a time, what a
+  customer's messages set off runs in their order, and replies to a customer leave in the order they were written, retries included. A message that
+  WhatsApp delivers late goes where it belongs in the thread, on open screens too, and a button pressed earlier but delivered later no longer undoes a newer
+  answer. A reply that can't be sent for three minutes while a later one waits is marked failed instead of arriving after it. What can't be guaranteed is in
+  the WhatsApp module's README, "Message order".
+- The inbox sends the parts of a long text, and quick replies, one after the other; when one is refused, those after it wait for "Try again" too.
+- Developers' webhooks reach each address in the order things happened.
+- **Incoming messages and statuses are applied about three times as fast**: most of the time went into work that no message needed.
 - **Menus no longer open under something else.** In Trik HQ the account menu and the icons' names opened behind the side panel, on every page; on
   the deals board "Move" opened under the next cards; the "new feature" tip lay over the account menu. The rail is a layer above the
   columns beside it, an open menu rises above its row or card, and menus and the period picker stay inside the window. On a small laptop the

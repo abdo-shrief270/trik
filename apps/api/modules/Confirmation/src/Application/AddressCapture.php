@@ -182,7 +182,7 @@ final class AddressCapture
         foreach ($inbound as $m) {
             $requestId = $waiting[$m['phone']] ?? null;
             if ($requestId !== null) {
-                Jobs\HandleAddressReply::dispatch((string) $requestId, $m['message_id'])->afterCommit();
+                Jobs\HandleAddressReply::dispatch((string) $requestId, $m['message_id'], $m['phone'])->afterCommit();
             }
         }
 

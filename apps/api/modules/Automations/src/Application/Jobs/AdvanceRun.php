@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Automations\Application\Jobs;
 
+use App\Support\Queue\InOrder;
+use App\Support\Queue\Turn;
+use App\Support\Queue\Turns;
+use App\Support\Queue\WaitsItsTurn;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -13,12 +17,14 @@ use Throwable;
 
 /**
  * Takes a run's next steps (inside its workspace, QueueTenancy). Unique per run while queued; once it runs, a second
- * job for the same run waits on the run's row lock and finds the steps already taken.
+ * job for the same run waits on the run's row lock and finds the steps already taken. Started by a customer's message, it
+ * runs before what their next message sets off (Turns); woken by the tick, it keeps no order.
  */
-final class AdvanceRun implements ShouldBeUniqueUntilProcessing, ShouldQueue
+final class AdvanceRun implements InOrder, ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Dispatchable;
     use Queueable;
+    use WaitsItsTurn;
 
     public int $tries = 5;
 
@@ -32,6 +38,11 @@ final class AdvanceRun implements ShouldBeUniqueUntilProcessing, ShouldQueue
     public function uniqueId(): string
     {
         return $this->runId;
+    }
+
+    public function turn(): ?Turn
+    {
+        return app(Turns::class)->behindCurrent();
     }
 
     public function handle(RunEngine $engine): void

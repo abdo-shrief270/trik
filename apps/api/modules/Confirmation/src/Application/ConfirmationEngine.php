@@ -339,12 +339,13 @@ final class ConfirmationEngine
         if ($phones === [] || ! EnsureFeatureEnabled::enabled('confirmation_ladder', app(TenantContext::class)->id())) {
             return;
         }
-        $runs = ConfirmationRun::query()->where('status', RunStatus::Sent)->whereIn('customer_phone', $phones)->pluck('id');
+        $runs = ConfirmationRun::query()->where('status', RunStatus::Sent)->whereIn('customer_phone', $phones)->pluck('customer_phone', 'id');
         if ($runs->isEmpty() || ! (bool) ConfirmationSettings::current()->section('ladder')['stop_on_reply']) {
             return;
         }
-        foreach ($runs as $id) {
-            Jobs\CustomerAnswered::dispatch((string) $id)->afterCommit();
+        $messages = array_column($inbound, 'message_id', 'phone'); // the customer's last one in the batch
+        foreach ($runs as $id => $phone) {
+            Jobs\CustomerAnswered::dispatch((string) $id, (string) $phone, $messages[(string) $phone] ?? null)->afterCommit();
         }
     }
 
@@ -353,9 +354,9 @@ final class ConfirmationEngine
      *
      * @param  string|null  $via  where they said it when it wasn't the button (`thank_you_page`), for the timeline
      */
-    public function reply(string $runId, ReplyAction $action, string $fromPhone, ?string $via = null): void
+    public function reply(string $runId, ReplyAction $action, string $fromPhone, ?string $via = null, ?int $sentAt = null): void
     {
-        DB::transaction(function () use ($runId, $action, $fromPhone, $via): void {
+        DB::transaction(function () use ($runId, $action, $fromPhone, $via, $sentAt): void {
             /** @var ConfirmationRun|null $run */
             $run = ConfirmationRun::query()->lockForUpdate()->find($runId);
             $order = $run === null ? null : $this->orders->find($run->order_id);
@@ -381,6 +382,16 @@ final class ConfirmationEngine
             }
             if ($action->isChangeOption() && $run->status !== RunStatus::AwaitingChange) {
                 return; // an option from an old menu
+            }
+
+            if ($sentAt !== null) {
+                if ($run->answered_at !== null && $sentAt < $run->answered_at->getTimestamp()) {
+                    Log::info('confirmation reply older than the last answer ignored', ['run' => $runId, 'action' => $action->value]);
+
+                    return; // WhatsApp delivered it late: it must not undo what the customer answered after it
+                }
+                $run->answered_at = Carbon::createFromTimestamp($sentAt);
+                $run->save();
             }
 
             OrderTimeline::add($order->id, 'confirmation_reply', null, ['action' => $action->value, ...($via === null ? [] : ['via' => $via])]);

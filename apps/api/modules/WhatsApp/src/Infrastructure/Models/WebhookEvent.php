@@ -19,6 +19,7 @@ use Modules\WhatsApp\Domain\Provider;
  * @property string $number_id
  * @property Provider $provider
  * @property array<string, mixed> $payload
+ * @property bool|null $statuses_only nothing but statuses in it (DeliveryKind): applied in any order; null: not known, applied in order
  * @property Carbon|null $processed_at
  * @property int $attempts
  * @property string|null $last_error
@@ -33,7 +34,7 @@ final class WebhookEvent extends Model
 
     protected $table = 'whatsapp_webhook_events';
 
-    protected $fillable = ['number_id', 'provider', 'payload', 'processed_at', 'attempts', 'last_error'];
+    protected $fillable = ['number_id', 'provider', 'payload', 'statuses_only', 'processed_at', 'attempts', 'last_error'];
 
     /** @return array<string, string> */
     protected function casts(): array
@@ -41,6 +42,7 @@ final class WebhookEvent extends Model
         return [
             'provider' => Provider::class,
             'payload' => 'array',
+            'statuses_only' => 'boolean',
             'processed_at' => 'datetime',
             'attempts' => 'integer',
         ];

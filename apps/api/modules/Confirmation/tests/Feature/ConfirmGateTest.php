@@ -100,6 +100,7 @@ it('holds the order, or sends it to a call, when its risk reaches that line by t
 })->with(['hold', 'call']);
 
 it('scores the order again with the address the customer sent, so the old one no longer counts against them', function (): void {
+    $this->travelTo(now()->setTimezone('Africa/Cairo')->setTime(12, 0)); // an order placed at night scores 5 more
     $s = gateShop([]);
     $run = gateOrder($s);
     tapButton($s['number'], "trik:c1:confirm:{$run->id}");

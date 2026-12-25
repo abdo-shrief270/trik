@@ -7,6 +7,7 @@ namespace Modules\Billing\Application;
 use App\Support\Csv\SpreadsheetCell;
 use App\Support\Http\Problem;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Modules\Billing\Application\Jobs\BuildDataExport;
@@ -22,7 +23,7 @@ use ZipArchive;
  * (never a bearer link in an email). At most `billing.exports.per_day` a day. Files:
  *  - orders.csv, order_items.csv, contacts.csv, conversations.csv, campaigns.csv;
  *  - messages.csv: metadata only (direction, type, status, times, the contact's phone), never message bodies.
- * Reads the other modules' tables directly, set-based and in id order (chunks of 1,000), inside the workspace (RLS):
+ * Reads the other modules' tables directly, set-based and in id order (messages by their time; chunks of 1,000), inside the workspace (RLS):
  * an export of everything has no better home than one reader that knows every table it needs.
  */
 final class DataExports
@@ -85,7 +86,9 @@ final class DataExports
                     throw new RuntimeException('No temporary file.');
                 }
                 fputcsv($out, $columns, escape: '');
-                DB::table($table)->where('workspace_id', $workspaceId)->select($columns)->orderBy('id')
+                DB::table($table)->where('workspace_id', $workspaceId)->select($columns)
+                    // as the chats show them: one that WhatsApp delivered late has a late id and its own time
+                    ->when($file === 'messages', fn (Builder $q) => $q->orderBy('created_at'))->orderBy('id')
                     ->chunk(1000, function ($rows) use ($out, $columns, &$counts, $file): void {
                         foreach ($rows as $row) {
                             fputcsv($out, array_map(fn (string $c): string => self::cell(((array) $row)[$c] ?? null), $columns), escape: '');

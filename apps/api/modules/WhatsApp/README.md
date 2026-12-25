@@ -66,7 +66,7 @@ mixed in one number (they used to be dropped). `searchPrefix()` does the same fo
 |---|---|---|
 | `whatsapp_numbers` | connected numbers, encrypted credentials | no |
 | `whatsapp_meta_apps` | sellers' own Meta apps: app id, encrypted app secret and verify token | no |
-| `whatsapp_webhook_events` | raw deliveries; dropped after `WHATSAPP_WEBHOOK_RETENTION_MONTHS` | monthly |
+| `whatsapp_webhook_events` | raw deliveries (`statuses_only`: nothing but statuses in it; null counts as messages); dropped after `WHATSAPP_WEBHOOK_RETENTION_MONTHS` | monthly |
 | `whatsapp_messages` | conversation messages (inbox), both directions | monthly |
 | `whatsapp_broadcast_sends` | campaign sends, one row per contact; kept apart from conversations | monthly |
 | `whatsapp_broadcast_stats` | counters per broadcast and status (#354) | no |
@@ -79,12 +79,41 @@ prunes keys and complains if rows ever land in a `_default` partition.
 
 1. The controller finds the workspace with a narrow `SECURITY DEFINER` function (no cross-workspace reads),
    activates it, verifies the signature/secret, stores the raw payload and answers `200`.
-2. `ProcessWebhookEvents` (one per workspace at a time) drains pending deliveries **500 at a time** with
-   `SKIP LOCKED`. A batch costs a fixed number of queries whatever its size: one de-duplication insert,
+2. `ProcessWebhookEvents` drains a workspace's pending deliveries **500 at a time**: customers' messages one batch at a
+   time per number, statuses beside them in any order (see "Message order"). A batch costs a fixed number of queries whatever its size: one de-duplication insert,
    one message insert, one `UPDATE … FROM (VALUES …)` per table for statuses.
-3. A delivery that fails is retried on its own, the rest go through; after 5 attempts it is parked.
+3. A delivery that fails is tried twice at once, then again on its own (30 seconds later, then minutes), and the rest go through; after 5 attempts it is parked.
 4. Events: `MessageReceived` / `MessageStatusChanged` per conversation message,
    `BroadcastProgressed` per broadcast per batch (never per campaign message).
+
+## Message order
+
+A customer who sends 1, 2, 3, 4 is shown and answered in that order, and replies to one customer leave in the order they were written, on any
+number of workers.
+
+| Where | How | Limit |
+|---|---|---|
+| **Taking messages in** | One batch at a time per number (a lock per number, held until the batch's events are published). A worker that finds a number taken goes on to other work; the holder looks for more after it let go, so nothing waits for the minute sweep. Deliveries with only statuses (`statuses_only`, `DeliveryKind`) take no lock | A worker killed in the middle holds its number for up to 75 s; the next delivery or the sweep goes on from there |
+| **The thread** | A message is stored at the time WhatsApp says it was written (`created_at`; `received_at` too), and ids follow the arrival. Threads, cursors, searches and exports sort by the two. Open screens hear where a late one belongs (`late_message_at` in `conversation.updated`) | WhatsApp's times are whole seconds: within one second, the order of arrival |
+| **What a message sets off** (buttons, address replies, automations, the welcome message, the AI agent) | One line per customer (`App\Support\Queue\Turns`): a job runs when the ones before it are done, and what it queues itself goes right behind it. A job out of turn is put aside, no worker waits | A job that keeps failing holds the customer's next ones for 60 s, then they go; its retry comes late |
+| **A button pressed earlier, delivered later** | Compared with the time of the last answer (`confirmation_runs.answered_at`, `couriers_rescues.answered_at`): it doesn't undo it | - |
+| **Replies** (`SendOutgoingMessage`) | One line per number and customer, in the order they were written | One that keeps failing holds the next for 180 s (four tries; a pause Meta puts on the number doesn't count), is marked failed (`send-overtaken`) and never sent. With nothing behind it, it has all its tries |
+
+**Developers' webhooks** go out one at a time per subscription, in the order things happened; one that failed comes again after newer ones (its `data` has the time).
+
+What can't be guaranteed:
+- **WhatsApp doesn't promise the order of its deliveries.** When 2 arrives before 1, 2 is answered first (Trik doesn't wait to see whether something is missing); 1
+  still goes to its place in the thread, and the buttons above can't undo the newer answer.
+- **The order in which WhatsApp delivers our messages to the phone.** Trik sends the second only after WhatsApp accepted the first.
+- **Campaign messages** and replies to the same customer are not in one line, nor are chats on two of the shop's numbers, nor the away notice in a
+  conversation that was open already.
+- A delivery that fails twice (a fault of ours) doesn't hold up the customer's later ones.
+
+A new job that answers a customer implements `InOrder` with `WaitsItsTurn` (`JobsInOrderTest`). The lines need the Redis queue; `sync` keeps the order by itself.
+
+Measured on 2026-12-25 on the shared server (one worker, batches of 500, existing conversations): 1,400 messages a second (365 ms a batch, two thirds of it in
+PostgreSQL), 4,400 statuses a second (115 ms, 70% in PostgreSQL), 2,300 of the usual mix (three statuses to a message). Before: 500, 1,400 and 850; most of
+that time went into building listeners that had nothing to do.
 
 ## Broadcasts
 
