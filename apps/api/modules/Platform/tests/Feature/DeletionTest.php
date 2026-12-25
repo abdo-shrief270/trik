@@ -150,6 +150,20 @@ describe('running a due deletion (#427)', function (): void {
         $o->table('users')->where('id', $this->ids['user'])->delete();
     });
 
+    it('stops the numbers before the delete, which locks the workspace: no delivery waits for it, or holds up other workspaces\'', function (): void {
+        $at = [];
+        DB::listen(function ($query) use (&$at): void {
+            foreach (['stopped' => 'update "whatsapp_numbers"', 'deleted' => 'delete from "workspaces"'] as $what => $sql) {
+                if (str_starts_with($query->sql, $sql)) {
+                    $at[] = $what.($query->connection->transactionLevel() === 0 ? '' : ' inside a transaction');
+                }
+            }
+        });
+        Artisan::call('platform:run-deletions');
+        $deleted = array_search('deleted', $at, true);
+        expect($deleted)->toBeGreaterThan(0)->and(array_unique(array_slice($at, 0, $deleted)))->toBe(['stopped']);
+    });
+
     it('deletes the workspace and its data, keeps the record and the user, tells the seller, and leaves ones not due', function (): void {
         expect(Artisan::call('platform:run-deletions'))->toBe(0);
         $o = DB::connection('owner');
