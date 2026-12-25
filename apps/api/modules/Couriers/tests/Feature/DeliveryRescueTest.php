@@ -108,6 +108,19 @@ it('ignores a button from another number and a day out of range', function (): v
     expect(inWs($this->ws, fn () => Rescue::query()->sole()->status->value))->toBe('sent')->and(FakeCourier::calls($this->tracking))->toBe([]);
 });
 
+it('keeps the newest answer when WhatsApp delivers an older button after it', function (): void {
+    cpWebhook($this->account, $this->secret, [cpEvent($this->tracking, 'DELIVERY_FAILED')])->assertOk();
+    $rescue = inWs($this->ws, fn () => Rescue::query()->sole());
+    $tap = fn (string $choice, int $at) => deliver($this->number, CloudApi::wrap('PNID-1', ['messages' => [['from' => '201012345678', 'id' => "wamid.{$choice}{$at}",
+        'timestamp' => (string) (now()->getTimestamp() + $at), 'type' => 'button', 'button' => ['text' => 'x', 'payload' => RescueAnswer::payload($choice, $rescue->id)]]]]));
+    $tap('addr', -5);
+    $tap('tomorrow', -30); // pressed before "another address"
+    expect(inWs($this->ws, fn () => Rescue::query()->sole()->status->value))->toBe('awaiting_address')
+        ->and(FakeCourier::calls($this->tracking))->toBe([]);
+    $tap('tomorrow', 0); // pressed after it
+    expect(inWs($this->ws, fn () => Rescue::query()->sole()->status->value))->toBe('rescheduled');
+});
+
 it('takes the corrected address from the chat, puts it on the order and sends it to the courier', function (): void {
     cpWebhook($this->account, $this->secret, [cpEvent($this->tracking, 'DELIVERY_FAILED')])->assertOk();
     $rescue = inWs($this->ws, fn () => Rescue::query()->sole());

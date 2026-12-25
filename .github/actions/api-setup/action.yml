@@ -26,7 +26,9 @@ runs:
       run: |
         set -euo pipefail
         env_() { echo "$1" >> "$GITHUB_ENV"; }
-        (cd apps/api && composer install --no-interaction --prefer-dist --no-progress && cp .env.example .env && php artisan key:generate) &
+        # GitHub sometimes refuses a download (429) when many jobs start at once: what was fetched is kept, the rest is asked again
+        packages_() { for wait in 15 45 0; do composer install --no-interaction --prefer-dist --no-progress && return; [ "$wait" = 0 ] || sleep "$wait"; done; return 1; }
+        (cd apps/api && packages_ && cp .env.example .env && php artisan key:generate) &
         packages=$!
         if [ "$LAYOUT" != none ]; then
           env_ DB_CONNECTION=pgsql; env_ DB_HOST=127.0.0.1; env_ DB_DATABASE=trik_test; env_ DB_USERNAME=trik; env_ DB_PASSWORD=trik

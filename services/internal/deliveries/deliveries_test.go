@@ -47,6 +47,29 @@ func TestSplitDoesWhatLaravelDoes(t *testing.T) {
 	}
 }
 
+// Laravel decides the same for a delivery it receives itself (DeliveryKind, MetaWebhookFixtureTest).
+func TestKindIsWhatLaravelSays(t *testing.T) {
+	raw, err := os.ReadFile("../../../packages/contracts/fixtures/meta-webhook.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		Kinds []struct {
+			Name, Body   string
+			OnlyStatuses bool `json:"only_statuses"`
+		}
+	}
+	if err := json.Unmarshal(raw, &f); err != nil || len(f.Kinds) == 0 {
+		t.Fatal("no kinds in the fixture", err)
+	}
+	for _, k := range f.Kinds {
+		parts, err := Split([]byte(k.Body), 1<<20)
+		if err != nil || len(parts) != 1 || parts[0].Statuses != k.OnlyStatuses {
+			t.Errorf("%s: %+v, %v", k.Name, parts, err)
+		}
+	}
+}
+
 func TestPartsCannotGrowWithoutEnd(t *testing.T) {
 	change := `{"field":"messages","value":{"metadata":{"phone_number_id":"1"}}}`
 	body := `{"entry":[{"id":"` + strings.Repeat("9", 100_000) + `","changes":[` + strings.Repeat(change+",", 999) + change + `]}]}`

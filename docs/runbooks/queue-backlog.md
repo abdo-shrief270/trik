@@ -5,7 +5,8 @@ Jobs wait longer than they should: replies go out late, orders sync late, webhoo
 
 **Queues:** `default` (everything sellers wait for: sends, webhook drains, store syncs, notifications; the `worker`
 service, `WORKER_REPLICAS` containers, 2 by default) and `lab` (System Lab only; `lab-worker`). Both live in the
-`redis-queue` instance (persisted, never evicts). Failed jobs go to `failed_jobs` on the catalog.
+`redis-queue` instance (persisted, never evicts). Jobs waiting behind another one of the same customer (`turns:*` keys there, `App\Support\Queue\Turns`) are
+not in the queue's depth; they come back by themselves, a reply after 10 minutes at most. Failed jobs go to `failed_jobs` on the catalog.
 
 ## How you notice
 

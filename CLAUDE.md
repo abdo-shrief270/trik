@@ -226,7 +226,8 @@ caches routes and config (`RouteCacheTest` guards duplicate route names). Migrat
 working. Server setup is Ansible (`infra/ansible`, run as `deploy`; passwords are off for everyone, root may sign in with a key only when `root_ssh_keys` lists one).
 #387 (waitlist API) is closed: there is no waitlist.
 
-**v1.9.0 is live** (published 2026-12-24 from `bc03987`; notes in `docs/releases/v1.9.0.md`): Trik's pages inside Shopify and WordPress
+**v1.9.1 is live** (published 2026-12-24 from `85f9fba`: menus that opened under something else). It holds v1.9.0 (the same day, from `bc03987`; notes in
+`docs/releases/v1.9.0.md`): Trik's pages inside Shopify and WordPress
 (`store_pages`) and a seller's own Meta app (`own_meta_app`), both `none` in production, on top of v1.8.0 (the same day, from `5a46233`): the UI
 refresh of every screen and email, feature flags v2, and the APIs behind the new screens (#603 to #637). Nearly every feature is off in
 production; they are turned on in **HQ › Features**, not with `FEATURE_*` settings: `docs/runbooks/feature-rollout.md`.
@@ -236,7 +237,7 @@ volume and two minutes for a worker to finish its job came with it. Owner steps 
 of the cutover in `docs/runbooks/deploy.md`), encrypted sessions (`session_encrypt: true`, signs web users out once), Ansible `--tags app` before
 the pages inside Shopify are turned on (`docs/releases/v1.9.0.md`), and the rest of the list in `docs/releases/v1.8.0.md`.
 
-**v1.9.1 is next** (from `main`; notes in `docs/releases/v1.9.1.md`): menus that opened under something else, in Trik HQ and on the deals board. Not
+**v1.10.0 is next** (from `main`; notes in `docs/releases/v1.10.0.md`): a customer's messages, what they set off and the replies keep their order. Not
 done: real payment gateways and couriers (#149, #202), an SMS provider (#198), showing the website chat inside a shop's site (the edge forbids
 framing the app), the APP_KEY rotation itself, Meta templates for address requests, shipping and reviews.
 

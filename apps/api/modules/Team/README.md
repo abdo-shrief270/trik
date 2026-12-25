@@ -117,7 +117,7 @@ message answers; otherwise a new or reopened conversation gets the welcome messa
 
 1. Inbox's `RecordConversationActivity` (in the webhook drain's transaction) updates the conversation and, after commit,
    emits `Inbox\Application\Events\CustomersWrote` for the batch.
-2. `Listeners::customersWrote` queues **one** `RouteConversations` job for the batch, only when the workspace uses a rule
+2. `Listeners::customersWrote` queues **one** `RouteConversations` job for the batch (and one for each new or reopened conversation, in the customer's line, so the welcome comes before the answer to their next message), only when the workspace uses a rule
    that acts on it (`TeamSettings::anyRuleActs`: cached per workspace with `Generational`, bumped by every change of the
    rules or the teams; one statement on a miss, nothing queued otherwise).
 3. The job, per conversation (each step idempotent, one failure doesn't hold the others): the due time, the assignment

@@ -168,7 +168,7 @@ On the inbound hot path, per webhook batch:
    run only when no keyword rule answered. A keyword answer replaces the Team module's **welcome** message for that
    message (`App\Support\Automations\KeywordAnswers`); the **away** message still goes, so the customer knows when a
    person will reply.
-4. One `HandleInbound` job for the batch, only when something matched. It skips customers **in the middle of a
+4. One `HandleInbound` job per customer whose message matched, in the customer's line (WhatsApp README, "Message order"): their messages are answered in order. It skips customers **in the middle of a
    confirmation** (a run pending, sent, awaiting their address or the change, escalated by their reply in the last day,
    or an open address request: `Confirmation\Application\ActiveConfirmations`, one query), so an automation never
    hijacks a confirmation.

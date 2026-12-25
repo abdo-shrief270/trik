@@ -18,5 +18,7 @@ final readonly class CustomerWrote
         public ?string $opened,
         /** The button or list row the newest message chose (#66), for Automations' `button_reply` trigger. */
         public ?string $replyId = null,
+        /** The phone they wrote from: with the message, their place in the line of automatic answers (Queue\Turn). */
+        public ?string $phone = null,
     ) {}
 }

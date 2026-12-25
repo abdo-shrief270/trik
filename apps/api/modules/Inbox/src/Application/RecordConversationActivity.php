@@ -6,6 +6,7 @@ namespace Modules\Inbox\Application;
 
 use App\Support\Realtime\Realtime;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Contacts\Application\ContactDirectory;
@@ -69,7 +70,17 @@ final class RecordConversationActivity
                     text: $s['lastInbound']->preview,
                     opened: $old === null ? 'new' : ($old === 'closed' ? 'reopened' : null),
                     replyId: $s['lastInbound']->replyId,
+                    phone: (string) $phone,
                 );
+            }
+        }
+
+        // an earlier message that WhatsApp delivered late: an open screen refetches from there, not only its newest page
+        $late = [];
+        foreach ($byPhone as $phone => $s) {
+            $r = $rows[$contactIds[(string) $phone]];
+            if ($s['firstInbound'] !== null && $r['was_last_at'] !== null && $s['firstInbound']->getTimestamp() < Carbon::parse((string) $r['was_last_at'])->getTimestamp()) {
+                $late[(string) $r['id']] = $s['firstInbound']->format(DATE_ATOM);
             }
         }
 
@@ -86,6 +97,7 @@ final class RecordConversationActivity
                 'priority' => (string) $r['priority'],
                 'snoozed_until' => $r['snoozed_until'] === null ? null : (string) $r['snoozed_until'],
                 'team_id' => $r['team_id'],
+                ...(isset($late[(string) $r['id']]) ? ['late_message_at' => $late[(string) $r['id']]] : []),
             ],
         ], array_values($rows));
 
@@ -104,14 +116,14 @@ final class RecordConversationActivity
      * latest customer message (for the window and the reply-from number).
      *
      * @param  list<LoggedMessage>  $messages
-     * @return array<string, array{last: LoggedMessage, inbound: int, lastInbound: ?LoggedMessage, adAt: ?\DateTimeInterface, outbound: bool, name: ?string, replyAt: ?\DateTimeInterface, awaitingFrom: ?\DateTimeInterface}>
+     * @return array<string, array{last: LoggedMessage, inbound: int, firstInbound: ?\DateTimeInterface, lastInbound: ?LoggedMessage, adAt: ?\DateTimeInterface, outbound: bool, name: ?string, replyAt: ?\DateTimeInterface, awaitingFrom: ?\DateTimeInterface}>
      */
     private function summarise(array $messages): array
     {
         $out = [];
 
         foreach ($messages as $m) {
-            $s = $out[$m->contactPhone] ?? ['last' => $m, 'inbound' => 0, 'lastInbound' => null, 'adAt' => null, 'outbound' => false, 'name' => null, 'replyAt' => null, 'awaitingFrom' => null];
+            $s = $out[$m->contactPhone] ?? ['last' => $m, 'inbound' => 0, 'firstInbound' => null, 'lastInbound' => null, 'adAt' => null, 'outbound' => false, 'name' => null, 'replyAt' => null, 'awaitingFrom' => null];
 
             if ($m->at >= $s['last']->at) {
                 $s['last'] = $m;
@@ -119,6 +131,9 @@ final class RecordConversationActivity
 
             if ($m->direction === Direction::Inbound) {
                 $s['inbound']++;
+                if ($s['firstInbound'] === null || $m->at < $s['firstInbound']) {
+                    $s['firstInbound'] = $m->at;
+                }
                 $s['name'] ??= $m->contactName;
                 if ($s['lastInbound'] === null || $m->at >= $s['lastInbound']->at) {
                     $s['lastInbound'] = $m;
@@ -137,21 +152,19 @@ final class RecordConversationActivity
         }
 
         // the oldest customer message after the last person's reply of the batch still waits for an answer
-        foreach ($out as $phone => $s) {
-            foreach ($messages as $m) {
-                if ($m->contactPhone === (string) $phone && $m->direction === Direction::Inbound && ($s['replyAt'] === null || $m->at > $s['replyAt'])
-                    && ($s['awaitingFrom'] === null || $m->at < $s['awaitingFrom'])) {
-                    $s['awaitingFrom'] = $m->at;
-                }
+        foreach ($messages as $m) {
+            $s = $out[$m->contactPhone];
+            if ($m->direction === Direction::Inbound && ($s['replyAt'] === null || $m->at > $s['replyAt']) && ($s['awaitingFrom'] === null || $m->at < $s['awaitingFrom'])) {
+                $s['awaitingFrom'] = $m->at;
+                $out[$m->contactPhone] = $s;
             }
-            $out[$phone] = $s;
         }
 
         return $out;
     }
 
     /**
-     * @param  array<string, array{last: LoggedMessage, inbound: int, lastInbound: ?LoggedMessage, adAt: ?\DateTimeInterface, outbound: bool, name: ?string, replyAt: ?\DateTimeInterface, awaitingFrom: ?\DateTimeInterface}>  $byPhone
+     * @param  array<string, array{last: LoggedMessage, inbound: int, firstInbound: ?\DateTimeInterface, lastInbound: ?LoggedMessage, adAt: ?\DateTimeInterface, outbound: bool, name: ?string, replyAt: ?\DateTimeInterface, awaitingFrom: ?\DateTimeInterface}>  $byPhone
      * @param  array<string, string>  $contactIds
      * @return array<string, array<string, mixed>> contact id => the conversation after the change
      */
@@ -223,7 +236,9 @@ final class RecordConversationActivity
                     when excluded.last_message_direction = 'out' and not excluded.last_message_automatic and excluded.last_message_at >= c.last_message_at then 0
                     else c.unread_count + excluded.unread_count
                 end,
-                number_id = case when excluded.last_inbound_at is not null then excluded.number_id else coalesce(c.number_id, excluded.number_id) end,
+                -- the number they last wrote to: not an earlier message's that WhatsApp delivered late
+                number_id = case when excluded.last_inbound_at is not null and (c.last_inbound_at is null or excluded.last_inbound_at >= c.last_inbound_at)
+                    then excluded.number_id else coalesce(c.number_id, excluded.number_id) end,
                 last_message_direction = case when excluded.last_message_at >= c.last_message_at then excluded.last_message_direction else c.last_message_direction end,
                 last_message_type = case when excluded.last_message_at >= c.last_message_at then excluded.last_message_type else c.last_message_type end,
                 last_message_preview = case when excluded.last_message_at >= c.last_message_at then excluded.last_message_preview else c.last_message_preview end,
@@ -238,7 +253,7 @@ final class RecordConversationActivity
                 last_inbound_at = greatest(c.last_inbound_at, excluded.last_inbound_at),
                 ad_referral_at = greatest(c.ad_referral_at, excluded.ad_referral_at),
                 updated_at = now()
-            returning id, contact_id, status, assignee_id, unread_count, last_message_at, priority, snoozed_until, team_id, old.status as old_status
+            returning id, contact_id, status, assignee_id, unread_count, last_message_at, priority, snoozed_until, team_id, old.status as old_status, old.last_message_at as was_last_at
             SQL;
 
         $rows = [];

@@ -16,7 +16,7 @@ use Modules\WhatsApp\Http\Controllers\WebhookController;
  * database gets the same rows and Meta the same answers.
  */
 
-/** @return array{deliveries: list<array<string, mixed>>, answers: array<string, array<string, mixed>>} */
+/** @return array{deliveries: list<array<string, mixed>>, kinds: list<array{name: string, body: string, only_statuses: bool}>, answers: array<string, array<string, mixed>>} */
 function metaWebhookFixture(): array
 {
     return json_decode((string) file_get_contents(base_path('../../packages/contracts/fixtures/meta-webhook.json')), true, 512, JSON_THROW_ON_ERROR);
@@ -59,6 +59,17 @@ it('stores the rows the fixture says, whatever Meta sends', function (): void {
             array_map(fn (array $p): array => [$number[$p['for']], inWs($ws, fn () => DB::scalar('select ?::jsonb::text', [$p['json']]))], $d['parts']),
             (string) $d['name'],
         );
+    }
+});
+
+it('tells deliveries with nothing but statuses from the others, as the Go intake does', function (): void {
+    $ws = ownerWithWorkspace()['workspace'];
+    app(TenantContext::class)->run($ws, fn () => app(ConnectNumber::class)->handle(Provider::MetaCloud, 'PNID-1', ['access_token' => 't'], 'other'));
+
+    foreach (metaWebhookFixture()['kinds'] as $kind) {
+        inWs($ws, fn () => DB::table('whatsapp_webhook_events')->delete());
+        metaDelivers($kind['body'])->assertOk();
+        expect(inWs($ws, fn () => DB::table('whatsapp_webhook_events')->pluck('only_statuses')->all()))->toBe([$kind['only_statuses']], (string) $kind['name']);
     }
 });
 

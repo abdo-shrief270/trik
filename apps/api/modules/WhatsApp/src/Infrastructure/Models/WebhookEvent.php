@@ -19,6 +19,7 @@ use Modules\WhatsApp\Domain\Provider;
  * @property string $number_id
  * @property Provider $provider
  * @property array<string, mixed> $payload
+ * @property bool $only_statuses nothing but statuses in it (DeliveryKind): applied in any order, beside the messages
  * @property Carbon|null $processed_at
  * @property int $attempts
  * @property string|null $last_error
@@ -33,7 +34,13 @@ final class WebhookEvent extends Model
 
     protected $table = 'whatsapp_webhook_events';
 
-    protected $fillable = ['number_id', 'provider', 'payload', 'processed_at', 'attempts', 'last_error'];
+    /**
+     * To the microsecond, as message-writer stores them (ADR 0017): the drain takes a number's deliveries by this time. In
+     * whole seconds, one stored here would come before every one that Go stored in the same second.
+     */
+    protected $dateFormat = 'Y-m-d H:i:s.uP';
+
+    protected $fillable = ['number_id', 'provider', 'payload', 'only_statuses', 'processed_at', 'attempts', 'last_error'];
 
     /** @return array<string, string> */
     protected function casts(): array
@@ -41,6 +48,7 @@ final class WebhookEvent extends Model
         return [
             'provider' => Provider::class,
             'payload' => 'array',
+            'only_statuses' => 'boolean',
             'processed_at' => 'datetime',
             'attempts' => 'integer',
         ];

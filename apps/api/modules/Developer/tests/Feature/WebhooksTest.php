@@ -8,6 +8,7 @@ use App\Support\Http\StaticHostResolver;
 use App\Support\Tenancy\TenantContext;
 use App\Support\Webhooks\WebhookSignature;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -114,6 +115,26 @@ it('retries with backoff, then fails, and replays the same event on request', fu
         ->assertAccepted()->assertJsonPath('data.event_id', $d->event_id);
     expect(json_decode(end($this->received)['body'], true)['id'])->toBe($d->event_id);
     inboxAs($this->owner['headers'])->getJson("/v1/developer/webhooks/{$sub}/deliveries?status=delivered")->assertOk()->assertJsonCount(1, 'data');
+});
+
+it('sends each address its events in the order they happened, one worker at a time', function (): void {
+    foreach (['a', 'b'] as $n) {
+        inboxAs($this->owner['headers'])->postJson('/v1/developer/webhooks', ['url' => DEV_HOOK."/{$n}", 'events' => ['order.created']])->assertCreated();
+    }
+    $a = inWs($this->ws, fn (): string => (string) DB::table('developer_webhook_subscriptions')->where('url', DEV_HOOK.'/a')->value('id'));
+    // another worker is sending to the first address: only the second one gets anything from this one
+    $lock = Cache::lock('developer-webhooks:sending:'.$a, 60);
+    $lock->get();
+    foreach (range(1, 4) as $i) {
+        devOrder($this->ws, "SEQ-{$i}");
+    }
+    expect(array_unique(array_column($this->received, 'url')))->toBe([DEV_HOOK.'/b']);
+    $lock->release();
+    inWs($this->ws, fn () => DeliverWebhooks::dispatchSync($this->ws));
+
+    $order = fn (string $url): array => array_values(array_map(fn (array $h): string => json_decode($h['body'], true)['data']['order']['number'],
+        array_filter($this->received, fn (array $h): bool => $h['url'] === $url)));
+    expect($order(DEV_HOOK.'/a'))->toBe(['#SEQ-1', '#SEQ-2', '#SEQ-3', '#SEQ-4'])->and($order(DEV_HOOK.'/b'))->toBe(['#SEQ-1', '#SEQ-2', '#SEQ-3', '#SEQ-4']);
 });
 
 it('switches a subscription off after sustained failures and emails the owners', function (): void {
