@@ -17,6 +17,7 @@ taken, failed, other, slow = {}, [], {"ok": 0, "failed": 0}, []
 
 def connect(host):
     c = http.client.HTTPSConnection(host, port, timeout=30, context=tls)
+    c.auto_open = 0  # never by itself: it would look the name up and leave this machine
     c.sock = tls.wrap_socket(socket.create_connection(("127.0.0.1", port), 30), server_hostname=host)
     return c
 
@@ -45,7 +46,7 @@ def customer(i):
             "messaging_product": "whatsapp", "metadata": {"phone_number_id": number}, "contacts": [{"profile": {"name": f"C{i}"}, "wa_id": phone}],
             "messages": [{"from": phone, "id": f"wamid.{number}.{i}.{n}", "timestamp": str(int(time.time())), "type": "text", "text": {"body": str(n)}}]}}]}]}).encode()
         headers = {"Content-Type": "application/json", "X-Hub-Signature-256": "sha256=" + hmac.new(secret, body, hashlib.sha256).hexdigest()}
-        while (status := call(state, "api.trik.chat", "POST", "/webhooks/whatsapp/meta_cloud", body, headers)) != 200:
+        while (status := call(state, "api.go.test", "POST", "/webhooks/whatsapp/meta_cloud", body, headers)) != 200:
             with lock:
                 failed.append(status)
             time.sleep(0.5)
