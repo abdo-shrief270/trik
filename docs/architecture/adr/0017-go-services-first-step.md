@@ -110,26 +110,31 @@ How to run it: [`docs/runbooks/load-test.md`](../../runbooks/load-test.md).
 Both: ack p99 under 50 ms, every acknowledged delivery processed exactly once and in order, also when each service, Redpanda and PostgreSQL is
 killed under load. The results, and the servers it took, go into this file: production has 4 vCPUs, shared with another product.
 
-**What one CI machine carries** (2026-12-25, GitHub's runner: 4 CPUs and 15 GB for everything, the fake Meta too; 120 seconds a run, three workers). Not the proof, but the same test: in all of
-these runs, also with each service, Redpanda and PostgreSQL killed on the way, no message was lost, doubled or out of order, nobody got a campaign message twice, and the counters and the cost meter agreed.
+**What one CI machine carries** (2026-12-25, GitHub's runner: 4 CPUs and 15 GB for everything, the fake Meta too; 120 seconds a run, 240 the one with kills; three workers). **Not the proof:** no
+run reached 3,000 deliveries a second. In all of these, also with each service, Redpanda and PostgreSQL killed on the way, no message was lost, doubled or out of order, nobody got a campaign message twice, and the
+counters and the cost meter agreed. The average includes ten slow seconds at the start; an ack's time runs from when the delivery was due.
 
-| Asked for, a second | Reached, average (peak) | Ack p50 / p95 / p99 | From the 200 to the inbox, p50 / p95: messages; receipts |
-|---|---|---|---|
-| 1,500 messages of customers | 1,437 (1,502) | 22 / 166 / 271 ms | 5 / 17 s |
-| 380 campaign messages, 1,140 receipts, 380 messages | 1,365 (1,884) | 9 / 47 / 151 ms | 0.2 / 6 s; 0.1 / 7 s |
-| 608, 1,824, 600 | 1,716 (2,959) | 130 / 563 / 832 ms | 8 / 29 s; 1 / 27 s |
-| 608, 1,824, 600, five kills | 1,559 (3,189) | 25 / 400 / 684 ms outside the kills | 4 / 21 s; 0.5 / 21 s |
-| 760, 2,280, 750 | 1,896 (3,595) | 246 / 684 / 917 ms | 12 / 35 s; 1 / 31 s |
+| Asked for, a second | All events: average (best seconds) | Campaign messages reached | Ack p50 / p95 / p99 | From the 200 to the inbox, p50 / p95: messages; receipts |
+|---|---|---|---|---|
+| 1,500 customers' messages | 1,437 (1,501): all of it | – | 11 / 19 / 30 ms | 0.1 / 0.7 s |
+| 3,000 customers' messages | 1,533 (1,953): half | – | a minute behind | 66 / 113 s |
+| 380 campaign messages, 1,140 receipts, 380 messages | 1,309 (1,911) | 232 of 380 | 33 / 754 / 1,115 ms | 0.7 / 18 s; 0.5 / 19 s |
+| 608, 1,824, 600 | 2,427 (2,995) | 469 of 608 | 13 / 84 / 212 ms | 0.7 / 5 s; 0.7 / 6 s |
+| 608, 1,824, 600, five kills | 2,165 (3,025) | 394 of 608, kills included | 11 / 57 / 202 ms, without the 20 s after each kill | 0.3 / 6 s; 0.2 / 6 s |
+| 760, 2,280, 750 | 1,536 (2,516) | 233 of 760 | 10 / 23 / 23 s | 15 / 48 s; 5 / 42 s |
 
-All four CPUs were busy in each of them, so the 50 ms and the first step (3,000 deliveries a second) need a bigger machine. What it says about where the work is:
+GitHub's machines are not all equally fast (380 did worse than 608 here), so these are orders of magnitude. All four CPUs were busy in each, so the 50 ms and the first step need a bigger machine. What it says about where the work is:
 
-- **PostgreSQL takes the most** (1.1 to 1.6 CPUs), then the three workers together and the edge (0.4 to 0.7 each); the intake, Redpanda, the writer and the dispatcher need about half a CPU together.
+- **About 1.5 to 2.5 CPUs for each 1,000 events a second.** 15,000 may need 25 to 40, if it grows evenly, which only the real test can show.
+- **PostgreSQL takes the most** (1.3 to 1.6 CPUs), then the three workers together and the edge (0.4 to 1.0 each); the intake, Redpanda, the writer and the dispatcher need about half a CPU together.
   Redpanda is nearly empty all the time and the rows wait in PostgreSQL: the drain is the limit, as expected.
-- **With the CPUs full, customers' messages wait longer than receipts,** although they have their own lane: a number's messages are taken in order, one batch at a time, receipts by every worker. Look
-  at it with the first step's table before deciding on a Go service that applies statuses.
-- **Campaigns slow down when deliveries pile up:** Laravel plans them on the same workers. They finished 80 to 130 seconds late.
+- **Customers' messages wait when the CPUs are full, and the code gives them no right of way.** While the machine keeps up, both kinds are there within a second. Behind, both wait for the same thing, a free worker: their 95th
+  percentiles are nearly the same in every run, and messages wait just as long with no receipts at all (the row of 3,000). So the cause is the lack of CPU. But there is one queue for everything, a job takes one batch of a
+  number's messages and one of receipts in turn, and a second worker in the same workspace may only take receipts (the number's messages have one worker at a time). Far behind, messages wait longer (p50 15 s against 5 s). If the first step's table
+  shows it too, let a job take all waiting messages before receipts, or give them workers of their own, before thinking of a Go service that applies statuses.
+- **Campaigns slow down when deliveries pile up:** Laravel plans them on the same workers. They finished 50 to 150 seconds late. After PostgreSQL was killed they stood still for up to a minute.
 - **The edge gave way first:** with 256 MB and many open connections it stopped answering, for every site behind it.
-- Receipts that came before their message's id: 130 to 1,200 of 136,000 to 272,000 receipts, never more than about 360 in the table (0.3 MB), 100 to 180 runs of the job in two minutes.
+- Receipts that came before their message's id: 110 to 2,600 of up to 440,000 receipts, never more than about 210 in the table (0.6 MB).
 
 A number sends 80 messages a second, or 1,000 after Meta raises it: 3,750 a second needs at least 47 ordinary numbers, or 4 raised ones.
 

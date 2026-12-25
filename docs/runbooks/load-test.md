@@ -22,7 +22,7 @@ What the two runs are, so that nobody trusts the wrong one:
 
 **3,000 campaign messages a second are only proved by the peak.** The first run is a cheap way to find out that something is wrong before you rent the big one.
 
-These sizes are an estimate, not a promise: on GitHub's small machines Trik took about 2.5 CPUs for each 1,000 events a second, so 15,000 may need close to 40. If the test says
+These sizes are an estimate, not a promise: on GitHub's small machines Trik took 1.5 to 2.5 CPUs for each 1,000 events a second, so 15,000 may need 25 to 40. If the test says
 "not fast enough", its table says which part was full. "Dedicated" matters: on shared CPUs the numbers change with the neighbours.
 
 **What it costs.** At Hetzner (CCX43 and CCX63, end of 2026) a server like A is about €0.50 an hour for the first run and €1.50 for the peak, B a fraction of that: **the whole afternoon is
