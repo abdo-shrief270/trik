@@ -166,7 +166,7 @@ docker compose exec -T api php -r '
 # The Go services that worked before must work now. One that didn't (nobody made its database user yet) holds nothing up.
 if [[ -n "$go" && -n "$healthy_before" ]]; then
   log "waiting for the Go services"
-  for _ in $(seq 45); do
+  for _ in $(seq $((${GO_WAIT:-90} / 2))); do
     missing="$(comm -23 <(printf '%s\n' "$healthy_before") <(go_healthy) | tr '\n' ' ')"
     [[ -n "${missing// /}" ]] || break
     sleep 2

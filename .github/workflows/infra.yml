@@ -145,6 +145,14 @@ jobs:
           tags: trik-api:check
           cache-from: type=gha,scope=api-check
           cache-to: type=gha,mode=max,scope=api-check
+      - name: PostgreSQL image, as Ansible builds it on the server
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: infra/production/postgres
+          load: true
+          tags: trik-postgres:19
+          cache-from: type=gha,scope=postgres-check
+          cache-to: type=gha,mode=max,scope=postgres-check
       - run: |
           until ansible-galaxy collection list 2> /dev/null | grep -q ansible.posix; do pgrep -f 'pipx|ansible-galaxy' > /dev/null || { cat /tmp/ansible-setup.log; exit 1; }; sleep 1; done
           infra/production/test-go-services.sh ${{ matrix.part }}
