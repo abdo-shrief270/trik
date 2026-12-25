@@ -31,6 +31,8 @@ Nothing here is live until it is released. What is under "Fixed", but for its fi
 
 ### Security
 - Five of Trik HQ's database functions could be called by any database role. Only the app's role can now.
+- PostgreSQL's log no longer holds the values of slow statements and of errors, which can be customers' phone numbers and messages. A new database has it from the start; an existing server
+  needs one command (`docs/runbooks/database-roles.md`).
 - **WhatsApp's message ids no longer reach the logs, the error tracker or HQ's list of failed jobs.** An id holds the customer's phone number in base64. A line shows `wamid_` and
   12 letters instead, the same ones for the same message, made with `APP_KEY` so that nobody can work back to the number (`docs/runbooks/observability.md`). Lines written before stay as they are.
 

@@ -13,6 +13,9 @@
 --               grant to it. An existing server: docs/runbooks/database-roles.md.
 
 \set ON_ERROR_STOP on
+-- the passwords below don't get into the server's log either, also when a statement fails
+set log_min_duration_statement = -1;
+set log_min_error_statement = panic;
 
 create role trik_owner login password :'owner_password' nosuperuser nocreatedb nocreaterole nobypassrls;
 create role trik_app nologin nosuperuser nobypassrls;
@@ -31,6 +34,13 @@ revoke create on schema public from public;
 alter role trik_api set statement_timeout = '15s';
 alter role trik_api set idle_in_transaction_session_timeout = '30s';
 alter role trik_api set lock_timeout = '5s';
+
+-- The server's log never holds the values of a query: they are customers' phone numbers and messages. Slow statements are logged with
+-- $1, $2, … and an error without its detail ("Key (phone)=(…) already exists"). Trik's own error report still has what is needed.
+-- An existing server: docs/runbooks/database-roles.md
+alter system set log_parameter_max_length = 0;
+alter system set log_error_verbosity = 'terse';
+select pg_reload_conf();
 
 \if :{?ingest_password}
 \else
