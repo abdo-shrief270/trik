@@ -179,7 +179,13 @@ func TestKilledAtTheWorstMoments(t *testing.T) {
 				if _, err := tx.Exec(context.Background(), "select 1 from whatsapp_broadcast_stats where broadcast_id = $1 for update", c.Broadcast); err != nil {
 					w.t.Fatal(err)
 				}
-				return func() { _ = tx.Rollback(context.Background()) }
+				return func() {
+					// the database would finish the dead process's last call once it gets the lock
+					if _, err := tx.Exec(context.Background(), "select pg_terminate_backend(pid) from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))"); err != nil {
+						w.t.Error(err)
+					}
+					_ = tx.Rollback(context.Background())
+				}
 			},
 			func(w *world, _ *dispatchtest.Campaign) bool { return w.provider.Calls() >= 10 }, true,
 		},
