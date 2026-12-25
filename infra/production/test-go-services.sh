@@ -76,6 +76,13 @@ deploy v2
 without="api centrifugo edge lab-worker postgres redis-cache redis-queue scheduler worker"
 [[ "$(services)" == "$without" ]] || die "other containers than before: $(services)"
 [[ -z "$(docker volume ls -q --filter "name=${COMPOSE_PROJECT_NAME}_redpanda")" && -z "$(ls "$live/go" 2> /dev/null)" ]] || die "something of the Go services is there"
+
+step "an edge that can't have its address: the deploy says that nothing came back, and the next one repairs it" # production, 2026-12-25
+taken="$(cd "$live" && docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q centrifugo)")"
+if EDGE_ADDRESS="$taken" deploy v1 > "$work/taken.log" 2>&1; then die "a release without an edge counts as live"; fi
+[[ "$(jq -r '.history[0].outcome' "$live/status/release.json")" == not_rolled_back ]] || { tail -20 "$work/taken.log"; die "it doesn't record that the sites are down"; }
+deploy v2
+[[ "$(services)" == "$without" ]] || die "not repaired: $(services)"
 [[ "$(sql "select rolcanlogin from pg_roles where rolname = 'trik_ingest'")" == f ]] || die "trik_ingest can log in"
 # a new database's log never holds what a query was given: customers' numbers and messages (roles.sql)
 (cd "$live" && docker compose exec -T postgres psql -X -q -U postgres -d trik) <<< "set log_min_duration_statement = 0; select \$1::text \\bind 'value-of-a-customer' \\g /dev/null"

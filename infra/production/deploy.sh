@@ -7,7 +7,7 @@
 # so every migration must keep the previous release working (expand first, contract in a later release).
 #
 # The Go services (ADR 0017; off unless Ansible set GO_SERVICES=true) ship with the same tag, after the rest is up. A release
-# without them (v1.10.0 and before) is refused while a workspace has the fast campaign sender (it doesn't know a message the
+# without them (v1.9.2 and before) is refused while a workspace has the fast campaign sender (it doesn't know a message the
 # dispatcher has begun), and Meta's deliveries go back to Laravel first, once everything accepted is stored: with both receiving,
 # it would order messages wrongly (it stores whole seconds). If that can't be done, nothing changes; when Redpanda or
 # message-writer can't be repaired, `GO_LOST=1 ./deploy.sh <tag>` doesn't wait for them.
@@ -66,8 +66,12 @@ fail() {
     log "going back to ${live}"
     set_tag "$live"
     [[ "$go" == "$go_before" ]] || set_go "$go_before"
-    up
-    record rolled_back
+    if up; then
+      record rolled_back
+    else
+      log "${live} did not start either: look at 'docker compose ps -a' (docs/runbooks/edge-proxy.md when the edge is down)"
+      record not_rolled_back
+    fi
   else
     log "no earlier good release to go back to; the stack is left as it is for debugging"
     record not_rolled_back
