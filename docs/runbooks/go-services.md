@@ -39,7 +39,7 @@ There are two switches, and they don't depend on each other: **receiving** (step
    ```
 
    The first `start` also replaces the API, the workers, the scheduler and the edge once (they get Redpanda's address, the edge gets another one): Trik **and the other product on
-   the server** pause for a few seconds, as in a release. Nothing after this step does that.
+   the server** pause for up to 15 seconds, as in a release under traffic. Nothing after this step does that.
 
 **Check:** the last line says `All good.` You can ask again at any time with `./go-services.sh check`; it only looks. Trik HQ › Health lists `redpanda:messages`,
 `redpanda:statuses` and `redpanda:campaigns` under the queues after a minute.
