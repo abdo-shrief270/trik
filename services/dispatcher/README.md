@@ -20,10 +20,10 @@ template, no phone number and no credential.
 | What happens | Then |
 |---|---|
 | the record comes again (crash, rebalance), or its lease was handed back | nothing is begun: a send belongs to a record only while its `lease_until` is exactly the one in the record, and a begin changes it |
-| cancelled, suspended, disconnected, paused, lease over | what isn't begun is handed back or left; at most a fifth of a second of messages was begun |
+| cancelled, customer blocked, suspended, disconnected, paused, lease over | what isn't begun is handed back or left; at most a fifth of a second of messages was begun |
 | 429 or Meta's throttle codes | the whole number pauses for `Retry-After` (else 2 to 60 s), PHP's single messages too |
 | the provider says no with an error worth a retry, or can't be reached | again after 2, 4, 8, 16 s, five attempts in all; eight failures in a row hold the number's campaigns (2 to 60 s), then a few probes |
-| **no answer, or a gateway's 5xx without the API's own error** | the customer may have it: `send-outcome-unknown`, never sent again |
+| **no answer, or a gateway's 5xx (503 too) without the API's own error** | the customer may have it: `send-outcome-unknown`, never sent again |
 | killed between begin and outcome | the same, once the lease of the begun send (2 minutes) is over: Laravel gives it up |
 | the database is away | nothing is begun; outcomes are kept and tried until they are stored |
 | a record nobody can read | `trik.whatsapp.sends.dead`, with the reason in a header |

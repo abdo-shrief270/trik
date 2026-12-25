@@ -218,7 +218,7 @@ func (n Number) outcome(status int, retryAfter string, body []byte, attempt int)
 		o.Result, o.Error.Retryable = Failed, false
 		return o
 	}
-	if status >= 500 && !said && status != http.StatusServiceUnavailable {
+	if status >= 500 && !said {
 		return unknown(true)
 	}
 	o.Down = !o.Throttled && status >= 500

@@ -34,11 +34,11 @@ Laravel (plans a campaign's batch) ─► Redpanda (trik.whatsapp.sends) ─► 
    and checked against the number. They are two because the dispatcher must read credentials and nothing else may; it gets them only for active numbers that were
    handed to it. `trik_app` and row-level security are unchanged. No other definer function may be open to `PUBLIC` (five were).
 6. **Sending is at most once**, as `DrainsBroadcastSends` is now. Laravel claims, leases, leaves out blocked customers and personalises, then hands over the
-   batch. The dispatcher counts the attempt in the database *before* the call and writes the outcome after it. A send that was begun and has no
+   batch (the begin looks at the block list once more: a batch can wait behind the number's other campaigns). The dispatcher counts the attempt in the database *before* the call and writes the outcome after it. A send that was begun and has no
    outcome is "in doubt" and never sent again. No access token goes through Redpanda, and no phone number: the database gives it with the begin.
    - **The lease is the claim's name.** A send belongs to a record only while its `lease_until` is, to the microsecond, the one the record holds; every claim,
      begin and retry writes a new one. So a record read twice, one whose publishing seemed to fail, and a PHP run that hung find nothing to begin.
-   - **No answer means in doubt**, also a 5xx from a gateway that doesn't carry the API's own error. PHP's drain retries both, which can send a message twice.
+   - **No answer means in doubt**, also a 5xx (503 too: a proxy says it when a request it passed on was cut) from a gateway that doesn't carry the API's own error. PHP's drain retries both, which can send a message twice.
    - **The rate and the pauses are in PostgreSQL** (`whatsapp_number_pace`), not in Redis: each sender of a number (the dispatcher, a PHP drain, one message of
      an agent) takes the number's next free moment from its row, at 95% of Meta's rate. A Redis password would have opened the queues and sessions to the
      dispatcher. A number that was never handed over keeps the limiter in Redis; one that was keeps its row, also with the switch off.

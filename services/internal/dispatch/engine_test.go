@@ -257,6 +257,7 @@ func TestNothingLeavesForWhoMayNotSend(t *testing.T) {
 	for name, sql := range map[string]string{
 		"suspended":    "update workspaces set suspended_at = now() where id = (select workspace_id from whatsapp_numbers where id = $1)",
 		"disconnected": "update whatsapp_numbers set status = 'disconnected' where id = $1",
+		"blocked":      "insert into contacts_contacts (id, workspace_id, phone, blocked_at, created_at, updated_at) select uuidv7(), workspace_id, contact_phone, now(), now(), now() from whatsapp_broadcast_sends where number_id = $1",
 		"paused":       "update whatsapp_number_pace set cool_until = now() + interval '1 minute' where number_id = $1",
 		"held":         "update whatsapp_number_pace set hold_until = now() + interval '1 minute' where number_id = $1",
 		"lease over":   "update whatsapp_broadcast_sends set lease_until = now() - interval '1 second' where number_id = $1",
@@ -310,7 +311,7 @@ func TestAFailingProviderIsProbedNotHammered(t *testing.T) {
 	broken.Store(true)
 	r.provider.Decide = func(string, int) dispatchtest.Answer {
 		if broken.Load() {
-			return dispatchtest.Answer{Status: 503, Body: "down"}
+			return dispatchtest.Answer{Status: 503, Body: `{"error":{"code":2,"message":"Service temporarily unavailable"}}`}
 		}
 		return dispatchtest.Answer{}
 	}
