@@ -1368,7 +1368,7 @@
     "outcome": {
       "live": "Live",
       "rolled_back": "Rolled back",
-      "not_rolled_back": "Failed, nothing to roll back to",
+      "not_rolled_back": "Failed, not rolled back",
       "pull_failed": "Pull failed",
       "migration_failed": "Migration failed",
       "unknown": "Unknown"
