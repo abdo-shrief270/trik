@@ -2,8 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Support\Queue\InOrder;
+use App\Support\Queue\Turn;
 use App\Support\Queue\Turns;
+use App\Support\Queue\WaitsItsTurn;
 use App\Support\Realtime\Realtime;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -54,6 +60,29 @@ function writtenAt(string $pnid, int $at, string $text, string $from = '20101234
 function storeUnprocessed(WhatsAppNumber $number, array $payload): WebhookEvent
 {
     return WebhookEvent::query()->create(['number_id' => $number->id, 'provider' => Provider::Fake, 'payload' => $payload, 'only_statuses' => DeliveryKind::statusesOnly($payload)]);
+}
+
+/** What a message sets off: writes the message down. */
+final class SetOff implements InOrder, ShouldQueue
+{
+    use Dispatchable;
+    use Queueable;
+    use WaitsItsTurn;
+
+    /** @var list<string> */
+    public static array $ran = [];
+
+    public function __construct(public string $phone, public string $messageId, public string $text) {}
+
+    public function turn(): ?Turn
+    {
+        return Turn::customer($this->phone, $this->messageId);
+    }
+
+    public function handle(): void
+    {
+        self::$ran[] = $this->text;
+    }
 }
 
 describe('the drain', function (): void {
@@ -122,6 +151,30 @@ describe('the drain', function (): void {
             expect(WebhookEvent::query()->whereNull('processed_at')->sole()->attempts)->toBe(1);
         });
         expect($seen)->toBe(['stored 1', 'told 1', 'stored 2', 'told 2']);
+    });
+
+    it('keeps a second message\'s work back until the first one\'s is queued too, when one batch holds both', function (): void {
+        useRedisQueue();
+        SetOff::$ran = [];
+        $inbox = inboxWithConversation();
+        queueWork();
+        // one module queues for the second message as soon as the batch is stored, another for the first one a moment later
+        Event::listen(MessagesLogged::class, fn (MessagesLogged $e) => SetOff::dispatch($e->messages[1]->contactPhone, $e->messages[1]->messageId, '2')->afterCommit());
+        Event::listen(MessageReceived::class, function (MessageReceived $e): void {
+            if ($e->message->text === '1') {
+                queueWork(); // another worker is faster than the batch
+                expect(Cache::lock(ProcessWebhookEvents::lockName($e->numberId), 5)->get())->toBeFalse(); // and can't take the next one yet
+                SetOff::dispatch($e->message->from, $e->messageId, '1');
+            }
+        });
+        inWs($inbox['workspace'], function () use ($inbox): void {
+            foreach (['1', '2'] as $text) {
+                storeUnprocessed($inbox['number'], writtenAt($inbox['number']->external_id, time(), $text));
+            }
+            ProcessWebhookEvents::dispatchSync($inbox['workspace']);
+        });
+        queueWork();
+        expect(SetOff::$ran)->toBe(['1', '2']);
     });
 
     it('knows deliveries that hold only statuses', function (array $payload, bool $only): void {
