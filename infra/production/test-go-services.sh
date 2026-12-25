@@ -142,6 +142,30 @@ go start
 calls "while they started" loose
 
 if [[ "$part" != releases ]]; then
+step "each Redpanda user does its own work only, and no password is in a log, a command line or Redpanda's settings"
+password() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["go_redpanda_" + sys.argv[2] + "_password"])' "$work/go.json" "$1"; }
+as() { local who=$1; shift; (cd "$live" && docker compose --profile go exec -T -e RPK_BROKERS=redpanda:9092 -e RPK_SASL_MECHANISM=SCRAM-SHA-512 -e "RPK_USER=$who" -e "RPK_PASS=$(password "$who")" redpanda timeout 10 "$@" 2>&1) || true; }
+refused() { grep -qi 'authoriz' <<< "$1" || die "$2: $1"; }
+refused "$(as intake rpk topic consume trik.whatsapp.deliveries -n 1 -o start)" "the intake reads messages"
+refused "$(as dispatcher rpk topic consume trik.whatsapp.deliveries -n 1 -o start)" "the dispatcher reads messages"
+refused "$(as api rpk topic consume trik.whatsapp.sends -n 1 -o start)" "the API reads campaigns"
+refused "$(as api sh -c 'echo x | rpk topic produce trik.whatsapp.deliveries')" "the API writes messages"
+refused "$(as writer sh -c 'echo x | rpk topic produce trik.whatsapp.deliveries')" "the writer writes messages"
+code=$(cd "$live" && docker compose --profile go exec -T redpanda curl -s -o /dev/null -w '%{http_code}' http://redpanda:9644/v1/security/users)
+[[ "$code" == 40[13] ]] || die "Redpanda's admin API answers $code to nobody"
+(cd "$live" && docker compose --profile go logs --no-color; docker compose --profile go top; docker inspect "$(docker compose --profile go ps -q redpanda)" "$(docker compose --profile go ps -aq redpanda-setup)") > "$work/seen" 2>&1
+python3 - "$work" << 'PY'
+import json, sys
+work = sys.argv[1]
+seen = open(work + "/seen", errors="replace").read()
+assert "Redpanda is ready" in seen and '"Config"' in seen, "nothing was looked at"
+secrets = {**json.load(open(work + "/go.json")), "meta_app_secret": json.load(open(work + "/vars.json"))["meta_app_secret"]}
+found = [name for name, value in secrets.items() if isinstance(value, str) and value in seen]
+if found: sys.exit("in a log, a command line or docker inspect: " + ", ".join(found))
+PY
+fi
+
+if [[ "$part" != releases ]]; then
 step "Meta's deliveries go to the intake, back, and there again"
 go receive go; sleep 3
 go receive laravel; sleep 2
