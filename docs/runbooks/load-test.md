@@ -33,13 +33,14 @@ The test ends by itself; the servers don't: [delete them](#deleting-it).
 
 ## What to type
 
-Until v1.11.0 is out the test is on a branch: write `git clone --depth 1 --branch feat/go-services …` in both places below.
+Both servers take the release that production runs, so that the test measures the same code: `v1.11.0` below. After a newer release, write its tag in both places. (git then mentions a
+"detached HEAD": that is normal.)
 
 **On B** (`ssh root@<address of B>`):
 
 ```bash
 apt-get update && apt-get install -y git tmux
-git clone --depth 1 https://github.com/abdo-shrief270/trik && cd trik
+git clone --depth 1 --branch v1.11.0 https://github.com/abdo-shrief270/trik && cd trik
 tmux                                                      # it goes on if your connection breaks (tmux attach brings it back)
 tests/load/peak/meta.sh
 ```
@@ -50,7 +51,7 @@ After a few minutes it prints a line that starts with `tests/load/peak/trik.sh`.
 
 ```bash
 apt-get update && apt-get install -y git tmux
-git clone --depth 1 https://github.com/abdo-shrief270/trik && cd trik
+git clone --depth 1 --branch v1.11.0 https://github.com/abdo-shrief270/trik && cd trik
 tmux
 tests/load/peak/trik.sh <address of B> <token> first      # the line that B printed
 ```

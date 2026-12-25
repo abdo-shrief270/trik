@@ -237,8 +237,10 @@ production; they are turned on in **HQ › Features**, not with `FEATURE_*` sett
 
 The Redis roles cutover is done (2026-12-24): production runs `redis-queue` and `redis-cache`; the tombstone key, the shared `app_private`
 volume and two minutes for a worker to finish its job came with it. Owner steps still open: the cache split (`redis_cache_split: true`, step 7
-of the cutover in `docs/runbooks/deploy.md`), encrypted sessions (`session_encrypt: true`, signs web users out once), Ansible `--tags app` before
-the pages inside Shopify are turned on (`docs/releases/v1.9.0.md`), and the rest of the list in `docs/releases/v1.8.0.md`.
+of the cutover in `docs/runbooks/deploy.md`), encrypted sessions (`session_encrypt: true`, signs web users out once),
+and the rest of the list in `docs/releases/v1.8.0.md`. Done on 2026-12-25: Ansible `--tags app` from v1.11.0's code (the edge's address, and the server's side of the pages inside
+Shopify: `EMBED_DOMAIN` and `SHOPIFY_EMBEDDED_URL`), and customers' data kept out of the database's log (`docs/runbooks/database-roles.md`). The pages inside Shopify still need the DNS record
+`embed.trik.chat` and an app: its id and secret go into the vault (`SHOPIFY_EMBEDDED_APPS` is empty), then `--tags app` once more (`docs/integrations/shopify-pages.md`, "The owner's steps").
 
 Not done: real payment gateways and couriers (#149, #202), an SMS provider (#198), showing the website chat inside a shop's site (the edge forbids
 framing the app), the APP_KEY rotation itself, Meta templates for address requests, shipping and reviews.
