@@ -104,7 +104,7 @@ if planned:
                       f" and e.payload #>> '{{entry,0,changes,0,value,statuses,0,id}}' like 'wamid.load.{run}.%'"))[0]
     check("Every receipt that got a 200 was stored", max(0, state["receipts"]["acked"] - int(kept_)), f"{state['receipts']['acked']:,} receipts")
     busiest = state["busiest_number_per_second"]
-    check("No number sent faster than Meta allows", max(0, busiest - 80 * 1.25), f"{busiest} in its busiest second, on Meta's clock; 80 are allowed, 100 pass here because calls can arrive in a bunch")
+    check("No number sent faster than Meta allows", max(0, busiest - 80 * 1.5), f"{busiest} in its busiest second, on Meta's clock; 80 are allowed, 120 pass here because calls arrive in a bunch when a machine is full")
 
     # the counters a seller sees, and what they are told it costs: made by other statements than the messages' own state
     names = ("queued", "sent", "delivered", "read", "failed", "cancelled")

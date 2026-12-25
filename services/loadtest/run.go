@@ -564,7 +564,7 @@ type histogram []int
 const step = 1.05
 
 var limits = func() (out []time.Duration) {
-	for at := float64(100 * time.Microsecond); at < float64(time.Minute); at *= step {
+	for at := float64(100 * time.Microsecond); at < float64(time.Hour); at *= step {
 		out = append(out, time.Duration(at))
 	}
 	return out
