@@ -288,7 +288,7 @@ services:
       # who takes Meta's deliveries (go-services.sh); empty: Laravel, as always
       - ./switches:/etc/caddy/switches:ro
     depends_on: [api, centrifugo]
-    deploy: { resources: { limits: { memory: 256m } } }
+    deploy: { resources: { limits: { memory: "${EDGE_MEMORY:-256m}" } } }
     networks:
       backend:
         ipv4_address: &edge-address ${EDGE_ADDRESS:-172.30.0.10}
