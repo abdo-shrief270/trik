@@ -291,7 +291,7 @@ services:
     deploy: { resources: { limits: { memory: "${EDGE_MEMORY:-256m}" } } }
     networks:
       backend:
-        ipv4_address: &edge-address ${EDGE_ADDRESS:-172.30.0.10}
+        ipv4_address: &edge-address ${EDGE_ADDRESS:-172.30.0.250}
     logging: *logging
 
   # ------------------------------------------------------------ profile `go`: Redpanda and the Go services (ADR 0017)

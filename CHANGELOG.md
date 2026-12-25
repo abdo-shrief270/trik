@@ -6,7 +6,7 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
-Nothing here is live until v1.11.0 is published, after v1.10.0. Its notes and the steps before the deploy: `docs/releases/v1.11.0.md`.
+Nothing here is live until v1.11.0 is published, after v1.9.2. Its notes and the steps before the deploy: `docs/releases/v1.11.0.md`.
 
 ### Added
 - **Production's setup for the Go services** (#353, ADR 0017), off by default: a server that does nothing keeps exactly its containers and needs nothing new in the vault. With
@@ -36,6 +36,8 @@ Nothing here is live until v1.11.0 is published, after v1.10.0. Its notes and th
   12 letters instead, the same ones for the same message, made with `APP_KEY` so that nobody can work back to the number (`docs/runbooks/observability.md`). Lines written before stay as they are.
 
 ### Fixed
+- **A deploy or a restart can no longer leave Trik without its edge.** The edge's fixed address was one that Docker could give to another container first, as in the deploy of v1.9.2; now it is
+  `172.30.0.250`. A deploy whose way back fails too is recorded as such, not as rolled back.
 - **A status that WhatsApp sends before Trik has stored its message's id is no longer lost.** The ticks in the chat, a campaign's counters and the cost meter stayed too
   low then. It can happen today, and more with the Go dispatcher, which stores ids in batches. It is kept for some minutes and applied as soon as the id is there. One new small table
   (`whatsapp_early_statuses`), safe while the release before serves.
@@ -46,9 +48,9 @@ Nothing here is live until v1.11.0 is published, after v1.10.0. Its notes and th
 - A campaign message whose worker died at the provider could be taken again in the instant its lease ended, and sent twice.
 - A workspace's numbers stop receiving before the workspace is deleted, so a delivery for one never waits for a long deletion.
 
-## [1.10.0] - not published yet
+## [1.9.2] - 2026-12-25
 
-The notes and the deploy checklist: `docs/releases/v1.10.0.md`.
+The notes: `docs/releases/v1.9.2.md`. It was prepared as 1.10.0; that number is not used.
 
 ### Fixed
 - **Messages keep their order.** With two workers, a customer's later messages could be stored and answered before the earlier ones, "confirm" then "cancel"

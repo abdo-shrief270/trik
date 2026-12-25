@@ -1368,7 +1368,7 @@
     "outcome": {
       "live": "اشتغل",
       "rolled_back": "رجعنا للسابق",
-      "not_rolled_back": "فشل ومفيش سابق نرجعله",
+      "not_rolled_back": "فشل ومرجعناش للسابق",
       "pull_failed": "التحميل فشل",
       "migration_failed": "الترحيل فشل",
       "unknown": "مش معروف"

@@ -38,7 +38,7 @@ There are two switches, and they don't depend on each other: **receiving** (step
    ./go-services.sh start     # downloads and starts the five, waits until they are ready
    ```
 
-   The first `start` also replaces the API, the workers, the scheduler and the edge once (they get Redpanda's address, the edge gets another one): Trik **and the other product on
+   The first `start` also replaces the API, the workers, the scheduler and the edge once (they get Redpanda's address, the edge more memory): Trik **and the other product on
    the server** pause for up to 15 seconds, as in a release under traffic. Nothing after this step does that.
 
 **Check:** the last line says `All good.` You can ask again at any time with `./go-services.sh check`; it only looks. Trik HQ › Health lists `redpanda:messages`,
@@ -140,7 +140,7 @@ A release brings the five along; there is nothing to do. If one that worked befo
 
 A new version of Redpanda itself comes with a release's notes (its number is in `compose.yml`): one major version at a time, and it can't go back to an older one.
 
-**Going back to v1.10.0 or older,** which knows nothing of all this, is safe through the usual button (Actions › Deploy), because `deploy.sh` does the following first
+**Going back to v1.9.2 or older,** which knows nothing of all this, is safe through the usual button (Actions › Deploy), because `deploy.sh` does the following first
 and changes nothing if it can't:
 
 - it **refuses while a workspace has the fast campaign sender.** Turn it off in HQ, then run the deploy again. It waits until the dispatcher has finished;
@@ -149,7 +149,7 @@ and changes nothing if it can't:
 - it stops the five.
 
 After the next release that has them they start again. Receiving stays with Laravel until you do step 2 again.
-When Redpanda or `message-writer` can't be repaired: on the server, `GO_LOST=1 ./deploy.sh v1.10.0` doesn't wait for them.
+When Redpanda or `message-writer` can't be repaired: on the server, `GO_LOST=1 ./deploy.sh v1.9.2` doesn't wait for them.
 
 ## What is kept in Redpanda, and privacy
 

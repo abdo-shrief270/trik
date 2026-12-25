@@ -7,7 +7,7 @@
 # so every migration must keep the previous release working (expand first, contract in a later release).
 #
 # The Go services (ADR 0017; off unless Ansible set GO_SERVICES=true) ship with the same tag, after the rest is up. A release
-# without them (v1.10.0 and before) is refused while a workspace has the fast campaign sender (it doesn't know a message the
+# without them (v1.9.2 and before) is refused while a workspace has the fast campaign sender (it doesn't know a message the
 # dispatcher has begun), and Meta's deliveries go back to Laravel first, once everything accepted is stored: with both receiving,
 # it would order messages wrongly (it stores whole seconds). If that can't be done, nothing changes; when Redpanda or
 # message-writer can't be repaired, `GO_LOST=1 ./deploy.sh <tag>` doesn't wait for them.
@@ -66,8 +66,12 @@ fail() {
     log "going back to ${live}"
     set_tag "$live"
     [[ "$go" == "$go_before" ]] || set_go "$go_before"
-    up
-    record rolled_back
+    if up; then
+      record rolled_back
+    else
+      log "${live} did not start either: look at 'docker compose ps -a' (docs/runbooks/edge-proxy.md when the edge is down)"
+      record not_rolled_back
+    fi
   else
     log "no earlier good release to go back to; the stack is left as it is for debugging"
     record not_rolled_back
@@ -124,7 +128,7 @@ if [[ "$(env_value GO_SERVICES)" == true ]]; then
   fi
 fi
 
-docker compose up -d postgres redis-queue redis-cache
+docker compose up -d postgres redis-queue redis-cache || fail "PostgreSQL or Redis did not start"
 if ! docker compose run --rm -T migrate 2>&1 | tee "$migrations_log"; then
   set_tag "${live:-$tag}"
   [[ "$go" == "$go_before" ]] || sed -i "s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=${go_before}/" .env
@@ -142,19 +146,19 @@ if [[ -n "$go_before" && -z "$go" ]]; then
       record rolled_back
       exit 1
     fi
-    ./go-services.sh receive laravel --lost
+    ./go-services.sh receive laravel --lost || fail "Meta's deliveries could not go back to Laravel"
   fi
   sleep 1 # what the old release stores gets a whole second as its time: not the one of the last message stored before it
-  docker compose --profile go stop dispatcher webhook-intake wake
+  docker compose --profile go stop dispatcher webhook-intake wake || fail "the Go services could not be stopped"
   # message-writer stays when something may still wait for it
-  [[ -n "${GO_LOST:-}" ]] || docker compose --profile go stop message-writer redpanda
+  [[ -n "${GO_LOST:-}" ]] || docker compose --profile go stop message-writer redpanda || fail "message-writer or Redpanda could not be stopped"
   set_go ""
 fi
 
 up || fail "the containers did not start"
 
 log "waiting for the API to be healthy"
-api="$(docker compose ps -q api)"
+api="$(docker compose ps -q api)" || fail "the API has no container"
 status=starting
 for _ in $(seq 1 45); do
   status="$(docker inspect -f '{{.State.Health.Status}}' "$api" 2>/dev/null || echo starting)"
