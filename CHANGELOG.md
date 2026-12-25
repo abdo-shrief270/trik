@@ -19,9 +19,6 @@ Nothing here is live until the next release, v1.9.1, is published. Its notes: `d
 ### Security
 - Five of Trik HQ's database functions could be called by any database role. Only the app's role can now.
 
-### Fixed
-- A workspace's numbers stop receiving before the workspace is deleted, so a delivery for one never waits for a long deletion.
-
 ### Changed
 - `pnpm visual` fails when an open menu, help bubble or tooltip is covered or outside the window, and `--sweep` opens every one of them on each page.
 
@@ -31,6 +28,7 @@ Nothing here is live until the next release, v1.9.1, is published. Its notes: `d
   columns beside it, an open menu rises above its row or card, and menus and the period picker stay inside the window. On a small laptop the
   inbox's filters no longer push the page's top bar away.
 - HQ's account menu shows the theme as three icons: in English their names were cut off.
+- A workspace's numbers stop receiving before the workspace is deleted, so a delivery for one never waits for a long deletion.
 
 ## [1.9.0] - 2026-12-24
 

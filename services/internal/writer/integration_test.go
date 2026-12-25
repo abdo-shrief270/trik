@@ -58,19 +58,26 @@ func TestMain(m *testing.M) {
 }
 
 // asWriter is the writer as a process of its own. With "kill:n" it dies when its nth batch is in the database and its
-// offsets are not committed.
+// offsets are not committed; with "early:n" just before its nth insert, when nothing may be committed yet.
 func asWriter(how string) {
 	ctx, stop := platform.Signals()
 	defer stop()
-	kill := 0
+	kill, early := 0, 0
 	fmt.Sscanf(how, "kill:%d", &kill)
-	var done atomic.Int64
+	fmt.Sscanf(how, "early:%d", &early)
+	var done, inserts atomic.Int64
 	err := runWriter(ctx, urls, func(w *Writer) {
 		w.cfg.Batch = 7 // many small batches: many moments to die at
+		for i, shard := range w.shards {
+			w.shards[i] = dying{shard, func() {
+				if n := inserts.Add(1); early > 0 && n == int64(early) {
+					die()
+				}
+			}}
+		}
 		w.beforeCommit = func() {
 			if n := done.Add(1); kill > 0 && n == int64(kill) {
-				syscall.Kill(os.Getpid(), syscall.SIGKILL)
-				select {}
+				die()
 			}
 		}
 	})
@@ -79,6 +86,21 @@ func asWriter(how string) {
 		os.Exit(1)
 	}
 	os.Exit(0)
+}
+
+func die() {
+	syscall.Kill(os.Getpid(), syscall.SIGKILL)
+	select {}
+}
+
+type dying struct {
+	Shard
+	beforeInsert func()
+}
+
+func (d dying) Store(ctx context.Context, rows []Row, onlyStatuses bool) ([]string, error) {
+	d.beforeInsert()
+	return d.Shard.Store(ctx, rows, onlyStatuses)
 }
 
 func runWriter(ctx context.Context, urls []string, change func(*Writer)) error {
@@ -375,7 +397,7 @@ func TestOrderAndCountSurviveKilledWriters(t *testing.T) {
 	case <-time.After(60 * time.Second):
 		t.Error("the first writer never got to its third batch")
 	}
-	third := startWriter(t, "kill:5")
+	third := startWriter(t, "early:5")
 	time.Sleep(time.Second)
 	second.kill()
 	posting.Wait()
