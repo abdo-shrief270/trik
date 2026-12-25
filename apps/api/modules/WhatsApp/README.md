@@ -104,8 +104,8 @@ Go dispatcher writes outcomes in batches. Such a status matches no row. It is ke
 - **Not covered:** when a process dies with the id (the send is `send-outcome-unknown`), nothing links the status to its message. The same for an outcome that
   takes longer than 10 minutes to be stored.
 
-Measured on 2026-12-25 on the shared server (one worker, batches of 500 campaign statuses, 6,000 a run): about 2,750 a second before and 2,650 after (the runs differ by more than that) for messages with an id, 2,400 when
-every one is early, then 3,400 a second in the job; looking at 6,000 that have no message takes 70 ms.
+Measured on 2026-12-25 on the shared server (one worker, batches of 500 campaign statuses, 6,000 a run): about 2,750 a second before and
+2,650 after for messages with an id (the runs differ by more than that); 2,400 when every one is early, then 3,400 a second in the job; looking at 6,000 that have no message takes 70 ms.
 
 ## Message order
 
