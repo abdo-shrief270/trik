@@ -24,6 +24,9 @@ func Reader(brokers string, lane Lane, wait time.Duration) (*kgo.Client, error) 
 		// long; one that stops says so
 		kgo.SessionTimeout(6*time.Second),
 		kgo.HeartbeatInterval(1500*time.Millisecond),
+		// one killed while the partitions are being shared out is waited for this long (60 s by default), by every
+		// partition. A writer whose batch takes longer loses its partitions: what both store, they store once
+		kgo.RebalanceTimeout(15*time.Second),
 		kgo.OnPartitionsRevoked(Released(lane)),
 		kgo.OnPartitionsLost(Released(lane)),
 	)

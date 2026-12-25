@@ -67,7 +67,7 @@ func asWriter(how string) {
 	fmt.Sscanf(how, "early:%d", &early)
 	var done, inserts atomic.Int64
 	err := runWriter(ctx, urls, func(w *Writer) {
-		w.cfg.Batch = 7 // many small batches: many moments to die at
+		w.cfg.Batch = 7                   // many small batches: many moments to die at
 		w.shards = slices.Clone(w.shards) // the lanes share them
 		for i, shard := range w.shards {
 			w.shards[i] = dying{shard, func() {

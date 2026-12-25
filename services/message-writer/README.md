@@ -22,7 +22,8 @@ Design: [ADR 0017](../../docs/architecture/adr/0017-go-services-first-step.md).
 | `WRITER_ROUTE_CACHE` | `5s` | |
 | `OPS_ADDR` | `:9100` | `/healthz`, `/readyz` (also: may the role call its function?) and `/metrics`, never public |
 
-More instances share the partitions by themselves. One that stops hands over at once; one that is killed is missed after 6 seconds.
+More instances share the partitions by themselves. One that stops hands over at once; one that is killed is missed after 6 seconds (up to 15 if it
+dies while the partitions are being shared out).
 SIGTERM: the batch in hand is finished, for up to 10 s (a grace period of 15 s).
 
 Metrics: `trik_writer_deliveries_total{lane,outcome}` (stored, repeated, unknown, refused, dead), `trik_writer_wait_seconds` (accept to row),
