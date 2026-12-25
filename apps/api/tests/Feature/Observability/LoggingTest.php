@@ -91,6 +91,24 @@ it('keeps the message ids that a database error quotes out of the log and the er
     'a delivery in JSON' => ['select ?::jsonb, ?::int', ['{"id":"x"}', '%s']],
 ]);
 
+it('masks the number of an id that PostgreSQL quotes without its beginning', function (): void {
+    $json = '{"message_id":"wamid.HBgMMjAxMDEyMzQ1Njc4FQIAEhgUM0E=","emoji":"\u0000"}'; // a reaction with a character that jsonb can't hold
+    try {
+        DB::transaction(fn () => DB::select('select ?::jsonb', [$json]));
+        $this->fail('the statement went through');
+    } catch (QueryException $e) {
+    }
+
+    expect($e->getMessage())->toContain('...HBgMMjAxMDEyMzQ1Njc4FQ')
+        ->and(Redactor::text($e->getMessage()))->toContain('...HBgM***FQ')->not->toContain('MjAxMDEy')->not->toContain('MzQ1Njc4');
+});
+
+it('masks in every channel that writes', function (): void {
+    foreach (config('logging.channels') as $name => $channel) {
+        expect(in_array($name, ['null', 'emergency'], true) || ($channel['tap'] ?? null) === [StructuredLogging::class])->toBeTrue($name);
+    }
+});
+
 it('writes one JSON object per line when LOG_FORMAT is json', function (): void {
     config(['observability.logs.format' => 'json']);
     $stream = fopen('php://memory', 'w+');

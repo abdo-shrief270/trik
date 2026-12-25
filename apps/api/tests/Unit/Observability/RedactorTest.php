@@ -54,6 +54,10 @@ it('writes a WhatsApp message id as a short form of its own, whatever its key', 
         ->and($out['by_id'])->toBe([$ref => ['status' => 'read']])
         ->and($out['failed']['why']['message'])->toBe("no {$ref}");
 
+    // and in the last of many exceptions, one before the other
+    $chain = array_reduce(range(1, 8), fn (Throwable $e, int $i): Throwable => new RuntimeException("step {$i}", 0, $e), new RuntimeException($id));
+    expect(json_encode(Redactor::throwable($chain)))->toStartWith('{"class"')->not->toContain('MjAxMDEyMzQ1Njc4');
+
     // however long a customer makes one
     expect(Redactor::text('wamid.'.str_repeat('Ab+/', 500_000).'!'))->toMatch('/^wamid_[a-p]{12}!$/');
 });

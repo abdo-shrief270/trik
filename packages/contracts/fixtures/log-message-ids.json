@@ -37,6 +37,14 @@
     {
       "in": "cut short: wamid.HBgMMjAxMDEyMzQ1Njc4FQIA",
       "out": "cut short: wamid_ichgdacfciib"
+    },
+    {
+      "in": "CONTEXT:  JSON data, line 1: ...HBgMMjAxMDEyMzQ1Njc4FQIAEhgUM0E=\",\"emoji\":\"\\u0000...",
+      "out": "CONTEXT:  JSON data, line 1: ...HBgM***FQIAEhgUM0E=\",\"emoji\":\"\\u0000..."
+    },
+    {
+      "in": "cut in the middle: ...MDEyMzQ1Njc4FQIAEhgUM0E=",
+      "out": "cut in the middle: ...***FQIAEhgUM0E="
     }
   ]
 }

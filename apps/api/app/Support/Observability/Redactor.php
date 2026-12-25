@@ -49,6 +49,12 @@ final class Redactor
      */
     private const string MESSAGE_ID = '#wamid(?:\.(?:[A-Za-z0-9+/_-]++|\\\\++/|%2[BF])++)++(?:=|%3D){0,2}#i';
 
+    /**
+     * The number of an id that lost its beginning: nine digits or more in base64. PostgreSQL quotes the 50 characters
+     * before the place where a JSON goes wrong, and an id can be cut anywhere there.
+     */
+    private const string ENCODED_NUMBER = '/(?:[MNO][DTjz][AEIMQUYcgk][w-z0-5]){3,}+/';
+
     /** Arabic-Indic (U+0660–0669) and Extended Arabic-Indic (U+06F0–06F9) digits, as UTF-8 bytes. */
     private const string EASTERN_DIGIT = '/\xD9[\xA0-\xA9]|\xDB[\xB0-\xB9]/';
 
@@ -78,19 +84,19 @@ final class Redactor
      * its log lines are still found together. Keyed (HMAC with APP_KEY): with a plain hash, whoever has the log could try
      * out numbers, or recognise an id seen elsewhere. The Go services write the same form where they have APP_KEY
      * (services/internal/platform/log.go). It changes when APP_KEY does. Letters only: masks that look for digits
-     * leave it alone.
+     * leave it alone. What is left of an id that was cut at its beginning loses the number in it.
      */
     public static function messageIds(string $value): string
     {
-        if (stripos($value, 'wamid.') === false) {
-            return $value;
+        if (stripos($value, 'wamid.') !== false) {
+            $value = preg_replace_callback(self::MESSAGE_ID, function (array $m): string {
+                $id = rtrim(str_ireplace(['\\', '%2F', '%2B', '%3D'], ['', '/', '+', '='], $m[0]), '=');
+
+                return 'wamid_'.strtr(substr(hash_hmac('sha256', 'message id in a log|'.$id, self::key()), 0, 12), '0123456789', 'ghijklmnop');
+            }, $value) ?? self::MASK;
         }
 
-        return preg_replace_callback(self::MESSAGE_ID, function (array $m): string {
-            $id = rtrim(str_ireplace(['\\', '%2F', '%2B', '%3D'], ['', '/', '+', '='], $m[0]), '=');
-
-            return 'wamid_'.strtr(substr(hash_hmac('sha256', 'message id in a log|'.$id, self::key()), 0, 12), '0123456789', 'ghijklmnop');
-        }, $value) ?? self::MASK;
+        return preg_replace(self::ENCODED_NUMBER, '***', $value) ?? self::MASK;
     }
 
     private static function key(): string
@@ -122,7 +128,7 @@ final class Redactor
     public static function throwable(Throwable $e): Throwable|array
     {
         $changed = false;
-        for ($x = $e, $n = 0; $x !== null && $n < 5; $x = $x->getPrevious(), $n++) {
+        for ($x = $e; $x !== null; $x = $x->getPrevious()) { // all of them: kept as it is, all of them are written
             if (self::text($x->getMessage()) !== $x->getMessage()) {
                 $changed = true;
                 break;

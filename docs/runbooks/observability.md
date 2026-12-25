@@ -27,7 +27,7 @@ in the Ansible vault.
   `php artisan tinker --execute="echo App\Support\Observability\Redactor::messageIds('wamid.…');"`, then `grep` for the answer.
   The short form is an HMAC with `APP_KEY`: a plain hash could be tried out number by number, or matched with an id known from elsewhere. It changes when
   `APP_KEY` does. The Go dispatcher has `APP_KEY` and writes the same form; `webhook-intake` and `message-writer` don't, and
-  make a key of their own at each start.
+  make a key of their own at each start. Of an id that was cut at its beginning (PostgreSQL quotes the 50 characters before a mistake in a JSON), the number in it becomes `***`.
 
 Find everything about one seller's error: `docker compose logs --since 1h api worker | grep '<request id>'`.
 

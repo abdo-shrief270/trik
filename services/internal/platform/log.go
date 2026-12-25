@@ -38,12 +38,13 @@ type messageIDs struct {
 
 var (
 	messageID = regexp.MustCompile(`(?i)wamid(?:\.(?:[A-Za-z0-9+/_-]|\\+/|%2[BF])+)+(?:=|%3D){0,2}`)
+	encoded   = regexp.MustCompile(`(?:[MNO][DTjz][AEIMQUYcgk][w-z0-5]){3,}`) // the number of an id that lost its beginning
 	plain     = strings.NewReplacer(`\`, "", "%2F", "/", "%2f", "/", "%2B", "+", "%2b", "+", "%3D", "=", "%3d", "=")
 	letters   = strings.NewReplacer("0", "g", "1", "h", "2", "i", "3", "j", "4", "k", "5", "l", "6", "m", "7", "n", "8", "o", "9", "p")
 )
 
 func (m messageIDs) Write(line []byte) (int, error) {
-	if _, err := m.to.Write(messageID.ReplaceAllFunc(line, m.short)); err != nil {
+	if _, err := m.to.Write(encoded.ReplaceAllLiteral(messageID.ReplaceAllFunc(line, m.short), []byte("***"))); err != nil {
 		return 0, err
 	}
 	return len(line), nil
