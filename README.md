@@ -18,7 +18,7 @@ Every chat becomes a confirmed, delivered and profitable order.
 | `apps/landing` | The website and the Help Center (trik.chat) | Static Nuxt 4 |
 | `apps/mobile` | Owner and agent mobile apps: a folder skeleton so far | Flutter 3.50 |
 | `services/status-worker` | The public status page | Cloudflare Worker |
-| `services/webhook-intake`, `message-writer`, `dispatcher` | Hot paths ([ADR 0017](docs/architecture/adr/0017-go-services-first-step.md)): being built, not deployed. The API does this work today | Go |
+| `services/webhook-intake`, `message-writer`, `dispatcher` | Hot paths ([ADR 0017](docs/architecture/adr/0017-go-services-first-step.md)): shipped with each release from v1.11.0, switched off. The API does this work until the load test has passed | Go |
 | `packages/contracts` | API (OpenAPI) and event (JSON Schema) contracts shared by every app | YAML, JSON Schema |
 | `packages/design-tokens` | Trik colours, type and spacing as tokens for web and mobile | JSON, CSS |
 | `infra` | The production server (Ansible, compose, edge), local stacks; Kubernetes and Terraform for later | Ansible, Docker, Caddy |

@@ -6,8 +6,7 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
-Nothing here is live until it is released. What is under "Fixed", but for its first and its last two entries, is in the next release, v1.10.0 (its notes and the deploy checklist:
-`docs/releases/v1.10.0.md`); the Go services and the rest come after it.
+Nothing here is live until v1.11.0 is published, after v1.10.0. Its notes and the steps before the deploy: `docs/releases/v1.11.0.md`.
 
 ### Added
 - **Production's setup for the Go services** (#353, ADR 0017), off by default: a server that does nothing keeps exactly its containers and needs nothing new in the vault. With
@@ -16,8 +15,8 @@ Nothing here is live until it is released. What is under "Fixed", but for its fi
   stored, so no customer's messages change places, and no switch restarts the edge. `deploy.sh` handles releases without them. Runbook for the owner:
   `docs/runbooks/go-services.md`; notes: `docs/releases/v1.11.0.md`.
 - Trik HQ › Health and the owner's alerts know the Go services: one that doesn't answer, records that wait or were put aside, refused deliveries, retries without end, too little disk.
-- **The load test that proves them** (`tests/load/peak`, `docs/runbooks/load-test.md`): two rented servers, one plays Meta, up to 15,000 events a second, each service, Redpanda and
-  PostgreSQL killed on the way, and a check of every message. A small one runs in CI for each change, and there the check is tested too: what the run left is broken in 30 ways, and it must see each.
+- **The load test they must pass before they are used** (`tests/load/peak`, `docs/runbooks/load-test.md`): two rented servers, one plays Meta, up to 15,000 events a second, each service,
+  Redpanda and PostgreSQL killed on the way, and a check of every message. It has not run at that rate yet: no speed is proven. A small one runs in CI for each change, and there the check is tested too: what the run left is broken in 30 ways, and it must see each.
 - **The receiving path in Go** (ADR 0017, #95, #96): `webhook-intake` takes Meta's deliveries at Trik's own address and answers once Redpanda
   has them on disk; `message-writer` stores them for many workspaces in one insert, in the order they came, customers' messages apart from campaign
   statuses. `php artisan whatsapp:wake` wakes the drain at once. Laravel and Go are held to the same file of odd deliveries, and a CI job kills the writer and
@@ -40,6 +39,18 @@ Nothing here is live until it is released. What is under "Fixed", but for its fi
 - **A status that WhatsApp sends before Trik has stored its message's id is no longer lost.** The ticks in the chat, a campaign's counters and the cost meter stayed too
   low then. It can happen today, and more with the Go dispatcher, which stores ids in batches. It is kept for some minutes and applied as soon as the id is there. One new small table
   (`whatsapp_early_statuses`), safe while the release before serves.
+- A reply to a customer is no longer failed because WhatsApp paused the number again and again, as it can during a big campaign: it waits, up to two hours.
+- Two workers with the same messages, statuses of the same messages, or messages of the same campaigns no longer wait for each other until PostgreSQL stops one
+  (a deadlock; it was tried again, nothing was lost): what they share is locked in one order.
+- A campaign on a disconnected number no longer uses up its messages one by one: they wait until the number is connected again.
+- A campaign message whose worker died at the provider could be taken again in the instant its lease ended, and sent twice.
+- A workspace's numbers stop receiving before the workspace is deleted, so a delivery for one never waits for a long deletion.
+
+## [1.10.0] - not published yet
+
+The notes and the deploy checklist: `docs/releases/v1.10.0.md`.
+
+### Fixed
 - **Messages keep their order.** With two workers, a customer's later messages could be stored and answered before the earlier ones, "confirm" then "cancel"
   could be applied the wrong way round, and a second reply could leave before the first. Now a number's messages are taken in one batch at a time, what a
   customer's messages set off runs in their order, and replies to a customer leave in the order they were written, retries included. A message that
@@ -49,9 +60,6 @@ Nothing here is live until it is released. What is under "Fixed", but for its fi
 - The inbox sends the parts of a long text, and quick replies, one after the other; when one is refused, those after it wait for "Try again" too.
 - Developers' webhooks reach each address in the order things happened.
 - **Incoming messages and statuses are applied about three times as fast**: most of the time went into work that no message needed.
-- A reply to a customer is no longer failed because WhatsApp paused the number again and again, as it can during a big campaign: it waits, up to two hours.
-- Two workers with the same messages, statuses of the same messages, or messages of the same campaigns no longer wait for each other until PostgreSQL stops one
-  (a deadlock; it was tried again, nothing was lost): what they share is locked in one order.
 
 ## [1.9.1] - 2026-12-24
 
@@ -61,14 +69,11 @@ The notes: `docs/releases/v1.9.1.md`.
 - `pnpm visual` fails when an open menu, help bubble or tooltip is covered or outside the window, and `--sweep` opens every one of them on each page.
 
 ### Fixed
-- A campaign on a disconnected number no longer uses up its messages one by one: they wait until the number is connected again.
-- A campaign message whose worker died at the provider could be taken again in the instant its lease ended, and sent twice.
 - **Menus no longer open under something else.** In Trik HQ the account menu and the icons' names opened behind the side panel, on every page; on
   the deals board "Move" opened under the next cards; the "new feature" tip lay over the account menu. The rail is a layer above the
   columns beside it, an open menu rises above its row or card, and menus and the period picker stay inside the window. On a small laptop the
   inbox's filters no longer push the page's top bar away.
 - HQ's account menu shows the theme as three icons: in English their names were cut off.
-- A workspace's numbers stop receiving before the workspace is deleted, so a delivery for one never waits for a long deletion.
 
 ## [1.9.0] - 2026-12-24
 
