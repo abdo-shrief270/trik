@@ -31,6 +31,8 @@ Nothing here is live until it is released. What is under "Fixed", but for its la
 
 ### Security
 - Five of Trik HQ's database functions could be called by any database role. Only the app's role can now.
+- PostgreSQL's log no longer holds the values of slow statements and of errors, which can be customers' phone numbers and messages. A new database has it from the start; an existing server
+  needs one command (`docs/runbooks/database-roles.md`).
 
 ### Fixed
 - **A status that WhatsApp sends before Trik has stored its message's id is no longer lost.** The ticks in the chat, a campaign's counters and the cost meter stayed too

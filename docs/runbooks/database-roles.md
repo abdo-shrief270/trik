@@ -37,6 +37,17 @@ A service whose `/readyz` says that PostgreSQL is not ready, with the database u
 If the password of `trik_ingest` leaks: whoever has it reads no table, but can find the workspace of a phone number id they know and store invented deliveries for it. Take the
 login away at once, then set a new password.
 
+## What PostgreSQL's log may hold
+
+A statement that takes more than half a second is logged, but never the values it was given: those are customers' phone numbers and messages. Errors are logged without their detail for the
+same reason. `roles.sql` sets both with a new database. A server from before v1.11.0 needs it once (it restarts nothing, and stays):
+
+```bash
+docker compose exec postgres psql -U postgres trik -c "alter system set log_parameter_max_length = 0" -c "alter system set log_error_verbosity = 'terse'" -c "select pg_reload_conf()"
+```
+
+What was logged before stays until Docker has rotated it out (5 files of 20 MB). To see the detail of an error, look at Trik's own error report.
+
 ## Checking a server
 
 ```sql

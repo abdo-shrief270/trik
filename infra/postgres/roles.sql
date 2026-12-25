@@ -32,6 +32,13 @@ alter role trik_api set statement_timeout = '15s';
 alter role trik_api set idle_in_transaction_session_timeout = '30s';
 alter role trik_api set lock_timeout = '5s';
 
+-- The server's log never holds the values of a query: they are customers' phone numbers and messages. Slow statements are logged with
+-- $1, $2, … and an error without its detail ("Key (phone)=(…) already exists"). Trik's own error report still has what is needed.
+-- An existing server: docs/runbooks/database-roles.md
+alter system set log_parameter_max_length = 0;
+alter system set log_error_verbosity = 'terse';
+select pg_reload_conf();
+
 \if :{?ingest_password}
 \else
   \set ingest_password ''
