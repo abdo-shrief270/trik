@@ -1,0 +1,112 @@
+# Redpanda and the Go services (ADR 0017, docs/runbooks/go-services.md). `go_services: false` (the default) needs nothing and
+# writes nothing but GO_SERVICES=false. `true` needs all of the vault's go_* values: a half-filled setup stops here, before any
+# file changes. Ansible never starts or stops a container of theirs and never switches who takes Meta's deliveries.
+- name: The Go services' containers that run now
+  ansible.builtin.command: >-
+    docker ps -q --filter label=com.docker.compose.project={{ compose_project | default('trik') }}
+    --filter label=com.docker.compose.service={{ item }}
+  loop: [webhook-intake, message-writer, dispatcher]
+  register: go_running
+  changed_when: false
+  check_mode: false
+  when: not (go_services | default(false) | bool)
+
+- name: Refuse to turn off the Go services while they run
+  ansible.builtin.assert:
+    that: go_running.results | map(attribute='stdout', default='') | map('trim') | select | list | length == 0
+    fail_msg: >-
+      go_services is false, but the Go services run. On the server: ./go-services.sh receive laravel, turn "Fast campaign sender" off in
+      Trik HQ, wait 5 minutes, ./go-services.sh stop. Then run this again.
+    quiet: true
+  when: not (go_services | default(false) | bool)
+
+- name: Settings and passwords of the Go services
+  when: go_services | default(false) | bool
+  vars:
+    go_secret_names: [go_redpanda_admin_password, go_redpanda_intake_password, go_redpanda_writer_password, go_redpanda_dispatcher_password,
+                      go_redpanda_api_password, go_db_ingest_password, go_db_dispatch_password]
+  block:
+    - name: One database unless vars.yml names more
+      ansible.builtin.set_fact:
+        go_databases: "{{ go_databases | default([{'shard': 1, 'host': 'postgres', 'port': 5432, 'database': 'trik'}]) }}"
+
+    # only names leave this task, never a value
+    - name: Find what the Go services still need
+      ansible.builtin.set_fact:
+        go_wrong: >-
+          {{ go_secret_names | zip(query('ansible.builtin.vars', *go_secret_names, default=''))
+             | rejectattr('1', 'match', '^[A-Za-z0-9]{20,}$') | map(attribute='0') | list
+             + (['meta_app_secret'] if not (meta_app_secret | default('')) else [])
+             + (['app_key'] if not (app_key | default('')) else []) }}
+        go_alike: "{{ query('ansible.builtin.vars', *go_secret_names, default='') | unique | length < go_secret_names | length }}"
+      no_log: true
+
+    - name: Refuse a half-filled setup
+      ansible.builtin.assert:
+        that: go_wrong | length == 0
+        fail_msg: >-
+          go_services is true, but these are missing in the vault or not 20 or more letters and digits: {{ go_wrong | join(', ') }}.
+          Fill them (vault.example.yml says how), or set go_services: false. Nothing was changed.
+        quiet: true
+
+    - name: Refuse one password for two users
+      ansible.builtin.assert:
+        that: not go_alike
+        fail_msg: Two of the vault's go_* passwords are the same. Make each its own. Nothing was changed.
+        quiet: true
+
+    - name: Refuse databases that aren't one per shard, in the order of their ids
+      ansible.builtin.assert:
+        that:
+          - go_databases | length > 0
+          - go_databases[0].shard == 1
+          - go_databases | map(attribute='shard') | list == go_databases | map(attribute='shard') | unique | sort | list
+        fail_msg: go_databases in vars.yml needs one entry per shard, starting with shard 1. Nothing was changed.
+        quiet: true
+
+    - name: Has the live release the Go services?
+      ansible.builtin.command: >-
+        docker run --rm --network none --entrypoint test {{ image_repo }}/trik-api:{{ image_tag }}
+        -e /app/modules/WhatsApp/src/Infrastructure/Console/WakeCommand.php
+      register: go_release
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Refuse them for a release without them
+      ansible.builtin.assert:
+        that: go_release.rc == 0
+        fail_msg: >-
+          The live release ({{ image_tag }}) has no Go services (they come with v1.11.0). Publish that release first, or set go_services: false. Nothing was
+          changed.
+        quiet: true
+
+    - name: Folder of their settings
+      ansible.builtin.file:
+        path: "{{ app_dir }}/infra/production/go"
+        state: directory
+        owner: "{{ deploy_user }}"
+        group: "{{ deploy_user }}"
+        mode: "0755"   # the files have their own rights; the container's user must get through
+
+    - name: Each service's settings, with its own secrets only
+      diff: false
+      ansible.builtin.template:
+        src: templates/go-{{ item }}.env.j2
+        dest: "{{ app_dir }}/infra/production/go/{{ item }}.env"
+        owner: "{{ deploy_user }}"
+        group: "{{ deploy_user }}"
+        mode: "0600"
+      loop: [webhook-intake, message-writer, dispatcher, roles]
+      no_log: true
+
+    # read inside the containers `redpanda` and `redpanda-setup` by their user (uid 101 in redpandadata/redpanda)
+    - name: Redpanda's passwords
+      diff: false
+      ansible.builtin.template:
+        src: templates/go-redpanda.env.j2
+        dest: "{{ app_dir }}/infra/production/go/redpanda.env"
+        owner: "101"
+        group: "{{ deploy_user }}"
+        mode: "0440"
+      no_log: true

@@ -1,6 +1,6 @@
 name: Images
 
-# Builds the two release images as deploy.yml does, without pushing them, and starts what a bad change would break.
+# Builds the release images as deploy.yml does, without pushing them, and starts what a bad change would break.
 # Without this the first build of a change is the release itself: the apps' own checks install more packages than the
 # images have, and deploy.sh checks only the API's health, so an edge that can't start would not be rolled back.
 on:
@@ -15,6 +15,8 @@ on:
       - "infra/edge/**"
       - "integrations/woocommerce/**"
       - "apps/api/**"
+      - "services/**"
+      - "!services/status-worker/**"
       - ".dockerignore"
       - ".github/workflows/images.yml"
       - ".github/workflows/deploy.yml"
@@ -45,6 +47,24 @@ jobs:
           docker run --rm --network none --entrypoint sh \
             -e APP_ENV=production -e APP_KEY="base64:$(openssl rand -base64 32)" -e DB_HOST=127.0.0.1 \
             trik-api:check -c 'php artisan config:cache && php artisan route:cache && php artisan event:cache'
+      # Each answers /healthz with nothing behind it, and its own health check says "not ready": it runs, it has its settings, and
+      # the image has what the container's check needs. With Redpanda and PostgreSQL behind them: infra.yml and load.yml
+      - name: The Go services' images build and start
+        run: |
+          set -euo pipefail
+          key="base64:$(openssl rand -base64 32)"
+          port=9201
+          for s in webhook-intake message-writer dispatcher; do
+            docker build -q --build-arg "SERVICE=$s" -t "trik-$s:check" services > /dev/null
+            docker run -d --name "$s" -p "127.0.0.1:$port:9100" -e REDPANDA_BROKERS=127.0.0.1:1 -e META_APP_SECRET=ci-check-secret -e "APP_KEY=$key" \
+              -e DATABASE_URL=postgres://x@127.0.0.1:1/x -e DATABASE_URLS=postgres://x@127.0.0.1:1/x "trik-$s:check" > /dev/null
+            curl -fsS --retry 20 --retry-delay 1 --retry-all-errors "http://127.0.0.1:$port/healthz" || { docker logs "$s"; exit 1; }
+            code=0; docker exec "$s" /service healthcheck || code=$?
+            [ "$code" = 1 ] || { echo "::error::$s says it is ready with nothing behind it ($code)"; exit 1; }
+            docker stop -t 20 "$s" > /dev/null
+            [ "$(docker inspect -f '{{.State.ExitCode}}' "$s")" = 0 ] || { docker logs "$s"; exit 1; }
+            port=$((port + 1))
+          done
       - name: Edge image (Caddy + landing site + web app + HQ + the pages inside Shopify)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:

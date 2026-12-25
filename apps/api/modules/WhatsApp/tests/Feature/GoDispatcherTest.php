@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Support\Features\Features;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -495,4 +496,18 @@ it('never takes back a send in doubt, even when its lease ends between two state
     expect(inWs($this->ws, fn () => $claim->invoke(app(BroadcastHandover::class), $this->broadcast, 100))[0])->toBe([]);
     $claim = new ReflectionMethod(DrainBroadcast::class, 'claim');
     expect(inWs($this->ws, fn () => $claim->invoke(new DrainBroadcast($this->number->id, $this->broadcast, $this->template))))->toBe([]);
+});
+
+it('says how many workspaces send with it, for go-services.sh', function (): void {
+    $asked = function (): int {
+        Artisan::call('whatsapp:dispatcher');
+
+        return (int) trim(Artisan::output());
+    };
+    expect($asked())->toBe(1);
+    goSwitch(false);
+    expect($asked())->toBe(0);
+    goSwitch(true);
+    config(['trik.outbox.redpanda.proxy_url' => '']);
+    expect($asked())->toBe(0); // without Redpanda's address nothing is handed over
 });

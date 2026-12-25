@@ -6,9 +6,14 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/pkg/sasl"
 )
 
 func TestEnvNamesEveryProblemAndNoValue(t *testing.T) {
@@ -31,6 +36,54 @@ func TestEnvNamesEveryProblemAndNoValue(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "s3cret") {
 		t.Errorf("the value is in the error: %q", err)
+	}
+}
+
+func TestBrokersCarryTheLogin(t *testing.T) {
+	t.Setenv("REDPANDA_BROKERS", "one:9092,two:9092")
+	if got := (&Env{}).Brokers(); got != "one:9092,two:9092" {
+		t.Fatalf("without a user: %q", got)
+	}
+	t.Setenv("REDPANDA_USERNAME", "writer")
+	e := &Env{}
+	e.Brokers()
+	if err := e.Err(); err == nil || !strings.Contains(err.Error(), "REDPANDA_PASSWORD") {
+		t.Fatalf("a user without a password: %v", err)
+	}
+	t.Setenv("REDPANDA_PASSWORD", "p@ss:word")
+	client, err := Producer((&Env{}).Brokers(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	if seeds := client.OptValue(kgo.SeedBrokers).([]string); !slices.Equal(seeds, []string{"one:9092", "two:9092"}) {
+		t.Fatalf("seeds: %v", seeds)
+	}
+	if logins := client.OptValue(kgo.SASL).([]sasl.Mechanism); len(logins) != 1 || logins[0].Name() != "SCRAM-SHA-512" {
+		t.Fatalf("logins: %v", logins)
+	}
+}
+
+func TestProbeAsksForReadiness(t *testing.T) {
+	var broken atomic.Bool
+	srv := httptest.NewServer(Ops(map[string]Check{"redpanda": func(context.Context) error {
+		if broken.Load() {
+			return errors.New("away")
+		}
+		return nil
+	}}))
+	defer srv.Close()
+	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
+	if !ready(":" + port) {
+		t.Error("ready, but the probe says no")
+	}
+	broken.Store(true)
+	if ready(":" + port) {
+		t.Error("not ready, but the probe says yes")
+	}
+	srv.Close()
+	if ready(":" + port) {
+		t.Error("nobody listens, but the probe says yes")
 	}
 }
 

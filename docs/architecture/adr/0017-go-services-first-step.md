@@ -67,6 +67,14 @@ Laravel (plans a campaign's batch) ─► Redpanda (trik.whatsapp.sends) ─► 
      `whatsapp:sweep` gives up what is queued for two hours).
 7. **Off by default, reversible at any moment.** One switch for receiving (the edge) and one for sending (Laravel: the feature `go_dispatcher`, everyone or
    picked workspaces). Off means today's path, and what is already in Redpanda is still drained. `production/compose.yml` starts the new containers only with the profile `go`.
+   - **The switch for receiving restarts nothing:** the edge reads two small files for each request (`infra/edge/Caddyfile`, `infra/production/go-services.sh receive`). To give it back to
+     Laravel, the edge holds new deliveries for a moment, waits until the intake has nothing in hand and nothing waits in Redpanda, and only then lets them go to Laravel. If that takes more
+     than 4 seconds nothing changes. Tested with messages flowing: no failed call, no message out of order.
+   - **When the intake doesn't answer, Laravel does *not* take over by itself.** The edge can't know whether what the intake accepted a moment ago is stored yet; a newer message that Laravel stores
+     directly would come before it, and "cancel" before "confirm" is worse than late. So the edge holds a delivery for 5 seconds (a restart takes one or two), then answers 502, and Meta sends it again
+     (for up to 7 days). A person can decide otherwise (`receive laravel --lost`).
+   - **Going back to a release without these services:** `deploy.sh` first gives receiving back and refuses while the dispatcher is on. That release stores whole seconds, and next to the intake it would
+     order messages of one second wrongly.
 8. **One Go module** (`services/go.mod`) with one binary per service and shared parts in `services/internal/platform`.
 9. **Customers' messages don't wait behind statuses.** A delivery with nothing but statuses goes to a topic of its own, `trik.whatsapp.statuses`, and the writer reads
    the two topics in two independent lanes. Between a status and a message there is no order to keep: a status only moves one sent message forward. The rows are
@@ -79,8 +87,10 @@ Laravel (plans a campaign's batch) ─► Redpanda (trik.whatsapp.sends) ─► 
 
 `trik.whatsapp.deliveries` and `trik.whatsapp.statuses`: key = phone number id or `waba:<id>`; value = the part's JSON exactly as Laravel's `splitByNumber()` builds it; headers `id`
 (UUIDv7), `received_at` (RFC 3339, UTC, microseconds), `v` = `1`. One HTTP delivery with several numbers makes several records, all acknowledged before the 200.
+Redpanda has a user for each service with the rights it needs and no more (`infra/production/redpanda/setup.sh`), on an internal network without a port on the server.
 The topics must have `write.caching=false` (otherwise Redpanda may answer before the disk has it) and `max.message.bytes` of 8 MiB (Redpanda's 1 MiB would refuse
-Meta's larger deliveries, again and again). `services/topics.sh` sets both, and keeps records 3 days, dead ones 14: they are customers' messages.
+Meta's larger deliveries, again and again). `services/topics.sh` sets both, and keeps records 3 days, dead ones 14: they are customers' messages. It also closes their files every 6 hours (`segment.ms`): only closed files are deleted, and
+a quiet topic would otherwise keep its records for two weeks more.
 
 `trik.whatsapp.sends`: key = number id; value: `packages/contracts/events/whatsapp.send_batch.v1.schema.json`. A record is worthless after 5 minutes (its lease),
 so the topic keeps an hour.

@@ -25,6 +25,7 @@ import (
 const grace = dispatch.CallTimeout + 5*time.Second
 
 func main() {
+	platform.Probe()
 	log := platform.Logger("dispatcher")
 	ctx, stop := platform.Signals()
 	defer stop()
@@ -38,7 +39,7 @@ func main() {
 func run(ctx context.Context, log *slog.Logger) error {
 	env := &platform.Env{}
 	addr := env.Str("OPS_ADDR", ":9100")
-	brokers := env.Required("REDPANDA_BROKERS")
+	brokers := env.Brokers()
 	topic, group := env.Str("SENDS_TOPIC", "trik.whatsapp.sends"), env.Str("SENDS_GROUP", "trik-dispatcher")
 	databases := databases(env)
 	conns := env.Int("DATABASE_CONNS", 10, 4, 100)

@@ -16,6 +16,7 @@ import (
 )
 
 func main() {
+	platform.Probe()
 	log := platform.Logger("message-writer")
 	if err := run(log); err != nil {
 		log.Error("stopped", "err", err)
@@ -27,7 +28,7 @@ func main() {
 func run(log *slog.Logger) error {
 	env := &platform.Env{}
 	ops := env.Str("OPS_ADDR", ":9100")
-	brokers := env.Required("REDPANDA_BROKERS")
+	brokers := env.Brokers()
 	urls := strings.Fields(env.Required("DATABASE_URLS"))
 	wanted := strings.Split(env.Str("WRITER_LANES", "messages,statuses"), ",")
 	cfg := writer.Config{

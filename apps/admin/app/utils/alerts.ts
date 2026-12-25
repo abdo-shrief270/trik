@@ -15,11 +15,16 @@ const RUNBOOK_ANCHORS = {
   backups_stale: 'backupsstale-backups-need-attention',
   'redis_memory.queue': 'redismemoryqueue-the-queues-redis-is-filling-up',
   'redis_memory.cache': 'redismemorycache-the-cache-is-nearly-full-warn-only',
+  go: 'when-something-alerts',
   unknown: 'unknown',
 } as const
 
+/** The Go services have a runbook of their own (ADR 0017). */
+export const GO_RUNBOOK = 'https://github.com/abdo-shrief270/trik/blob/main/docs/runbooks/go-services.md'
+
 /** The runbook section for an alert: "Unknown" when the source can't be read, the family's own otherwise. */
 export function runbookAnchor(a: Pick<OpsAlert, 'family' | 'subject' | 'state'>): string {
+  if (a.family === 'go') return RUNBOOK_ANCHORS.go
   if (a.state === 'unknown') return RUNBOOK_ANCHORS.unknown
   if (a.family === 'redis_memory') return RUNBOOK_ANCHORS[a.subject === 'cache' ? 'redis_memory.cache' : 'redis_memory.queue']
   return RUNBOOK_ANCHORS[a.family]
@@ -108,6 +113,13 @@ export function alertFacts(a: Pick<OpsAlert, 'family' | 'reading' | 'reason' | '
       facts.push({ key: 'memory', params: { used: humanBytes(r.used_bytes), max: humanBytes(r.max_bytes), percent: humanPercent(r.ratio ?? (r.max_bytes ? r.used_bytes / r.max_bytes : 0)) } })
     }
     if (r.policy) facts.push({ key: 'policy', params: {}, code: r.policy })
+  } else if (a.family === 'go') {
+    if (r.pending != null) facts.push({ key: 'records', params: { n: n(r.pending) }, count: r.pending })
+    if (r.services?.length) facts.push({ key: 'services', params: {}, items: [...r.services] })
+    if (r.count != null) facts.push({ key: r.topics ? 'putAside' : 'refused', params: { n: n(r.count) }, count: r.count })
+    if (r.topics?.length) facts.push({ key: 'topics', params: {}, items: [...r.topics] })
+    if (r.behind_seconds) facts.push({ key: 'forLong', params: { age: age(r.behind_seconds) } })
+    if (r.free_bytes != null && r.min_bytes != null) facts.push({ key: r.refusing ? 'diskRefusing' : 'diskFree', params: { free: humanBytes(r.free_bytes), min: humanBytes(r.min_bytes) } })
   }
   return facts
 }
@@ -155,7 +167,7 @@ export function opsAlertLines(alerts: readonly OpsAlert[] | null | undefined, lo
       held,
       closesAfter: held ? a.closes_after : null,
       facts: alertFacts(a, locale),
-      runbook: `${OPS_RUNBOOK}#${runbookAnchor(a)}`,
+      runbook: `${a.family === 'go' ? GO_RUNBOOK : OPS_RUNBOOK}#${runbookAnchor(a)}`,
     }
   })
   const checked = all.map((a) => a.checked_at).sort()
@@ -163,6 +175,7 @@ export function opsAlertLines(alerts: readonly OpsAlert[] | null | undefined, lo
 }
 
 function titleKey(a: Pick<OpsAlert, 'family' | 'subject'>): string {
+  if (a.family === 'go') return `go_${(a.subject ?? '').replace('.', '_')}`
   return a.family === 'redis_memory' ? (a.subject === 'cache' ? 'redis_cache' : 'redis_queue') : a.family
 }
 

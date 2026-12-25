@@ -10,12 +10,17 @@ Nothing here is live until it is released. What is under "Fixed", but for its la
 `docs/releases/v1.10.0.md`); the Go services and the rest come after it.
 
 ### Added
-- **The receiving path in Go** (ADR 0017, #95, #96), not deployed yet: `webhook-intake` takes Meta's deliveries at Trik's own address and answers once Redpanda
+- **Production's setup for the Go services** (#353, ADR 0017), off by default: a server that does nothing keeps exactly its containers and needs nothing new in the vault. With
+  `go_services: true`: Redpanda in production mode on an internal network, a user per service with the rights it needs, the three services and `whatsapp:wake`, built and shipped with each
+  release, with their database users, health checks and limits. `go-services.sh` checks, starts and switches; giving receiving back to Laravel waits until everything accepted is
+  stored, so no customer's messages change places, and no switch restarts the edge. `deploy.sh` handles releases without them. Runbook for the owner:
+  `docs/runbooks/go-services.md`; notes: `docs/releases/v1.11.0.md`.
+- Trik HQ › Health and the owner's alerts know the Go services: one that doesn't answer, records that wait or were put aside, refused deliveries, retries without end, too little disk.
+- **The receiving path in Go** (ADR 0017, #95, #96): `webhook-intake` takes Meta's deliveries at Trik's own address and answers once Redpanda
   has them on disk; `message-writer` stores them for many workspaces in one insert, in the order they came, customers' messages apart from campaign
   statuses. `php artisan whatsapp:wake` wakes the drain at once. Laravel and Go are held to the same file of odd deliveries, and a CI job kills the writer and
   Redpanda in the middle of the work.
-- The database role `trik_ingest`, which can call three functions and read no table. On the existing server the owner creates it once:
-  `docs/runbooks/database-roles.md`.
+- The database role `trik_ingest`, which can call three functions and read no table (`go-services.sh roles` makes it).
 - **Campaigns through the Go dispatcher** (feature `go_dispatcher`, off everywhere; #97, ADR 0017): Laravel plans a campaign 20 seconds at a time and
   `services/dispatcher` sends it, each number at its own rate and each message at most once, also when it is killed in the middle, joined by a second
   one, or switched off during a campaign. Needs Redpanda and the database role `trik_dispatch` (`infra/postgres/dispatch-role.sql`); runbook

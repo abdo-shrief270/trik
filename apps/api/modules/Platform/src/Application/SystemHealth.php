@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
+use Modules\Platform\Application\Alerts\GoServicesSource;
 use stdClass;
 use Throwable;
 
@@ -38,7 +39,7 @@ final class SystemHealth
 
         return [
             'at' => now()->toIso8601String(),
-            'queues' => $queues,
+            'queues' => [...$queues, ...($this->safely(fn (): array => $this->redpanda()) ?? [])],
             'scheduler' => $this->scheduler(),
             'webhooks' => $this->webhooks(),
             'postgres' => $this->safely(fn (): array => $this->postgres()),
@@ -103,6 +104,33 @@ final class SystemHealth
         usort($items, fn (array $a, array $b): int => [$rank[$a['quality']], $a['check_error'] === null] <=> [$rank[$b['quality']], $b['check_error'] === null]);
 
         return ['totals' => $totals, 'items' => array_slice($items, 0, self::NUMBERS_LISTED)];
+    }
+
+    /**
+     * What waits in Redpanda (ADR 0017), as rows beside the queues: platform:watch's last reading, never measured here.
+     * `oldest_pending_at` is since when it hasn't caught up; `failed` the records put aside in the last 24 hours.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function redpanda(): array
+    {
+        $source = app(GoServicesSource::class);
+        $lanes = array_values(array_filter($source->keys(), fn (string $key): bool => str_starts_with($key, 'go.waiting.')));
+        if ($lanes === []) {
+            return [];
+        }
+        $readings = Catalog::table('platform_alerts')->whereIn('key', [...$lanes, 'go.dead'])->pluck('last_reading', 'key')->map(fn (mixed $json): mixed => json_decode((string) $json, true));
+
+        return array_map(function (string $key) use ($readings): array {
+            $lane = substr($key, strlen('go.waiting.'));
+            $r = $readings[$key] ?? [];
+
+            return [
+                'name' => "redpanda:{$lane}", 'pending' => isset($r['pending']) ? (int) $r['pending'] : null, 'delayed' => null, 'reserved' => null,
+                'oldest_pending_at' => isset($r['since']) ? Carbon::createFromTimestamp((int) $r['since'])->toIso8601String() : null,
+                'failed' => (int) ($readings['go.dead']['topics'][GoServicesSource::LANES[$lane][0]]['count'] ?? 0),
+            ];
+        }, $lanes);
     }
 
     /** @return list<string> the queues the workers serve */

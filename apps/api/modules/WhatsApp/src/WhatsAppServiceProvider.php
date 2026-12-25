@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Modules\WhatsApp\Application\FailOvertakenMessage;
 use Modules\WhatsApp\Application\TemplateSendLimit;
 use Modules\WhatsApp\Application\WhatsAppPersonalData;
+use Modules\WhatsApp\Infrastructure\Console\DispatcherCommand;
 use Modules\WhatsApp\Infrastructure\Console\HealthCommand;
 use Modules\WhatsApp\Infrastructure\Console\MaintainCommand;
 use Modules\WhatsApp\Infrastructure\Console\SweepCommand;
@@ -52,7 +53,7 @@ final class WhatsAppServiceProvider extends ModuleServiceProvider
         $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'whatsapp');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([MaintainCommand::class, SweepCommand::class, HealthCommand::class, WakeCommand::class]);
+            $this->commands([MaintainCommand::class, SweepCommand::class, HealthCommand::class, WakeCommand::class, DispatcherCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {

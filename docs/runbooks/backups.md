@@ -24,6 +24,9 @@ repositories:
   which covers #352's quarterly drill three times over (HQ marks a drill as due after 35 days). On the test stack
   one repository took between 6 and 90 s. Also run it after every change to the image. A failed drill pings `/fail`.
 
+**Not backed up:** Redis (queues and sessions) and Redpanda, where the Go services run. What Redpanda holds is in PostgreSQL within a second; after a restore start with
+an empty one ([`go-services.md`](go-services.md#what-is-kept-in-redpanda-and-privacy)).
+
 ## Recovery objectives
 
 #352's targets are RPO ≤ 5 minutes and RTO ≤ 1 hour.

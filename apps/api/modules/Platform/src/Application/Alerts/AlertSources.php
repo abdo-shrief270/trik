@@ -32,6 +32,7 @@ final class AlertSources
             app(BackupsSource::class),
             new RedisMemorySource('queue', $queue),
             app(TombstoneKeySource::class),
+            app(GoServicesSource::class),
         ];
         if (SystemHealth::server($cache) !== SystemHealth::server($queue)) {
             $sources[] = new RedisMemorySource('cache', $cache);
