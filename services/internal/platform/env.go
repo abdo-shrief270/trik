@@ -54,6 +54,13 @@ func (e *Env) Duration(key string, fallback time.Duration) time.Duration {
 	return d
 }
 
+// Check adds a problem with a setting that the service read itself.
+func (e *Env) Check(key string, ok bool, problem string) {
+	if !ok {
+		e.problems = append(e.problems, key+" "+problem)
+	}
+}
+
 func (e *Env) Err() error {
 	if len(e.problems) == 0 {
 		return nil

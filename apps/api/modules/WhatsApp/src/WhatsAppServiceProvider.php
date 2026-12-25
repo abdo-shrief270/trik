@@ -15,6 +15,7 @@ use Modules\WhatsApp\Application\WhatsAppPersonalData;
 use Modules\WhatsApp\Infrastructure\Console\HealthCommand;
 use Modules\WhatsApp\Infrastructure\Console\MaintainCommand;
 use Modules\WhatsApp\Infrastructure\Console\SweepCommand;
+use Modules\WhatsApp\Infrastructure\Console\WakeCommand;
 use Modules\WhatsApp\Infrastructure\Providers\FakeWhatsApp;
 
 final class WhatsAppServiceProvider extends ModuleServiceProvider
@@ -45,7 +46,7 @@ final class WhatsAppServiceProvider extends ModuleServiceProvider
         $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'whatsapp');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([MaintainCommand::class, SweepCommand::class, HealthCommand::class]);
+            $this->commands([MaintainCommand::class, SweepCommand::class, HealthCommand::class, WakeCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {

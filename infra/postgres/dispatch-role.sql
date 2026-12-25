@@ -13,6 +13,9 @@ alter role trik_dispatch login password :'dispatch_password' nosuperuser nocreat
 alter role trik_dispatch set statement_timeout = '10s';
 alter role trik_dispatch set idle_in_transaction_session_timeout = '10s';
 alter role trik_dispatch set lock_timeout = '5s';
+-- what it sends and what it gets wrong may hold customers' data: neither goes into the server's log (as for trik_ingest)
+alter role trik_dispatch set log_parameter_max_length = 0;
+alter role trik_dispatch set log_error_verbosity = terse;
 
 select format('grant connect on database %I to trik_dispatch', current_database()) \gexec
 grant usage on schema public to trik_dispatch;

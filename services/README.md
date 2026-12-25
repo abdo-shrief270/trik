@@ -5,17 +5,18 @@ where latency and throughput matter most:
 
 | Service | Hot path |
 |---|---|
-| [`webhook-intake`](webhook-intake) | Every inbound webhook from Meta, stores and couriers |
-| [`message-writer`](message-writer) | Writing every message to PostgreSQL |
+| [`webhook-intake`](webhook-intake) | Meta's deliveries at Trik's own address |
+| [`message-writer`](message-writer) | Storing those deliveries in PostgreSQL |
 | [`dispatcher`](dispatcher) | Sending campaigns within Meta's limits, each message at most once |
 
-They communicate only through Redpanda topics; [ADR 0017](../docs/architecture/adr/0017-go-services-first-step.md) describes the records and the rules.
+They communicate only through Redpanda topics ([`topics.sh`](topics.sh) makes them); [ADR 0017](../docs/architecture/adr/0017-go-services-first-step.md) describes the records and the rules.
 
 One Go module: a `main` package per service, everything else in `internal/` (`internal/platform` is shared). Settings come from the environment;
 a service names every wrong one and doesn't start. `/healthz`, `/readyz` and `/metrics` are on `OPS_ADDR` (`:9100`), never public.
 
 ```bash
 cd services && go test -race ./...
+services/test/receiving.sh          # the receiving path with a real Redpanda, PostgreSQL and Laravel: see the script's first lines
 docker build --build-arg SERVICE=webhook-intake -t trik-webhook-intake services
 ```
 
