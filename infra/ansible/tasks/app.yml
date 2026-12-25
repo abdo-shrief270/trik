@@ -61,7 +61,8 @@
 
 # The edge's fixed address on Trik's network. 172.30.0.10 from the beginning; a high one once the Go services were turned on (Docker gives the
 # others the lowest free address, so with many containers one could sit on .10 when the edge starts), and it stays so afterwards.
-- name: The edge's address
+- name: The edge's address, unless vars.yml names one
+  when: edge_address is undefined
   ansible.builtin.set_fact:
     edge_address: >-
       {{ '172.30.0.250' if go_services | default(false) | bool
