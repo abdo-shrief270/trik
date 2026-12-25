@@ -5,9 +5,11 @@
 #   tests/load/peak/trik.sh <address of B> <token B printed> first    3,000 deliveries a second for 10 minutes
 #   tests/load/peak/trik.sh <address of B> <token B printed> peak     15,000 events a second for 10 minutes, in and out
 #   tests/load/peak/trik.sh down                                      removes all of it from this machine
+#   tests/load/peak/trik.sh mutate                                    after a run: does the check see each thing it should? (CI)
 #
 # Every number can be set:  SENDS=750 CUSTOMERS=750 SECONDS_LONG=600 (a second, and how long)  KILLS=no (kill nothing)  WORKERS=8
-# The second run uses what the first one built. It never touches a real Trik: it refuses on a machine that has one.
+# The second run uses what the first one built. It refuses on a machine that has a real Trik, or anything else in Docker.
+# Ends with 0 (passed), 1 (something was lost or wrong), 2 (wrong arguments) or 3 (nothing lost, but not fast enough). GOALS=no: 3 only when it didn't finish.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 base=${LOAD_DIR:-$HOME/trik-load}
@@ -21,19 +23,23 @@ die() { say "STOPPED: $*" >&2; exit 1; }
 compose() { (cd "$live" && docker compose --profile go "$@"); }
 
 if [[ "${1:-}" == down ]]; then
+  [[ -e "$base/.load-test" ]] || die "$base isn't the load test's folder: nothing removed"
   [[ ! -d "$live" ]] || compose --profile tools down -v --timeout 5
   sudo rm -rf "$base"
-  docker images --format '{{.Repository}}:{{.Tag}}' | grep '^trik-load/' | xargs -r docker rmi > /dev/null
+  docker images --format '{{.Repository}}:{{.Tag}}' | grep '^trik-load/' | xargs -r docker rmi > /dev/null || true
   exit 0
 fi
-[[ $# -ge 2 ]] || { sed -n '2,12p' "$0"; exit 2; }
+# shellcheck source=tests/load/peak/guard.sh
+source tests/load/peak/guard.sh
+guard
+if [[ "${1:-}" == mutate ]]; then
+  here=$PWD; cd "$live"
+  exec python3 "$here/tests/load/peak/mutate.py" "$(find "$base/results" -mindepth 1 -maxdepth 1 -type d | sort | tail -1)"
+fi
+[[ $# -ge 2 ]] || { sed -n '2,14p' "$0"; exit 2; }
 meta=$1 token=$2 size=${3:-first}
 [[ "$meta" =~ ^[0-9.]+$ ]] || die "machine B is given by its IP address"
-
-# ---------------------------------------------------------------- never beside a real Trik
-if [[ -e /srv/trik || -n "$(docker ps -aq --filter label=com.docker.compose.project=trik 2> /dev/null)" ]]; then
-  die "this machine runs a real Trik. The load test belongs on a rented one"
-fi
+[[ ! -e "$base" || -e "$base/.load-test" || -z "$(ls -A "$base")" ]] || die "$base has something else in it"
 case "$size" in
   first) : "${SENDS:=750}" "${CUSTOMERS:=750}" ;;     # 750 × 3 receipts + 750 messages = 3,000 deliveries
   peak) : "${SENDS:=3560}" "${CUSTOMERS:=760}" ;;     # 3,560 sent + 10,680 receipts + 760 messages = 15,000 events
@@ -54,6 +60,7 @@ each=$((SENDS > 0 ? 76 * SECONDS_LONG : 0))
 run=$(date +%m%d%H%M)
 results=$base/results/$run
 mkdir -p "$work" "$results"
+touch "$base/.load-test" # what "down" may remove
 ask() { curl -fsSk --retry 5 --retry-all-errors --max-time 300 -H "Authorization: Bearer $token" "https://$meta:${META_PORT:-8443}$1" "${@:2}"; }
 
 # ---------------------------------------------------------------- Docker, Ansible, the images: the first time only
@@ -70,6 +77,7 @@ if [[ ! -d "$live" || -n "${REBUILD:-}" ]]; then
   build_images test
   if [[ ! -e "$work/vars.json" ]]; then
     [[ ! -e infra/ansible/vault.yml ]] || die "infra/ansible/vault.yml exists: this is not a fresh copy of the repository"
+    trap 'rm -f infra/ansible/vault.yml' EXIT # made here; left behind it would stop the next try
     make_secrets "$app" '*.load.test' load.test
     go_secrets
     sudo mkdir -p "$live" && sudo chown -R "$(id -un):$(id -gn)" "$app"
@@ -111,14 +119,16 @@ say "making $numbers numbers and $((numbers * each)) campaign messages"
 compose exec -T api php /load/seed.php make "$numbers" "$each" "$run" > "$results/numbers.json" 2> "$results/seed.log" || { tail -20 "$results/seed.log" "$results/numbers.json"; die "the test's data could not be made"; }
 compose exec -T postgres psql -U postgres -d trik -Xqc 'vacuum analyze' > /dev/null
 mine=${EDGE_BIND}; [[ "$mine" != 0.0.0.0 ]] || mine=$(ip -4 route get "$meta" | sed -n 's/.* src \([0-9.]*\).*/\1/p')
-python3 - "$run" "$mine:$EDGE_PORT" "$app_secret" "$SECONDS_LONG" "$CUSTOMERS" "$SENDS" "$results/numbers.json" "${CONTACTS:-$((CUSTOMERS * 20 / numbers + 10))}" "${FAULTS:-yes}" > "$results/plan.json" << 'PY'
+python3 - "$run" "$mine:$EDGE_PORT" "$app_secret" "$SECONDS_LONG" "$CUSTOMERS" "$SENDS" "$((numbers * each))" "$results/numbers.json" "${CONTACTS:-$((CUSTOMERS * 20 / numbers + 10))}" "${FAULTS:-yes}" > "$results/plan.json" << 'PY'
 import json, sys
-run, target, secret, seconds, customers, sends, numbers, contacts, faults = sys.argv[1:]
-json.dump({"run": run, "target": target, "secret": secret, "seconds": int(seconds), "customers_per_second": int(customers), "sends_per_second": int(sends), "contacts": int(contacts), "numbers": json.load(open(numbers)),
+run, target, secret, seconds, customers, sends, messages, numbers, contacts, faults = sys.argv[1:]
+json.dump({"run": run, "target": target, "secret": secret, "seconds": int(seconds), "customers_per_second": int(customers), "sends_per_second": int(sends), "campaign_messages": int(messages), "contacts": int(contacts), "numbers": json.load(open(numbers)),
            # Meta answers in 75 to 225 ms, one in a hundred five times as slowly; the receipts come 1, 2 and 4 seconds later
            "answer_ms": 150, "receipts_ms": [1000, 2000, 4000],
            # one in twenty reports before its own answer is there
            "early": 5000,
+           # one delivery in two hundred comes a second time, after its 200
+           "again": 500,
            # of 100,000: a throttle pauses the whole number for seconds, so there are few
            "faults": {"throttled": 5, "refused": 500, "busy": 200, "gateway": 50, "no_answer": 20} if faults == "yes" else {}}, sys.stdout)
 PY
@@ -129,14 +139,14 @@ victims=""; [[ "$KILLS" != yes ]] || victims=${VICTIMS:-dispatcher,webhook-intak
 gap=$(python3 -c "print(max(6, $SECONDS_LONG / 6.5))")
 say "go: $SENDS campaign messages, $((3 * SENDS)) receipts and $CUSTOMERS customers' messages a second for $SECONDS_LONG seconds; to be killed on the way: ${victims:-nothing}"
 started=$(date +%s.%N)
-ask /start -X POST > /dev/null
+ask /start -X POST > /dev/null || die "machine B doesn't answer any more"
 (cd "$live" && exec python3 "$OLDPWD/tests/load/peak/watch.py" "$results/watch.jsonl" --kill "$victims" --every "$gap" --first "$gap") & watcher=$!
 trap 'kill "$watcher" 2> /dev/null || true' EXIT
 [[ "$SENDS" == 0 ]] || compose exec -T api php /load/seed.php start "$run"
 drained="" limit=$(($(date +%s) + SECONDS_LONG + ${PATIENCE:-1800})) woken=$SECONDS
 while (($(date +%s) < limit)); do
   sleep 5
-  if ((SENDS > 0 && SECONDS - woken >= 60)); then # as the campaigns' tick does every minute: a broadcast whose job died goes on
+  if ((SENDS > 0 && SECONDS - woken >= ${TICK:-60})); then # as the campaigns' tick does every minute: a broadcast whose job died goes on
     woken=$SECONDS
     compose exec -T api php /load/seed.php start "$run" > /dev/null 2>&1 || true
   fi
@@ -165,7 +175,7 @@ if [[ -z "$drained" ]]; then
   # what is there can only be compared once it stands still
   say "not everything was processed in time: this is more than the machine carries. Meta stops, Trik finishes what it has taken"
   drained=$(date +%s.%N) on_time=no
-  ask /stop -X POST > /dev/null
+  ask /stop -X POST > /dev/null || die "machine B doesn't answer any more: what Meta did can't be compared. Start meta.sh and this again"
   for _ in $(seq 60); do
     sleep 5
     still=$(tail -3 "$results/watch.jsonl" | python3 -c '
@@ -184,13 +194,13 @@ print(",".join(f"{int(l['at'] - float(sys.argv[2])) - 1}-{int(l['at'] - float(sy
 PY
 )
 ask "/state?without=$quiet" > "$results/state.json"
-ask /truth > "$results/truth.gz"
+ask /truth > "$results/truth.gz" || die "machine B doesn't answer any more: what Meta did can't be compared. Start meta.sh and this again"
 early_jobs=$(compose logs --no-log-prefix worker 2> /dev/null | grep -c 'ApplyEarlyStatuses.*DONE' || true)
 disk="Redpanda $(compose exec -T redpanda du -sm /var/lib/redpanda/data | cut -f1) MB, PostgreSQL $(compose exec -T postgres du -sm /var/lib/postgresql | cut -f1) MB"
-python3 -c 'import json, sys; json.dump({"started": float(sys.argv[1]), "drained": float(sys.argv[2]), "machine": sys.argv[3], "disk": sys.argv[4], "early_jobs": sys.argv[5], "on_time": sys.argv[7] == "yes",
-  "restarts": {s: int(n) for s, n in (l.split() for l in sys.argv[6].splitlines())}}, sys.stdout)' \
+python3 -c 'import json, sys; json.dump({"started": float(sys.argv[1]), "drained": float(sys.argv[2]), "machine": sys.argv[3], "disk": sys.argv[4], "early_jobs": sys.argv[5], "on_time": sys.argv[7] == "yes", "victims": sys.argv[8], "goals": sys.argv[9] == "yes",
+  "restarts": {s: sum(int(n) for t, n in map(str.split, sys.argv[6].splitlines()) if t == s) for s in {l.split()[0] for l in sys.argv[6].splitlines()}}}, sys.stdout)' \
   "$started" "$drained" "$cores CPUs, $memory GB, $WORKER_REPLICAS workers" "$disk" "$early_jobs" \
-  "$(compose ps -aq | xargs docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}} {{.RestartCount}}')" "$on_time" > "$results/times.json"
+  "$(compose ps -aq | xargs docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}} {{.RestartCount}}')" "$on_time" "$victims" "${GOALS:-yes}" > "$results/times.json"
 code=0
 (cd "$live" && python3 "$OLDPWD/tests/load/peak/check.py" "$results") | tee "$results/result.md" || code=$?
 say "the table is in $results/result.md"

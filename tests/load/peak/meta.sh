@@ -3,6 +3,9 @@
 # docs/runbooks/load-test.md. Needs a fresh Ubuntu 24.04 (it installs Docker) and nothing else.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
+# shellcheck source=tests/load/peak/guard.sh
+source tests/load/peak/guard.sh
+guard
 port=${META_PORT:-8443}
 command -v docker > /dev/null || { sudo apt-get update -q && sudo apt-get install -yq docker.io > /dev/null; }
 docker=docker; docker info > /dev/null 2>&1 || docker="sudo docker"
