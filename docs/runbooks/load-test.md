@@ -58,7 +58,7 @@ tests/load/peak/trik.sh <address of B> <token> first      # the line that B prin
 It installs Docker, builds Trik (10 minutes, the first time only), makes the sellers, runs for 10 minutes and shows every 5 seconds where it is. On the way it kills each
 service, Redpanda and PostgreSQL once, as a crash would. At the end it prints the table, and its last line starts with **RESULT**.
 
-Then the peak: the same line with `peak` instead of `first`.
+Then the peak, on the bigger pair: [delete](#deleting-it) the first two servers, rent the other two, type the same on them, and end the last line with `peak` instead of `first`.
 
 Don't be afraid to stop it (Ctrl+C) and to type the same line again: each run starts from nothing.
 
