@@ -128,7 +128,7 @@ if [[ "$(env_value GO_SERVICES)" == true ]]; then
   fi
 fi
 
-docker compose up -d postgres redis-queue redis-cache
+docker compose up -d postgres redis-queue redis-cache || fail "PostgreSQL or Redis did not start"
 if ! docker compose run --rm -T migrate 2>&1 | tee "$migrations_log"; then
   set_tag "${live:-$tag}"
   [[ "$go" == "$go_before" ]] || sed -i "s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=${go_before}/" .env
@@ -146,19 +146,19 @@ if [[ -n "$go_before" && -z "$go" ]]; then
       record rolled_back
       exit 1
     fi
-    ./go-services.sh receive laravel --lost
+    ./go-services.sh receive laravel --lost || fail "Meta's deliveries could not go back to Laravel"
   fi
   sleep 1 # what the old release stores gets a whole second as its time: not the one of the last message stored before it
-  docker compose --profile go stop dispatcher webhook-intake wake
+  docker compose --profile go stop dispatcher webhook-intake wake || fail "the Go services could not be stopped"
   # message-writer stays when something may still wait for it
-  [[ -n "${GO_LOST:-}" ]] || docker compose --profile go stop message-writer redpanda
+  [[ -n "${GO_LOST:-}" ]] || docker compose --profile go stop message-writer redpanda || fail "message-writer or Redpanda could not be stopped"
   set_go ""
 fi
 
 up || fail "the containers did not start"
 
 log "waiting for the API to be healthy"
-api="$(docker compose ps -q api)"
+api="$(docker compose ps -q api)" || fail "the API has no container"
 status=starting
 for _ in $(seq 1 45); do
   status="$(docker inspect -f '{{.State.Health.Status}}' "$api" 2>/dev/null || echo starting)"

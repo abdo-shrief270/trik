@@ -94,7 +94,7 @@ jobs:
       - name: Two shards in the Go services' settings
         working-directory: infra/ansible
         run: |
-          on='{"image_tag": "v1", "go_services": true, "go_db_ingest_password": "IN", "go_db_dispatch_password": "OUT", "go_redpanda_api_password": "API", "app_key": "base64:k", "edge_address": "172.30.0.250",
+          on='{"image_tag": "v1", "go_services": true, "go_db_ingest_password": "IN", "go_db_dispatch_password": "OUT", "go_redpanda_api_password": "API", "app_key": "base64:k",
             "go_databases": [{"shard": 1, "host": "postgres", "database": "trik"}, {"shard": 2, "host": "db2", "port": 6432, "database": "two"}]}'
           for f in env app.env go-message-writer.env go-dispatcher.env; do
             ansible -i localhost, -c local localhost -o -m ansible.builtin.template -a "src=templates/$f.j2 dest=/tmp/go.$f" -e @vault.example.yml -e @vars.yml -e "$on" > /dev/null
@@ -123,7 +123,7 @@ jobs:
       - name: Backups with an off-server S3 repository
         run: infra/production/test-backups.sh s3
 
-      # Why the edge has a high address with the Go services: when the server starts, Docker starts all containers at once and gives each the lowest free
+      # Why the edge has a high address: when the server starts, Docker starts all containers at once and gives each the lowest free
       # address, so another one can sit on the edge's before it starts. .10 is only shown (it is a race); .250 must come back every time.
       - name: The edge's address after Docker starts again
         run: |

@@ -80,6 +80,8 @@ without="api centrifugo edge lab-worker postgres redis-cache redis-queue schedul
 step "an edge that can't have its address: the deploy says that nothing came back, and the next one repairs it" # production, 2026-12-25
 taken="$(cd "$live" && docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q centrifugo)")"
 if EDGE_ADDRESS="$taken" deploy v1 > "$work/taken.log" 2>&1; then die "a release without an edge counts as live"; fi
+grep -E 'Address already in use|^\[deploy' "$work/taken.log" || true
+grep -q 'Address already in use' "$work/taken.log" || { tail -20 "$work/taken.log"; die "it failed for another reason"; }
 [[ "$(jq -r '.history[0].outcome' "$live/status/release.json")" == not_rolled_back ]] || { tail -20 "$work/taken.log"; die "it doesn't record that the sites are down"; }
 deploy v2
 [[ "$(services)" == "$without" ]] || die "not repaired: $(services)"
