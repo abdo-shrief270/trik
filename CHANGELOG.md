@@ -8,6 +8,17 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 Nothing here is live until the next release, v1.9.1, is published. Its notes: `docs/releases/v1.9.1.md`.
 
+### Added
+- **The receiving path in Go** (ADR 0017, #95, #96), not deployed yet: `webhook-intake` takes Meta's deliveries at Trik's own address and answers once Redpanda
+  has them on disk; `message-writer` stores them for many workspaces in one insert, in the order they came, customers' messages apart from campaign
+  statuses. `php artisan whatsapp:wake` wakes the drain at once. Laravel and Go are held to the same file of odd deliveries, and a CI job kills the writer and
+  Redpanda in the middle of the work.
+- The database role `trik_ingest`, which can call three functions and read no table. On the existing server the owner creates it once:
+  `docs/runbooks/database-roles.md`.
+
+### Security
+- Five of Trik HQ's database functions could be called by any database role. Only the app's role can now.
+
 ### Changed
 - `pnpm visual` fails when an open menu, help bubble or tooltip is covered or outside the window, and `--sweep` opens every one of them on each page.
 

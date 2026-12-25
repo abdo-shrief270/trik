@@ -14,7 +14,8 @@ intake takes about 125 requests a second per vCPU, and a campaign's drain sends 
 ## Decision
 
 ```
-Meta ─► edge ─► webhook-intake ─► Redpanda (trik.whatsapp.deliveries) ─► message-writer ─► whatsapp_webhook_events ─► Laravel drains, 500 at a time
+Meta ─► edge ─► webhook-intake ─► Redpanda (trik.whatsapp.deliveries, …statuses) ─► message-writer ─► whatsapp_webhook_events ─► Laravel drains, 500 at a time
+                                                                                       └─ NOTIFY ─► whatsapp:wake ─► the drain's job
 Laravel (plans a campaign's batch) ─► Redpanda (trik.whatsapp.sends) ─► dispatcher ─► Meta
 ```
 
@@ -26,9 +27,23 @@ Laravel (plans a campaign's batch) ─► Redpanda (trik.whatsapp.sends) ─► 
    body and answers 200 only once Redpanda has the delivery on disk (`acks=all`). Otherwise 503: Meta sends it again. Everything else (the `GET`
    handshake, a seller's own app, 360dialog, the lab) stays with Laravel, so the intake knows one secret, no database and no `APP_KEY`.
 3. **Nothing lost, nothing doubled.** Delivery is at least once. The intake gives each part an id (UUIDv7) and a time; both are the row's primary key, so
-   the writer's second try inserts nothing. Redpanda offsets are committed after the database commit. Meta's own repeats are stopped where they are today
+   the writer's second try inserts nothing. News about an account that several workspaces share becomes a row in each: its id is made from the record's id and the
+   workspace, the same at every try (with the record's own id only the first workspace would get it). Redpanda offsets are committed after the database commit. Meta's own repeats are stopped where they are today
    (`whatsapp_inbound_keys`, statuses only move forward).
-4. **Order:** the key is the phone number id (`waba:<id>` for account news), so one number's deliveries stay on one partition.
+4. **Order: what a customer writes 1, 2, 3, 4 is stored 1, 2, 3, 4.**
+   - The key is the phone number id (`waba:<id>` for account news): one number's deliveries are on one partition of a topic.
+   - The intake gives a record its time and id at the moment it puts it into the producer's queue, one record at a time. Both only go up, also when the clock is
+     set back, and the producer never lets a later record of a partition pass an earlier one, retries included.
+   - The writer stores a partition's records in the order of their offsets and commits offsets only after the database's commit. Whoever goes on after a kill,
+     a rebalance or an outage starts with the earliest that isn't stored. A record that can't be stored goes to `.dead`; the ones behind it go on.
+   - `created_at` is the time of accept, to the microsecond and different for every record of an intake; the id sorts the same way.
+   - **Several intakes:** each has its own clock and queue. Two deliveries of one number that reach two intakes within the same few milliseconds can be stored in
+     either order. Meta sends them at the same time then, so there is no right order in their arrival: the customer's own time in the message decides, in the
+     drain. On more than one server the clocks must be synchronised.
+   - **More partitions** move numbers to other partitions, and a new one could overtake what waits in an old one. Do it only with nothing waiting: stop
+     `webhook-intake` (Meta sends again what it can't deliver), wait until `trik_writer_lag_records` is 0, add them, start it. 12 per topic at the start is more
+     than one server needs, so that this isn't needed soon.
+   - **Back to Laravel** has the same trap: what waits in Redpanda would be stored after what Laravel stores itself. Stop the intake, wait for lag 0, then switch.
 5. **A database role of its own, `trik_ingest`,** without table rights: it may only execute narrow `SECURITY DEFINER` functions (route, insert, begin and finish
    sends), each with the workspace passed explicitly and checked against the number. `trik_app` and row-level security are unchanged.
 6. **Sending is at most once**, as `DrainsBroadcastSends` is now. Laravel claims, leases, leaves out blocked customers and personalises, then hands over the
@@ -37,11 +52,19 @@ Laravel (plans a campaign's batch) ─► Redpanda (trik.whatsapp.sends) ─► 
 7. **Off by default, reversible at any moment.** One switch for receiving (the edge) and one for sending (Laravel). Off means today's path, and what is
    already in Redpanda is still drained. `production/compose.yml` starts the new containers only with the profile `go`.
 8. **One Go module** (`services/go.mod`) with one binary per service and shared parts in `services/internal/platform`.
+9. **Customers' messages don't wait behind statuses.** A delivery with nothing but statuses goes to a topic of its own, `trik.whatsapp.statuses`, and the writer reads
+   the two topics in two independent lanes. Between a status and a message there is no order to keep: a status only moves one sent message forward. The rows are
+   marked (`only_statuses`), so the drain can take messages first too. If the drain is the limit, a Go service that applies statuses reads that topic
+   in its own group, and the writer runs without that lane; nothing before it changes.
+10. **Waking the drain:** the insert names its workspaces with `NOTIFY` in the same transaction. `php artisan whatsapp:wake`, a small process of the API's image, listens
+   and queues the same unique `ProcessWebhookEvents` job as Laravel's own path. Go never writes a Laravel job. A lost notification costs a minute or two: `whatsapp:sweep`.
 
 ## Records
 
-`trik.whatsapp.deliveries`: key = phone number id or `waba:<id>`; value = the part's JSON exactly as Laravel's `splitByNumber()` builds it; headers `id`
+`trik.whatsapp.deliveries` and `trik.whatsapp.statuses`: key = phone number id or `waba:<id>`; value = the part's JSON exactly as Laravel's `splitByNumber()` builds it; headers `id`
 (UUIDv7), `received_at` (RFC 3339, UTC, microseconds), `v` = `1`. One HTTP delivery with several numbers makes several records, all acknowledged before the 200.
+The topics must have `write.caching=false` (otherwise Redpanda may answer before the disk has it) and `max.message.bytes` of 8 MiB (Redpanda's 1 MiB would refuse
+Meta's larger deliveries, again and again). `services/topics.sh` sets both, and keeps records 3 days, dead ones 14: they are customers' messages.
 
 `trik.whatsapp.sends`: key = number id; value: `packages/contracts/events/whatsapp.send_batch.v1.schema.json`.
 
@@ -63,4 +86,5 @@ A number sends 80 messages a second, or 1,000 after Meta raises it: 3,750 a seco
 ## Consequences
 
 - One more system to run, watch and back up around (Redpanda, single node at first: a lost disk loses what isn't stored in PostgreSQL yet, normally under a second).
+- The writer or the database may be away for 3 days, the topics' retention, before anything is lost. Whoever is erased in Trik in that time stays in the topics until it is over.
 - The peak very likely needs more than one server. Which ones is decided from the measurements.

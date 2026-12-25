@@ -112,6 +112,12 @@ sweep. `BroadcastStats` reads them (and the daily cap's use) for other modules; 
 
 Workers must listen on `WHATSAPP_QUEUE` (default `default`).
 
+**Go in front (ADR 0017), off in production.** `services/webhook-intake` and `services/message-writer` can take step 1 over for Trik's own Meta address:
+the writer stores deliveries through `whatsapp_ingest_store()` (checks that the number is the workspace's, connected and on Trik's app; a second try stores
+nothing), and `php artisan whatsapp:wake` queues `ProcessWebhookEvents` for the workspaces that function names with `NOTIFY`. From step 2 on nothing
+changes. `only_statuses` marks deliveries with nothing but statuses. A change to `WebhookController::splitByNumber()`, `meta()` or its limits changes
+the Go intake and `packages/contracts/fixtures/meta-webhook.json` with it: `MetaWebhookFixtureTest` holds both to the file.
+
 ## HTTP API (`/v1`, signed in, `X-Workspace-Id` required)
 
 | Method | Path | Permission | |
