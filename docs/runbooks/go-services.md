@@ -45,6 +45,12 @@ There are two switches, and they don't depend on each other: **receiving** (step
 `redpanda:statuses` and `redpanda:campaigns` under the queues after a minute.
 
 **Way back:** `./go-services.sh stop`, then `go_services: false` and Ansible again, then `docker compose up -d`. In this order: Ansible refuses to turn off what still runs.
+If it stays off, delete Redpanda's disk too: customers' messages of up to 3 days are on it, and while Redpanda is stopped nothing deletes them:
+
+```bash
+docker compose --profile go rm -f redpanda redpanda-setup webhook-intake message-writer dispatcher wake
+docker volume rm trik_redpanda_data         # only this one. The database is trik_pg_data: never touch that
+```
 
 Leave it like this for a day. It does nothing yet, and you see that the server carries it (`docker stats --no-stream`).
 
@@ -131,6 +137,8 @@ answer.
 ## Releases, and going back to an older one
 
 A release brings the five along; there is nothing to do. If one that worked before doesn't work after it, the whole release goes back by itself.
+
+A new version of Redpanda itself comes with a release's notes (its number is in `compose.yml`): one major version at a time, and it can't go back to an older one.
 
 **Going back to v1.10.0 or older,** which knows nothing of all this, is safe through the usual button (Actions › Deploy), because `deploy.sh` does the following first
 and changes nothing if it can't:

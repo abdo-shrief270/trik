@@ -89,7 +89,7 @@ check() {
   done
   say "Room:"
   metrics 127.0.0.1:9644 public_metrics | awk '/^redpanda_storage_disk_free_bytes/ {free=$2} /^redpanda_storage_disk_free_space_alert/ {alert=$2} END {printf "  %-7s %d GB free on the disk\n", (alert > 0 ? "NO" : "ok"), free / 1e9; exit alert > 0}' || bad=1
-  awk '/MemAvailable/ {printf "  %-7s %.1f GB of memory available\n", ($2 < 1000000 ? "NO" : "ok"), $2 / 1e6}' /proc/meminfo
+  awk '/MemAvailable/ {printf "  %-7s %.1f GB of memory available\n", ($2 < 1000000 ? "NO" : "ok"), $2 / 1e6; exit $2 < 1000000}' /proc/meminfo || bad=1
   if [[ "$bad" = 0 ]]; then say "All good."; else say "Something is not right: see the lines with NO, and docs/runbooks/go-services.md."; fi
   return "$bad"
 }
@@ -143,9 +143,13 @@ stop_all() {
 # Which campaigns the dispatcher gets is decided in Trik HQ, not here. Off for everybody, it still finishes what it was given: what it
 # leaves unfinished (it is killed, it is away) comes back to the workers after 5 minutes.
 send_laravel() {
-  local on n='?'
-  on=$(docker compose exec -T api php artisan whatsapp:dispatcher | tr -d '[:space:]') || true
-  [[ "$on" =~ ^[0-9]+$ ]] || stop "the API doesn't say who uses the dispatcher; is it running?"
+  local on service n='?'
+  # the API may be what is broken when somebody rolls back: the workers and the scheduler have the same release
+  for service in api worker scheduler; do
+    on=$(docker compose exec -T "$service" php artisan whatsapp:dispatcher | tr -d '[:space:]') || true
+    [[ ! "$on" =~ ^[0-9]+$ ]] || break
+  done
+  [[ "$on" =~ ^[0-9]+$ ]] || stop "neither the API nor a worker says who uses the dispatcher; do they run, and does PostgreSQL?"
   [[ "$on" == 0 ]] || stop "the dispatcher sends the campaigns of $on workspaces. In Trik HQ › Features turn \"Fast campaign sender\" (go_dispatcher) off for everyone, then run this again"
   if ! running redpanda; then
     say "Redpanda doesn't run, so nobody knows what the dispatcher still held: waiting 5 minutes, then the workers have all of it"
@@ -163,6 +167,8 @@ send_laravel() {
 }
 
 make_room() {
+  # what arrives from now on is kept for minutes only too: not while it is the way in
+  [[ "$(receiver)" == api ]] || stop "webhook-intake takes Meta's deliveries: run ./go-services.sh receive laravel first"
   [[ "$(deliveries_waiting)" == 0 ]] || stop "deliveries are still waiting in Redpanda: deleting them would lose them. Repair message-writer first"
   compose run --rm --no-deps -T redpanda-setup make-room
   say "Look at the disk again in 20 minutes: ./go-services.sh check. When there is room: ./go-services.sh start (3 days again)"
@@ -172,13 +178,14 @@ receive_go() {
   mkdir -p switches
   [[ "$(receiver)" != webhook-intake ]] || { say "webhook-intake already takes Meta's deliveries"; return; }
   check || stop "nothing was switched: Laravel keeps taking Meta's deliveries"
-  # Laravel's requests in hand end first (they take milliseconds), so nothing newer overtakes them
-  trap 'write_receiver api; rm -f switches/whatsapp-intake; stop "interrupted: Laravel keeps taking them"' INT TERM
+  # Laravel's requests in hand end first (they take milliseconds), so nothing newer overtakes them. HUP: a lost SSH connection must not
+  # leave the deliveries held
+  trap 'write_receiver api; rm -f switches/whatsapp-intake; stop "interrupted: Laravel keeps taking them"' INT TERM HUP
   hold
   touch switches/whatsapp-intake
   sleep 1
   write_receiver webhook-intake
-  trap - INT TERM
+  trap - INT TERM HUP
   say "webhook-intake takes Meta's deliveries now. Watch it for a minute: ./go-services.sh check"
 }
 
@@ -186,7 +193,7 @@ receive_laravel() {
   local lost=${1:-} until n='?' hand='?'
   [[ "$(receiver)" != api ]] || { say "Laravel already takes Meta's deliveries"; return; }
   if [[ "$lost" != --lost ]]; then
-    trap 'write_receiver webhook-intake; stop "interrupted: webhook-intake keeps taking them"' INT TERM
+    trap 'write_receiver webhook-intake; stop "interrupted: webhook-intake keeps taking them"' INT TERM HUP
     hold
     until=$((SECONDS + HOLD_SECONDS))
     while :; do
