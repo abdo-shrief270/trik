@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Support\Features\Features;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -185,6 +186,20 @@ it('keeps those of a campaign that the Go dispatcher sends', function (): void {
     expect(esCounts())->toBe(['sent' => 1, 'delivered' => 1, 'read' => 1, 'failed' => 1])->and(esCosts())->toBe(2)->and(esKept())->toBe(0);
 });
 
+it('keeps the time, the price and the error with the status', function (): void {
+    $grant = esGoCampaign(2);
+    $at = now()->subMinutes(3)->startOfSecond();
+    $this->travelTo($at, fn () => esStatuses('wamid.0', 'sent', 'delivered'));
+    esStatuses('wamid.1', 'failed');
+    esFinish($grant);
+    esLater();
+
+    [$sends, $category] = inWs($this->ws, fn (): array => [DB::table('whatsapp_broadcast_sends')->where('broadcast_id', $this->broadcast)->get()->keyBy('provider_message_id'), DB::table('message_costs_daily')->pluck('category')->all()]);
+    expect(Carbon::parse($sends['wamid.0']->delivered_at)->equalTo($at))->toBeTrue()
+        ->and($category)->toBe(['utility']) // Meta's; without it a campaign's message is marketing
+        ->and(json_decode($sends['wamid.1']->error, true)['provider_errors'][0]['code'])->toBe(131026);
+});
+
 it('counts a status once, whatever comes twice and in whichever order', function (): void {
     $grant = esGoCampaign(2);
     esStatuses('wamid.0', 'delivered');
@@ -196,6 +211,7 @@ it('counts a status once, whatever comes twice and in whichever order', function
     expect(esCounts())->toBe(['delivered' => 2])->and(esCosts())->toBe(2)->and(esKept())->toBeGreaterThan(0);
     esLater();
     esLater(all: true);
+    Queue::fake([ApplyEarlyStatuses::class]); // one that changes nothing is not early: nothing is kept for it
     esStatuses('wamid.0', 'delivered');
 
     expect(esCounts())->toBe(['delivered' => 2])->and(esCosts())->toBe(2)->and(esKept())->toBe(0);
@@ -244,6 +260,9 @@ it('forgets after some minutes what never gets a message, but only once it was l
     esStatuses('wamid.PHONE-APP', 'delivered');
     esLater(all: true);
     expect(esKept())->toBe(2);
+    inWs($this->ws, fn () => DB::update("update whatsapp_early_statuses set created_at = now() - interval '9 minutes'"));
+    esLater(all: true);
+    expect(esKept())->toBe(2);
     esFinish($grant);
     // the queue was away for longer than that
     inWs($this->ws, fn () => DB::update("update whatsapp_early_statuses set created_at = now() - interval '1 hour'"));
@@ -269,6 +288,41 @@ it('keeps nothing for a number Trik is not sending from', function (): void {
     inWs($this->ws, fn () => DB::update("update whatsapp_broadcast_stats set updated_at = now() - interval '11 minutes'"));
     esStatuses('wamid.PHONE-APP', 'sent', 'delivered', 'read');
     expect(esKept())->toBe(0);
+});
+
+it('still keeps them hours later: a message that waited for its number, a campaign that stood still', function (): void {
+    esMessage();
+    $kept = function (string $table, string $ago): int {
+        inWs($this->ws, function () use ($table, $ago): void {
+            DB::delete('delete from whatsapp_early_statuses');
+            DB::update("update {$table} set ".($table === 'whatsapp_messages' ? 'created_at' : 'updated_at').' = now() - ?::interval', [$ago]);
+        });
+        esStatuses('wamid.X', 'delivered');
+
+        return esKept();
+    };
+    expect($kept('whatsapp_messages', '2 hours 5 minutes'))->toBe(1)->and($kept('whatsapp_messages', '4 hours'))->toBe(0);
+
+    esGoCampaign(1); // queued until its outcome is stored
+    expect($kept('whatsapp_broadcast_stats', '13 hours'))->toBe(1);
+});
+
+it('never compares every kept status with every one of the batch', function (): void {
+    esMessage();
+    $statements = [];
+    DB::listen(function (QueryExecuted $q) use (&$statements): void {
+        if (str_starts_with($q->sql, 'delete from whatsapp_early_statuses')) {
+            $statements[] = [$q->sql, $q->bindings];
+        }
+    });
+    esLater(all: true);
+    [$take, $prune] = $statements;
+
+    // the table is analyzed while it is empty: a join planned for one row took minutes with 100,000 (a phone app's, during a campaign)
+    foreach ([$take, $prune] as [$sql, $bindings]) {
+        $plan = inWs($this->ws, fn (): string => collect(DB::select('explain '.$sql, array_map(fn (mixed $b): mixed => is_bool($b) ? (int) $b : $b, $bindings)))->pluck('QUERY PLAN')->implode("\n"));
+        expect($plan)->toContain('Delete on whatsapp_early_statuses')->not->toContain('Join');
+    }
 });
 
 it('takes a fixed number of statements, however many come early', function (): void {

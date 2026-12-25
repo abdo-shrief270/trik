@@ -342,8 +342,10 @@ final class WebhookBatchProcessor
      */
     public function processEarly(string $workspaceId, int $limit, ?string $after = null, bool $all = true): array
     {
+        // an array, not a join: the table is analyzed while it is empty, and a plan made for one row compares every kept
+        // status with every one of the batch (100,000 kept: 10 seconds)
         $rows = DB::select(sprintf(<<<'SQL'
-            with ready as (
+            delete from whatsapp_early_statuses where workspace_id = ? and id = any(array(
                 select e.id from whatsapp_early_statuses e cross join lateral (
                     (select 1 from whatsapp_broadcast_sends s where s.number_id = e.number_id and s.provider_message_id = e.provider_message_id
                         and s.provider_message_id is not null and s.created_at >= now() - interval '%1$d days' limit 1)
@@ -354,10 +356,9 @@ final class WebhookBatchProcessor
                 ) stored
                 where e.workspace_id = ? and e.id > ? and (? or e.created_at > now() - interval '70 seconds')
                 order by e.id limit ? for update of e skip locked
-            )
-            delete from whatsapp_early_statuses e using ready where e.workspace_id = ? and e.id = ready.id
-            returning e.id, e.number_id, e.provider_message_id, e.statuses
-            SQL, self::STATUS_WINDOW_DAYS), [$workspaceId, $after ?? '00000000-0000-0000-0000-000000000000', $all, $limit, $workspaceId]);
+            ))
+            returning id, number_id, provider_message_id, statuses
+            SQL, self::STATUS_WINDOW_DAYS), [$workspaceId, $workspaceId, $after ?? '00000000-0000-0000-0000-000000000000', $all, $limit]);
 
         $reduced = [];
         foreach ($rows as $row) {

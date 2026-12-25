@@ -74,8 +74,8 @@ final class ApplyEarlyStatuses implements ShouldBeUniqueUntilProcessing, ShouldQ
                     if ($this->all) {
                         // only right after a look at all of them: a status never ages out because the queue was away. One that
                         // another run is applying is left to it
-                        DB::delete('delete from whatsapp_early_statuses where workspace_id = ? and id in (select id from whatsapp_early_statuses'
-                            .' where workspace_id = ? and created_at < now() - make_interval(mins => ?) for update skip locked)', [$this->workspaceId, $this->workspaceId, self::LIFE_MINUTES]);
+                        DB::delete('delete from whatsapp_early_statuses where workspace_id = ? and id = any(array(select id from whatsapp_early_statuses'
+                            .' where workspace_id = ? and created_at < now() - make_interval(mins => ?) for update skip locked))', [$this->workspaceId, $this->workspaceId, self::LIFE_MINUTES]);
                     }
 
                     return;
