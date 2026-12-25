@@ -2,7 +2,7 @@
 
 > **The live configuration is [`infra/edge/Caddyfile`](../../infra/edge/Caddyfile)** (the `trik-edge` image,
 > see [deploy.md](deploy.md)). There the edge is its own container on a fixed address and the API trusts only
-> it: `TRUSTED_PROXIES=172.30.0.10`. The principles below still apply; the snippets are the original sketch.
+> it: `TRUSTED_PROXIES=172.30.0.10` (`172.30.0.250` with the Go services; Ansible writes the same address for both). The principles below still apply; the snippets are the original sketch.
 
 Traffic path: **Cloudflare → Caddy (same host as the app, TLS) → Octane on 127.0.0.1:8080**.
 

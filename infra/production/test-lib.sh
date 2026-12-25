@@ -8,13 +8,15 @@ build_image() {
   local given=${!1:-} name=$2; shift 2
   if [[ -n "$given" ]]; then docker tag "$given" "$name"; else docker build -q -t "$name" "$@" > /dev/null; fi
 }
-build_images() { # <tag>
-  build_image API_IMAGE "$registry/trik-api:$1" apps/api
-  build_image INTAKE_IMAGE "$registry/trik-webhook-intake:$1" --build-arg SERVICE=webhook-intake services
-  build_image WRITER_IMAGE "$registry/trik-message-writer:$1" --build-arg SERVICE=message-writer services
-  build_image DISPATCHER_IMAGE "$registry/trik-dispatcher:$1" --build-arg SERVICE=dispatcher services
-  edge_image "$1" infra/edge
-  docker image inspect trik-postgres:19 > /dev/null 2>&1 || docker build -q -t trik-postgres:19 infra/production/postgres > /dev/null
+build_images() { # <tag>; side by side
+  local pids=() pid
+  build_image API_IMAGE "$registry/trik-api:$1" apps/api & pids+=($!)
+  build_image INTAKE_IMAGE "$registry/trik-webhook-intake:$1" --build-arg SERVICE=webhook-intake services & pids+=($!)
+  build_image WRITER_IMAGE "$registry/trik-message-writer:$1" --build-arg SERVICE=message-writer services & pids+=($!)
+  build_image DISPATCHER_IMAGE "$registry/trik-dispatcher:$1" --build-arg SERVICE=dispatcher services & pids+=($!)
+  edge_image "$1" infra/edge & pids+=($!)
+  (docker image inspect trik-postgres:19 > /dev/null 2>&1 || docker build -q -t trik-postgres:19 infra/production/postgres > /dev/null) & pids+=($!)
+  for pid in "${pids[@]}"; do wait "$pid" || { echo "an image can't be built" >&2; return 1; }; done
 }
 # the release's Caddyfile without the apps' pages (images.yml builds the whole edge)
 edge_image() { printf 'FROM caddy:2-alpine\nCOPY Caddyfile cloudflare-ips.caddy /etc/caddy/\n' | docker build -q -t "$registry/trik-edge:$1" -f - "$2" > /dev/null; }
@@ -41,6 +43,6 @@ go_secrets() { # the Go services on, with all their passwords
 ansible_app() { # writes the server's files, as `ansible-playbook site.yml --tags app` does on the real one
   local app; app=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["app_dir"])' "$work/vars.json")
   (cd infra/ansible && ANSIBLE_NOCOLOR=1 ansible-playbook -i 'trik,' -c local site.yml --tags app --skip-tags registry \
-    -e "deploy_user=$(id -un)" -e "@$work/vars.json" -e "@$work/go.json" "$@") > "$work/ansible.log" 2>&1 || return 1
+    -e "deploy_user=$(id -un)" -e "compose_project=$COMPOSE_PROJECT_NAME" -e "@$work/vars.json" -e "@$work/go.json" "$@") > "$work/ansible.log" 2>&1 || return 1
   sed -i "s/^TRUSTED_PROXIES=.*/TRUSTED_PROXIES=$EDGE_ADDRESS/" "$app/infra/production/app.env" # the test's own network
 }

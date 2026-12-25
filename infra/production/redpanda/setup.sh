@@ -26,7 +26,9 @@ user() { # name, password
   [ "$code" = 200 ] || { echo "user $1: the admin API answered $code" >&2; exit 1; }
 }
 
+# the two balancing settings are Redpanda's paid features, on by default for a trial of 30 days: one node has nothing to balance
 for setting in kafka_enable_authorization=true auto_create_topics_enabled=false write_caching_default=false enable_metrics_reporter=false \
+  partition_autobalancing_mode=node_add core_balancing_continuous=false \
   "storage_min_free_bytes=${REDPANDA_MIN_FREE_BYTES:-21474836480}"; do
   rpk cluster config set "${setting%%=*}" "${setting#*=}" > /dev/null
 done

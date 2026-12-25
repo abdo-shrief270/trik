@@ -3,7 +3,7 @@
 # file changes. Ansible never starts or stops a container of theirs and never switches who takes Meta's deliveries.
 - name: The Go services' containers that run now
   ansible.builtin.command: >-
-    docker ps -q --filter label=com.docker.compose.project=trik
+    docker ps -q --filter label=com.docker.compose.project={{ compose_project | default('trik') }}
     --filter label=com.docker.compose.service={{ item }}
   loop: [webhook-intake, message-writer, dispatcher]
   register: go_running

@@ -12,7 +12,7 @@ port, out, number, secret = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv
 CUSTOMERS = 6
 tls = ssl._create_unverified_context()
 lock = threading.Lock()
-taken, failed, other = {}, [], {"ok": 0, "failed": 0}
+taken, failed, other, slow = {}, [], {"ok": 0, "failed": 0}, []
 
 
 def connect(host):
@@ -23,11 +23,14 @@ def connect(host):
 
 def call(state, host, method, path, body=None, headers={}):
     """One call on a kept connection. 0: no answer."""
+    began = time.time()
     try:
         state["c"] = state.get("c") or connect(host)
         state["c"].request(method, path, body, headers)
         r = state["c"].getresponse()
         r.read()
+        with lock:
+            slow.append(time.time() - began)
         return r.status
     except (OSError, http.client.HTTPException):
         state.pop("c", None)
@@ -66,4 +69,4 @@ for t in threads:
 for t in threads:
     t.join()
 with open(out, "w") as f:
-    json.dump({"taken": taken, "failed": failed, "neighbour": other}, f)
+    json.dump({"taken": taken, "failed": failed, "neighbour": other, "slowest": round(max(slow, default=0), 2), "slow": sum(t > 1 for t in slow)}, f)

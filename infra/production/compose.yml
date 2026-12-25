@@ -390,7 +390,7 @@ networks:
   backend:
     ipam:
       config:
-        # Fixed so the API can trust exactly the edge as its proxy (TRUSTED_PROXIES=172.30.0.10). Only tests set another.
+        # Fixed so the API can trust exactly the edge as its proxy (TRUSTED_PROXIES is EDGE_ADDRESS). Only tests set another.
         - subnet: ${BACKEND_SUBNET:-172.30.0.0/24}
   # Redpanda and who talks to it: no way in from the server's other networks, no way out to the internet
   stream:

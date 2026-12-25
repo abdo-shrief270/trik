@@ -4,12 +4,16 @@
 # nothing changes while they are off; a half-filled setup is refused; no switch fails a request, breaks a customer's order, stores a
 # message twice or touches the other site behind the edge; a release without them, and a broken one, are survived.
 #
+#   test-go-services.sh [switches|releases]   one half of it (CI runs them side by side); without: all
+#
 # Its own compose project, network and port on 127.0.0.1, about 3 GB of memory, removed at the end. Needs Docker, Ansible,
 # Python and openssl. Used by CI (infra.yml).   API_IMAGE, INTAKE_IMAGE, WRITER_IMAGE, DISPATCHER_IMAGE: images made already
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+part=${1:-all}
+[[ "$part" =~ ^(all|switches|releases)$ ]] || { sed -n '2,12p' "$0"; exit 2; }
 root=$PWD
-export COMPOSE_PROJECT_NAME=${TEST_PROJECT:-trik-go-test} BACKEND_SUBNET=172.31.77.0/24 EDGE_ADDRESS=172.31.77.10 EDGE_BIND=127.0.0.1 EDGE_PORT=${EDGE_PORT:-18443}
+export COMPOSE_PROJECT_NAME=${TEST_PROJECT:-trik-go-test} BACKEND_SUBNET=172.31.77.0/24 EDGE_ADDRESS=172.31.77.250 EDGE_BIND=127.0.0.1 EDGE_PORT=${EDGE_PORT:-18443}
 export PG_SHARED_BUFFERS=256MB PG_EFFECTIVE_CACHE_SIZE=512MB PG_MEMORY=1g API_MEMORY=1g WORKER_REPLICAS=1 REDPANDA_MEMORY=1g REDPANDA_RAM=700M REDPANDA_MIN_FREE_BYTES=1073741824
 [[ "$COMPOSE_PROJECT_NAME" != trik ]] || { echo "not on production's own project" >&2; exit 2; }
 registry=127.0.0.1:${REGISTRY_PORT:-15999}
@@ -19,7 +23,7 @@ step() { printf '\n=== %s\n' "$*"; }
 die() { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
 finish() {
   code=$?
-  [[ -z "${meta:-}" ]] || kill "$meta" 2> /dev/null || true
+  if [[ -n "${meta:-}" ]]; then kill "$meta" 2> /dev/null; wait "$meta" 2> /dev/null; fi || true
   if [[ "$code" != 0 && -d "$live" ]]; then (cd "$live" && docker compose --profile go ps -a && docker compose --profile go logs --tail 25 --no-color 2>&1 | grep -v 'postgres-1.*pgbackrest' | tail -150) || true; fi
   [[ ! -d "$live" ]] || (cd "$live" && docker compose --profile go --profile tools down -v --timeout 1 > /dev/null 2>&1) || true
   docker rm -f "$COMPOSE_PROJECT_NAME-registry" > /dev/null 2>&1 || true
@@ -38,7 +42,7 @@ docker rm -f "$COMPOSE_PROJECT_NAME-registry" > /dev/null 2>&1 || true
 docker run -d --name "$COMPOSE_PROJECT_NAME-registry" -p "$registry:5000" registry:3 > /dev/null
 build_images v2
 # v1: an API without the command that wakes the drain, an edge that knows no switch
-printf 'FROM %s\nUSER root\nRUN rm modules/WhatsApp/src/Infrastructure/Console/WakeCommand.php\nUSER www-data\n' "$registry/trik-api:v2" | docker build -q -t "$registry/trik-api:v1" - > /dev/null
+printf 'FROM %s\nUSER root\nRUN rm modules/WhatsApp/src/Infrastructure/Console/WakeCommand.php \\\n && sed -i "s/, WakeCommand::class//" modules/WhatsApp/src/WhatsAppServiceProvider.php\nUSER www-data\n' "$registry/trik-api:v2" | docker build -q -t "$registry/trik-api:v1" - > /dev/null
 mkdir "$work/edge1"
 python3 - "$work/edge1" << 'PY'
 import re, sys
@@ -87,7 +91,7 @@ calls() { # stop Meta, look, and start it again with a new number
   python3 - "$work/calls" "$1" "$2" << 'PY'
 import json, sys
 c, what, strict = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3] == "strict"
-print(f"{what}: {sum(c['taken'].values())} messages taken, {len(c['failed'])} calls failed {sorted(set(c['failed']))}, the other site {c['neighbour']}")
+print(f"{what}: {sum(c['taken'].values())} messages taken, {len(c['failed'])} calls failed {sorted(set(c['failed']))}, the other site {c['neighbour']}; {c['slow']} calls took over a second, the slowest {c['slowest']} s")
 if strict and (c["failed"] or c["neighbour"]["failed"]): sys.exit("a call failed")
 PY
   # every message is in the inbox once, and each customer's in the order they were sent
@@ -112,6 +116,7 @@ for phone, n in sorted(json.load(open(sys.argv[1]))["taken"].items()):
   sleep 6 # message-writer forgets the old number
   python3 infra/production/test-go-services.py "$EDGE_PORT" "$work/calls" "$number" "$app_secret" & meta=$!
 }
+if [[ "$part" != releases ]]; then
 sleep 5
 calls "without the Go services" strict
 
@@ -122,17 +127,19 @@ echo '{"go_services": true, "go_redpanda_admin_password": "'"$(openssl rand -hex
 if ansible_app; then die "a half-filled vault was accepted"; fi
 grep -q 'go_db_ingest_password' "$work/ansible.log" || { tail -20 "$work/ansible.log"; die "it doesn't name what is missing"; }
 [[ "$(sum)" == "$before" ]] || die "a refused run changed the settings"
+fi
 
 step "Ansible turns them on; the database users; start"
 go_secrets
 ansible_app || { tail -40 "$work/ansible.log"; die "Ansible with the Go services"; }
 [[ "$(services)" == "$without" ]] || die "Ansible started something"
-if go receive go; then die "it switched to an intake that doesn't run"; fi
+if go receive go > /dev/null; then die "it switched to an intake that doesn't run"; fi
 go roles; go roles
 go start
 [[ "$(sql "select has_table_privilege('trik_ingest', 'whatsapp_numbers', 'select') or has_table_privilege('trik_dispatch', 'whatsapp_numbers', 'select')")" == f ]] || die "a service's user reads a table"
 calls "while they started" loose
 
+if [[ "$part" != releases ]]; then
 step "Meta's deliveries go to the intake, back, and there again"
 go receive go; sleep 3
 go receive laravel; sleep 2
@@ -158,7 +165,11 @@ echo "the edge said $code"
 (cd "$live" && docker compose --profile go start webhook-intake > /dev/null 2>&1)
 new_number; sql "update whatsapp_numbers set external_id = '$number' where workspace_id = '$ws'"; sleep 6
 python3 infra/production/test-go-services.py "$EDGE_PORT" "$work/calls" "$number" "$app_secret" & meta=$!
+else
+  go receive go
+fi
 
+if [[ "$part" != switches ]]; then
 step "a release whose writer is broken goes back by itself"
 if deploy v3; then die "a broken writer went live"; fi
 [[ "$(cat "$live/.live_tag")" == v2 && "$(sed -n 's/^IMAGE_TAG=//p' "$live/.env")" == v2 ]] || die "v2 is not back"
@@ -181,11 +192,17 @@ deploy v2
 go start > /dev/null
 go receive go
 calls "with them again" loose
+fi
 
 step "off again"
 go receive laravel
-if (echo '{"go_services": false}' > "$work/go-off.json"; ansible_app -e "@$work/go-off.json"); then :; fi
+echo '{"go_services": false}' > "$work/go.json"
+if ansible_app; then die "Ansible turned off what still runs"; fi
+grep -q 'the Go services run' "$work/ansible.log" || { tail -20 "$work/ansible.log"; die "it doesn't say why"; }
 go stop
+ansible_app || { tail -40 "$work/ansible.log"; die "Ansible after they were stopped"; }
+(cd "$live" && docker compose up -d > /dev/null 2>&1)
+grep -qx 'EDGE_ADDRESS=172.30.0.250' "$live/.env" || die "the edge would go back to an address somebody else may have"
 [[ "$(services)" == "$without" ]] || die "still running: $(services)"
 calls "after turning them off" loose
 step "all of it held"
