@@ -105,18 +105,17 @@ final class WebhookBatchProcessor
 
         $now = now();
         $keys = [];
-        $bindings = [];
 
         foreach ($items as [$numberId, $m]) {
-            $keys[] = '(?::uuid, ?, ?::uuid, ?::timestamptz)';
-            array_push($bindings, $numberId, $m->messageId, $workspaceId, $now);
+            $keys[$numberId.'|'.$m->messageId] = [$numberId, $m->messageId, $workspaceId, $now];
         }
+        ksort($keys, SORT_STRING); // in one order: two batches with the same messages never wait for each other
 
         // Only ids seen for the first time come back: redeliveries stop here.
         $fresh = DB::select(
             'insert into whatsapp_inbound_keys (number_id, provider_message_id, workspace_id, created_at) values '
-            .implode(', ', $keys).' on conflict do nothing returning number_id, provider_message_id',
-            $bindings,
+            .implode(', ', array_fill(0, count($keys), '(?::uuid, ?, ?::uuid, ?::timestamptz)')).' on conflict do nothing returning number_id, provider_message_id',
+            array_merge(...array_values($keys)),
         );
 
         $isFresh = [];
@@ -462,6 +461,11 @@ final class WebhookBatchProcessor
      * failed and received are final, read beats failed, nothing moves backwards.
      * Returns only rows whose status actually changed (RETURNING old/new, PostgreSQL 18+).
      *
+     * The rows are locked first, in the order of their ids: an UPDATE alone locks them as its plan meets them, which is
+     * the order of the batch, and two workers with the same messages in another order waited for each other (a deadlock).
+     * Then each is found again by its key, not by its place (ctid): a row that another worker changed while this one
+     * waited has moved.
+     *
      * @param  list<string>  $values
      * @param  list<mixed>  $bindings
      * @param  array<string, StatusRow>  $unmatched  loses those this table has a message for, moved or not
@@ -471,7 +475,16 @@ final class WebhookBatchProcessor
     private function update(string $table, array $values, array $bindings, array &$unmatched, string $extraWhere, string $idColumn, string $extraColumns = ''): array
     {
         $sql = <<<SQL
-            with v (number_id, provider_message_id, sent_at, delivered_at, read_at, failed_at, errors) as (values %s)
+            with v (number_id, provider_message_id, sent_at, delivered_at, read_at, failed_at, errors) as (values %s),
+            locked as materialized (
+                select t.id, t.created_at, v.sent_at, v.delivered_at, v.read_at, v.failed_at, v.errors
+                from {$table} t join v on t.number_id = v.number_id and t.provider_message_id = v.provider_message_id
+                where t.provider_message_id is not null
+                  and t.created_at >= ?::timestamptz and t.created_at < ?::timestamptz
+                  {$extraWhere}
+                order by t.id
+                for no key update of t
+            )
             update {$table} t set
                 status = case
                     when t.status in ('failed', 'received', 'read') then t.status
@@ -487,18 +500,17 @@ final class WebhookBatchProcessor
                 failed_at = case when t.status in ('read', 'failed') or v.read_at is not null then t.failed_at else coalesce(t.failed_at, v.failed_at) end,
                 error = coalesce(v.errors, t.error),
                 updated_at = now()
-            from v
-            where t.number_id = v.number_id
-              and t.provider_message_id = v.provider_message_id
-              and t.provider_message_id is not null
-              and t.created_at >= now() - interval '%d days'
-              {$extraWhere}
+            from locked v
+            where t.id = v.id and t.created_at = v.created_at
+              and t.created_at >= ?::timestamptz and t.created_at < ?::timestamptz
             returning {$idColumn}, t.workspace_id, t.number_id, t.provider_message_id, old.status as old_status, new.status as new_status{$extraColumns}
             SQL;
 
         $changed = [];
+        // no message is from tomorrow: with both ends given as values, months that can't have one aren't even planned
+        $window = [now()->subDays(self::STATUS_WINDOW_DAYS)->toIso8601String(), now()->addDay()->toIso8601String()];
 
-        foreach (DB::select(sprintf($sql, implode(', ', $values), self::STATUS_WINDOW_DAYS), $bindings) as $row) {
+        foreach (DB::select(sprintf($sql, implode(', ', $values)), [...$bindings, ...$window, ...$window]) as $row) {
             $r = array_map(fn (mixed $v): string => is_scalar($v) ? (string) $v : '', (array) $row);
             unset($unmatched[$r['number_id'].'|'.$r['provider_message_id']]);
 

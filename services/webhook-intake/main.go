@@ -60,9 +60,7 @@ func run(log *slog.Logger) error {
 		IdleTimeout:       3 * time.Minute,                                         // longer than the edge keeps one: it never sends into a closing connection
 		ErrorLog:          slog.NewLogLogger(slog.DiscardHandler, slog.LevelError), // it names strangers' addresses
 	}
-	health := &http.Server{Addr: ops, ReadHeaderTimeout: 5 * time.Second, Handler: platform.Ops(map[string]platform.Check{
-		"redpanda": platform.Topics(producer, deliveries.Topic, deliveries.StatusesTopic),
-	})}
+	checks := map[string]platform.Check{"redpanda": platform.Topics(producer, deliveries.Topic, deliveries.StatusesTopic)}
 
 	ctx, stop := platform.Signals()
 	defer stop()
@@ -70,6 +68,6 @@ func run(log *slog.Logger) error {
 	return platform.Run(ctx,
 		// requests in hand get their answer: each waits for Redpanda for at most `wait`
 		func(ctx context.Context) error { return platform.Serve(ctx, server, wait+10*time.Second) },
-		func(ctx context.Context) error { return platform.Serve(ctx, health, 5*time.Second) },
+		func(ctx context.Context) error { return platform.ServeOps(ctx, ops, checks, 5*time.Second) },
 	)
 }

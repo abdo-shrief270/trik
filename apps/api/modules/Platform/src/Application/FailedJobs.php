@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Platform\Application;
 
 use App\Support\Http\Problem;
+use App\Support\Observability\Redactor;
 use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\QueueTenancy;
 use Carbon\CarbonImmutable;
@@ -304,10 +305,11 @@ final class FailedJobs
         return $found;
     }
 
-    /** The exception's first line, at most 300 characters, digit runs (phones, ids) and emails masked. */
+    /** The exception's first line, at most 300 characters, digit runs (phones, ids), WhatsApp's message ids and emails masked. */
     public static function summary(string $exception): string
     {
         $line = trim(strtok($exception, "\n") ?: '');
+        $line = Redactor::messageIds($line); // before the digits: a WhatsApp id holds the customer's number
         $line = (string) preg_replace('/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', '•@•', $line);
         $line = (string) preg_replace('/\d{6,}/', '•••', $line);
 
