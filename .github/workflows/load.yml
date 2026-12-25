@@ -45,7 +45,6 @@ jobs:
       KILLS: ${{ inputs.kills || 'yes' }}
       WORKERS: ${{ inputs.workers || '2' }}
       GOALS: "no" # a shared runner can't promise a speed: the table says it, it doesn't fail
-      TICK: ${{ github.event_name == 'workflow_dispatch' && '60' || '15' }} # a campaign whose job was killed goes on sooner than in production: only to wait less
       INTAKE_IMAGE: trik-webhook-intake:check
       WRITER_IMAGE: trik-message-writer:check
       DISPATCHER_IMAGE: trik-dispatcher:check

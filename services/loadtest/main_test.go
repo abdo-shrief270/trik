@@ -112,6 +112,7 @@ func TestItTellsTheTruthAboutWhatItDid(t *testing.T) {
 	var state struct {
 		Elapsed             float64
 		Waiting, Overdue    int
+		Coming              int
 		Again               int `json:"sent_again"`
 		Customers, Receipts figures
 	}
@@ -120,7 +121,7 @@ func TestItTellsTheTruthAboutWhatItDid(t *testing.T) {
 		if err := json.Unmarshal(out, &state); err != nil {
 			t.Fatal(err)
 		}
-		if state.Elapsed > 2.5 && state.Waiting == 0 && state.Receipts.Acked == 9 {
+		if state.Elapsed > 2.5 && state.Waiting+state.Coming == 0 && state.Receipts.Acked == 9 {
 			break
 		}
 	}
@@ -250,10 +251,11 @@ func TestTheTimeRunsFromWhenACallWasDue(t *testing.T) {
 		}()
 	}
 	all.Wait()
-	if f := r.state(nil)["receipts"].(figures); f.P50 < 300 || f.P99 < 800 || f.Acked != 10 {
+	state := r.state(nil)
+	if f := state["receipts"].(figures); f.P50 < 300 || f.P99 < 800 || f.Acked != 10 {
 		t.Errorf("ten calls of 100 ms each, one at a time: %+v", f)
 	}
-	if late := r.late.at(.99); late < 700 || r.busiest.Load() != 1 {
+	if late := state["late_p99_ms"].(float64); late < 700 || r.busiest.Load() != 1 {
 		t.Errorf("the last one began %.0f ms late, %d at a time", late, r.busiest.Load())
 	}
 }

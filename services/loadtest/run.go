@@ -97,6 +97,7 @@ type run struct {
 	all   []*contact
 
 	waiting atomic.Int64 // deliveries that haven't got their 200 yet
+	coming  atomic.Int64 // receipts, and deliveries to send again, whose moment is still to come: the run isn't over
 	overdue atomic.Int64 // messages no customer was free to write
 	busiest atomic.Int64 // the most calls there ever were at a time; as many as turns: Trik was too slow for more
 
@@ -107,7 +108,6 @@ type run struct {
 	calls  int
 	early  int
 	again  int
-	late   histogram // from when a call was due to when it began
 
 	cpusMost, worked float64 // CPUs this program used in its busiest seconds: near the machine's, Meta is the slow one
 	looked           time.Time
@@ -121,6 +121,7 @@ type tally struct {
 	acked, tries int
 	answers      map[int]int // status; 0: no answer
 	times        histogram   // of the calls that got a 200
+	late         histogram   // from when a call was due to when it began
 }
 
 func newRun(p plan) (*run, error) {
@@ -267,10 +268,10 @@ func (r *run) deliver(kind int, number string, value map[string]any, due time.Ti
 		}
 		r.count(kind, due, asked, status)
 		if status == http.StatusOK {
+			r.waiting.Add(-1)
 			if rand.N(100_000) < r.Again {
+				r.coming.Add(1)
 				go r.repeat(body, signature)
-			} else {
-				r.waiting.Add(-1)
 			}
 			return true
 		}
@@ -289,7 +290,7 @@ func (r *run) deliver(kind int, number string, value map[string]any, due time.Ti
 
 // repeat sends a delivery again that already got its 200, seconds later: Meta promises "at least once", not "once".
 func (r *run) repeat(body []byte, signature string) {
-	defer r.waiting.Add(-1)
+	defer r.coming.Add(-1)
 	select {
 	case <-r.ctx.Done():
 		return
@@ -352,7 +353,7 @@ func (r *run) count(kind int, due, asked time.Time, status int) {
 	t := &r.seconds[kind][second]
 	t.tries++
 	t.answers[status]++
-	r.late.add(asked.Sub(due))
+	t.late.add(asked.Sub(due))
 	if status == http.StatusOK {
 		t.acked++
 		t.times.add(took)
@@ -410,7 +411,7 @@ func (r *run) graph(w http.ResponseWriter, req *http.Request) {
 				receipts = [3]int{}
 			}
 		}
-		r.waiting.Add(3) // from now on: the run isn't over while a receipt is still to come
+		r.coming.Add(3)
 		r.receipts(req.PathValue("number"), message.To, wamid, time.Now().Add(after), receipts)
 	}
 	time.Sleep(wait)
@@ -460,6 +461,8 @@ func (r *run) receipts(number, to, wamid string, answer time.Time, receipts [3]i
 		due := answer.Add(time.Duration(receipts[i]) * time.Millisecond)
 		go func() {
 			time.Sleep(time.Until(due))
+			r.waiting.Add(1)
+			r.coming.Add(-1)
 			receipt := map[string]any{"id": wamid, "status": status, "timestamp": fmt.Sprint(time.Now().Unix()), "recipient_id": to,
 				"pricing": map[string]any{"billable": true, "pricing_model": "PMP", "type": "regular", "category": "marketing"}}
 			if r.deliver(1, number, map[string]any{"statuses": []any{receipt}}, due) {
@@ -509,8 +512,8 @@ func (r *run) state(without [][2]int) map[string]any {
 		}
 		r.looked, r.worked = now, worked
 	}
-	out := map[string]any{"elapsed": r.elapsed().Seconds(), "waiting": r.waiting.Load(), "overdue": r.overdue.Load(), "calls": r.calls, "early": r.early, "errors": r.errors, "faults": r.faults, "sent_again": r.again,
-		"late_p99_ms": r.late.at(.99), "calls_at_once": r.busiest.Load(), "calls_at_most": cap(r.turns), "cpus_most": r.cpusMost, "cpus": runtime.NumCPU()}
+	out := map[string]any{"elapsed": r.elapsed().Seconds(), "waiting": r.waiting.Load(), "coming": r.coming.Load(), "overdue": r.overdue.Load(), "calls": r.calls, "early": r.early, "errors": r.errors, "faults": r.faults, "sent_again": r.again,
+		"calls_at_once": r.busiest.Load(), "calls_at_most": cap(r.turns), "cpus_most": r.cpusMost, "cpus": runtime.NumCPU()}
 	busiest, taken := 0, []int{}
 	for k, n := range r.perSec {
 		busiest = max(busiest, n)
@@ -520,6 +523,7 @@ func (r *run) state(without [][2]int) map[string]any {
 		taken[k[1]] += n
 	}
 	out["sends_per_second"], out["busiest_number_per_second"] = taken, busiest
+	late := histogram{}
 	for kind, name := range []string{"customers", "receipts"} {
 		f, times := figures{Answers: map[string]int{}, Second: []int{}}, histogram{}
 		for i, t := range r.seconds[kind] {
@@ -533,11 +537,13 @@ func (r *run) state(without [][2]int) map[string]any {
 			}
 			if calm {
 				times.merge(t.times)
+				late.merge(t.late)
 			}
 		}
 		f.P50, f.P95, f.P99 = times.at(.5), times.at(.95), times.at(.99)
 		out[name] = f
 	}
+	out["late_p99_ms"] = late.at(.99)
 	return out
 }
 

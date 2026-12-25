@@ -15,8 +15,11 @@ began, ramp = times["started"], min(10, seconds / 10)
 look = [json.loads(line) for line in open(f"{folder}/watch.jsonl")]
 
 
+postgres = subprocess.run(["docker", "compose", "ps", "-q", "postgres"], capture_output=True, text=True).stdout.strip()
+
+
 def rows(sql):
-    p = subprocess.Popen(["docker", "compose", "--profile", "go", "exec", "-T", "postgres", "psql", "-U", "postgres", "-d", "trik", "-XqAtc", f"copy ({sql}) to stdout"], stdout=subprocess.PIPE, text=True)
+    p = subprocess.Popen(["docker", "exec", postgres, "psql", "-U", "postgres", "-d", "trik", "-XqAtc", f"copy ({sql}) to stdout"], stdout=subprocess.PIPE, text=True)
     for line in p.stdout:
         yield ["" if x == "\\N" else x for x in line.rstrip("\n").split("\t")]
     if p.wait():
@@ -162,7 +165,7 @@ measured = sum(not any(at - 1 <= i <= at + 20 for _, at in kills) for i in range
 print(f"The average includes the slow start of {ramp:.0f} s; \"best seconds\": one in twenty was better. An ack's time runs from when the delivery was due, also if it had to wait at Meta."
       + (f" Ack times are those of {measured} of the {seconds} seconds: without the 20 after each kill." if kills else "") + "\n")
 print(f"Meta's machine: at most {state['calls_at_once']:,} calls at once (it makes no more than {state['calls_at_most']:,}), {state['cpus_most']:.1f} of its {state['cpus']} CPUs in the busiest seconds; one call in a hundred began more than"
-      f" {state['late_p99_ms']:.0f} ms late.\n")
+      f" {state['late_p99_ms']:.0f} ms late" + (", those after a kill left out" if kills else "") + ".\n")
 table(["From the 200 to the inbox", "p50", "p95", "p99"], [(k, *(f"{x} s" for x in w[1:])) for k, w in sorted(waits.items())])
 print(f"Everything was processed {max(0, times['drained'] - began - seconds):.0f} s after the last message was written.\n")
 steps = [window[i * (len(window) - 1) // 7] for i in range(8)] if len(window) >= 8 else window
@@ -203,6 +206,8 @@ table(["Fast enough?", "", ""], [(name, "**yes**" if ok else "**NO**", detail) f
 failed, missed = [name for name, ok, _ in checks if not ok], [name for name, ok, _ in goals if not ok]
 if failed:
     print("## RESULT: FAILED. Something was lost, doubled, mixed up or wrong: " + "; ".join(failed) + ". Keep both servers.")
+elif times["on_time"] and not times["goals"]:
+    print("## RESULT: NOTHING LOST, doubled or out of order. This run is not there to say how fast Trik is.")
 elif missed:
     print("## RESULT: NOTHING LOST, BUT NOT FAST ENOUGH: " + "; ".join(missed) + ". This machine doesn't carry this rate.")
 else:

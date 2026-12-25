@@ -146,7 +146,7 @@ trap 'kill "$watcher" 2> /dev/null || true' EXIT
 drained="" limit=$(($(date +%s) + SECONDS_LONG + ${PATIENCE:-1800})) woken=$SECONDS
 while (($(date +%s) < limit)); do
   sleep 5
-  if ((SENDS > 0 && SECONDS - woken >= ${TICK:-60})); then # as the campaigns' tick does every minute: a broadcast whose job died goes on
+  if ((SENDS > 0 && SECONDS - woken >= 60)); then # as the campaigns' tick does every minute: a broadcast whose job died goes on
     woken=$SECONDS
     compose exec -T api php /load/seed.php start "$run" > /dev/null 2>&1 || true
   fi
@@ -158,7 +158,7 @@ second = int(s["elapsed"])
 now = lambda series: sum(series[max(0, second - 6):max(0, second - 1)]) // 5
 waiting = sum(l["waiting"].values()) if l else -1
 drain = sum(l["drain"].values()) if l else -1
-over = s["elapsed"] > int(sys.argv[2]) + 6 and s["waiting"] == 0 and s["overdue"] == 0 and l and waiting + drain + l.get("queued", 0) == 0
+over = s["elapsed"] > int(sys.argv[2]) + 6 and s["waiting"] + s["coming"] + s["overdue"] == 0 and l and waiting + drain + l.get("queued", 0) == 0
 e = s["elapsed"]
 print(("over" if over else "on") + f" {e:.0f} s: {now(s["customers"]["per_second"])} messages, {now(s["receipts"]["per_second"])} receipts, {now(s["sends_per_second"])} sent a second; waiting: {s["waiting"]} at Meta, {waiting} in Redpanda, {drain} in PostgreSQL, {(l or {}).get("queued", "?")} to send")
 ' "$results/watch.jsonl" "$SECONDS_LONG" 2> /dev/null) || continue

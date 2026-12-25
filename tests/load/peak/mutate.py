@@ -19,8 +19,11 @@ refused = next((l for l in truth if l[0] == "s" and l.split()[2] == "0"), None)
 kills = sum('"killed"' in l for l in open(f"{folder}/watch.jsonl"))
 
 
+postgres = subprocess.run([*compose, "ps", "-q", "postgres"], capture_output=True, text=True, check=True).stdout.strip()
+
+
 def sql(text):
-    subprocess.run([*compose, "exec", "-T", "postgres", "psql", "-U", "postgres", "-d", "trik", "-XqAt", "-v", "ON_ERROR_STOP=1", "-c", text], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(["docker", "exec", postgres, "psql", "-U", "postgres", "-d", "trik", "-XqAt", "-v", "ON_ERROR_STOP=1", "-c", text], check=True, stdout=subprocess.DEVNULL)
 
 
 def check(at=folder):
