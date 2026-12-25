@@ -163,9 +163,8 @@ func (c *Consumer) take(p *partition, r *kgo.Record) {
 
 // bury puts a record on the .dead topic; its partition goes on meanwhile, but isn't committed past it before that.
 func (c *Consumer) bury(p *partition, e *entry, reason string) {
-	dead := &kgo.Record{Topic: c.topic + ".dead", Key: e.record.Key, Value: e.record.Value, Headers: []kgo.RecordHeader{
-		{Key: "reason", Value: []byte(reason)}, {Key: "partition", Value: []byte(strconv.Itoa(int(e.record.Partition)))}, {Key: "offset", Value: []byte(strconv.FormatInt(e.record.Offset, 10))},
-	}}
+	dead := platform.DeadRecord(c.topic, e.record, reason,
+		kgo.RecordHeader{Key: "partition", Value: []byte(strconv.Itoa(int(e.record.Partition)))}, kgo.RecordHeader{Key: "offset", Value: []byte(strconv.FormatInt(e.record.Offset, 10))})
 	for delay := time.Second; ; delay = min(2*delay, time.Minute) {
 		err := c.client.ProduceSync(c.engine.running, dead).FirstErr()
 		if err == nil {

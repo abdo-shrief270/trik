@@ -7,11 +7,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
-	"net/http"
 	"os"
-	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -41,7 +38,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 	addr := env.Str("OPS_ADDR", ":9100")
 	brokers := env.Brokers()
 	topic, group := env.Str("SENDS_TOPIC", "trik.whatsapp.sends"), env.Str("SENDS_GROUP", "trik-dispatcher")
-	databases := databases(env)
+	databases := env.Shards()
 	conns := env.Int("DATABASE_CONNS", 10, 4, 100)
 	key, previous := env.Required("APP_KEY"), env.Str("APP_PREVIOUS_KEYS", "")
 	graph, version, d360 := env.Str("META_GRAPH_URL", "https://graph.facebook.com"), env.Str("META_GRAPH_VERSION", "v24.0"), env.Str("D360_BASE_URL", "https://waba-v2.360dialog.io")
@@ -87,8 +84,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 	defer stop()
 	served := make(chan error, 1)
 	go func() {
-		srv := &http.Server{Addr: addr, Handler: platform.Ops(checks), ReadHeaderTimeout: 5 * time.Second}
-		served <- platform.Serve(ctx, srv, time.Second)
+		served <- platform.ServeOps(ctx, addr, checks, time.Second)
 		stop()
 	}()
 	log.Info("started", "ops", addr, "topic", topic, "databases", len(stores))
@@ -101,20 +97,4 @@ func run(ctx context.Context, log *slog.Logger) error {
 	}
 	consumer.Close()
 	return <-served
-}
-
-var shardKey = regexp.MustCompile(`^DATABASE_URL_SHARD_(\d{1,4})$`)
-
-// databases: DATABASE_URL is shard 1's; another shard's is DATABASE_URL_SHARD_<id> (ADR 0015).
-func databases(env *platform.Env) map[int]string {
-	out := map[int]string{1: env.Required("DATABASE_URL")}
-	for _, pair := range os.Environ() {
-		name, _, _ := strings.Cut(pair, "=")
-		if m := shardKey.FindStringSubmatch(name); m != nil {
-			if id, _ := strconv.Atoi(m[1]); env.Str(name, "") != "" {
-				out[id] = env.Str(name, "")
-			}
-		}
-	}
-	return out
 }

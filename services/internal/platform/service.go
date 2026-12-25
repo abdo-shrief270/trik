@@ -3,7 +3,6 @@ package platform
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -16,10 +15,6 @@ import (
 
 // Check says whether something the service needs answers now.
 type Check func(context.Context) error
-
-func Logger(service string) *slog.Logger {
-	return slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", service)
-}
 
 // Probe answers `<service> healthcheck`, the container's health check: the image has no shell and no curl. It asks this
 // container's own /readyz and ends the process; without that argument it does nothing.
@@ -68,6 +63,11 @@ func Ops(checks map[string]Check) http.Handler {
 	})
 	mux.Handle("GET /metrics", promhttp.Handler())
 	return mux
+}
+
+// ServeOps serves Ops on addr until ctx ends, then for up to grace.
+func ServeOps(ctx context.Context, addr string, checks map[string]Check, grace time.Duration) error {
+	return Serve(ctx, &http.Server{Addr: addr, Handler: Ops(checks), ReadHeaderTimeout: 5 * time.Second}, grace)
 }
 
 // Serve runs an HTTP server until ctx ends, then lets requests in hand finish for up to grace.

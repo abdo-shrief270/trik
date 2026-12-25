@@ -39,6 +39,29 @@ it('masks a logged exception whose message quotes personal data, and keeps the o
     expect(Redactor::throwable($clean))->toBe($clean);
 });
 
+it('writes a WhatsApp message id as a short form of its own, whatever its key', function (): void {
+    // without the app there is no APP_KEY: the form holds in this process
+    $id = 'wamid.HBgMMjAxMDEyMzQ1Njc4FQIAEhgUM0VCMEM0MzFDMjZBMTkxNkUwN0EA'; // 201012345678 in base64
+    $ref = Redactor::text($id);
+    expect($ref)->toMatch('/^wamid_[a-p]{12}$/')
+        ->and(Redactor::text("{$id} for 01012345678"))->toBe("{$ref} for ***678")
+        ->and(Redactor::text($ref))->toBe($ref)
+        ->and(Redactor::text(str_replace('EA', 'EB', $id)))->not->toBe($ref);
+
+    // as a value, as a key, at any depth, and in an exception inside the context
+    $out = Redactor::array(['ids' => [$id, 7], 'by_id' => [$id => ['status' => 'read']], 'failed' => ['why' => new RuntimeException("no {$id}")]]);
+    expect($out['ids'])->toBe([$ref, 7])
+        ->and($out['by_id'])->toBe([$ref => ['status' => 'read']])
+        ->and($out['failed']['why']['message'])->toBe("no {$ref}");
+
+    // and in the last of many exceptions, one before the other
+    $chain = array_reduce(range(1, 8), fn (Throwable $e, int $i): Throwable => new RuntimeException("step {$i}", 0, $e), new RuntimeException($id));
+    expect(json_encode(Redactor::throwable($chain)))->toStartWith('{"class"')->not->toContain('MjAxMDEyMzQ1Njc4');
+
+    // however long a customer makes one
+    expect(Redactor::text('wamid.'.str_repeat('Ab+/', 500_000).'!'))->toMatch('/^wamid_[a-p]{12}!$/');
+});
+
 it('masks whatever sits under a secret-looking key, at any depth', function (): void {
     $out = Redactor::array([
         'password' => 'hunter22', 'api_key' => 'k', 'Authorization' => 'Bearer x', 'cf-turnstile-response' => 'tok', 'access_token' => 'a',

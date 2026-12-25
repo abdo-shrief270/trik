@@ -78,6 +78,7 @@ return [
         ],
 
         'monthly' => [
+            'tap' => [StructuredLogging::class],
             'driver' => 'monthly',
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'debug'),
@@ -86,6 +87,7 @@ return [
         ],
 
         'slack' => [
+            'tap' => [StructuredLogging::class],
             'driver' => 'slack',
             'url' => env('LOG_SLACK_WEBHOOK_URL'),
             'username' => env('LOG_SLACK_USERNAME', env('APP_NAME', 'Laravel')),
@@ -95,6 +97,7 @@ return [
         ],
 
         'papertrail' => [
+            'tap' => [StructuredLogging::class],
             'driver' => 'monolog',
             'level' => env('LOG_LEVEL', 'debug'),
             'handler' => env('LOG_PAPERTRAIL_HANDLER', SyslogUdpHandler::class),

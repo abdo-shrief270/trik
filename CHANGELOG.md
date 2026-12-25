@@ -6,7 +6,7 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
-Nothing here is live until it is released. What is under "Fixed", but for its last entry, is in the next release, v1.10.0 (its notes and the deploy checklist:
+Nothing here is live until it is released. What is under "Fixed", but for its first and its last two entries, is in the next release, v1.10.0 (its notes and the deploy checklist:
 `docs/releases/v1.10.0.md`); the Go services and the rest come after it.
 
 ### Added
@@ -31,6 +31,8 @@ Nothing here is live until it is released. What is under "Fixed", but for its la
 
 ### Security
 - Five of Trik HQ's database functions could be called by any database role. Only the app's role can now.
+- **WhatsApp's message ids no longer reach the logs, the error tracker or HQ's list of failed jobs.** An id holds the customer's phone number in base64. A line shows `wamid_` and
+  12 letters instead, the same ones for the same message, made with `APP_KEY` so that nobody can work back to the number (`docs/runbooks/observability.md`). Lines written before stay as they are.
 
 ### Fixed
 - **A status that WhatsApp sends before Trik has stored its message's id is no longer lost.** The ticks in the chat, a campaign's counters and the cost meter stayed too
@@ -46,6 +48,8 @@ Nothing here is live until it is released. What is under "Fixed", but for its la
 - Developers' webhooks reach each address in the order things happened.
 - **Incoming messages and statuses are applied about three times as fast**: most of the time went into work that no message needed.
 - A reply to a customer is no longer failed because WhatsApp paused the number again and again, as it can during a big campaign: it waits, up to two hours.
+- Two workers with the same messages, statuses of the same messages, or messages of the same campaigns no longer wait for each other until PostgreSQL stops one
+  (a deadlock; it was tried again, nothing was lost): what they share is locked in one order.
 
 ## [1.9.1] - 2026-12-24
 

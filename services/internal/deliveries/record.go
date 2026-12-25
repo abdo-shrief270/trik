@@ -14,8 +14,7 @@ import (
 const (
 	Topic         = "trik.whatsapp.deliveries" // what customers write, and news about accounts
 	StatusesTopic = "trik.whatsapp.statuses"   // deliveries with nothing but statuses: three of every four
-	DeadSuffix    = ".dead"
-	Account       = "waba:" // before a business account's id in a key: news about the account, not a customer's message
+	Account       = "waba:"                    // before a business account's id in a key: news about the account, not a customer's message
 
 	// MaxRecord is the largest part. The topics need the same max.message.bytes: Meta's body can have 5 MiB.
 	MaxRecord = 8 << 20
