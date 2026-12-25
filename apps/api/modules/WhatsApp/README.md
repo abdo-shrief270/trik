@@ -70,6 +70,7 @@ mixed in one number (they used to be dropped). `searchPrefix()` does the same fo
 | `whatsapp_messages` | conversation messages (inbox), both directions | monthly |
 | `whatsapp_broadcast_sends` | campaign sends, one row per contact; kept apart from conversations | monthly |
 | `whatsapp_broadcast_stats` | counters per broadcast and status (#354) | no |
+| `whatsapp_early_statuses` | statuses that came before their message's id was stored; a row lives for seconds, at most about 10 minutes | no |
 | `whatsapp_inbound_keys` | de-duplication of inbound provider ids (pruned after 30 days) | no |
 
 `php artisan whatsapp:maintain` (scheduled daily) creates partitions three months ahead, drops expired ones,
@@ -85,6 +86,26 @@ prunes keys and complains if rows ever land in a `_default` partition.
 3. A delivery that fails is tried twice at once, then again on its own (30 seconds later, then minutes), and the rest go through; after 5 attempts it is parked.
 4. Events: `MessageReceived` / `MessageStatusChanged` per conversation message,
    `BroadcastProgressed` per broadcast per batch (never per campaign message).
+
+### Statuses that come before their message
+
+WhatsApp can report on a message before Trik has stored its id (`provider_message_id`): a status and the answer to the send take different roads, and the
+Go dispatcher writes outcomes in batches. Such a status matches no row. It is kept in `whatsapp_early_statuses`, in the batch's own transaction, and
+`ApplyEarlyStatuses` applies it 2 seconds later (one job per workspace for all of them), or `whatsapp:sweep` within a minute or so, in the same way as any other.
+
+- **Whoever stores ids knows nothing of this.** The job looks which kept statuses have a message by now, so it doesn't matter whether a PHP drain, a single send
+  or `whatsapp_dispatch_finish` stored the id, who committed first, or who died in between. Looking for kept statuses while storing an id would need a lock against
+  the status arriving at that moment, in every writer, and the Go function can't price a message.
+- **Once each:** a status is deleted in the transaction that applies it, two runs never take the same one, and a status still only moves a message forward.
+- **Statuses of messages Trik didn't send** (the seller's phone app, another platform, an old number) can't be told apart one by one. They are kept only while Trik
+  sends from that number: a single message in the last 3 hours, or a campaign with sends waiting or that moved in the last 10 minutes. Otherwise one statement
+  per batch finds that out and nothing is written. What was kept and has no message after 10 minutes (`LIFE_MINUTES`) is deleted, right after a last look.
+- **Kept:** the number, WhatsApp's message id (it encodes the customer's phone, as in the raw deliveries), times, price category and error. No phone or text of its own.
+- **Not covered:** when a process dies with the id (the send is `send-outcome-unknown`), nothing links the status to its message. The same for an outcome that
+  takes longer than 10 minutes to be stored.
+
+Measured on 2026-12-25 on the shared server (one worker, batches of 500 campaign statuses, 6,000 a run): about 2,750 a second before and 2,650 after (the runs differ by more than that) for messages with an id, 2,400 when
+every one is early, then 3,400 a second in the job; looking at 6,000 that have no message takes 70 ms.
 
 ## Message order
 
