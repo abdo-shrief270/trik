@@ -2,7 +2,8 @@ name: Load
 
 # The load test of the Go services (docs/runbooks/load-test.md), small: production's own compose.yml with Redpanda and the three
 # services, Meta played on the same machine, and SIGKILL to each service, Redpanda and PostgreSQL on the way. It fails when an acknowledged
-# message is lost, stored twice or out of order, or when somebody gets a campaign message twice. The numbers are in the run's summary: one
+# message is lost, stored twice or out of order, or when somebody gets a campaign message twice; then what the run left is broken on
+# purpose, one thing at a time, and the check must see each. Only for changes of what it runs: the services, the drain, the server's files. The numbers are in the run's summary: one
 # shared runner, so they say how far the code is from falling over, not what a server can do.
 on:
   pull_request:
@@ -43,6 +44,11 @@ jobs:
       SECONDS_LONG: ${{ inputs.seconds || '70' }}
       KILLS: ${{ inputs.kills || 'yes' }}
       WORKERS: ${{ inputs.workers || '2' }}
+      GOALS: "no" # a shared runner can't promise a speed: the table says it, it doesn't fail
+      TICK: ${{ github.event_name == 'workflow_dispatch' && '60' || '15' }} # a campaign whose job was killed goes on sooner than in production: only to wait less
+      INTAKE_IMAGE: trik-webhook-intake:check
+      WRITER_IMAGE: trik-message-writer:check
+      DISPATCHER_IMAGE: trik-dispatcher:check
       PATIENCE: ${{ github.event_name == 'workflow_dispatch' && '1500' || '240' }}
       API_IMAGE: trik-api:check
       EDGE_PORT: 10443 # something has 443 on some of GitHub's machines
@@ -50,10 +56,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: shellcheck -S warning tests/load/peak/*.sh
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
-      - name: Ansible and Meta, beside the image
+      - name: Ansible, Meta and the services, beside the API's image
         run: |
           (pipx install ansible-core > /dev/null && ansible-galaxy collection install community.general ansible.posix > /dev/null) > /tmp/ansible-setup.log 2>&1 &
           nohup tests/load/peak/meta.sh > /tmp/meta.log 2>&1 &
+          nohup bash -c 'for s in webhook-intake message-writer dispatcher; do docker build -q --build-arg "SERVICE=$s" -t "trik-$s:check" services || exit 1; done; touch /tmp/services-built' > /tmp/services.log 2>&1 &
       - name: API image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
@@ -72,13 +79,28 @@ jobs:
           cache-to: type=gha,mode=max,scope=postgres-check
       - name: The load
         run: |
-          for _ in $(seq 60); do command -v ansible-playbook > /dev/null && ansible-galaxy collection list 2> /dev/null | grep -q ansible.posix && curl -fsSk https://127.0.0.1:8443/ca.pem > /dev/null && break; sleep 2; done
+          for _ in $(seq 60); do command -v ansible-playbook > /dev/null && ansible-galaxy collection list 2> /dev/null | grep -q ansible.posix && curl -fsSk https://127.0.0.1:8443/ca.pem > /dev/null && [ -e /tmp/services-built ] && break; sleep 2; done
           address=$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')
           tests/load/peak/trik.sh "$address" "$LOAD_TOKEN" first
       - name: The table
         if: always()
         run: cat /tmp/trik-load/results/*/result.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: The check sees what is lost, doubled, out of order or wrong
+        run: tests/load/peak/trik.sh mutate
+      - name: It refuses beside anything else, and removes only its own
+        run: |
+          refuses() { if "$@" > /tmp/refused 2>&1; then echo "::error::not refused: $*"; exit 1; fi; grep -m1 STOPPED /tmp/refused; }
+          docker create --name shop-db --label com.docker.compose.project=shop trik-postgres:19 > /dev/null
+          refuses tests/load/peak/trik.sh 127.0.0.1 "$LOAD_TOKEN" first
+          refuses tests/load/peak/meta.sh
+          sudo mkdir /srv/trik
+          refuses tests/load/peak/trik.sh 127.0.0.1 "$LOAD_TOKEN" first
+          mkdir /tmp/mine && touch /tmp/mine/file
+          refuses env LOAD_DIR=/tmp/mine tests/load/peak/trik.sh down
+          tests/load/peak/trik.sh down > /dev/null 2>&1
+          [ -e /tmp/mine/file ] && [ ! -e "$LOAD_DIR" ] && docker inspect shop-db > /dev/null
+          [ -z "$(docker ps -aq --filter label=com.docker.compose.project=trik-load)$(docker volume ls -q --filter label=com.docker.compose.project=trik-load)" ]
       - if: failure()
         run: |
-          cat /tmp/ansible-setup.log | tail -5; tail -20 /tmp/meta.log
+          cat /tmp/ansible-setup.log | tail -5; tail -20 /tmp/meta.log; cat /tmp/services.log
           cd /tmp/trik-load/srv/infra/production && docker compose --profile go ps -a && docker compose --profile go logs --no-color --tail 40 api worker scheduler wake webhook-intake message-writer dispatcher redpanda-setup | tail -250
