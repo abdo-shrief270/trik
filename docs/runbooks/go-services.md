@@ -171,5 +171,8 @@ Only `go_redpanda_admin_password` is different: Redpanda learns it once, when it
 
 ## The limits
 
-Defaults for the shared server. In `.env` through Ansible: `go_redpanda_memory` (1536m), `go_redpanda_ram` (1G, what Redpanda uses of it), `go_redpanda_min_free_gb` (20).
-Before more than about 500 deliveries a second: more memory for the edge (it holds calls for up to 5 seconds while the intake restarts), and the numbers in the ADR.
+Defaults for the shared server, all settable in `vars.yml`: `go_redpanda_memory` (1536m), `go_redpanda_ram` (1G, what Redpanda uses of it), `go_redpanda_min_free_gb` (20), `edge_memory` (512m
+with the Go services, 256m without).
+
+**The edge is what gives way first,** and every site on this server is behind it: in the load test it stopped answering at 256 MB with many connections open. Above about 500 deliveries a second give it
+2 GB or more, or better, move Trik or the other product to a server of its own. What a server carries is in the ADR.
