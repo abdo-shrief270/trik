@@ -45,6 +45,7 @@ jobs:
       WORKERS: ${{ inputs.workers || '2' }}
       PATIENCE: ${{ github.event_name == 'workflow_dispatch' && '1500' || '240' }}
       API_IMAGE: trik-api:check
+      EDGE_PORT: 10443 # something has 443 on some of GitHub's machines
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: shellcheck -S warning tests/load/peak/*.sh
