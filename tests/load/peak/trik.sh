@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+# The load test, machine A: Trik as it runs in production (its compose.yml, its Ansible settings, its scripts), filled with made-up
+# sellers, against a Meta that is played by machine B (meta.sh). docs/runbooks/load-test.md says what to rent and what to expect.
+#
+#   tests/load/peak/trik.sh <address of B> <token B printed> first    3,000 deliveries a second for 10 minutes
+#   tests/load/peak/trik.sh <address of B> <token B printed> peak     15,000 events a second for 10 minutes, in and out
+#   tests/load/peak/trik.sh down                                      removes all of it from this machine
+#
+# Every number can be set:  SENDS=750 CUSTOMERS=750 SECONDS_LONG=600 (a second, and how long)  KILLS=no (kill nothing)  WORKERS=8
+# The second run uses what the first one built. It never touches a real Trik: it refuses on a machine that has one.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+base=${LOAD_DIR:-$HOME/trik-load}
+export COMPOSE_PROJECT_NAME=trik-load BACKEND_SUBNET=172.31.78.0/24 EDGE_ADDRESS=172.31.78.250 EDGE_BIND=${EDGE_BIND:-0.0.0.0} EDGE_PORT=${EDGE_PORT:-443}
+export API_DOMAIN=api.load.test APP_DOMAIN=app.load.test LANDING_DOMAIN=load.test ADMIN_DOMAIN=hq.load.test EMBED_DOMAIN=embed.load.test
+registry=trik-load work=$base/settings app=$base/srv
+live=$app/infra/production
+say() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
+die() { say "STOPPED: $*" >&2; exit 1; }
+compose() { (cd "$live" && docker compose --profile go "$@"); }
+
+if [[ "${1:-}" == down ]]; then
+  [[ ! -d "$live" ]] || compose --profile tools down -v --timeout 5
+  sudo rm -rf "$base"
+  docker images --format '{{.Repository}}:{{.Tag}}' | grep '^trik-load/' | xargs -r docker rmi > /dev/null
+  exit 0
+fi
+[[ $# -ge 2 ]] || { sed -n '2,12p' "$0"; exit 2; }
+meta=$1 token=$2 size=${3:-first}
+[[ "$meta" =~ ^[0-9.]+$ ]] || die "machine B is given by its IP address"
+
+# ---------------------------------------------------------------- never beside a real Trik
+if [[ -e /srv/trik || -n "$(docker ps -aq --filter label=com.docker.compose.project=trik 2> /dev/null)" ]]; then
+  die "this machine runs a real Trik. The load test belongs on a rented one"
+fi
+case "$size" in
+  first) : "${SENDS:=750}" "${CUSTOMERS:=750}" ;;     # 750 × 3 receipts + 750 messages = 3,000 deliveries
+  peak) : "${SENDS:=3560}" "${CUSTOMERS:=760}" ;;     # 3,560 sent + 10,680 receipts + 760 messages = 15,000 events
+  *) die "first or peak" ;;
+esac
+: "${SECONDS_LONG:=600}" "${KILLS:=yes}"
+cores=$(nproc) memory=$(awk '/MemTotal/ {print int($2 / 1048576)}' /proc/meminfo) # GB
+export WORKER_REPLICAS=${WORKERS:-$cores}
+# a quarter of the memory for PostgreSQL's cache, half as its limit; the Go services as in production unless there is plenty
+export PG_SHARED_BUFFERS=${PG_SHARED_BUFFERS:-$((memory * 256))MB} PG_EFFECTIVE_CACHE_SIZE=${PG_EFFECTIVE_CACHE_SIZE:-$((memory * 512))MB} PG_MEMORY=${PG_MEMORY:-$((memory * 512))m} API_MEMORY=${API_MEMORY:-1g}
+if ((memory >= 28)); then
+  export REDPANDA_MEMORY=5g REDPANDA_RAM=4G REDPANDA_SMP=2 REDIS_QUEUE_MAXMEMORY=3gb REDIS_QUEUE_MEMORY=4g INTAKE_MEMORY=1g WRITER_MEMORY=1g DISPATCHER_MEMORY=2g
+fi
+numbers=$((SENDS > 0 ? (SENDS + 75) / 76 : 10)) # an ordinary number sends 76 a second (95% of Meta's 80)
+each=$((SENDS > 0 ? 76 * SECONDS_LONG : 0))
+((SENDS == 0 || SENDS >= 76)) || each=$((SENDS * SECONDS_LONG))
+run=$(date +%m%d%H%M)
+results=$base/results/$run
+mkdir -p "$work" "$results"
+ask() { curl -fsSk --retry 5 --retry-all-errors --max-time 300 -H "Authorization: Bearer $token" "https://$meta:${META_PORT:-8443}$1" "${@:2}"; }
+
+# ---------------------------------------------------------------- Docker, Ansible, the images: the first time only
+if ! docker compose version > /dev/null 2>&1 || ! command -v ansible-playbook > /dev/null; then
+  say "installing Docker and Ansible"
+  sudo apt-get update -q > /dev/null && sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq docker.io docker-compose-v2 docker-buildx ansible openssl > /dev/null
+fi
+docker info > /dev/null 2>&1 || die "Docker needs root here: run this as root (sudo -i), or add yourself to the group docker"
+ask /ca.pem > "$results/ca.pem" || die "machine B doesn't answer at $meta: is meta.sh running, and may this machine reach its port ${META_PORT:-8443}?"
+# shellcheck source=infra/production/test-lib.sh
+source infra/production/test-lib.sh
+if [[ ! -d "$live" || -n "${REBUILD:-}" ]]; then
+  say "building Trik's images (about 10 minutes the first time)"
+  build_images test
+  if [[ ! -e "$work/vars.json" ]]; then
+    [[ ! -e infra/ansible/vault.yml ]] || die "infra/ansible/vault.yml exists: this is not a fresh copy of the repository"
+    make_secrets "$app" '*.load.test' load.test
+    go_secrets
+    sudo mkdir -p "$live" && sudo chown -R "$(id -un):$(id -gn)" "$app"
+    echo 'IMAGE_TAG=test' > "$live/.env"
+  fi
+  ansible_app || { tail -30 "$work/ansible.log"; rm -f infra/ansible/vault.yml; die "the settings could not be written"; }
+  rm -f infra/ansible/vault.yml
+fi
+[[ -d "$live/go" ]] || die "$base is half made: $0 down, then again"
+app_secret=$(sed -n 's/^META_APP_SECRET=//p' "$live/app.env")
+sed -i '/^LOAD_TEST=\|^FEATURE_GO_DISPATCHER=\|^META_GRAPH_URL=\|^D360_BASE_URL=/d; s#https://\(api\|app\|embed\)\.trik\.chat#https://\1.load.test#g; s#\.trik\.chat#.load.test#g; s#^MAIL_MAILER=.*#MAIL_MAILER=array#' "$live/app.env"
+printf 'LOAD_TEST=yes\nFEATURE_GO_DISPATCHER=all\nMETA_GRAPH_URL=https://graph.load.test:%s\nD360_BASE_URL=https://graph.load.test:1\n' "${META_PORT:-8443}" >> "$live/app.env"
+cp "$results/ca.pem" "$live/graph-ca.pem"
+cat > "$live/compose.override.yml" << YML
+services:
+  api:
+    volumes: ["$PWD/tests/load/peak:/load:ro"]
+    extra_hosts: ["graph.load.test:$meta"]
+  worker:
+    extra_hosts: ["graph.load.test:$meta"]
+  dispatcher:
+    environment: { META_GRAPH_URL: "https://graph.load.test:${META_PORT:-8443}", D360_BASE_URL: "https://graph.load.test:1", SSL_CERT_FILE: /graph-ca.pem }
+    volumes: ["./graph-ca.pem:/graph-ca.pem:ro"]
+    extra_hosts: ["graph.load.test:$meta"]
+YML
+
+# ---------------------------------------------------------------- start Trik, empty
+say "starting Trik ($cores CPUs, $memory GB, $WORKER_REPLICAS workers)"
+compose down --timeout 5 -v > /dev/null 2>&1 || true # a run starts from nothing: an old one's rows would be counted
+rm -f "$live"/switches/*
+{
+  compose up -d postgres redis-queue redis-cache
+  compose run --rm -T migrate
+  (cd "$live" && ./go-services.sh roles)
+  (cd "$live" && ./go-services.sh start) && (cd "$live" && ./go-services.sh receive go)
+} > "$results/start.log" 2>&1 || { tail -40 "$results/start.log"; die "Trik doesn't start: $results/start.log"; }
+
+say "making $numbers numbers and $((numbers * each)) campaign messages"
+compose exec -T api php /load/seed.php make "$numbers" "$each" "$run" > "$results/numbers.json" 2> "$results/seed.log" || { tail -20 "$results/seed.log" "$results/numbers.json"; die "the test's data could not be made"; }
+compose exec -T postgres psql -U postgres -d trik -Xqc 'vacuum analyze' > /dev/null
+mine=${EDGE_BIND}; [[ "$mine" != 0.0.0.0 ]] || mine=$(ip -4 route get "$meta" | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+python3 - "$run" "$mine:$EDGE_PORT" "$app_secret" "$SECONDS_LONG" "$CUSTOMERS" "$results/numbers.json" "${CONTACTS:-$((CUSTOMERS * 20 / numbers + 10))}" "${FAULTS:-yes}" > "$results/plan.json" << 'PY'
+import json, sys
+run, target, secret, seconds, customers, numbers, contacts, faults = sys.argv[1:]
+json.dump({"run": run, "target": target, "secret": secret, "seconds": int(seconds), "customers_per_second": int(customers), "contacts": int(contacts), "numbers": json.load(open(numbers)),
+           # Meta answers in 75 to 225 ms, one in a hundred five times as slowly; the receipts come 1, 2 and 4 seconds later
+           "answer_ms": 150, "receipts_ms": [1000, 2000, 4000],
+           # of 100,000: a throttle pauses the whole number for seconds, so there are few
+           "faults": {"throttled": 5, "refused": 500, "busy": 200, "gateway": 50, "no_answer": 20} if faults == "yes" else {}}, sys.stdout)
+PY
+ask /plan --data-binary "@$results/plan.json" > /dev/null
+
+# ---------------------------------------------------------------- the load
+victims=""; [[ "$KILLS" != yes ]] || victims=${VICTIMS:-webhook-intake,message-writer,dispatcher,redpanda,postgres}
+gap=$(python3 -c "print(max(6, $SECONDS_LONG / 6.5))")
+say "go: $SENDS campaign messages, $((3 * SENDS)) receipts and $CUSTOMERS customers' messages a second for $SECONDS_LONG seconds; to be killed on the way: ${victims:-nothing}"
+started=$(date +%s.%N)
+ask /start -X POST > /dev/null
+(cd "$live" && exec python3 "$OLDPWD/tests/load/peak/watch.py" "$results/watch.jsonl" --kill "$victims" --every "$gap" --first "$gap") & watcher=$!
+trap 'kill "$watcher" 2> /dev/null || true' EXIT
+[[ "$SENDS" == 0 ]] || compose exec -T api php /load/seed.php start "$run"
+drained="" limit=$(($(date +%s) + SECONDS_LONG + ${PATIENCE:-1800})) woken=$SECONDS
+while (($(date +%s) < limit)); do
+  sleep 5
+  if ((SENDS > 0 && SECONDS - woken >= 60)); then # as the campaigns' tick does every minute: a broadcast whose job died goes on
+    woken=$SECONDS
+    compose exec -T api php /load/seed.php start "$run" > /dev/null 2>&1 || true
+  fi
+  line=$(ask /state | python3 -c '
+import json, sys
+s, last = json.load(sys.stdin), [json.loads(l) for l in open(sys.argv[1])][-8:]
+l = next((x for x in reversed(last) if "waiting" in x and "drain" in x), None)
+now = lambda series: sum(series[-6:-1]) // 5 if len(series) > 6 else 0
+waiting = sum(l["waiting"].values()) if l else -1
+drain = sum(l["drain"].values()) if l else -1
+over = s["elapsed"] > int(sys.argv[2]) + 6 and s["waiting"] == 0 and s["overdue"] == 0 and l and waiting + drain + l.get("queued", 0) == 0
+e = s["elapsed"]
+print(("over" if over else "on") + f" {e:.0f} s: {now(s["customers"]["per_second"])} messages, {now(s["receipts"]["per_second"])} receipts, {now(s["sends_per_second"])} sent a second; waiting: {s["waiting"]} at Meta, {waiting} in Redpanda, {drain} in PostgreSQL, {(l or {}).get("queued", "?")} to send")
+' "$results/watch.jsonl" "$SECONDS_LONG" 2> /dev/null) || continue
+  say "${line#* }"
+  if [[ "$line" == over* ]]; then
+    [[ -z "$drained" ]] || break # twice in a row: the first look can be from before the last receipts
+    drained=$(date +%s.%N)
+  else
+    drained=""
+  fi
+done
+[[ -n "$drained" ]] || { say "not everything was processed in time; checking what is there"; drained=$(date +%s.%N); }
+kill "$watcher" 2> /dev/null || true; wait "$watcher" 2> /dev/null || true
+
+# ---------------------------------------------------------------- the check and the table
+say "comparing what Meta did with what Trik has"
+quiet=$(python3 - "$results/watch.jsonl" "$started" << 'PY'
+import json, sys
+print(",".join(f"{int(l['at'] - float(sys.argv[2])) - 1}-{int(l['at'] - float(sys.argv[2])) + 20}" for l in map(json.loads, open(sys.argv[1])) if "killed" in l))
+PY
+)
+ask "/state?without=$quiet" > "$results/state.json"
+ask /truth > "$results/truth.gz"
+disk="Redpanda $(compose exec -T redpanda du -sm /var/lib/redpanda/data | cut -f1) MB, PostgreSQL $(compose exec -T postgres du -sm /var/lib/postgresql | cut -f1) MB"
+python3 -c 'import json, sys; json.dump({"started": float(sys.argv[1]), "drained": float(sys.argv[2]), "machine": sys.argv[3], "disk": sys.argv[4]}, sys.stdout)' \
+  "$started" "$drained" "$cores CPUs, $memory GB, $WORKER_REPLICAS workers" "$disk" > "$results/times.json"
+code=0
+(cd "$live" && python3 "$OLDPWD/tests/load/peak/check.py" "$results") | tee "$results/result.md" || code=$?
+say "the table is in $results/result.md"
+exit "$code"

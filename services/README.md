@@ -9,6 +9,8 @@ where latency and throughput matter most:
 | [`message-writer`](message-writer) | Storing those deliveries in PostgreSQL |
 | [`dispatcher`](dispatcher) | Sending campaigns within Meta's limits, each message at most once |
 
+[`loadtest`](loadtest) is not a service: it plays Meta in the load test ([`docs/runbooks/load-test.md`](../docs/runbooks/load-test.md)).
+
 They communicate only through Redpanda topics ([`topics.sh`](topics.sh) makes them); [ADR 0017](../docs/architecture/adr/0017-go-services-first-step.md) describes the records and the rules.
 
 One Go module: a `main` package per service, everything else in `internal/` (`internal/platform` is shared). Settings come from the environment;

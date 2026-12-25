@@ -103,6 +103,8 @@ On machines that aren't production, in two steps:
 2. **The peak: 15,000 events a second for 10 minutes** (about 3,750 sends against a fake Graph API, 11,250 incoming), then the time until everything is
    processed. Redpanda takes the peak; the database may fall behind it, but customers' own messages must not wait behind campaign statuses.
 
+How to run it: [`docs/runbooks/load-test.md`](../../runbooks/load-test.md).
+
 Both: ack p99 under 50 ms, every acknowledged delivery processed exactly once and in order, also when each service, Redpanda and PostgreSQL is
 killed under load. The results, and the servers it took, go into this file: production has 4 vCPUs, shared with another product.
 

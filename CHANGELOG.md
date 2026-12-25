@@ -16,6 +16,8 @@ Nothing here is live until it is released. What is under "Fixed", but for its la
   stored, so no customer's messages change places, and no switch restarts the edge. `deploy.sh` handles releases without them. Runbook for the owner:
   `docs/runbooks/go-services.md`; notes: `docs/releases/v1.11.0.md`.
 - Trik HQ › Health and the owner's alerts know the Go services: one that doesn't answer, records that wait or were put aside, refused deliveries, retries without end, too little disk.
+- **The load test that proves them** (`tests/load/peak`, `docs/runbooks/load-test.md`): two rented servers, one plays Meta, up to 15,000 events a second, each service, Redpanda and
+  PostgreSQL killed on the way, and a check of every message. A small one runs in CI for each change.
 - **The receiving path in Go** (ADR 0017, #95, #96): `webhook-intake` takes Meta's deliveries at Trik's own address and answers once Redpanda
   has them on disk; `message-writer` stores them for many workspaces in one insert, in the order they came, customers' messages apart from campaign
   statuses. `php artisan whatsapp:wake` wakes the drain at once. Laravel and Go are held to the same file of odd deliveries, and a CI job kills the writer and

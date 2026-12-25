@@ -22,6 +22,7 @@ One file per scenario. Each runbook says: how you notice, how bad it is, what to
 - [`ops-alerts.md`](ops-alerts.md): the other operational alerts (queue lag, webhook backlog, late scheduled tasks, backups, Redis memory): what each means, first checks, silencing and clearing
 - [`observability.md`](observability.md): structured logs with correlation ids and masking, traces (OpenTelemetry), error tracking
 - [`go-services.md`](go-services.md): Redpanda and the Go services: turning them on step by step, the way back, alerts, a full or lost disk, privacy
+- [`load-test.md`](load-test.md): the load test on rented servers: what to rent, what to type, reading the table, deleting it
 - [`dispatcher.md`](dispatcher.md): campaigns sent by the Go dispatcher: on, off, what to look at
 - [`outbox.md`](outbox.md): the transactional outbox, its relay and transports (log today, Redpanda later)
 - [`wordpress-plugin.md`](wordpress-plugin.md): the WooCommerce plugin: how sellers get it, their problems, a leaked key, WordPress.org later
