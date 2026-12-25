@@ -5,9 +5,14 @@
 | `trik_owner` | yes | migrations (deploy job), scheduler (`whatsapp:maintain`, `whatsapp:sweep`) | owns tables; bypasses RLS as owner |
 | `trik_app` | no | — (a role others become) | read/write app tables, **subject to RLS** |
 | `trik_api` | yes | API and queue workers | only `SET ROLE trik_app`; nothing on its own |
-| `trik_ingest` | yes, once it has a password | the Go services (ADR 0017) | call the functions granted to it; no table |
+| `trik_ingest` | yes, once it has a password | the Go message-writer (ADR 0017) | call the functions granted to it; no table |
+| `trik_dispatch` | yes | the Go dispatcher | run the `whatsapp_dispatch_*` functions; no table |
 
-Created by [`infra/postgres/roles.sql`](../../infra/postgres/roles.sql).
+Created by [`infra/postgres/roles.sql`](../../infra/postgres/roles.sql); `trik_dispatch` by
+[`infra/postgres/dispatch-role.sql`](../../infra/postgres/dispatch-role.sql).
+
+A new `SECURITY DEFINER` function must `revoke all … from public` and grant `trik_app` (or the one role it is for): PostgreSQL lets everybody run a
+new function, the services' roles too. `GoDispatcherTest` fails when one is open.
 
 ## Environment per host
 

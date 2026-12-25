@@ -44,13 +44,23 @@ Laravel (plans a campaign's batch) ─► Redpanda (trik.whatsapp.sends) ─► 
      `webhook-intake` (Meta sends again what it can't deliver), wait until `trik_writer_lag_records` is 0, add them, start it. 12 per topic at the start is more
      than one server needs, so that this isn't needed soon.
    - **Back to Laravel** has the same trap: what waits in Redpanda would be stored after what Laravel stores itself. Stop the intake, wait for lag 0, then switch.
-5. **A database role of its own, `trik_ingest`,** without table rights: it may only execute narrow `SECURITY DEFINER` functions (route, insert, begin and finish
-   sends), each with the workspace passed explicitly and checked against the number. `trik_app` and row-level security are unchanged.
+5. **A database role per service, without table rights:** `trik_ingest` for the writer (route, insert) and `trik_dispatch` for the dispatcher (the number's
+   encrypted credentials, begin, finish, release, pause). Each may only execute its own narrow `SECURITY DEFINER` functions, with the workspace passed explicitly
+   and checked against the number. They are two because the dispatcher must read credentials and nothing else may; it gets them only for active numbers that were
+   handed to it. `trik_app` and row-level security are unchanged. No other definer function may be open to `PUBLIC` (five were).
 6. **Sending is at most once**, as `DrainsBroadcastSends` is now. Laravel claims, leases, leaves out blocked customers and personalises, then hands over the
-   batch. The dispatcher counts the attempt in the database *before* the call and writes the outcome after it. A send that was begun and has no
-   outcome is "in doubt" and never sent again. No access token goes through Redpanda.
-7. **Off by default, reversible at any moment.** One switch for receiving (the edge) and one for sending (Laravel). Off means today's path, and what is
-   already in Redpanda is still drained. `production/compose.yml` starts the new containers only with the profile `go`.
+   batch (the begin looks at the block list once more: a batch can wait behind the number's other campaigns). The dispatcher counts the attempt in the database *before* the call and writes the outcome after it. A send that was begun and has no
+   outcome is "in doubt" and never sent again. No access token goes through Redpanda, and no phone number: the database gives it with the begin.
+   - **The lease is the claim's name.** A send belongs to a record only while its `lease_until` is, to the microsecond, the one the record holds; every claim,
+     begin and retry writes a new one. So a record read twice, one whose publishing seemed to fail, and a PHP run that hung find nothing to begin.
+   - **No answer means in doubt**, also a 5xx (503 too: a proxy says it when a request it passed on was cut) from a gateway that doesn't carry the API's own error. PHP's drain retries both, which can send a message twice.
+   - **The rate and the pauses are in PostgreSQL** (`whatsapp_number_pace`), not in Redis: each sender of a number (the dispatcher, a PHP drain, one message of
+     an agent) takes the number's next free moment from its row, at 95% of Meta's rate. A Redis password would have opened the queues and sessions to the
+     dispatcher. A number that was never handed over keeps the limiter in Redis; one that was keeps its row, also with the switch off.
+   - **One dispatcher per number:** the partition gives it, and the row names the holder: another one waits until a second after the last moment taken.
+   - **Laravel hands over 20 seconds of a campaign at a time**, so little is in Redpanda at a cancel or a switch-off, and no lease (5 minutes) ends in the queue.
+7. **Off by default, reversible at any moment.** One switch for receiving (the edge) and one for sending (Laravel: the feature `go_dispatcher`, everyone or
+   picked workspaces). Off means today's path, and what is already in Redpanda is still drained. `production/compose.yml` starts the new containers only with the profile `go`.
 8. **One Go module** (`services/go.mod`) with one binary per service and shared parts in `services/internal/platform`.
 9. **Customers' messages don't wait behind statuses.** A delivery with nothing but statuses goes to a topic of its own, `trik.whatsapp.statuses`, and the writer reads
    the two topics in two independent lanes. Between a status and a message there is no order to keep: a status only moves one sent message forward. The rows are
@@ -66,7 +76,8 @@ Laravel (plans a campaign's batch) ─► Redpanda (trik.whatsapp.sends) ─► 
 The topics must have `write.caching=false` (otherwise Redpanda may answer before the disk has it) and `max.message.bytes` of 8 MiB (Redpanda's 1 MiB would refuse
 Meta's larger deliveries, again and again). `services/topics.sh` sets both, and keeps records 3 days, dead ones 14: they are customers' messages.
 
-`trik.whatsapp.sends`: key = number id; value: `packages/contracts/events/whatsapp.send_batch.v1.schema.json`.
+`trik.whatsapp.sends`: key = number id; value: `packages/contracts/events/whatsapp.send_batch.v1.schema.json`. A record is worthless after 5 minutes (its lease),
+so the topic keeps an hour.
 
 A record that can't be handled goes to the same topic's `.dead`, with its reason in a header. It never blocks the partition.
 
@@ -82,6 +93,10 @@ Both: ack p99 under 50 ms, every acknowledged delivery processed exactly once an
 killed under load. The results, and the servers it took, go into this file: production has 4 vCPUs, shared with another product.
 
 A number sends 80 messages a second, or 1,000 after Meta raises it: 3,750 a second needs at least 47 ordinary numbers, or 4 raised ones.
+
+Measured while building the dispatcher (2026-12-25, a shared 4 vCPU server, PostgreSQL in memory with 1.5 CPUs, so only an order of magnitude): one dispatcher with
+2 CPUs sent 4,850 messages a second for 62 numbers through a provider answering in 150 ms, with 40 begin and 65 finish calls a second; one Laravel planner handed
+over 7,700 a second for a raised number (1,770 before PostgreSQL had statistics of the table).
 
 ## Consequences
 

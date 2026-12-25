@@ -8,7 +8,7 @@ use Modules\Workspaces\Domain\FeatureNames;
 it('has a name for every feature in the emails, the seller app and HQ, in both languages', function (): void {
     /** @var array<string, mixed> $features */
     $features = config('trik.features');
-    $sellers = array_values(array_diff(array_keys($features), ['outbox'])); // internal plumbing: only staff see it
+    $sellers = array_values(array_diff(array_keys($features), ['outbox', 'go_dispatcher'])); // internal plumbing: only staff see it
     $texts = fn (string $app, string $locale): array => (array) json_decode((string) file_get_contents(base_path("../{$app}/i18n/locales/{$locale}.json")), true, flags: JSON_THROW_ON_ERROR);
 
     expect($sellers)->toContain('order_exports', 'customer_pages')->and(array_values(array_diff($sellers, array_keys(FeatureNames::NAMES))))->toBe([]);

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.trik.chat/events/whatsapp.send_batch.v1.schema.json",
+  "title": "whatsapp.send_batch.v1",
+  "description": "Campaign sends Laravel has claimed, leased and prepared for the Go dispatcher (ADR 0017). Topic trik.whatsapp.sends, key = number_id, not through the outbox. It holds no phone number and no credential: the dispatcher reads both from the database when it begins the sends. A send belongs to this record only while its lease_until is exactly `lease`, so a record read twice, or one that was handed back, sends nothing.",
+  "type": "object",
+  "required": ["event_id", "schema", "occurred_at", "workspace_id", "data"],
+  "properties": {
+    "event_id": { "type": "string", "description": "UUIDv7." },
+    "schema": { "const": "whatsapp.send_batch.v1" },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "workspace_id": { "type": "string" },
+    "data": {
+      "type": "object",
+      "required": ["shard", "number_id", "broadcast_id", "lease", "created_from", "created_to", "template", "sends"],
+      "properties": {
+        "shard": { "type": "integer", "description": "The database the workspace lives in (ADR 0015); 1 while there is one." },
+        "number_id": { "type": "string" },
+        "broadcast_id": { "type": "string" },
+        "lease": { "type": "string", "format": "date-time", "description": "whatsapp_broadcast_sends.lease_until as this claim wrote it, to the microsecond." },
+        "created_from": { "type": "string", "format": "date-time", "description": "The oldest created_at of the sends (the table is partitioned by it)." },
+        "created_to": { "type": "string", "format": "date-time" },
+        "template": {
+          "type": "object",
+          "description": "The Cloud API's template object, the same for every send without components of its own.",
+          "required": ["name", "language"],
+          "properties": {
+            "name": { "type": "string" },
+            "language": { "type": "object", "required": ["code"], "properties": { "code": { "type": "string" } } },
+            "components": { "type": "array", "items": { "type": "object" } }
+          }
+        },
+        "sends": {
+          "type": "array",
+          "description": "1 to 200 sends.",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+              "id": { "type": "string" },
+              "components": { "type": "array", "items": { "type": "object" }, "description": "This customer's components, instead of the template's (personal tracked links)." }
+            }
+          }
+        }
+      }
+    }
+  }
+}

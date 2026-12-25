@@ -20,3 +20,7 @@ for topic in trik.whatsapp.deliveries trik.whatsapp.statuses; do
   make "$topic" "$partitions" 3
   make "$topic.dead" 1 14
 done
+# The sending path. A record is worth nothing once its lease is over (5 minutes), and Laravel plans its sends again: an hour.
+make trik.whatsapp.sends "$partitions" 1
+make trik.whatsapp.sends.dead 1 14
+rpk topic alter-config trik.whatsapp.sends --set retention.ms=3600000

@@ -24,6 +24,9 @@ use Modules\WhatsApp\Domain\Messages\TemplateMessage;
  *
  * Memory is flat: one batch at a time, whatever the broadcast's size. Status counters (whatsapp_broadcast_stats) move
  * once per run. The work itself is in DrainsBroadcastSends (shared with ResumeBroadcastDrain).
+ *
+ * Where `go_dispatcher` is on, a run plans instead of sending: BroadcastHandover gives the sends to the Go dispatcher
+ * (ADR 0017), and this job comes back every few seconds until nothing is queued.
  */
 final class DrainBroadcast implements ShouldQueue
 {
@@ -38,6 +41,11 @@ final class DrainBroadcast implements ShouldQueue
 
     /** A run takes no new send after this long (the default worker kills a job at 60 s; a provider call takes ≤ 20 s). */
     public const RUN_SECONDS = 30;
+
+    /** The error of a send that may have reached the customer, as services/internal/dispatch writes it too. */
+    public const array IN_DOUBT = ['message' => 'The send stopped while the message was at WhatsApp; it is not sent again, so the customer never gets it twice.', 'retryable' => false, 'http_status' => null, 'code' => 'send-outcome-unknown'];
+
+    public const array BLOCKED = ['message' => 'The customer is blocked: nothing automatic is sent to them.', 'retryable' => false, 'http_status' => null, 'code' => 'contact-blocked'];
 
     public function __construct(
         public readonly string $numberId,

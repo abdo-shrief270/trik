@@ -7,7 +7,7 @@ where latency and throughput matter most:
 |---|---|
 | [`webhook-intake`](webhook-intake) | Meta's deliveries at Trik's own address |
 | [`message-writer`](message-writer) | Storing those deliveries in PostgreSQL |
-| [`dispatcher`](dispatcher) | Sending every outbound message within Meta's limits |
+| [`dispatcher`](dispatcher) | Sending campaigns within Meta's limits, each message at most once |
 
 They communicate only through Redpanda topics ([`topics.sh`](topics.sh) makes them); [ADR 0017](../docs/architecture/adr/0017-go-services-first-step.md) describes the records and the rules.
 

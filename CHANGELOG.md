@@ -15,6 +15,11 @@ Nothing here is live until the next release, v1.9.1, is published. Its notes: `d
   Redpanda in the middle of the work.
 - The database role `trik_ingest`, which can call three functions and read no table. On the existing server the owner creates it once:
   `docs/runbooks/database-roles.md`.
+- **Campaigns through the Go dispatcher** (feature `go_dispatcher`, off everywhere; #97, ADR 0017): Laravel plans a campaign 20 seconds at a time and
+  `services/dispatcher` sends it, each number at its own rate and each message at most once, also when it is killed in the middle, joined by a second
+  one, or switched off during a campaign. Needs Redpanda and the database role `trik_dispatch` (`infra/postgres/dispatch-role.sql`); runbook
+  `docs/runbooks/dispatcher.md`. Two migrations, both safe while the release before serves: a small table with functions, and an index on
+  `whatsapp_broadcast_sends` built concurrently.
 
 ### Security
 - Five of Trik HQ's database functions could be called by any database role. Only the app's role can now.
@@ -23,6 +28,8 @@ Nothing here is live until the next release, v1.9.1, is published. Its notes: `d
 - `pnpm visual` fails when an open menu, help bubble or tooltip is covered or outside the window, and `--sweep` opens every one of them on each page.
 
 ### Fixed
+- A campaign on a disconnected number no longer uses up its messages one by one: they wait until the number is connected again.
+- A campaign message whose worker died at the provider could be taken again in the instant its lease ended, and sent twice.
 - **Menus no longer open under something else.** In Trik HQ the account menu and the icons' names opened behind the side panel, on every page; on
   the deals board "Move" opened under the next cards; the "new feature" tip lay over the account menu. The rail is a layer above the
   columns beside it, an open menu rises above its row or card, and menus and the period picker stay inside the window. On a small laptop the
