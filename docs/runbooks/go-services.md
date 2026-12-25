@@ -96,7 +96,7 @@ The alerts are in Trik HQ › Health and in the owner's email. Start with `./go-
 
 | Alert | It means | Do |
 |---|---|---|
-| A Go service or Redpanda doesn't answer | It stopped or restarts again and again | `docker compose logs --tail 50 <name>`. `./go-services.sh start` starts what is missing. `settings:` in the log: a value is wrong, run Ansible. "is not ready": what it needs doesn't answer |
+| A Go service or Redpanda doesn't answer | It stopped or restarts again and again | `docker compose logs --tail 50 <name>`. `./go-services.sh start` starts what is missing. `settings:` in the log: a value is wrong, run Ansible. `unhealthy` in `docker compose ps`: what it needs, Redpanda or PostgreSQL, doesn't answer |
 | Customers' messages (or statuses) wait in Redpanda | `message-writer` doesn't keep up or can't store | PostgreSQL first (HQ › Health). Many messages at once: the number goes down by itself. It grows: `docker compose restart message-writer` |
 | Campaign messages wait in Redpanda | The dispatcher is behind, or numbers are paused by WhatsApp | [dispatcher.md](dispatcher.md). Turn the feature off if campaigns must go out now |
 | Records were put aside | A few messages can't be read or stored: a version mismatch, or something new from Meta | They are kept 14 days and nothing else waits for them. Tell the developers the day it happened; don't delete anything |
@@ -112,8 +112,8 @@ If customers' messages don't arrive and you don't see why within ten minutes: `.
 Redpanda refuses new messages and Meta sends them again later. PostgreSQL still works, because Redpanda stops 20 GB before the end.
 
 1. `./go-services.sh receive laravel`: messages arrive again at once.
-2. `df -h /`, then `docker system df`. Old release images are the usual reason: `docker image prune -a --filter "until=336h"` removes those nobody used for two weeks
-   (it never touches data).
+2. `df -h /`, then `docker system df`. Old release images are the usual reason: `docker image prune -a --filter "until=336h"` removes those that are older than two
+   weeks and that no container uses now, the other product's too. It never touches data, and going back to an older release downloads its image again.
 3. Is Redpanda itself big (`docker system df -v | grep redpanda_data`)? `./go-services.sh make-room` deletes what is stored in PostgreSQL already. Look again in 20 minutes.
 4. With 30 GB free or more: `./go-services.sh start`, then `./go-services.sh receive go`.
 
