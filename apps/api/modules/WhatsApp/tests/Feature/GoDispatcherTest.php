@@ -165,6 +165,17 @@ describe('the switch', function (): void {
             ->and(inWs($this->ws, fn () => DB::table('whatsapp_number_pace')->count()))->toBe(0);
     });
 
+    it('costs a campaign that stays in PHP no query per message', function (): void {
+        goSwitch(false);
+        goQueue(20);
+        $asked = 0;
+        DB::listen(function ($query) use (&$asked): void {
+            $asked += (int) str_contains($query->sql, 'whatsapp_number_pace');
+        });
+        goRun();
+        expect(goCounts())->toBe(['sent' => 20])->and($asked)->toBeLessThan(5); // once a second
+    });
+
     it('never takes the fake and lab providers, test numbers, other workspaces, or anything without a Redpanda to write to', function (): void {
         $takes = fn (array $as = []): bool => inWs($this->ws, fn (): bool => BroadcastHandover::takes($this->number->replicate()->forceFill(['workspace_id' => $this->ws, ...$as])));
         expect($takes())->toBeTrue()->and($takes(['provider' => Provider::Dialog360]))->toBeTrue()
@@ -269,6 +280,22 @@ describe('what the dispatcher may begin', function (): void {
             ->and(goBegin()['sends'])->toBe([]);
         // the one at the provider arrived: the counters follow what happened
         expect(goFinish(goOutcome($grant, 0, 'sent')))->toBe([])->and(goCounts())->toBe(['sent' => 1, 'cancelled' => 2]);
+    });
+
+    it('leaves out a customer blocked after the planning, who then fails as blocked', function (): void {
+        $contact = fn (string $phone, array $with): bool => DB::table('contacts_contacts')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => $this->ws, 'phone' => $phone, 'created_at' => now(), 'updated_at' => now(), ...$with]);
+        inWs($this->ws, function () use ($contact): void {
+            $contact('201000000002', ['blocked_at' => now()]);
+            $contact('201000000009', ['id' => $into = (string) Str::uuid7(), 'blocked_at' => now()]);
+            $contact('201000000003', ['merged_into_id' => $into]);
+        });
+        $grant = goBegin();
+        expect(array_column($grant['sends'], 3))->toBe(['201000000001']);
+
+        $d = $this->records[0]['value']['data']; // the dispatcher hands back what wasn't begun
+        goAs('select whatsapp_dispatch_release(?, ?, ?, ?, ?, ?, ?::uuid[])', [$this->ws, $d['number_id'], $d['broadcast_id'], $d['lease'], $d['created_from'], $d['created_to'], '{'.implode(',', array_column($d['sends'], 'id')).'}']);
+        goRun();
+        expect(goCounts())->toBe(['queued' => 1, 'failed' => 2])->and(goErrorCode($d['sends'][1]['id']))->toBe('contact-blocked')->and($this->records)->toHaveCount(1);
     });
 
     it('begins nothing for a suspended workspace, a disconnected number, a pause or a lease that is over', function (): void {
@@ -416,6 +443,30 @@ describe('the switch turned in the middle of a campaign', function (): void {
         $byGo = [$begun['sends'][0][3], $begun['sends'][2][3], ...array_column($rest['sends'], 3)];
         expect(array_intersect($byGo, $this->atMeta))->toBe([])->and(array_unique($this->atMeta))->toHaveCount(15)
             ->and(goBegin()['sends'])->toBe([]); // the old record is worth nothing now
+    });
+
+    it('off: as many drains as ever carry on, not the one job that planned', function (): void {
+        goQueue(3);
+        goRun();
+        goSwitch(false);
+        goRun();
+        goRun();
+        Queue::assertPushed(ResumeBroadcastDrain::class, 8); // whatsapp.broadcast_drains, once
+    });
+
+    it('a PHP run that hung hands back only what is still its own', function (): void {
+        goSwitch(false);
+        goQueue(3);
+        $drain = new DrainBroadcast($this->number->id, $this->broadcast, $this->template);
+        $held = inWs($this->ws, fn () => (new ReflectionMethod($drain, 'claim'))->invoke($drain));
+        goSql("update whatsapp_broadcast_sends set lease_until = now() - interval '1 second'"); // it hung past its lease
+        goSwitch(true);
+        goRun();
+        $grant = goBegin();
+        inWs($this->ws, fn () => (new ReflectionMethod($drain, 'unlease'))->invoke($drain, $held));
+
+        expect($grant['sends'])->toHaveCount(3)->and(goFinish(...array_map(fn (int $i): array => goOutcome($grant, $i, 'sent'), range(0, 2))))->toBe([])
+            ->and(goCounts())->toBe(['sent' => 3]);
     });
 
     it('on: the dispatcher gets what PHP does not hold, and a PHP run that lost its lease sends nothing', function (): void {

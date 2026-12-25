@@ -104,6 +104,9 @@ trait DrainsBroadcastSends
 
             return;
         }
+        if (BroadcastHandover::wasPlanned($this->broadcastId)) {
+            app(SendBroadcast::class)->resume($this->numberId, $this->broadcastId, $this->template); // switched off meanwhile
+        }
 
         $this->failInDoubt($counters);
         $claimed = $this->claim();
@@ -112,6 +115,7 @@ trait DrainsBroadcastSends
         // personal tracked links (#128): only a campaign whose components carry a marker pays for it
         $personal = str_contains((string) json_encode($this->template->components), PersonalLinks::MARKER) ? app(PersonalLinks::class) : null;
         $started = hrtime(true);
+        $alone = 0;
         $budget = max(0, (int) config('whatsapp.broadcast_run_seconds', DrainBroadcast::RUN_SECONDS));
 
         foreach ($claimed as $i => $send) {
@@ -127,7 +131,7 @@ trait DrainsBroadcastSends
 
                 continue;
             }
-            if (! $this->sendOne($adapter, $number, $send, $counters, $personal)) {
+            if (! $this->sendOne($adapter, $number, $send, $counters, $personal, $alone)) {
                 $this->unlease(array_slice($claimed, $i + 1));
 
                 return;
@@ -141,17 +145,22 @@ trait DrainsBroadcastSends
 
     /**
      * @param  object{id: string, created_at: string, contact_phone: string, attempts: int, lease_until: string}  $send
+     * @param  float|int  $alone  until then (hrtime) the number is known not to be shared with the Go dispatcher
      * @return bool false when this run stops here (rate limit, or a provider error worth waiting for)
      */
-    private function sendOne(WhatsAppProvider $adapter, WhatsAppNumber $number, object $send, BroadcastCounters $counters, ?PersonalLinks $personal = null): bool
+    private function sendOne(WhatsAppProvider $adapter, WhatsAppNumber $number, object $send, BroadcastCounters $counters, ?PersonalLinks $personal, float|int &$alone): bool
     {
         // the number's throughput (#330: 80 a second, 1,000 for high throughput) and any pause after a throttle
         $limit = SendRate::messagesPerSecond($number);
         $key = 'whatsapp-mps:'.$number->id;
-        $cooling = SendRate::coolingFor($number->id);
+        $cooling = SendRate::throttledFor($number->id);
 
-        // a number the Go dispatcher sends from too has one clock for both (NumberPace), not the limiter in Redis
-        $moment = $cooling > 0 ? null : NumberPace::take($number->id);
+        // a number the Go dispatcher sends from too has one clock for both (NumberPace), not the limiter in Redis; without
+        // one, the question is asked once a second and not for every message
+        $moment = $cooling > 0 || hrtime(true) < $alone ? null : NumberPace::take($number->id);
+        if ($moment === null && $cooling === 0 && hrtime(true) >= $alone) {
+            $alone = hrtime(true) + 1_000_000_000;
+        }
         $cooling = max($cooling, $moment['cooling'] ?? 0);
 
         if ($cooling > 0 || ($moment === null && RateLimiter::tooManyAttempts($key, $limit))) {
@@ -262,11 +271,12 @@ trait DrainsBroadcastSends
     }
 
     /**
-     * Hands sends back (lease cleared). Bounded by their created_at range as well as their ids: the table is
+     * Hands sends back (lease cleared), if they are still this run's: after a hang somebody else may have begun one, and
+     * without its lease that outcome could not be written. Bounded by their created_at range as well as their ids: the table is
      * partitioned by month on created_at, so only the partitions they live in are touched (by id alone every partition's
      * index is probed).
      *
-     * @param  list<object{id: string, created_at: string, contact_phone: string}>  $sends
+     * @param  list<object{id: string, created_at: string, contact_phone: string, lease_until: string}>  $sends  of one claim
      */
     private function unlease(array $sends): void
     {
@@ -276,8 +286,8 @@ trait DrainsBroadcastSends
         $times = array_map(fn (object $s): int => Carbon::parse((string) $s->created_at)->getTimestamp(), $sends);
 
         DB::update(
-            "update whatsapp_broadcast_sends set lease_until = null where id = any(?::uuid[]) and created_at >= to_timestamp(?) and created_at < to_timestamp(?) and status = 'queued'",
-            ['{'.implode(',', array_map(fn (object $s): string => (string) $s->id, $sends)).'}', min($times), max($times) + 1],
+            "update whatsapp_broadcast_sends set lease_until = null where id = any(?::uuid[]) and created_at >= to_timestamp(?) and created_at < to_timestamp(?) and status = 'queued' and lease_until = ?::timestamptz",
+            ['{'.implode(',', array_map(fn (object $s): string => (string) $s->id, $sends)).'}', min($times), max($times) + 1, $sends[0]->lease_until],
         );
     }
 }

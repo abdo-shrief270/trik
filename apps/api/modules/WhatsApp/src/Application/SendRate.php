@@ -35,9 +35,15 @@ final class SendRate
     /** Seconds the number still has to wait after a throttle (0: send). */
     public static function coolingFor(string $numberId): int
     {
+        return max(self::throttledFor($numberId), NumberPace::pausedFor($numberId));
+    }
+
+    /** As coolingFor(), but only what PHP's own throttles say: for a caller that asks NumberPace::take() next. */
+    public static function throttledFor(string $numberId): int
+    {
         $until = Cache::get(self::key($numberId));
 
-        return max(is_numeric($until) ? max(0, (int) $until - now()->getTimestamp()) : 0, NumberPace::pausedFor($numberId));
+        return is_numeric($until) ? max(0, (int) $until - now()->getTimestamp()) : 0;
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Support\Events\Outbox\RedpandaProxy;
 use App\Support\Features\Features;
 use App\Support\Messaging\PersonalLinks;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\WhatsApp\Application\BroadcastCounters;
@@ -29,7 +30,7 @@ use Throwable;
  * A failed write hands its leases back. That is safe also when the record did arrive: a send belongs to a record only
  * while it still has the very lease the record names.
  *
- * Switching off: the next run sends here again, what the dispatcher still holds is finished by it, and both take their
+ * Switching off: the next run sends here again (as many drains as ever: wasPlanned()), what the dispatcher still holds is finished by it, and both take their
  * moments from NumberPace. Switching on: the same the other way round. Stateless (Octane).
  */
 final class BroadcastHandover
@@ -57,10 +58,25 @@ final class BroadcastHandover
             && RedpandaProxy::configured() && Features::enabled(self::FEATURE, (string) $number->workspace_id);
     }
 
+    /**
+     * Was this broadcast planned here until now? Asked once by a run that sends: planning takes one job, sending as many
+     * as whatsapp.broadcast_drains, so that run wakes the others.
+     */
+    public static function wasPlanned(string $broadcastId): bool
+    {
+        return Cache::pull(self::key($broadcastId)) !== null;
+    }
+
+    private static function key(string $broadcastId): string
+    {
+        return 'whatsapp-handed-over:'.$broadcastId;
+    }
+
     /** @return int|null seconds until the next run; null: nothing of the broadcast is queued any more */
     public function run(WhatsAppNumber $number, string $broadcastId, TemplateMessage $template, BroadcastCounters $counters): ?int
     {
         NumberPace::share($number);
+        Cache::put(self::key($broadcastId), 1, 3600);
         $paused = max(SendRate::coolingFor($number->id), NumberPace::pausedFor($number->id, campaigns: true));
         $window = NumberPace::perSecond($number) * max(1, min(120, (int) config('whatsapp.dispatch_window_seconds', 20)));
         $this->failInDoubt($broadcastId, $window, $counters);
