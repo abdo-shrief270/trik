@@ -36,7 +36,9 @@ Laravel (plans a campaign's batch) ─► Redpanda (trik.whatsapp.sends) ─► 
      set back, and the producer never lets a later record of a partition pass an earlier one, retries included.
    - The writer stores a partition's records in the order of their offsets and commits offsets only after the database's commit. Whoever goes on after a kill,
      a rebalance or an outage starts with the earliest that isn't stored. A record that can't be stored goes to `.dead`; the ones behind it go on.
-   - `created_at` is the time of accept, to the microsecond and different for every record of an intake; the id sorts the same way.
+   - `created_at` is the time of accept, to the microsecond and different for every record of an intake; the id sorts the same way. Laravel stores its own
+     deliveries with the same precision: the two receive for one number at the same time while it moves to its seller's own Meta app.
+   - The drain takes a number's messages in that order, one batch at a time (the WhatsApp module's README, "Message order").
    - **Several intakes:** each has its own clock and queue. Two deliveries of one number that reach two intakes within the same few milliseconds can be stored in
      either order. Meta sends them at the same time then, so there is no right order in their arrival: the customer's own time in the message decides, in the
      drain. On more than one server the clocks must be synchronised.
@@ -59,12 +61,14 @@ Laravel (plans a campaign's batch) ─► Redpanda (trik.whatsapp.sends) ─► 
      dispatcher. A number that was never handed over keeps the limiter in Redis; one that was keeps its row, also with the switch off.
    - **One dispatcher per number:** the partition gives it, and the row names the holder: another one waits until a second after the last moment taken.
    - **Laravel hands over 20 seconds of a campaign at a time**, so little is in Redpanda at a cancel or a switch-off, and no lease (5 minutes) ends in the queue.
+   - **A campaign doesn't fail a reply:** the reply takes its moment from the same row, and a pause of the number costs it no try, however many come (only
+     `whatsapp:sweep` gives up what is queued for two hours).
 7. **Off by default, reversible at any moment.** One switch for receiving (the edge) and one for sending (Laravel: the feature `go_dispatcher`, everyone or
    picked workspaces). Off means today's path, and what is already in Redpanda is still drained. `production/compose.yml` starts the new containers only with the profile `go`.
 8. **One Go module** (`services/go.mod`) with one binary per service and shared parts in `services/internal/platform`.
 9. **Customers' messages don't wait behind statuses.** A delivery with nothing but statuses goes to a topic of its own, `trik.whatsapp.statuses`, and the writer reads
    the two topics in two independent lanes. Between a status and a message there is no order to keep: a status only moves one sent message forward. The rows are
-   marked (`only_statuses`), so the drain can take messages first too. If the drain is the limit, a Go service that applies statuses reads that topic
+   marked (`only_statuses`), by Laravel's own path too, so the drain takes messages in order and statuses beside them. If the drain is the limit, a Go service that applies statuses reads that topic
    in its own group, and the writer runs without that lane; nothing before it changes.
 10. **Waking the drain:** the insert names its workspaces with `NOTIFY` in the same transaction. `php artisan whatsapp:wake`, a small process of the API's image, listens
    and queues the same unique `ProcessWebhookEvents` job as Laravel's own path. Go never writes a Laravel job. A lost notification costs a minute or two: `whatsapp:sweep`.

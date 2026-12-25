@@ -10,8 +10,8 @@ Meta's codes 4, 80007, 130429 or 131056.
 - each number sends at most its messages per second: 80 by default (`WHATSAPP_DEFAULT_MPS`), or 1,000 once Meta raised
   it to high throughput (read by the hourly `whatsapp:health`);
 - on a throttle the **whole number pauses** for the provider's `Retry-After` (else 2, 5, 15, 30, 60 seconds by attempt),
-  shared by every worker through the cache, and the message is retried then (`SendOutgoingMessage`); a permanent error
-  fails the message at once;
+  shared by every worker through the cache, and the message is retried then (`SendOutgoingMessage`), as often as it takes
+  for up to two hours (a customer who got too many, 131056: eight tries); a permanent error fails the message at once;
 - campaigns keep their daily limit per plan, and continue the next day.
 - a number whose campaigns the Go dispatcher sends ([dispatcher.md](dispatcher.md)) keeps its clock and its pause in the table `whatsapp_number_pace`,
   shared by the dispatcher and the workers, at 95% of the rate above.
