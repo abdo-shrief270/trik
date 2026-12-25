@@ -1,12 +1,14 @@
-# ADR 0017: The Go services at 3,000 deliveries a second
+# ADR 0017: The Go services at a peak of 15,000 events a second
 
 - **Status:** Accepted
 - **Date:** 2026-12-25
-- **Related:** ADR 0010 (scale path: this is its "Launch" stage, with the dispatcher brought forward), ADR 0006 (event log), ADR 0015 (shards), #33, #95, #96, #97, #353
+- **Related:** ADR 0010 (scale path: this is its "Launch" stage on the way to "Scale", with the dispatcher brought forward), ADR 0006 (event log), ADR 0015 (shards), #33, #95, #96, #97, #353
 
 ## Context
 
-The owner expects up to **3,000 webhook deliveries a second**. ADR 0010 starts the Go services above about 500. Measured before: Laravel's
+The owner expects a peak of **15,000 events a second, in and out together**. Every message sent comes back as about three statuses, so we plan for
+**about 3,750 sends and 11,250 incoming events a second** (an assumption: a peak made of customers writing would be all incoming). ADR 0010 starts the Go
+services above about 500 deliveries a second and its "Scale" stage above about 10,000. Measured before: Laravel's
 intake takes about 125 requests a second per vCPU, and a campaign's drain sends one message at a time.
 
 ## Decision
@@ -18,7 +20,8 @@ Laravel (plans a campaign's batch) ─► Redpanda (trik.whatsapp.sends) ─► 
 
 1. **The business rules stay in Laravel, once.** Go takes over receiving, storing and sending; it doesn't decide anything about a message. The
    writer stores *deliveries* in batches (`whatsapp_webhook_events`), and `ProcessWebhookEvents` applies them as today. Writing messages and
-   statuses straight from Go would copy the inbox, contacts, cost and automation rules. It is done only if the load test shows that the drain is the limit.
+   statuses straight from Go would copy the inbox, contacts, cost and automation rules. It is done only if the load test shows that the drain is the limit. At 11,250 events a second
+   that is likely for *statuses* (three of every four events, with the fewest rules), so they are measured first and on their own.
 2. **Intake: Trik's own Meta address only** (`POST /webhooks/whatsapp/meta_cloud`), where the volume is. It checks the signature over the raw
    body and answers 200 only once Redpanda has the delivery on disk (`acks=all`). Otherwise 503: Meta sends it again. Everything else (the `GET`
    handshake, a seller's own app, 360dialog, the lab) stays with Laravel, so the intake knows one secret, no database and no `APP_KEY`.
@@ -46,11 +49,18 @@ A record that can't be handled goes to the same topic's `.dead`, with its reason
 
 ## Proof before it is switched on
 
-On a machine that isn't production: 3,000 deliveries a second for 10 minutes, ack p99 under 50 ms, every acknowledged delivery processed exactly once, also
-when each service, Redpanda and PostgreSQL is killed under load. The results go into this file. How much of a server that takes is measured
-too: production shares its 4 vCPUs with another product.
+On machines that aren't production, in two steps:
+
+1. **3,000 deliveries a second for 10 minutes:** the first step, on one server.
+2. **The peak: 15,000 events a second for 10 minutes** (about 3,750 sends against a fake Graph API, 11,250 incoming), then the time until everything is
+   processed. Redpanda takes the peak; the database may fall behind it, but customers' own messages must not wait behind campaign statuses.
+
+Both: ack p99 under 50 ms, every acknowledged delivery processed exactly once and in order, also when each service, Redpanda and PostgreSQL is
+killed under load. The results, and the servers it took, go into this file: production has 4 vCPUs, shared with another product.
+
+A number sends 80 messages a second, or 1,000 after Meta raises it: 3,750 a second needs at least 47 ordinary numbers, or 4 raised ones.
 
 ## Consequences
 
 - One more system to run, watch and back up around (Redpanda, single node at first: a lost disk loses what isn't stored in PostgreSQL yet, normally under a second).
-- If the 3,000 means *messages sent*, statuses make it about 9,000 to 12,000 events a second: the same design, more partitions, and very likely more than one server.
+- The peak very likely needs more than one server. Which ones is decided from the measurements.
