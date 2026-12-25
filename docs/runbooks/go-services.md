@@ -19,7 +19,7 @@ There are two switches, and they don't depend on each other: **receiving** (step
 ## Before you start
 
 - v1.11.0 or later is live (HQ › Operations says which).
-- The load test was run on rented servers and its table is in the ADR.
+- The load test was run on rented servers and its table is in the ADR ([load-test.md](load-test.md)).
 - `free -h` on the server shows **4 GB or more** under "available": the five may use up to 2.9 GB together.
 - `df -h /` shows **60 GB or more** free. Redpanda stops taking messages when less than 20 GB is free, so that it can never fill the disk
   the database and the other product are on.

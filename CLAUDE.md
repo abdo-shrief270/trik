@@ -240,7 +240,7 @@ the pages inside Shopify are turned on (`docs/releases/v1.9.0.md`), and the rest
 **v1.10.0 is next** (from `main`; notes in `docs/releases/v1.10.0.md`): a customer's messages, what they set off and the replies keep their order.
 
 **v1.11.0 comes after it** (from `feat/go-services`; draft notes in `docs/releases/v1.11.0.md`): Redpanda and the Go services (ADR 0017), off in production until the owner takes
-the steps of `docs/runbooks/go-services.md`.
+the steps of `docs/runbooks/go-services.md`; the load test (`docs/runbooks/load-test.md`) comes first.
 
 Not done: real payment gateways and couriers (#149, #202), an SMS provider (#198), showing the website chat inside a shop's site (the edge forbids
 framing the app), the APP_KEY rotation itself, Meta templates for address requests, shipping and reviews.
