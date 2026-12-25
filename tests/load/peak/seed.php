@@ -57,7 +57,7 @@ if ($what === 'make') {
             $number = WhatsAppNumber::query()->forceCreate(['id' => (string) Str::uuid7(), 'provider' => Provider::MetaCloud, 'external_id' => sprintf('77%s%04d', substr($run, -8), $i), 'waba_id' => '1',
                 'credentials' => ['access_token' => 'load-test'], 'status' => 'active']);
             if ((int) $sends > 0) {
-                (new ReflectionMethod(SendBroadcast::class, 'stream'))->invoke(app(SendBroadcast::class), $number->id, (string) Str::uuid7(), $template,
+                app(SendBroadcast::class)->stream($number, (string) Str::uuid7(), $template,
                     (function () use ($sends, $i) {
                         foreach (array_chunk(range(0, (int) $sends - 1), 5000) as $part) {
                             yield array_map(fn (int $n): string => sprintf('2011%03d%05d', $i, $n), $part);

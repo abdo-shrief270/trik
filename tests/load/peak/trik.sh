@@ -13,6 +13,7 @@ cd "$(dirname "$0")/../../.."
 base=${LOAD_DIR:-$HOME/trik-load}
 export COMPOSE_PROJECT_NAME=trik-load BACKEND_SUBNET=172.31.78.0/24 EDGE_ADDRESS=172.31.78.250 EDGE_BIND=${EDGE_BIND:-0.0.0.0} EDGE_PORT=${EDGE_PORT:-443}
 export API_DOMAIN=api.load.test APP_DOMAIN=app.load.test LANDING_DOMAIN=load.test ADMIN_DOMAIN=hq.load.test EMBED_DOMAIN=embed.load.test
+# shellcheck disable=SC2034 # test-lib.sh reads them
 registry=trik-load work=$base/settings app=$base/srv
 live=$app/infra/production
 say() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
@@ -43,6 +44,7 @@ cores=$(nproc) memory=$(awk '/MemTotal/ {print int($2 / 1048576)}' /proc/meminfo
 export WORKER_REPLICAS=${WORKERS:-$cores}
 # a quarter of the memory for PostgreSQL's cache, half as its limit; the Go services as in production unless there is plenty
 export PG_SHARED_BUFFERS=${PG_SHARED_BUFFERS:-$((memory * 256))MB} PG_EFFECTIVE_CACHE_SIZE=${PG_EFFECTIVE_CACHE_SIZE:-$((memory * 512))MB} PG_MEMORY=${PG_MEMORY:-$((memory * 512))m} API_MEMORY=${API_MEMORY:-1g}
+export REDPANDA_MIN_FREE_BYTES=${REDPANDA_MIN_FREE_BYTES:-5368709120}
 if ((memory >= 28)); then
   export REDPANDA_MEMORY=5g REDPANDA_RAM=4G REDPANDA_SMP=2 REDIS_QUEUE_MAXMEMORY=3gb REDIS_QUEUE_MEMORY=4g INTAKE_MEMORY=1g WRITER_MEMORY=1g DISPATCHER_MEMORY=2g
 fi
