@@ -1,0 +1,42 @@
+{
+  "about": "How a WhatsApp message id is written in Trik's logs: Laravel (Redactor) and the Go services (platform.Logger) must agree.",
+  "key": "a key for tests",
+  "cases": [
+    {
+      "in": "no message here",
+      "out": "no message here"
+    },
+    {
+      "in": "wamid.HBgMMjAxMDEyMzQ1Njc4FQIAEhgUM0VCMEM0MzFDMjZBMTkxNkUwN0EA was read",
+      "out": "wamid_eigcekoihmkb was read"
+    },
+    {
+      "in": "Key (provider_message_id)=(wamid.HBgMMjAxMDEyMzQ1Njc4FQIAEhgUM0VCMEM0MzFDMjZBMTkxNkUwN0EA) already exists.",
+      "out": "Key (provider_message_id)=(wamid_eigcekoihmkb) already exists."
+    },
+    {
+      "in": "wamid.HBgM/jAx+DEyMzQ1Njc4FQ==, then \"wamid.HBgM/jAx+DEyMzQ1Njc4FQ==\"",
+      "out": "wamid_oogianamchmi, then \"wamid_oogianamchmi\""
+    },
+    {
+      "in": "{\"id\":\"wamid.HBgM\\/jAx+DEyMzQ1Njc4FQ==\"} and {\\\"id\\\":\\\"wamid.HBgM\\\\\\/jAx+DEyMzQ1Njc4FQ==\\\"}",
+      "out": "{\"id\":\"wamid_oogianamchmi\"} and {\\\"id\\\":\\\"wamid_oogianamchmi\\\"}"
+    },
+    {
+      "in": "GET /messages/wamid.HBgM%2FjAx%2BDEyMzQ1Njc4FQ%3D%3D?fields=id",
+      "out": "GET /messages/wamid_oogianamchmi?fields=id"
+    },
+    {
+      "in": "It ends with wamid.HBgMMjAxMDEyMzQ1Njc4FQIAEhgUM0VCMEM0MzFDMjZBMTkxNkUwN0EA.",
+      "out": "It ends with wamid_eigcekoihmkb."
+    },
+    {
+      "in": "wamid.lab.0a1b2c3d4e5f and wamid.lab.9z8y7x6w5v4u",
+      "out": "wamid_ojoimppmocdg and wamid_mdjlikinjpfk"
+    },
+    {
+      "in": "cut short: wamid.HBgMMjAxMDEyMzQ1Njc4FQIA",
+      "out": "cut short: wamid_ichgdacfciib"
+    }
+  ]
+}

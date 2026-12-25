@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Observability;
 
+use Illuminate\Container\Container;
 use Throwable;
 
 /**
@@ -16,7 +17,9 @@ use Throwable;
  *
  *  - email addresses keep their first letter and domain (`a***@example.com`);
  *  - phone numbers (Egyptian mobiles in local or international form, and any `+` number of 10–15 digits) keep their
- *    last three digits (`***123`).
+ *    last three digits (`***123`);
+ *  - WhatsApp message ids (`wamid.…`) hold the customer's number in base64: each becomes `wamid_` and 12 letters, the
+ *    same ones wherever the message is named (messageIds()).
  * Ids (UUIDs), amounts and timestamps pass. Deliberately small and fast: it runs on every log record.
  */
 final class Redactor
@@ -40,6 +43,12 @@ final class Redactor
         '/\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]+/' => '[redacted]',
     ];
 
+    /**
+     * A message id in any of its spellings: in JSON (`\/` for `/`), in an address (`%2F`, `%2B`, `%3D`), with the dots of
+     * Trik's own ids (`wamid.lab.…`), or cut short.
+     */
+    private const string MESSAGE_ID = '#wamid(?:\.(?:[A-Za-z0-9+/_-]++|\\\\++/|%2[BF])++)++(?:=|%3D){0,2}#i';
+
     /** Arabic-Indic (U+0660–0669) and Extended Arabic-Indic (U+06F0–06F9) digits, as UTF-8 bytes. */
     private const string EASTERN_DIGIT = '/\xD9[\xA0-\xA9]|\xDB[\xB0-\xB9]/';
 
@@ -48,6 +57,7 @@ final class Redactor
         if ($value === '') {
             return $value;
         }
+        $value = self::messageIds($value);
         if (preg_match(self::EASTERN_DIGIT, $value) === 1) {
             $value = self::westernDigits($value);
         }
@@ -61,6 +71,34 @@ final class Redactor
         $value = (string) preg_replace(self::EMAIL, '$1***@$2', $value);
 
         return (string) preg_replace_callback(self::PHONE, fn (array $m): string => '***'.substr((string) preg_replace('/\D/', '', $m[0]), -3), $value);
+    }
+
+    /**
+     * Replaces WhatsApp's message ids by a short form that can't be read back, but is the same for the same message, so
+     * its log lines are still found together. Keyed (HMAC with APP_KEY): with a plain hash, whoever has the log could try
+     * out numbers, or recognise an id seen elsewhere. The Go services write the same form where they have APP_KEY
+     * (services/internal/platform/log.go). It changes when APP_KEY does. Letters only: masks that look for digits
+     * leave it alone.
+     */
+    public static function messageIds(string $value): string
+    {
+        if (stripos($value, 'wamid.') === false) {
+            return $value;
+        }
+
+        return preg_replace_callback(self::MESSAGE_ID, function (array $m): string {
+            $id = rtrim(str_ireplace(['\\', '%2F', '%2B', '%3D'], ['', '/', '+', '='], $m[0]), '=');
+
+            return 'wamid_'.strtr(substr(hash_hmac('sha256', 'message id in a log|'.$id, self::key()), 0, 12), '0123456789', 'ghijklmnop');
+        }, $value) ?? self::MASK;
+    }
+
+    private static function key(): string
+    {
+        static $none = null;
+        $key = Container::getInstance()->bound('config') ? config('app.key') : null;
+
+        return is_string($key) && $key !== '' ? $key : $none ??= random_bytes(32); // without one: this process's own
     }
 
     private static function westernDigits(string $value): string
@@ -126,16 +164,17 @@ final class Redactor
      */
     public static function array(array $data, int $depth = 0): array
     {
+        $out = [];
         foreach ($data as $key => $value) {
-            if (self::isSecretKey($key) && $value !== null && $value !== '' && ! is_bool($value)) {
-                $data[$key] = self::MASK;
-            } elseif (is_string($value)) {
-                $data[$key] = self::text($value);
-            } elseif (is_array($value)) {
-                $data[$key] = $depth >= 6 ? '[…]' : self::array($value, $depth + 1);
-            }
+            $out[is_string($key) ? self::messageIds($key) : $key] = match (true) {
+                self::isSecretKey($key) && $value !== null && $value !== '' && ! is_bool($value) => self::MASK,
+                is_string($value) => self::text($value),
+                is_array($value) => $depth >= 6 ? '[…]' : self::array($value, $depth + 1),
+                $value instanceof Throwable => self::throwable($value), // its message can quote personal data
+                default => $value,
+            };
         }
 
-        return $data;
+        return $out;
     }
 }
