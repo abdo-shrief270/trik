@@ -19,6 +19,9 @@ use Illuminate\Support\Facades\Schema;
  *    against the number. A send belongs to whoever holds its exact `lease_until`: a claim, a begin and a retry each
  *    write a new one, so a record read twice, or one whose lease was handed back, begins nothing.
  *
+ * A customer blocked (#72) after the sends were planned gets nothing either: the begin leaves the send out, the dispatcher
+ * hands it back, and Laravel's next plan fails it as it does every blocked one.
+ *
  * None of them waits for a send's row or a broadcast's counters while it holds another (skip locked), so they can't
  * deadlock with a cancel or a webhook batch. Additive; nothing uses it until `go_dispatcher` is on.
  *
@@ -36,6 +39,7 @@ return new class extends Migration
 
     public function up(): void
     {
+        DB::statement("set local lock_timeout = '5s'"); // the foreign keys lock workspaces and whatsapp_numbers briefly
         DB::statement(<<<'SQL'
             create table whatsapp_number_pace (
                 number_id uuid primary key references whatsapp_numbers (id) on delete cascade,
@@ -134,7 +138,11 @@ return new class extends Migration
                             where s.id = any (r.ids) and s.created_at between r."from" and r."to"
                               and s.workspace_id = r.workspace and s.number_id = r.number and s.broadcast_id = r.broadcast
                               and s.status = 'queued' and s.lease_until = r.lease
-                            for update skip locked
+                              and not exists ( -- ContactBlockList: a merged contact is blocked when the one it became is
+                                  select 1 from contacts_contacts c left join contacts_contacts m on m.id = c.merged_into_id
+                                  where c.workspace_id = s.workspace_id and c.phone = s.contact_phone
+                                    and case when c.merged_into_id is null then c.blocked_at else m.blocked_at end is not null)
+                            for update of s skip locked
                         ), begun as (
                             update whatsapp_broadcast_sends s
                             set attempts = s.attempts + 1, error = null, lease_until = v_lease

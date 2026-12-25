@@ -6,7 +6,8 @@ hands about 20 seconds of each campaign at a time to the dispatcher through Redp
 ## Before it is turned on
 
 1. Redpanda runs, with its HTTP proxy, and `services/topics.sh` has made `trik.whatsapp.sends` (partitions: at least the dispatchers you will run) and
-   `trik.whatsapp.sends.dead`.
+   `trik.whatsapp.sends.dead`. Only the API, the workers and the Go services may reach the brokers and the proxy (an internal network, no published
+   port, a password): whoever can write to the topic can change the text of the messages that wait in it.
 2. `infra/postgres/dispatch-role.sql` was run on the database (every shard) as a superuser. The migration can't make the role in production.
 3. The dispatcher runs and its `/readyz` answers 200. It needs the API's `APP_KEY`.
 4. The API, workers and scheduler have `REDPANDA_PROXY_URL`. Without it the switch does nothing: campaigns stay with the workers.
