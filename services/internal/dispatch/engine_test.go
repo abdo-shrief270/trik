@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -25,6 +26,7 @@ type rig struct {
 	db       *dispatchtest.DB
 	provider *dispatchtest.Provider
 	log      *safeBuffer
+	app      string // names its engines' database connections
 }
 
 type safeBuffer struct {
@@ -40,13 +42,13 @@ func (s *safeBuffer) Write(p []byte) (int, error) {
 func (s *safeBuffer) String() string { s.mu.Lock(); defer s.mu.Unlock(); return s.b.String() }
 
 func newRig(t testing.TB) *rig {
-	return &rig{t: t, db: dispatchtest.Open(t), provider: dispatchtest.NewProvider(t), log: &safeBuffer{}}
+	return &rig{t: t, db: dispatchtest.Open(t), provider: dispatchtest.NewProvider(t), log: &safeBuffer{}, app: fmt.Sprintf("engine-%d-%d", os.Getpid(), engines.Add(1))}
 }
 
 // engine is one dispatcher without Redpanda. Its database connection has the rights of trik_dispatch.
 func (r *rig) engine(caller Caller, timeout time.Duration) (*Engine, *prometheus.Registry) {
 	r.t.Helper()
-	pool, err := platform.Postgres(context.Background(), dispatchtest.RoleURL(r.t), 10)
+	pool, err := platform.Postgres(context.Background(), dispatchtest.RoleURL(r.t)+"&application_name="+r.app, 10)
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -347,11 +349,16 @@ func TestADatabaseThatBreaksLosesNoOutcome(t *testing.T) {
 	c := r.db.Campaign(300, 300)
 	r.provider.Delay = 50 * time.Millisecond
 	done := r.submit(e, c.Plan(100)...)
+	cut := 0
 	for range 6 {
 		time.Sleep(120 * time.Millisecond)
-		r.db.Must("select pg_terminate_backend(pid) from pg_stat_activity where query like '%whatsapp_dispatch%' and pid <> pg_backend_pid()")
+		// this engine's only: the other package's dispatchers use the same server at the same time
+		cut += r.db.Int("select count(pg_terminate_backend(pid))::int from pg_stat_activity where application_name = $1", r.app)
 	}
 	r.settled(done)
+	if cut < 3 {
+		t.Errorf("only %d connections were cut", cut)
+	}
 	// what was begun by a call whose answer got lost is in doubt; everything else is sent, and nothing twice
 	doubt := r.db.Int("select count(*) from whatsapp_broadcast_sends where broadcast_id = $1 and status = 'queued' and attempts > 0 and error is null", c.Broadcast)
 	if c.Count(Sent)+doubt != 300 || c.Count(Sent) != r.provider.Calls() {
