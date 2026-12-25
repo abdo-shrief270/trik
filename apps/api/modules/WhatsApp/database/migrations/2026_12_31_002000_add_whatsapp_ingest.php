@@ -16,8 +16,7 @@ use Illuminate\Support\Facades\DB;
  *    (the rule of whatsapp_webhook_route_trik_app). (id, created_at) come from the intake, so a second try stores nothing. It
  *    tells `whatsapp:wake` which workspaces got something, when the transaction commits.
  *  - whatsapp_ingest_waiting(): workspaces with deliveries to drain, for `whatsapp:wake` when it starts. Ids only.
- *  - whatsapp_webhook_events.only_statuses (added by 2026_12_31_001910): a delivery with nothing but statuses, so that a drain can take customers' own
- *    messages first. Laravel's path leaves it false. A constant default: no table is rewritten.
+ *  - it fills whatsapp_webhook_events.only_statuses (2026_12_31_001910) as Laravel's own path does (DeliveryKind).
  *
  *  - pg_temp comes last in the search path of what trik_ingest may call. Left out, PostgreSQL looks there first: a role that
  *    may make temporary tables could put its own `whatsapp_numbers` before the real one, and code in it would run as the owner.

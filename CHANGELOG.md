@@ -6,7 +6,8 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
-Nothing here is live until the next release, v1.10.0, is published. Its notes and the deploy checklist: `docs/releases/v1.10.0.md`.
+Nothing here is live until it is released. What is under "Fixed", but for its last entry, is in the next release, v1.10.0 (its notes and the deploy checklist:
+`docs/releases/v1.10.0.md`); the Go services and the rest come after it.
 
 ### Added
 - **The receiving path in Go** (ADR 0017, #95, #96), not deployed yet: `webhook-intake` takes Meta's deliveries at Trik's own address and answers once Redpanda
@@ -37,6 +38,7 @@ Nothing here is live until the next release, v1.10.0, is published. Its notes an
 - The inbox sends the parts of a long text, and quick replies, one after the other; when one is refused, those after it wait for "Try again" too.
 - Developers' webhooks reach each address in the order things happened.
 - **Incoming messages and statuses are applied about three times as fast**: most of the time went into work that no message needed.
+- A reply to a customer is no longer failed because WhatsApp paused the number again and again, as it can during a big campaign: it waits, up to two hours.
 
 ## [1.9.1] - 2026-12-24
 
