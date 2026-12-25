@@ -9,7 +9,15 @@ where latency and throughput matter most:
 | [`message-writer`](message-writer) | Writing every message to PostgreSQL |
 | [`dispatcher`](dispatcher) | Sending every outbound message within Meta's limits |
 
-They communicate only through Redpanda topics defined in [`packages/contracts/events`](../packages/contracts/events).
+They communicate only through Redpanda topics; [ADR 0017](../docs/architecture/adr/0017-go-services-first-step.md) describes the records and the rules.
+
+One Go module: a `main` package per service, everything else in `internal/` (`internal/platform` is shared). Settings come from the environment;
+a service names every wrong one and doesn't start. `/healthz`, `/readyz` and `/metrics` are on `OPS_ADDR` (`:9100`), never public.
+
+```bash
+cd services && go test -race ./...
+docker build --build-arg SERVICE=webhook-intake -t trik-webhook-intake services
+```
 
 ## Outside the server
 

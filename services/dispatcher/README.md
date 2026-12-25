@@ -1,23 +1,5 @@
 # services/dispatcher
 
-Sends outbound WhatsApp messages. Respects Meta throughput and per-number limits, retries with exponential backoff starting at one second, and reports delivery status back as events.
+Sends the campaign batches Laravel has planned, within each number's rate, at most once, and writes each outcome back.
 
-## Layout
-
-```
-cmd/dispatcher/main.go       # Entry point: config, wiring, graceful shutdown
-internal/
-├── config/              # Environment configuration
-├── transport/           # HTTP handlers or Kafka consumers
-├── app/                 # Business logic
-└── platform/            # Kafka, PostgreSQL, Redis, telemetry clients
-```
-
-## Run
-
-```bash
-go run ./cmd/dispatcher
-go test -race ./...
-```
-
-Exposes `/healthz`, `/readyz` and Prometheus metrics on `/metrics`.
+Design and rules: [ADR 0017](../../docs/architecture/adr/0017-go-services-first-step.md). Being built: today it only answers its health checks.

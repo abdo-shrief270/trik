@@ -52,7 +52,7 @@ updates:
       minor-and-patch: { update-types: [minor, patch] }
 
   - package-ecosystem: gomod
-    directories: [/services/dispatcher, /services/message-writer, /services/webhook-intake]
+    directories: [/services]
     schedule: { interval: weekly, day: sunday, time: "06:00", timezone: Africa/Cairo }
     groups:
       go: { patterns: ["*"] }

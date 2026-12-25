@@ -1,23 +1,5 @@
 # services/message-writer
 
-Consumes message events from Redpanda and writes them to PostgreSQL in batches. Keeps ordering per conversation and is idempotent on the message ID.
+Reads deliveries from Redpanda, finds each one's workspace and number, and stores them in `whatsapp_webhook_events` in batches. Laravel applies them.
 
-## Layout
-
-```
-cmd/message-writer/main.go       # Entry point: config, wiring, graceful shutdown
-internal/
-├── config/              # Environment configuration
-├── transport/           # HTTP handlers or Kafka consumers
-├── app/                 # Business logic
-└── platform/            # Kafka, PostgreSQL, Redis, telemetry clients
-```
-
-## Run
-
-```bash
-go run ./cmd/message-writer
-go test -race ./...
-```
-
-Exposes `/healthz`, `/readyz` and Prometheus metrics on `/metrics`.
+Design and rules: [ADR 0017](../../docs/architecture/adr/0017-go-services-first-step.md). Being built: today it only answers its health checks.

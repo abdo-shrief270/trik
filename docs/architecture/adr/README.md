@@ -18,5 +18,6 @@
 | [0014](0014-system-lab-and-status-page.md) | System Lab (synthetic webhooks, end-to-end checks, load) and the public status page | Accepted |
 | [0015](0015-read-replicas-and-sharding.md) | Zero-lag read replicas and sharding by workspace | Proposed |
 | [0016](0016-shopify-app-store-billing.md) | Charge App Store shops through Shopify App Pricing | Proposed |
+| [0017](0017-go-services-first-step.md) | The Go services at 3,000 deliveries a second | Accepted |
 
 New ADR: copy `template.md`, take the next number, open a pull request.
