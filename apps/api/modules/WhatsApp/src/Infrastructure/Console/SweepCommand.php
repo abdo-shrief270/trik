@@ -8,12 +8,15 @@ use App\Support\Sharding\Shards;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Modules\WhatsApp\Application\Jobs\ApplyEarlyStatuses;
 use Modules\WhatsApp\Application\Jobs\ProcessWebhookEvents;
 
 /**
  * Every minute (owner connection, across workspaces):
  *  - wakes the drain job for workspaces with deliveries waiting over a minute (a lost queue
  *    push, Redis restart or crash never strands a stored webhook);
+ *  - the same for statuses that came before their message's id was stored, and forgets those a day old
+ *    (ApplyEarlyStatuses normally deletes them after minutes);
  *  - marks outbound messages still queued after 2 hours (broadcast sends after 13 hours) as
  *    failed (`dispatch-lost`), so the seller sees them and can resend; never re-sends
  *    automatically (no duplicates).
@@ -44,6 +47,13 @@ final class SweepCommand extends Command
                 // A statement: PendingDispatch queues on destruction, which must happen inside the workspace.
                 $context->run((string) $workspaceId, function () use ($workspaceId): void {
                     ProcessWebhookEvents::dispatch((string) $workspaceId);
+                });
+            }
+
+            $owner->table('whatsapp_early_statuses')->where('created_at', '<', now()->subDay())->delete();
+            foreach ($owner->table('whatsapp_early_statuses')->distinct()->pluck('workspace_id') as $workspaceId) {
+                $context->run((string) $workspaceId, function () use ($workspaceId): void {
+                    ApplyEarlyStatuses::dispatch((string) $workspaceId, all: true);
                 });
             }
 

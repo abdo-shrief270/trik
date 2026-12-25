@@ -29,7 +29,9 @@ Laravel (plans a campaign's batch) ─► Redpanda (trik.whatsapp.sends) ─► 
 3. **Nothing lost, nothing doubled.** Delivery is at least once. The intake gives each part an id (UUIDv7) and a time; both are the row's primary key, so
    the writer's second try inserts nothing. News about an account that several workspaces share becomes a row in each: its id is made from the record's id and the
    workspace, the same at every try (with the record's own id only the first workspace would get it). Redpanda offsets are committed after the database commit. Meta's own repeats are stopped where they are today
-   (`whatsapp_inbound_keys`, statuses only move forward).
+   (`whatsapp_inbound_keys`, statuses only move forward). A status that is applied before the dispatcher has stored its message's id is kept in PostgreSQL
+   (`whatsapp_early_statuses`) and applied by Laravel seconds later: a table and a job, because it holds for every sender and in whichever order the two
+   commit. The dispatcher knows nothing of it. A Go service that applies statuses one day has to do the same.
 4. **Order: what a customer writes 1, 2, 3, 4 is stored 1, 2, 3, 4.**
    - The key is the phone number id (`waba:<id>` for account news): one number's deliveries are on one partition of a topic.
    - The intake gives a record its time and id at the moment it puts it into the producer's queue, one record at a time. Both only go up, also when the clock is
