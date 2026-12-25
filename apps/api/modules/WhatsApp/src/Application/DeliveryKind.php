@@ -7,7 +7,7 @@ namespace Modules\WhatsApp\Application;
 /**
  * Whether a webhook delivery holds nothing but statuses (sent, delivered, read, failed): three of four do. They only move
  * forward, so they need no order and must not make customers' messages wait (ProcessWebhookEvents). Stored with the
- * delivery (`whatsapp_webhook_events.statuses_only`); anything else, or unknown (null), is applied in order.
+ * delivery (`whatsapp_webhook_events.only_statuses`); anything else is applied in order.
  */
 final class DeliveryKind
 {

@@ -29,7 +29,7 @@ use Throwable;
  *    events are published before the lock goes. A job that finds the lock taken goes on to another number and never
  *    waits. No wake-up is lost: a delivery is stored before its job tries the lock, and the holder looks for more *after*
  *    it let go of the lock (the loop below), so one of the two always sees it.
- *  - **Statuses, in any order.** Deliveries with nothing else (`statuses_only`) take no lock: they are claimed with SKIP
+ *  - **Statuses, in any order.** Deliveries with nothing else (`only_statuses`) take no lock: they are claimed with SKIP
  *    LOCKED, one batch for every round of messages, so they never hold up a customer's message by more than a batch.
  *
  * A delivery that fails is tried twice at once, then again later on its own, and parked after MAX_ATTEMPTS; the ones
@@ -225,12 +225,12 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
         $rows = DB::select(<<<'SQL'
             select n.id from whatsapp_numbers n where exists (
                 select 1 from whatsapp_webhook_events e
-                where e.number_id = n.id and e.processed_at is null and e.statuses_only is not true and e.attempts < ? and e.id <> all(?::uuid[])
+                where e.number_id = n.id and e.processed_at is null and not e.only_statuses and e.attempts < ? and e.id <> all(?::uuid[])
             )
             union all
             select null where exists (
                 select 1 from whatsapp_webhook_events e
-                where e.processed_at is null and e.statuses_only is true and e.attempts < ? and e.id <> all(?::uuid[])
+                where e.processed_at is null and e.only_statuses and e.attempts < ? and e.id <> all(?::uuid[])
             )
             SQL, [self::MAX_ATTEMPTS, $failed, self::MAX_ATTEMPTS, $failed]);
 
@@ -242,7 +242,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
     {
         return array_values(WebhookEvent::query()
             ->whereNull('processed_at')
-            ->when($numberId !== null, fn ($q) => $q->where('number_id', $numberId)->whereRaw('statuses_only is not true'), fn ($q) => $q->whereRaw('statuses_only is true'))
+            ->when($numberId !== null, fn ($q) => $q->where('number_id', $numberId)->whereRaw('not only_statuses'), fn ($q) => $q->whereRaw('only_statuses'))
             ->when($this->failed !== [], fn ($q) => $q->whereNotIn('id', $this->failed))
             ->where('attempts', '<', self::MAX_ATTEMPTS)
             ->orderBy('created_at')->orderBy('id')

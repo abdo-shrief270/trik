@@ -22,7 +22,7 @@ final class AcceptWebhook
             'number_id' => $numberId,
             'provider' => $provider,
             'payload' => $payload,
-            'statuses_only' => DeliveryKind::statusesOnly($payload),
+            'only_statuses' => DeliveryKind::statusesOnly($payload),
         ]);
 
         // At most one pending drain job per workspace; it picks this delivery up with any others.

@@ -19,7 +19,7 @@ return new class extends Migration
 
     private const string INDEX = 'whatsapp_webhook_events_ordered_idx';
 
-    private const string COLUMNS = '(number_id, created_at, id) where processed_at is null and statuses_only is not true';
+    private const string COLUMNS = '(number_id, created_at, id) where processed_at is null and not only_statuses';
 
     public function up(): void
     {

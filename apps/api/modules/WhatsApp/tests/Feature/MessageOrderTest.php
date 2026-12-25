@@ -51,7 +51,7 @@ function writtenAt(string $pnid, int $at, string $text, string $from = '20101234
 
 function storeUnprocessed(WhatsAppNumber $number, array $payload): WebhookEvent
 {
-    return WebhookEvent::query()->create(['number_id' => $number->id, 'provider' => Provider::Fake, 'payload' => $payload, 'statuses_only' => DeliveryKind::statusesOnly($payload)]);
+    return WebhookEvent::query()->create(['number_id' => $number->id, 'provider' => Provider::Fake, 'payload' => $payload, 'only_statuses' => DeliveryKind::statusesOnly($payload)]);
 }
 
 describe('the drain', function (): void {

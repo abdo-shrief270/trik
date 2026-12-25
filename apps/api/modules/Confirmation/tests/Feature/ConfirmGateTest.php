@@ -100,15 +100,15 @@ it('holds the order, or sends it to a call, when its risk reaches that line by t
 })->with(['hold', 'call']);
 
 it('scores the order again with the address the customer sent, so the old one no longer counts against them', function (): void {
-    $this->travelTo(now()->setTimezone('Africa/Cairo')->setTime(12, 0)); // an order placed at night scores 5 more
+    $late = now('Africa/Cairo')->hour < 6 ? 5 : 0; // the score's own `late_night`: this test also runs at night
     $s = gateShop([]);
     $run = gateOrder($s);
     tapButton($s['number'], "trik:c1:confirm:{$run->id}");
-    expect(gateRow($s)->risk_score)->toBeGreaterThan(40);
-    gateLines($s, ['hold_at' => 40]); // over the score of a good address (35), under the old one's
+    expect(gateRow($s)->risk_score)->toBeGreaterThan(40 + $late);
+    gateLines($s, ['hold_at' => 40 + $late]); // over the score of a good address (35), under the old one's
 
     deliver($s['number'], customerWrites(text: GOOD_ADDRESS, id: 'wamid.G3'));
-    expect(gateRow($s))->status->value->toBe('confirmed')->risk_score->toBe(35)->held_at->toBeNull();
+    expect(gateRow($s))->status->value->toBe('confirmed')->risk_score->toBe(35 + $late)->held_at->toBeNull();
 });
 
 it('never asks for money on an order that is on hold', function (): void {

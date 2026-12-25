@@ -66,7 +66,7 @@ mixed in one number (they used to be dropped). `searchPrefix()` does the same fo
 |---|---|---|
 | `whatsapp_numbers` | connected numbers, encrypted credentials | no |
 | `whatsapp_meta_apps` | sellers' own Meta apps: app id, encrypted app secret and verify token | no |
-| `whatsapp_webhook_events` | raw deliveries (`statuses_only`: nothing but statuses in it; null counts as messages); dropped after `WHATSAPP_WEBHOOK_RETENTION_MONTHS` | monthly |
+| `whatsapp_webhook_events` | raw deliveries (`only_statuses`: nothing but statuses in it); dropped after `WHATSAPP_WEBHOOK_RETENTION_MONTHS` | monthly |
 | `whatsapp_messages` | conversation messages (inbox), both directions | monthly |
 | `whatsapp_broadcast_sends` | campaign sends, one row per contact; kept apart from conversations | monthly |
 | `whatsapp_broadcast_stats` | counters per broadcast and status (#354) | no |
@@ -93,7 +93,7 @@ number of workers.
 
 | Where | How | Limit |
 |---|---|---|
-| **Taking messages in** | One batch at a time per number (a lock per number, held until the batch's events are published). A worker that finds a number taken goes on to other work; the holder looks for more after it let go, so nothing waits for the minute sweep. Deliveries with only statuses (`statuses_only`, `DeliveryKind`) take no lock | A worker killed in the middle holds its number for up to 75 s; the next delivery or the sweep goes on from there |
+| **Taking messages in** | One batch at a time per number (a lock per number, held until the batch's events are published). A worker that finds a number taken goes on to other work; the holder looks for more after it let go, so nothing waits for the minute sweep. Deliveries with only statuses (`only_statuses`, `DeliveryKind`) take no lock | A worker killed in the middle holds its number for up to 75 s; the next delivery or the sweep goes on from there |
 | **The thread** | A message is stored at the time WhatsApp says it was written (`created_at`; `received_at` too), and ids follow the arrival. Threads, cursors, searches and exports sort by the two. Open screens hear where a late one belongs (`late_message_at` in `conversation.updated`) | WhatsApp's times are whole seconds: within one second, the order of arrival |
 | **What a message sets off** (buttons, address replies, automations, the welcome message, the AI agent) | One line per customer (`App\Support\Queue\Turns`): a job runs when the ones before it are done, and what it queues itself goes right behind it. A job out of turn is put aside, no worker waits | A job that keeps failing holds the customer's next ones for 60 s, then they go; its retry comes late |
 | **A button pressed earlier, delivered later** | Compared with the time of the last answer (`confirmation_runs.answered_at`, `couriers_rescues.answered_at`): it doesn't undo it | - |
