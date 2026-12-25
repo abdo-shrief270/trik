@@ -15,6 +15,8 @@ part=${1:-all}
 root=$PWD
 export COMPOSE_PROJECT_NAME=${TEST_PROJECT:-trik-go-test} BACKEND_SUBNET=172.31.77.0/24 EDGE_ADDRESS=172.31.77.250 EDGE_BIND=127.0.0.1 EDGE_PORT=${EDGE_PORT:-18443}
 export PG_SHARED_BUFFERS=256MB PG_EFFECTIVE_CACHE_SIZE=512MB PG_MEMORY=1g API_MEMORY=1g WORKER_REPLICAS=1 REDPANDA_MEMORY=1g REDPANDA_RAM=700M REDPANDA_MIN_FREE_BYTES=1073741824 GO_WAIT=40
+# names that exist nowhere: whatever goes wrong here, nothing can reach the real Trik
+export API_DOMAIN=api.go.test APP_DOMAIN=app.go.test LANDING_DOMAIN=go.test ADMIN_DOMAIN=hq.go.test EMBED_DOMAIN=embed.go.test
 [[ "$COMPOSE_PROJECT_NAME" != trik ]] || { echo "not on production's own project" >&2; exit 2; }
 registry=127.0.0.1:${REGISTRY_PORT:-15999}
 work=$(mktemp -d)
@@ -23,7 +25,7 @@ step() { printf '\n=== %s\n' "$*"; }
 die() { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
 finish() {
   code=$?
-  if [[ -n "${meta:-}" ]]; then kill "$meta" 2> /dev/null; wait "$meta" 2> /dev/null; fi || true
+  if [[ -n "${meta:-}" ]]; then kill -9 "$meta" 2> /dev/null; wait "$meta" 2> /dev/null; fi || true
   if [[ "$code" != 0 && -d "$live" ]]; then (cd "$live" && docker compose --profile go ps -a && docker compose --profile go logs --tail 25 --no-color 2>&1 | grep -v 'postgres-1.*pgbackrest' | tail -150) || true; fi
   [[ ! -d "$live" ]] || (cd "$live" && docker compose --profile go --profile tools down -v --timeout 1 > /dev/null 2>&1) || true
   docker rm -f "$COMPOSE_PROJECT_NAME-registry" > /dev/null 2>&1 || true
@@ -58,7 +60,7 @@ printf 'FROM %s\nENV WRITER_LANES=nonsense\n' "$registry/trik-message-writer:v2"
 for image in $(docker images --format '{{.Repository}}:{{.Tag}}' | grep "^$registry/"); do docker push -q "$image" > /dev/null; done
 
 # ---------------------------------------------------------------- the server's settings, written by the real Ansible tasks
-make_secrets "$app" '*.trik.chat' neighbour.test
+make_secrets "$app" '*.go.test' go.test neighbour.test
 echo '{}' > "$work/go.json"
 sql() { (cd "$live" && docker compose exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d trik -c "$1"); }
 services() { (cd "$live" && docker compose --profile go ps --format '{{.Service}}' | sort | xargs); }
@@ -158,7 +160,7 @@ step "without the intake a delivery waits, then fails; Laravel never takes it"
 touch "$work/calls.stop"; wait "$meta"; rm -f "$work/calls.stop"
 (cd "$live" && docker compose --profile go stop webhook-intake > /dev/null 2>&1)
 rows=$(sql "select count(*) from whatsapp_webhook_events")
-code=$(curl -sk --resolve "api.trik.chat:$EDGE_PORT:127.0.0.1" -o /dev/null -w '%{http_code} %{time_total}' -d '{}' "https://api.trik.chat:$EDGE_PORT/webhooks/whatsapp/meta_cloud")
+code=$(curl -sk --resolve "api.go.test:$EDGE_PORT:127.0.0.1" -o /dev/null -w '%{http_code} %{time_total}' -d '{}' "https://api.go.test:$EDGE_PORT/webhooks/whatsapp/meta_cloud")
 echo "the edge said $code"
 [[ "$code" == 502\ [56]* ]] || die "expected a 502 after 5 seconds"
 [[ "$(sql "select count(*) from whatsapp_webhook_events")" == "$rows" ]] || die "Laravel took it"
