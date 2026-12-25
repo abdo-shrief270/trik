@@ -6,7 +6,9 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
-Nothing here is live until v1.11.0 is published, after v1.9.2. Its notes and the steps before the deploy: `docs/releases/v1.11.0.md`.
+## [1.11.0] - 2026-12-25
+
+The notes: `docs/releases/v1.11.0.md`. The Go services are in it, switched off.
 
 ### Added
 - **Production's setup for the Go services** (#353, ADR 0017), off by default: a server that does nothing keeps exactly its containers and needs nothing new in the vault. With

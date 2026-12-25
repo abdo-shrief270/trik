@@ -226,8 +226,10 @@ caches routes and config (`RouteCacheTest` guards duplicate route names). Migrat
 working. Server setup is Ansible (`infra/ansible`, run as `deploy`; passwords are off for everyone, root may sign in with a key only when `root_ssh_keys` lists one).
 #387 (waitlist API) is closed: there is no waitlist.
 
-**v1.9.2 is live** (published 2026-12-25 from `c635db9`: a customer's messages, what they set off and the replies keep their order; prepared as v1.10.0, a number that is not
-used; notes in `docs/releases/v1.9.2.md`). It holds v1.9.1 (2026-12-24, from `85f9fba`: menus that opened under something else) and v1.9.0 (the same day, from `bc03987`; notes in
+**v1.11.0 is live** (published 2026-12-25 from `d8abbf8`, deployed 11:44 UTC; notes in `docs/releases/v1.11.0.md`): Redpanda and the Go services (ADR 0017), off in
+production (`go_services: false`) until the owner takes the steps of `docs/runbooks/go-services.md`; the load test (`docs/runbooks/load-test.md`) comes first. The edge is on
+`172.30.0.250`. It holds v1.9.2 (the same day, from `c635db9`: a customer's messages, what they set off and the replies keep their order; prepared as v1.10.0, a number that is not
+used; notes in `docs/releases/v1.9.2.md`), v1.9.1 (2026-12-24, from `85f9fba`: menus that opened under something else) and v1.9.0 (the same day, from `bc03987`; notes in
 `docs/releases/v1.9.0.md`): Trik's pages inside Shopify and WordPress
 (`store_pages`) and a seller's own Meta app (`own_meta_app`), both `none` in production, on top of v1.8.0 (the same day, from `5a46233`): the UI
 refresh of every screen and email, feature flags v2, and the APIs behind the new screens (#603 to #637). Nearly every feature is off in
@@ -235,11 +237,10 @@ production; they are turned on in **HQ › Features**, not with `FEATURE_*` sett
 
 The Redis roles cutover is done (2026-12-24): production runs `redis-queue` and `redis-cache`; the tombstone key, the shared `app_private`
 volume and two minutes for a worker to finish its job came with it. Owner steps still open: the cache split (`redis_cache_split: true`, step 7
-of the cutover in `docs/runbooks/deploy.md`), encrypted sessions (`session_encrypt: true`, signs web users out once), Ansible `--tags app` before
-the pages inside Shopify are turned on (`docs/releases/v1.9.0.md`), and the rest of the list in `docs/releases/v1.8.0.md`.
-
-**v1.11.0 is next** (from `main`; draft notes in `docs/releases/v1.11.0.md`): Redpanda and the Go services (ADR 0017), off in production until the owner takes
-the steps of `docs/runbooks/go-services.md`; the load test (`docs/runbooks/load-test.md`) comes first.
+of the cutover in `docs/runbooks/deploy.md`), encrypted sessions (`session_encrypt: true`, signs web users out once),
+and the rest of the list in `docs/releases/v1.8.0.md`. Done on 2026-12-25: Ansible `--tags app` from v1.11.0's code (the edge's address, and the server's side of the pages inside
+Shopify: `EMBED_DOMAIN` and `SHOPIFY_EMBEDDED_URL`), and customers' data kept out of the database's log (`docs/runbooks/database-roles.md`). The pages inside Shopify still need the DNS record
+`embed.trik.chat` and an app: its id and secret go into the vault (`SHOPIFY_EMBEDDED_APPS` is empty), then `--tags app` once more (`docs/integrations/shopify-pages.md`, "The owner's steps").
 
 Not done: real payment gateways and couriers (#149, #202), an SMS provider (#198), showing the website chat inside a shop's site (the edge forbids
 framing the app), the APP_KEY rotation itself, Meta templates for address requests, shipping and reviews.
