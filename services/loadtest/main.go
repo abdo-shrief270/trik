@@ -74,6 +74,7 @@ func (m *meta) routes() http.Handler {
 		}
 	}))
 	mux.HandleFunc("POST /start", m.mine(m.with(func(_ http.ResponseWriter, _ *http.Request, r *run) { r.start() })))
+	mux.HandleFunc("POST /stop", m.mine(m.with(func(_ http.ResponseWriter, _ *http.Request, r *run) { r.stop() })))
 	mux.HandleFunc("GET /state", m.mine(m.with(func(w http.ResponseWriter, req *http.Request, r *run) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(r.state(spans(req.URL.Query().Get("without"))))

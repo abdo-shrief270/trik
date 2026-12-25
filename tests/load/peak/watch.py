@@ -6,7 +6,7 @@ One line per look (about every 5 seconds): CPU, memory and disk writes per servi
 is SIGKILL to the container's first process from outside, so Docker sees a crash and starts it again, as on a real server.
 Runs in the folder of compose.yml until it is stopped.
 """
-import argparse, json, re, subprocess, sys, time
+import argparse, json, os, re, subprocess, sys, time
 
 a = argparse.ArgumentParser()
 a.add_argument("out")
@@ -31,8 +31,21 @@ def size(text):
     return float(m[1]) * {"": 1, "k": 1e3, "K": 1e3, "M": 1e6, "G": 1e9, "T": 1e12}[m[2]] * (1.024 ** " KMGT".index(m[2].upper()) if "iB" in text and m[2] else 1) if m else 0
 
 
+def machine():
+    """Seconds this machine's CPUs worked, and all there were."""
+    t = [int(x) for x in open("/proc/stat").readline().split()[1:9]]
+    return sum(t) - t[3] - t[4], sum(t)
+
+
+before = machine()
+
+
 def look(line):
+    global before
+    now = machine()
+    line["machine"], before = os.cpu_count() * (now[0] - before[0]) / max(1, now[1] - before[1]), now
     names = dict(l.split() for l in out(*compose, "ps", "--format", "{{.ID}} {{.Service}}").splitlines() if len(l.split()) == 2)
+    names.update(l.split() for l in out("docker", "ps", "-f", "name=^trik-loadtest$", "--format", "{{.ID}} Meta(itself)").splitlines())  # CI: on the same machine
     if names:
         for l in out("docker", "stats", "--no-stream", "--format", "{{.ID}}|{{.CPUPerc}}|{{.MemUsage}}|{{.BlockIO}}", *names).splitlines():
             i, cpu, memory, disk = l.split("|")

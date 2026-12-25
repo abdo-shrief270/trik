@@ -111,10 +111,10 @@ say "making $numbers numbers and $((numbers * each)) campaign messages"
 compose exec -T api php /load/seed.php make "$numbers" "$each" "$run" > "$results/numbers.json" 2> "$results/seed.log" || { tail -20 "$results/seed.log" "$results/numbers.json"; die "the test's data could not be made"; }
 compose exec -T postgres psql -U postgres -d trik -Xqc 'vacuum analyze' > /dev/null
 mine=${EDGE_BIND}; [[ "$mine" != 0.0.0.0 ]] || mine=$(ip -4 route get "$meta" | sed -n 's/.* src \([0-9.]*\).*/\1/p')
-python3 - "$run" "$mine:$EDGE_PORT" "$app_secret" "$SECONDS_LONG" "$CUSTOMERS" "$results/numbers.json" "${CONTACTS:-$((CUSTOMERS * 20 / numbers + 10))}" "${FAULTS:-yes}" > "$results/plan.json" << 'PY'
+python3 - "$run" "$mine:$EDGE_PORT" "$app_secret" "$SECONDS_LONG" "$CUSTOMERS" "$SENDS" "$results/numbers.json" "${CONTACTS:-$((CUSTOMERS * 20 / numbers + 10))}" "${FAULTS:-yes}" > "$results/plan.json" << 'PY'
 import json, sys
-run, target, secret, seconds, customers, numbers, contacts, faults = sys.argv[1:]
-json.dump({"run": run, "target": target, "secret": secret, "seconds": int(seconds), "customers_per_second": int(customers), "contacts": int(contacts), "numbers": json.load(open(numbers)),
+run, target, secret, seconds, customers, sends, numbers, contacts, faults = sys.argv[1:]
+json.dump({"run": run, "target": target, "secret": secret, "seconds": int(seconds), "customers_per_second": int(customers), "sends_per_second": int(sends), "contacts": int(contacts), "numbers": json.load(open(numbers)),
            # Meta answers in 75 to 225 ms, one in a hundred five times as slowly; the receipts come 1, 2 and 4 seconds later
            "answer_ms": 150, "receipts_ms": [1000, 2000, 4000],
            # one in twenty reports before its own answer is there
@@ -160,7 +160,20 @@ print(("over" if over else "on") + f" {e:.0f} s: {now(s["customers"]["per_second
     drained=""
   fi
 done
-[[ -n "$drained" ]] || { say "not everything was processed in time; checking what is there"; drained=$(date +%s.%N); }
+on_time=yes
+if [[ -z "$drained" ]]; then
+  # what is there can only be compared once it stands still
+  say "not everything was processed in time: this is more than the machine carries. Meta stops, Trik finishes what it has taken"
+  drained=$(date +%s.%N) on_time=no
+  ask /stop -X POST > /dev/null
+  for _ in $(seq 60); do
+    sleep 5
+    still=$(tail -3 "$results/watch.jsonl" | python3 -c '
+import json, sys
+print(sum(sum(l["waiting"][k] for k in ("messages", "statuses")) + sum(l["drain"].values()) for l in map(json.loads, sys.stdin) if "waiting" in l and "drain" in l))')
+    [[ "$still" != 0 ]] || break
+  done
+fi
 kill "$watcher" 2> /dev/null || true; wait "$watcher" 2> /dev/null || true
 
 # ---------------------------------------------------------------- the check and the table
@@ -174,10 +187,10 @@ ask "/state?without=$quiet" > "$results/state.json"
 ask /truth > "$results/truth.gz"
 early_jobs=$(compose logs --no-log-prefix worker 2> /dev/null | grep -c 'ApplyEarlyStatuses.*DONE' || true)
 disk="Redpanda $(compose exec -T redpanda du -sm /var/lib/redpanda/data | cut -f1) MB, PostgreSQL $(compose exec -T postgres du -sm /var/lib/postgresql | cut -f1) MB"
-python3 -c 'import json, sys; json.dump({"started": float(sys.argv[1]), "drained": float(sys.argv[2]), "machine": sys.argv[3], "disk": sys.argv[4], "early_jobs": sys.argv[5],
+python3 -c 'import json, sys; json.dump({"started": float(sys.argv[1]), "drained": float(sys.argv[2]), "machine": sys.argv[3], "disk": sys.argv[4], "early_jobs": sys.argv[5], "on_time": sys.argv[7] == "yes",
   "restarts": {s: int(n) for s, n in (l.split() for l in sys.argv[6].splitlines())}}, sys.stdout)' \
   "$started" "$drained" "$cores CPUs, $memory GB, $WORKER_REPLICAS workers" "$disk" "$early_jobs" \
-  "$(compose ps -aq | xargs docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}} {{.RestartCount}}')" > "$results/times.json"
+  "$(compose ps -aq | xargs docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}} {{.RestartCount}}')" "$on_time" > "$results/times.json"
 code=0
 (cd "$live" && python3 "$OLDPWD/tests/load/peak/check.py" "$results") | tee "$results/result.md" || code=$?
 say "the table is in $results/result.md"

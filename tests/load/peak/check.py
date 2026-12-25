@@ -73,9 +73,10 @@ for phone, state_, wamid, code, campaign in rows("select contact_phone, status, 
         # what Meta got a 200 for must show: the furthest of the three, whatever order they came in
         unread += ("sent", "delivered", "read").index(state_) < max((i for i in range(3) if receipts[i] == "1"), default=0) if state_ in ("sent", "delivered", "read") else 1
         delivered[campaign] += state_ in ("delivered", "read")
-if status:
+if status and times["on_time"]:
     check("Every campaign message has an outcome", open_, ", ".join(f"{n:,} {s}" for s, n in status.most_common()))
-    check("Trik's outcome is what happened", wrong + len(got), f"{unknown:,} are marked \"may have arrived\" and are not sent again")
+if status:
+    check("Trik's outcome is what happened", wrong + (len(got) if times["on_time"] else 0), f"{unknown:,} are marked \"may have arrived\" and are not sent again")
     check("Every receipt that got a 200 is applied", unread, f"{state['receipts']['acked']:,} receipts")
 
     # the counters a seller sees, and what they are told it costs: made by other statements than the messages' own state
@@ -103,6 +104,7 @@ check("Nothing accepted is left undone", pending, f"{sum(w[0] for w in waits.val
 look = [json.loads(line) for line in open(f"{folder}/watch.jsonl")]
 dead = max((l.get("dead", 0) for l in look), default=0)
 check("Nothing was put aside (.dead)", dead, "0 records")
+check("Everything was processed in time", not times["on_time"], "" if times["on_time"] else "this was more than the machine carries")
 kills = [l["killed"] for l in look if "killed" in l]
 check("Everything that was to be killed was", sum("not_killed" in l for l in look), ", ".join(kills) or "nothing was killed")
 
@@ -148,8 +150,8 @@ for l in window:
 if services:
     table(["Service", "crashed", "CPUs, average", "most", "memory, most", "written to disk"], [
         (name, times["restarts"].get(name, 0), f"{sum(x['cpu'] for x in xs) / len(xs):.2f}", f"{max(x['cpu'] for x in xs):.2f}", f"{max(x['memory'] for x in xs) / 1e6:,.0f} MB", f"{(max(x['written'] for x in xs) - min(x['written'] for x in xs)) / 1e6:,.0f} MB")
-        for name, xs in sorted(services.items(), key=lambda i: -sum(x["cpu"] for x in i[1]) / len(i[1]))])
+        for name, xs in sorted({**services, "**the whole machine**": [{"cpu": l["machine"], "memory": sum(x["memory"] for x in l["services"].values()), "written": 0} for l in window]}.items(), key=lambda i: -sum(x["cpu"] for x in i[1]) / len(i[1]))])
 print(f"On disk at the end: {times['disk']}. Refused or unanswered calls, all sent again: " +
-      (", ".join(f"{n:,} × {k if k != '0' else 'no answer'}" for f in (customers, receipts) for k, n in f["answers"].items() if k != "200") or "none") + ".\n")
+      (", ".join(f"{n:,} × {k if k != '0' else 'no answer'}" for f in (customers, receipts) for k, n in f["answers"].items() if k != "200") or "none") + "." + (" No answer because: " + ", ".join(f"{k} {n:,}" for k, n in state["errors"].items()) + "." if state["errors"] else "") + "\n")
 table(["Proof", "", ""], [(name, "**ok**" if ok else "**FAILED**", detail) for name, ok, detail in checks])
 sys.exit(0 if all(ok for _, ok, _ in checks) else 1)

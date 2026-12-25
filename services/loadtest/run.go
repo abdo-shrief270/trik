@@ -24,6 +24,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -43,6 +44,7 @@ type plan struct {
 	Seconds int      `json:"seconds"`
 
 	CustomersPerSecond int `json:"customers_per_second"` // messages customers write
+	SendsPerSecond     int `json:"sends_per_second"`     // campaign messages Trik will send, for the size of things only
 	Contacts           int `json:"contacts"`             // customers per number
 
 	AnswerMs   int       `json:"answer_ms"`   // the Graph API's usual answer time
@@ -81,7 +83,8 @@ type run struct {
 	client *http.Client
 	secret []byte
 
-	began atomic.Int64 // unix nanoseconds; 0: not yet
+	turns chan struct{} // one per call at a time: what waits for its turn waits here, where no clock runs
+	began atomic.Int64  // unix nanoseconds; 0: not yet
 	idle  chan *contact
 	all   []*contact
 
@@ -95,7 +98,8 @@ type run struct {
 	calls   int
 	early   int
 	faults  map[string]int
-	seconds [2][]tally // customers' messages, receipts
+	errors  map[string]int // why there was no answer
+	seconds [2][]tally     // customers' messages, receipts
 }
 
 // tally is one second of one kind of delivery.
@@ -113,15 +117,18 @@ func newRun(p plan) (*run, error) {
 	if len(p.Secret) < 16 || len(p.Numbers) == 0 || p.Seconds < 1 || p.Contacts < 1 || p.Contacts > 99_999 || len(p.Numbers) > 999 {
 		return nil, errors.New("the plan is not complete")
 	}
-	r := &run{plan: p, secret: []byte(p.Secret), sends: map[string]*sent{}, index: map[string]int{}, perSec: map[[2]int]int{}, faults: map[string]int{}}
+	r := &run{plan: p, secret: []byte(p.Secret), sends: map[string]*sent{}, index: map[string]int{}, perSec: map[[2]int]int{}, faults: map[string]int{}, errors: map[string]int{}}
 	r.ctx, r.stop = context.WithCancel(context.Background())
+	// enough for every delivery to take a fifth of a second; many more would only keep a server down that is in trouble
+	calls := 100 + (p.CustomersPerSecond+3*p.SendsPerSecond)/5
+	r.turns = make(chan struct{}, calls)
 	t := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", p.Target)
 		},
-		TLSClientConfig:     &tls.Config{ServerName: apiHost, InsecureSkipVerify: true}, // the test's own certificate
-		TLSNextProto:        map[string]func(string, *tls.Conn) http.RoundTripper{},     // HTTP/1.1, many connections, as a CDN keeps them
-		MaxIdleConnsPerHost: 500, MaxConnsPerHost: 500, IdleConnTimeout: 90 * time.Second, TLSHandshakeTimeout: 10 * time.Second,
+		TLSClientConfig:     &tls.Config{ServerName: apiHost, InsecureSkipVerify: true, ClientSessionCache: tls.NewLRUClientSessionCache(calls)}, // the test's own certificate
+		TLSNextProto:        map[string]func(string, *tls.Conn) http.RoundTripper{},                                                              // HTTP/1.1, many connections, as a CDN keeps them
+		MaxIdleConnsPerHost: calls, MaxConnsPerHost: calls, IdleConnTimeout: 90 * time.Second, TLSHandshakeTimeout: 10 * time.Second,
 	}
 	r.client = &http.Client{Transport: t, Timeout: 15 * time.Second}
 	for i, number := range p.Numbers {
@@ -200,8 +207,17 @@ func (r *run) deliver(kind int, number string, value map[string]any) bool {
 	signature := "sha256=" + hex.EncodeToString(mac.Sum(nil))
 	r.waiting.Add(1)
 	for wait := 500 * time.Millisecond; ; wait = min(2*wait, 30*time.Second) {
+		select {
+		case <-r.ctx.Done():
+			return false
+		case r.turns <- struct{}{}:
+		}
 		asked := time.Now()
 		status := r.call(body, signature)
+		<-r.turns
+		if r.ctx.Err() != nil {
+			return false // cut off by the end of the run, not by Trik
+		}
 		r.count(kind, asked, status)
 		if status == http.StatusOK {
 			r.waiting.Add(-1)
@@ -224,11 +240,29 @@ func (r *run) call(body []byte, signature string) int {
 	req.Header.Set("X-Hub-Signature-256", signature)
 	res, err := r.client.Do(req)
 	if err != nil {
+		r.mu.Lock()
+		r.errors[why(err)]++
+		r.mu.Unlock()
 		return 0
 	}
 	defer res.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
 	return res.StatusCode
+}
+
+func why(err error) string {
+	var timeout net.Error
+	switch {
+	case errors.As(err, &timeout) && timeout.Timeout():
+		return "timeout"
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "refused"
+	case errors.Is(err, syscall.EADDRNOTAVAIL):
+		return "no port left on this machine"
+	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, io.EOF), errors.Is(err, syscall.EPIPE):
+		return "cut off"
+	}
+	return "other"
 }
 
 func (r *run) elapsed() time.Duration {
@@ -388,7 +422,7 @@ type figures struct {
 func (r *run) state(without [][2]int) map[string]any {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	out := map[string]any{"elapsed": r.elapsed().Seconds(), "waiting": r.waiting.Load(), "overdue": r.overdue.Load(), "calls": r.calls, "early": r.early, "faults": r.faults, "recipients": len(r.sends)}
+	out := map[string]any{"elapsed": r.elapsed().Seconds(), "waiting": r.waiting.Load(), "overdue": r.overdue.Load(), "calls": r.calls, "early": r.early, "errors": r.errors, "faults": r.faults, "recipients": len(r.sends)}
 	busiest, taken := 0, []int{}
 	for k, n := range r.perSec {
 		busiest = max(busiest, n)
