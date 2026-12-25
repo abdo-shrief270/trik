@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
  *    (the rule of whatsapp_webhook_route_trik_app). (id, created_at) come from the intake, so a second try stores nothing. It
  *    tells `whatsapp:wake` which workspaces got something, when the transaction commits.
  *  - whatsapp_ingest_waiting(): workspaces with deliveries to drain, for `whatsapp:wake` when it starts. Ids only.
- *  - whatsapp_webhook_events.only_statuses: a delivery with nothing but statuses, so that a drain can take customers' own
+ *  - whatsapp_webhook_events.only_statuses (added by 2026_12_31_001910): a delivery with nothing but statuses, so that a drain can take customers' own
  *    messages first. Laravel's path leaves it false. A constant default: no table is rewritten.
  *
  *  - pg_temp comes last in the search path of what trik_ingest may call. Left out, PostgreSQL looks there first: a role that
@@ -38,7 +38,6 @@ return new class extends Migration
     public function up(): void
     {
         DB::statement("set local lock_timeout = '5s'");
-        DB::statement('alter table whatsapp_webhook_events add column if not exists only_statuses boolean not null default false');
 
         DB::statement(<<<'SQL'
             create or replace function whatsapp_ingest_store(p_ids uuid[], p_workspaces uuid[], p_numbers uuid[], p_received timestamptz[], p_payloads text[], p_only_statuses boolean)
@@ -122,7 +121,6 @@ return new class extends Migration
     {
         DB::statement('drop function if exists '.self::STORE);
         DB::statement('drop function if exists whatsapp_ingest_waiting()');
-        DB::statement('alter table whatsapp_webhook_events drop column if exists only_statuses');
         // the routing functions and the role stay: the role belongs to the server, not to this database
         DB::statement("do \$\$ begin if exists (select 1 from pg_roles where rolname = 'trik_ingest') then revoke execute on function whatsapp_webhook_route_trik_app(varchar), whatsapp_webhook_route_trik_waba(varchar) from trik_ingest; end if; end \$\$");
     }

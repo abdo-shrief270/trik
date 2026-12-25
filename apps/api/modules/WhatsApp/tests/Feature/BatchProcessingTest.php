@@ -87,8 +87,9 @@ it('processes a backlog of deliveries with a fixed number of queries', function 
     // keyword and message rules, WP21: Generational-cached per workspace, so a statement only on a miss, as here; the
     // developer webhooks' index of subscriptions, #285: the same, one statement on a miss, then nothing per message;
     // Couriers' check for a delivery rescue waiting for an address, WP20 #196: the same; the AI agent's on/off, WP22: the
-    // same…)
-    expect($queries)->toBeLessThan(23);
+    // same; what waits in the workspace, asked before the first batch and after the last, whatever the size: the message
+    // order)
+    expect($queries)->toBeLessThan(25);
     $this->ctx->run($this->owner['workspace'], function (): void {
         expect(Message::query()->count())->toBe(120)
             ->and(WebhookEvent::query()->whereNull('processed_at')->count())->toBe(0);
@@ -113,7 +114,7 @@ it('keeps the batch within its query budget with files: downloads are queued, ne
     (new ProcessWebhookEvents($this->owner['workspace']))->handle(app(WebhookBatchProcessor::class), app(EventPublisher::class), $this->ctx);
     $ms = (hrtime(true) - $started) / 1e6;
 
-    expect($queries)->toBeLessThan(20)
+    expect($queries)->toBeLessThan(21) // the one that asks what still waits (message order)
         ->and(app(FakeWhatsApp::class)->downloads)->toBe([]);
     Queue::assertPushed(FetchInboundMedia::class, 12);
     fwrite(STDERR, sprintf("batch of 120 image messages: %d queries, %.1f ms\n", $queries, $ms));

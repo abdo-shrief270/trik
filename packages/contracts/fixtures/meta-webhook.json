@@ -121,7 +121,7 @@
         },
         {
             "name": "line separators as they are",
-            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":\"a\u2028b\u2029c‏﻿\"}}]}]}",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"messaging_product\":\"whatsapp\",\"metadata\":{\"display_phone_number\":\"15550000001\",\"phone_number_id\":\"PNID-1\"},\"x\":\"a b c‏﻿\"}}]}]}",
             "parts": [
                 {
                     "for": "PNID-1",
@@ -486,5 +486,72 @@
                 "instance": "/webhooks/whatsapp/meta_cloud"
             }
         }
-    }
+    },
+    "kinds": [
+        {
+            "name": "statuses",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}}]}]}",
+            "only_statuses": true
+        },
+        {
+            "name": "a message",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"messages\":[{\"id\":\"wamid.2\",\"from\":\"201000000001\",\"timestamp\":\"1\",\"type\":\"text\",\"text\":{\"body\":\"1\"}}]}}]}]}",
+            "only_statuses": false
+        },
+        {
+            "name": "both in one change",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"messages\":[{\"id\":\"wamid.2\",\"from\":\"201000000001\",\"timestamp\":\"1\",\"type\":\"text\",\"text\":{\"body\":\"1\"}}],\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}}]}]}",
+            "only_statuses": false
+        },
+        {
+            "name": "both in two changes",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}},{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"messages\":[{\"id\":\"wamid.2\",\"from\":\"201000000001\",\"timestamp\":\"1\",\"type\":\"text\",\"text\":{\"body\":\"1\"}}]}}]}]}",
+            "only_statuses": false
+        },
+        {
+            "name": "statuses twice",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}},{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}}]}]}",
+            "only_statuses": true
+        },
+        {
+            "name": "no field",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}}]}]}",
+            "only_statuses": true
+        },
+        {
+            "name": "a field that is null",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":null,\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}}]}]}",
+            "only_statuses": true
+        },
+        {
+            "name": "another field",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"account_update\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}}]}]}",
+            "only_statuses": false
+        },
+        {
+            "name": "messages null or an empty list or object",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"messages\":null,\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}},{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"messages\":[],\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}},{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"messages\":{},\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}}]}]}",
+            "only_statuses": true
+        },
+        {
+            "name": "statuses empty",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"statuses\":[]}}]}]}",
+            "only_statuses": false
+        },
+        {
+            "name": "statuses an empty object",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"statuses\":{}}}]}]}",
+            "only_statuses": false
+        },
+        {
+            "name": "neither",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"}}}]}]}",
+            "only_statuses": false
+        },
+        {
+            "name": "messages of another kind",
+            "body": "{\"object\":\"whatsapp_business_account\",\"entry\":[{\"id\":\"1001\",\"changes\":[{\"field\":\"messages\",\"value\":{\"metadata\":{\"phone_number_id\":\"PNID-1\"},\"messages\":\"\",\"statuses\":[{\"id\":\"wamid.1\",\"status\":\"sent\",\"timestamp\":\"1\"}]}}]}]}",
+            "only_statuses": false
+        }
+    ]
 }

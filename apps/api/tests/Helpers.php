@@ -9,11 +9,14 @@ use App\Support\Sharding\ShardConnections;
 use App\Support\Sharding\ShardDirectory;
 use App\Support\Sharding\Shards;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Contracts\Queue\Job;
 use Illuminate\Database\Connection;
 use Illuminate\Encryption\Encrypter;
+use Illuminate\Queue\WorkerOptions;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Modules\Addresses\Domain\Address;
 use Modules\Billing\Application\Plans;
@@ -75,7 +78,7 @@ function customerWrites(string $from = '201012345678', string $text = 'السل�
     return CloudApi::wrap($pnid, [
         'contacts' => [['profile' => ['name' => 'Mona'], 'wa_id' => $from]],
         'messages' => [array_filter([
-            'from' => $from, 'id' => $id, 'timestamp' => (string) (time() - $minutesAgo * 60),
+            'from' => $from, 'id' => $id, 'timestamp' => (string) (now()->getTimestamp() - $minutesAgo * 60),
             'type' => 'text', 'text' => ['body' => $text],
             'referral' => $fromAd ? ['source_type' => 'ad', 'source_id' => '120200000', 'ctwa_clid' => 'abc'] : null,
         ])],
@@ -295,6 +298,49 @@ function powerupOrder(string $externalId, string $phone = '01012345678', string 
 function tapButton(WhatsAppNumber $number, string $payload, string $from = '201012345678', ?string $id = null): void
 {
     deliver($number, CloudApi::wrap($number->external_id, [
-        'messages' => [['from' => $from, 'id' => $id ?? 'wamid.'.Str::random(10), 'timestamp' => (string) time(), 'type' => 'button', 'button' => ['text' => 'x', 'payload' => $payload]]],
+        'messages' => [['from' => $from, 'id' => $id ?? 'wamid.'.Str::random(10), 'timestamp' => (string) now()->getTimestamp(), 'type' => 'button', 'button' => ['text' => 'x', 'payload' => $payload]]],
     ]));
+}
+
+/**
+ * A real Redis queue for this test, with nothing else in it, worked by hand with queueWork() and queueTake(): what
+ * happens when several workers run at once can't be seen on the `sync` queue.
+ */
+function useRedisQueue(): string
+{
+    $name = 'test-'.Str::lower(Str::random(12));
+    config(['queue.default' => 'redis', 'queue.connections.redis.queue' => $name, 'whatsapp.queue' => $name, 'ai.queue' => $name]);
+
+    return $name;
+}
+
+/** Takes a job off the queue like a worker that is about to run it (run it with queueRun(), or never: a killed worker). */
+function queueTake(): ?Job
+{
+    return Queue::connection('redis')->pop();
+}
+
+/** One worker runs what is due, up to $jobs, as `queue:work` does (retries, failures, scoped services). Returns how many it took. */
+function queueWork(int $jobs = 50): int
+{
+    for ($done = 0; $done < $jobs; $done++) {
+        $job = queueTake();
+        if ($job === null) {
+            break;
+        }
+        queueRun($job);
+    }
+
+    return $done;
+}
+
+/** Runs a job taken with queueTake() to its end, retries and failure included. */
+function queueRun(Job $job): void
+{
+    app()->forgetScopedInstances();
+    try {
+        app('queue.worker')->process('redis', $job, new WorkerOptions(maxTries: 3));
+    } catch (Throwable) {
+        // the worker released or failed the job already
+    }
 }

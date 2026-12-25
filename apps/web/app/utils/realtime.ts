@@ -2,7 +2,7 @@
 import { getCurrentScope, onScopeDispose } from 'vue'
 
 export type RealtimeEvent =
-  | { type: 'conversation.updated'; id: string; status: string; assignee_id: string | null; unread_count: number; last_message_at: string; priority?: string; snoozed_until?: string | null; team_id?: string | null }
+  | { type: 'conversation.updated'; id: string; status: string; assignee_id: string | null; unread_count: number; last_message_at: string; priority?: string; snoozed_until?: string | null; team_id?: string | null; /** An earlier message came late: it belongs at this time in the thread, not at its end. */ late_message_at?: string }
   // team and hours (#86, #231): someone's status changed; a customer has waited past the response target
   | { type: 'agent.status_changed'; user_id: string; status: 'online' | 'away' | 'offline'; source: 'manual' | 'auto'; at: string; open_count?: number; capacity?: number | null }
   | { type: 'conversation.response_overdue'; id: string; assignee_id: string | null; team_id: string | null; due_at: string }

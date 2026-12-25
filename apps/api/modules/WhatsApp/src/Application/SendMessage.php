@@ -88,7 +88,7 @@ final class SendMessage
                 automatic: $automatic,
             )]));
 
-            SendOutgoingMessage::dispatch($row->id, $to, $message, $replyTo)->afterCommit();
+            SendOutgoingMessage::dispatch($row->id, $to, $message, $replyTo, $number->id)->afterCommit();
 
             return $row;
         });
@@ -119,7 +119,7 @@ final class SendMessage
                 messageId: $row->id, numberId: $number->id, direction: Direction::Outbound, contactPhone: $to->digits, type: $logged->type(),
                 at: $row->created_at ?? now(), preview: OutgoingMessages::preview($logged), automatic: true,
             )]));
-            SendOutgoingSecretMessage::dispatch($row->id, $to, $message)->afterCommit();
+            SendOutgoingSecretMessage::dispatch($row->id, $to, $message, numberId: $number->id)->afterCommit();
 
             return $row;
         });

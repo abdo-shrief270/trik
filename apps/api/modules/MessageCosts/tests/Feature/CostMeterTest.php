@@ -124,8 +124,9 @@ it('keeps each campaign\'s cost, and a batch of statuses costs one more statemen
     });
     (new ProcessWebhookEvents($this->ws))->handle(app(WebhookBatchProcessor::class), app(EventPublisher::class), app(TenantContext::class));
     // statuses: the two status updates, the broadcast counters, the cost counters (one statement) and the batch's own
-    // claim and mark-processed statements: a fixed number whatever the batch size
-    expect($queries)->toBeLessThan(14);
+    // claim and mark-processed statements, and the question what still waits (message order): a fixed number whatever
+    // the batch size
+    expect($queries)->toBeLessThan(15);
 
     $cost = inWs($this->ws, fn () => DB::table('message_costs_broadcasts')->where('broadcast_id', $broadcast)->first());
     expect((int) $cost->billable)->toBe(50)->and((int) $cost->cost_micros)->toBe(50 * 64400);

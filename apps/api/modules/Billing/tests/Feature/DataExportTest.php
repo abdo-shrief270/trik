@@ -46,6 +46,25 @@ it('builds a zip of the workspace\'s data in the queue, emails the owner and let
     @unlink($zipPath);
 });
 
+it('lists messages by the time they were written, also one that WhatsApp delivered late', function (): void {
+    $inbox = inboxWithConversation('Late Store', minutesAgo: 60);
+    foreach ([5 => 'wamid.newer', 9 => 'wamid.older'] as $minutesAgo => $id) {
+        deliver($inbox['number'], customerWrites(id: $id, pnid: $inbox['number']->external_id, minutesAgo: $minutesAgo));
+    }
+    $id = billPost($inbox['headers'], '/v1/billing/exports')->assertStatus(202)->json('data.id');
+    $zipPath = tempnam(sys_get_temp_dir(), 'test-zip');
+    file_put_contents($zipPath, inboxAs($inbox['headers'])->get("/v1/billing/exports/{$id}/download")->assertOk()->streamedContent());
+    $zip = new ZipArchive;
+    $zip->open($zipPath);
+    $rows = array_map(fn (string $l): array => str_getcsv($l, escape: ''), array_slice(explode("\n", trim((string) $zip->getFromName('messages.csv'))), 1));
+    $zip->close();
+    @unlink($zipPath);
+    $times = array_map(fn (array $r): int => (int) strtotime((string) $r[11]), $rows);
+    $sorted = $times;
+    sort($sorted);
+    expect($times)->toHaveCount(3)->toBe($sorted);
+});
+
 it('is for owners only, of their own workspace, a few times a day, and expires', function (): void {
     config(['billing.exports.per_day' => 2]);
     $admin = teammate($this->ws, WorkspaceRole::Admin);

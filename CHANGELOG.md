@@ -6,7 +6,7 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
-Nothing here is live until the next release, v1.9.1, is published. Its notes: `docs/releases/v1.9.1.md`.
+Nothing here is live until the next release, v1.10.0, is published. Its notes and the deploy checklist: `docs/releases/v1.10.0.md`.
 
 ### Added
 - **The receiving path in Go** (ADR 0017, #95, #96), not deployed yet: `webhook-intake` takes Meta's deliveries at Trik's own address and answers once Redpanda
@@ -23,6 +23,21 @@ Nothing here is live until the next release, v1.9.1, is published. Its notes: `d
 
 ### Security
 - Five of Trik HQ's database functions could be called by any database role. Only the app's role can now.
+
+### Fixed
+- **Messages keep their order.** With two workers, a customer's later messages could be stored and answered before the earlier ones, "confirm" then "cancel"
+  could be applied the wrong way round, and a second reply could leave before the first. Now a number's messages are taken in one batch at a time, what a
+  customer's messages set off runs in their order, and replies to a customer leave in the order they were written, retries included. A message that
+  WhatsApp delivers late goes where it belongs in the thread, on open screens too, and a button pressed earlier but delivered later no longer undoes a newer
+  answer. A reply that can't be sent for ten minutes while a later one waits is marked failed instead of arriving after it. What can't be guaranteed is in
+  the WhatsApp module's README, "Message order".
+- The inbox sends the parts of a long text, and quick replies, one after the other; when one is refused, those after it wait for "Try again" too.
+- Developers' webhooks reach each address in the order things happened.
+- **Incoming messages and statuses are applied about three times as fast**: most of the time went into work that no message needed.
+
+## [1.9.1] - 2026-12-24
+
+The notes: `docs/releases/v1.9.1.md`.
 
 ### Changed
 - `pnpm visual` fails when an open menu, help bubble or tooltip is covered or outside the window, and `--sweep` opens every one of them on each page.

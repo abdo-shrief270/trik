@@ -24,6 +24,7 @@ use App\Support\Features\WorkspacePlans;
 use App\Support\Observability\TraceContext;
 use App\Support\Observability\Tracing;
 use App\Support\Privacy\PersonalDataRegistry;
+use App\Support\Queue\Turns;
 use App\Support\Realtime\CentrifugoRealtime;
 use App\Support\Realtime\NullRealtime;
 use App\Support\Realtime\Realtime;
@@ -59,6 +60,7 @@ final class AppServiceProvider extends ServiceProvider
         $this->app->singleton(ShardRouter::class);
         $this->app->singleton(TenantContext::class);
         $this->app->singleton(QueueTenancy::class);
+        $this->app->scoped(Turns::class);
         $this->app->bind(EventPublisher::class, LaravelEventPublisher::class);
         // bot protection on sign-up and password reset (#364); tests bind FakeBotCheck
         $this->app->bind(BotCheck::class, TurnstileBotCheck::class);
@@ -102,6 +104,7 @@ final class AppServiceProvider extends ServiceProvider
         Gate::before(fn (?Authenticatable $user, string $ability) => app(PermissionGate::class)->before($user, $ability));
 
         $this->app->make(QueueTenancy::class)->register($this->app->make('queue'), $this->app->make('events'));
+        Turns::register($this->app->make('queue'), $this->app->make('events'));
 
         RateLimiter::for('api', function (Request $request): Limit {
             $person = $request->user()?->getAuthIdentifier();

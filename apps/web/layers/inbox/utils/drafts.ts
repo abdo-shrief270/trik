@@ -23,6 +23,22 @@ export function dropUnsent(key: string, id: string | undefined): void {
   else unsent.delete(key)
 }
 
+/** The last message on its way, by person and conversation. */
+const lines = new Map<string, Promise<unknown>>()
+
+/**
+ * Sends one after the other: a long text goes in parts, and two quick replies must not overtake each other on the way.
+ * When one is refused, those written after it are not sent either (they fail with it, each with "Try again").
+ */
+export function inTurn<T>(key: string, send: () => Promise<T>): Promise<T> {
+  const before = lines.get(key)
+  const mine = before ? before.then(send) : send()
+  lines.set(key, mine)
+  const done = () => void (lines.get(key) === mine && lines.delete(key))
+  mine.then(done, done)
+  return mine
+}
+
 /** The answer of a send put in place of its "sending" bubble; a refresh may have brought the same message first. */
 export function settleSent(messages: Message[], localId: string, sent: Message | undefined): Message[] {
   if (!sent) return messages

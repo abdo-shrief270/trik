@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Ai\Application\Jobs;
 
+use App\Support\Queue\InOrder;
+use App\Support\Queue\TakeTurn;
+use App\Support\Queue\Turn;
+use App\Support\Queue\WaitsItsTurn;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -18,13 +22,14 @@ use Modules\Inbox\Application\Events\CustomerWrote;
  * still downloading waits AI_AGENT_VOICE_WAIT_SECONDS and tries again, five times, then goes to a person. A failure is
  * retried; the answer's claim (one per inbound message) means a retry never answers twice. One turn at a time per
  * conversation: a second message that arrives while the agent is still thinking waits for that turn (so two quick "yes"
- * never create two orders, and replies never cross). Retried for up to 15 minutes in all.
+ * never create two orders, and replies never cross), in the line of everything that customer's messages set off (Turns). Retried for up to 15 minutes in all.
  */
-final class RespondToCustomer implements ShouldQueue
+final class RespondToCustomer implements InOrder, ShouldQueue
 {
     use Dispatchable;
     use InteractsWithQueue;
     use Queueable;
+    use WaitsItsTurn;
 
     public const int VOICE_ATTEMPTS = 5;
 
@@ -39,7 +44,12 @@ final class RespondToCustomer implements ShouldQueue
     /** @return list<object> */
     public function middleware(): array
     {
-        return [(new WithoutOverlapping($this->wrote->conversationId))->releaseAfter(15)->expireAfter(600)];
+        return [new TakeTurn, (new WithoutOverlapping($this->wrote->conversationId))->releaseAfter(15)->expireAfter(600)];
+    }
+
+    public function turn(): ?Turn
+    {
+        return Turn::customer($this->wrote->phone ?? null, $this->wrote->messageId);
     }
 
     public function retryUntil(): \DateTimeInterface
