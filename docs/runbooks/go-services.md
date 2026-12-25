@@ -38,7 +38,7 @@ There are two switches, and they don't depend on each other: **receiving** (step
    ./go-services.sh start     # downloads and starts the five, waits until they are ready
    ```
 
-   The first `start` also replaces the API, the workers, the scheduler and the edge once (they get Redpanda's address, the edge gets another one): Trik **and the other product on
+   The first `start` also replaces the API, the workers, the scheduler and the edge once (they get Redpanda's address, the edge more memory): Trik **and the other product on
    the server** pause for up to 15 seconds, as in a release under traffic. Nothing after this step does that.
 
 **Check:** the last line says `All good.` You can ask again at any time with `./go-services.sh check`; it only looks. Trik HQ › Health lists `redpanda:messages`,

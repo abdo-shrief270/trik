@@ -14,6 +14,8 @@ docker compose up -d --no-deps edge      # the edge first
 docker compose up -d
 ```
 
+Then look at `cat .live_tag`: it must name the release that runs (`docker compose ps`), because a deploy that fails goes back to that one. v1.9.2's deploy stopped before it wrote it.
+
 v1.11.0's Ansible files (`--tags app`) end it for good: the edge moves to `172.30.0.250`, which Docker gives to nobody else (CI shows both after a restart of Docker).
 
 Traffic path: **Cloudflare → Caddy (same host as the app, TLS) → Octane on 127.0.0.1:8080**.
