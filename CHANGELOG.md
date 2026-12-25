@@ -6,11 +6,7 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
-Nothing here is live until it is released. v1.9.1 (the menus; `docs/releases/v1.9.1.md`) is next; the message order and its migrations are v1.10.0's
-(`docs/releases/v1.10.0.md`).
-
-### Changed
-- `pnpm visual` fails when an open menu, help bubble or tooltip is covered or outside the window, and `--sweep` opens every one of them on each page.
+Nothing here is live until the next release, v1.10.0, is published. Its notes and the deploy checklist: `docs/releases/v1.10.0.md`.
 
 ### Fixed
 - **Messages keep their order.** With two workers, a customer's later messages could be stored and answered before the earlier ones, "confirm" then "cancel"
@@ -22,6 +18,15 @@ Nothing here is live until it is released. v1.9.1 (the menus; `docs/releases/v1.
 - The inbox sends the parts of a long text, and quick replies, one after the other; when one is refused, those after it wait for "Try again" too.
 - Developers' webhooks reach each address in the order things happened.
 - **Incoming messages and statuses are applied about three times as fast**: most of the time went into work that no message needed.
+
+## [1.9.1] - 2026-12-24
+
+The notes: `docs/releases/v1.9.1.md`.
+
+### Changed
+- `pnpm visual` fails when an open menu, help bubble or tooltip is covered or outside the window, and `--sweep` opens every one of them on each page.
+
+### Fixed
 - **Menus no longer open under something else.** In Trik HQ the account menu and the icons' names opened behind the side panel, on every page; on
   the deals board "Move" opened under the next cards; the "new feature" tip lay over the account menu. The rail is a layer above the
   columns beside it, an open menu rises above its row or card, and menus and the period picker stay inside the window. On a small laptop the
