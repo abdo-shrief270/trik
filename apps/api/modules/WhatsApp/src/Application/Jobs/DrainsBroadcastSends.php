@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Modules\WhatsApp\Application\BroadcastCounters;
 use Modules\WhatsApp\Application\Contracts\WhatsAppProvider;
+use Modules\WhatsApp\Application\Dispatcher\BroadcastHandover;
+use Modules\WhatsApp\Application\Dispatcher\NumberPace;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Application\SendBroadcast;
@@ -56,7 +58,9 @@ trait DrainsBroadcastSends
     {
         $number = WhatsAppNumber::query()->find($this->numberId);
 
-        if ($number === null) {
+        // disconnected: its sends wait, unclaimed, until it is connected again (the campaigns tick wakes them) or the sweep
+        // gives them up; asking the provider without credentials would only put them in doubt one by one
+        if ($number === null || $number->status !== 'active') {
             return;
         }
 
@@ -92,6 +96,15 @@ trait DrainsBroadcastSends
             return;
         }
 
+        if (BroadcastHandover::takes($number)) {
+            $wait = app(BroadcastHandover::class)->run($number, $this->broadcastId, $this->template, $counters);
+            if ($wait !== null) {
+                $this->release($wait);
+            }
+
+            return;
+        }
+
         $this->failInDoubt($counters);
         $claimed = $this->claim();
         // a customer blocked (#72) after the campaign was queued gets nothing: one query per batch
@@ -110,7 +123,7 @@ trait DrainsBroadcastSends
                 return;
             }
             if (isset($blocked[$send->contact_phone])) {
-                $this->finish($send, 'failed', [json_encode(['message' => 'The customer is blocked: nothing automatic is sent to them.', 'retryable' => false, 'http_status' => null, 'code' => 'contact-blocked'])], 'failed_at = now(), error = ?::jsonb', $counters);
+                $this->finish($send, 'failed', [json_encode(DrainBroadcast::BLOCKED)], 'failed_at = now(), error = ?::jsonb', $counters);
 
                 continue;
             }
@@ -127,7 +140,7 @@ trait DrainsBroadcastSends
     }
 
     /**
-     * @param  object{id: string, created_at: string, contact_phone: string}  $send
+     * @param  object{id: string, created_at: string, contact_phone: string, attempts: int, lease_until: string}  $send
      * @return bool false when this run stops here (rate limit, or a provider error worth waiting for)
      */
     private function sendOne(WhatsAppProvider $adapter, WhatsAppNumber $number, object $send, BroadcastCounters $counters, ?PersonalLinks $personal = null): bool
@@ -137,23 +150,31 @@ trait DrainsBroadcastSends
         $key = 'whatsapp-mps:'.$number->id;
         $cooling = SendRate::coolingFor($number->id);
 
-        if ($cooling > 0 || RateLimiter::tooManyAttempts($key, $limit)) {
+        // a number the Go dispatcher sends from too has one clock for both (NumberPace), not the limiter in Redis
+        $moment = $cooling > 0 ? null : NumberPace::take($number->id);
+        $cooling = max($cooling, $moment['cooling'] ?? 0);
+
+        if ($cooling > 0 || ($moment === null && RateLimiter::tooManyAttempts($key, $limit))) {
             $this->unlease([$send]);
             $this->release(max(1, $cooling));
 
             return false;
         }
+        SendRate::sleepUntil($moment);
 
-        // still queued? (a cancelled broadcast's sends are not): counts the attempt in the same statement, and clears the
-        // last error, so a send with attempts and no error is one whose outcome was never written (failInDoubt)
+        // still queued? (a cancelled broadcast's sends are not) and still this run's? counts the attempt in the same
+        // statement, and clears the last error, so a send with attempts and no error is one whose outcome was never
+        // written (failInDoubt)
         $row = DB::selectOne(
-            "update whatsapp_broadcast_sends set attempts = attempts + 1, error = null where id = ? and created_at = ? and status = 'queued' returning attempts",
-            [$send->id, $send->created_at],
+            "update whatsapp_broadcast_sends set attempts = attempts + 1, error = null where id = ? and created_at = ? and status = 'queued' and attempts = ? and lease_until = ?::timestamptz and lease_until > now() returning attempts",
+            [$send->id, $send->created_at, $send->attempts, $send->lease_until],
         );
         if ($row === null) {
             return true;
         }
-        RateLimiter::hit($key, 1);
+        if ($moment === null) {
+            RateLimiter::hit($key, 1);
+        }
         $attempts = (int) $row->attempts;
 
         try {
@@ -213,25 +234,26 @@ trait DrainsBroadcastSends
         $failed = DB::update(
             "update whatsapp_broadcast_sends set status = 'failed', failed_at = now(), lease_until = null, updated_at = now(), error = ?::jsonb"
             ." where broadcast_id = ? and status = 'queued' and attempts > 0 and error is null and lease_until < now()",
-            [json_encode(['message' => 'The send stopped while the message was at WhatsApp; it is not sent again, so the customer never gets it twice.', 'retryable' => false, 'http_status' => null, 'code' => 'send-outcome-unknown']), $this->broadcastId],
+            [json_encode(DrainBroadcast::IN_DOUBT), $this->broadcastId],
         );
         $counters->move($this->broadcastId, 'queued', 'failed', $failed);
     }
 
     /**
-     * Takes up to SendBroadcast::CHUNK queued sends nobody holds, oldest first, and leases them.
+     * Takes up to SendBroadcast::CHUNK queued sends nobody holds, oldest first, and leases them. Never one in doubt:
+     * its lease may have ended after failInDoubt() looked.
      *
-     * @return list<object{id: string, created_at: string, contact_phone: string}>
+     * @return list<object{id: string, created_at: string, contact_phone: string, attempts: int, lease_until: string}>
      */
     private function claim(): array
     {
-        /** @var list<object{id: string, created_at: string, contact_phone: string}> $rows */
+        /** @var list<object{id: string, created_at: string, contact_phone: string, attempts: int, lease_until: string}> $rows */
         $rows = DB::select(
             'with c as (select id, created_at from whatsapp_broadcast_sends'
-            ." where broadcast_id = ? and status = 'queued' and (lease_until is null or lease_until < now())"
+            ." where broadcast_id = ? and status = 'queued' and (lease_until is null or lease_until < now()) and not (attempts > 0 and error is null)"
             .' order by id limit ? for update skip locked)'
             .' update whatsapp_broadcast_sends t set lease_until = now() + make_interval(secs => ?) from c'
-            .' where t.id = c.id and t.created_at = c.created_at returning t.id, t.created_at, t.contact_phone',
+            .' where t.id = c.id and t.created_at = c.created_at returning t.id, t.created_at, t.contact_phone, t.attempts, t.lease_until',
             [$this->broadcastId, SendBroadcast::CHUNK, DrainBroadcast::LEASE_SECONDS],
         );
         usort($rows, fn (object $a, object $b): int => strcmp((string) $a->id, (string) $b->id));

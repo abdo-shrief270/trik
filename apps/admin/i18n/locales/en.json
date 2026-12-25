@@ -2341,7 +2341,8 @@
       "order_exports": "Orders export",
       "customer_pages": "Tracking and payment pages",
       "gulf": "Gulf countries",
-      "outbox": "Event outbox"
+      "outbox": "Event outbox",
+      "go_dispatcher": "Fast campaign sender"
     },
     "where": {
       "off": "Off",

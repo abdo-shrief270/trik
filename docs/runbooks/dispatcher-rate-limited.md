@@ -13,6 +13,8 @@ Meta's codes 4, 80007, 130429 or 131056.
   shared by every worker through the cache, and the message is retried then (`SendOutgoingMessage`); a permanent error
   fails the message at once;
 - campaigns keep their daily limit per plan, and continue the next day.
+- a number whose campaigns the Go dispatcher sends ([dispatcher.md](dispatcher.md)) keeps its clock and its pause in the table `whatsapp_number_pace`,
+  shared by the dispatcher and the workers, at 95% of the rate above.
 
 So a short throttle needs nothing from you: messages go out a little later.
 

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Application;
 
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Sleep;
+use Modules\WhatsApp\Application\Dispatcher\NumberPace;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Domain\MessagingTier;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
@@ -17,7 +19,8 @@ use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
  *    for the provider's Retry-After (else a backoff), so parallel drains and sends stop hammering it at once;
  *  - **retries:** a 5xx or timeout retries that message with backoff (the callers' own schedules); a permanent error
  *    fails it at once.
- * The cool-down is a cache key with a deadline (shared by every worker). Stateless (Octane).
+ * The cool-down is a cache key with a deadline (shared by every worker). A number that was handed to the Go dispatcher
+ * (ADR 0017) has its clock and its cool-down in the database as well (NumberPace), shared by both. Stateless (Octane).
  */
 final class SendRate
 {
@@ -34,7 +37,30 @@ final class SendRate
     {
         $until = Cache::get(self::key($numberId));
 
-        return is_numeric($until) ? max(0, (int) $until - now()->getTimestamp()) : 0;
+        return max(is_numeric($until) ? max(0, (int) $until - now()->getTimestamp()) : 0, NumberPace::pausedFor($numberId));
+    }
+
+    /**
+     * Before one message goes to the provider: on a number the Go dispatcher sends from too, takes the number's next
+     * moment and sleeps until then (a fraction of a second). Returns the seconds to wait instead when it is paused.
+     */
+    public static function turn(string $numberId): int
+    {
+        $moment = NumberPace::take($numberId);
+        if (($moment['cooling'] ?? 0) > 0) {
+            return $moment['cooling'];
+        }
+        self::sleepUntil($moment);
+
+        return 0;
+    }
+
+    /** @param array{wait: float, cooling: int}|null $moment NumberPace::take() */
+    public static function sleepUntil(?array $moment): void
+    {
+        if ($moment !== null && $moment['wait'] > 0) {
+            Sleep::for((int) ceil($moment['wait'] * 1_000_000))->microseconds();
+        }
     }
 
     /** Pauses the number after a throttle; returns the seconds to wait. */
@@ -46,6 +72,7 @@ final class SendRate
         if ($until > (int) Cache::get(self::key($numberId), 0)) {
             Cache::put(self::key($numberId), $until, $wait + 5);
         }
+        NumberPace::pause($numberId, $wait);
 
         return $wait;
     }

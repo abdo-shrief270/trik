@@ -7,7 +7,7 @@ where latency and throughput matter most:
 |---|---|
 | [`webhook-intake`](webhook-intake) | Every inbound webhook from Meta, stores and couriers |
 | [`message-writer`](message-writer) | Writing every message to PostgreSQL |
-| [`dispatcher`](dispatcher) | Sending every outbound message within Meta's limits |
+| [`dispatcher`](dispatcher) | Sending campaigns within Meta's limits, each message at most once |
 
 They communicate only through Redpanda topics; [ADR 0017](../docs/architecture/adr/0017-go-services-first-step.md) describes the records and the rules.
 

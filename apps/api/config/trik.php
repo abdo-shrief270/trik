@@ -293,6 +293,9 @@ return [
         // The transactional outbox (#29): contract events of these workspaces go to events_outbox and the relay. Off
         // everywhere by default (System Lab workspaces have every feature, so the lab exercises it).
         'outbox' => env('FEATURE_OUTBOX', 'none'),
+        // Campaigns sent by the Go dispatcher (#97, ADR 0017) instead of the PHP drains: only numbers on Meta or 360dialog,
+        // and only with REDPANDA_PROXY_URL. Off everywhere by default. Safe to turn on or off in the middle of a campaign.
+        'go_dispatcher' => env('FEATURE_GO_DISPATCHER', 'none'),
         // Automations (WP21: #245, #131, #130, #240): rules, flows, journeys, keyword answers and the recipe library. Off in
         // production until Abdo turns it on for a pilot; on elsewhere. Off: nothing new starts and the API answers 404;
         // runs already waiting stay where they are until it is on again.

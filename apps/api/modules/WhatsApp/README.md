@@ -223,6 +223,19 @@ by the seller's app, and Trik checked them with its own app's secret (401).
   (`SendOutgoingMessage`) and broadcast drains wait it out without calling the provider. A 5xx or timeout backs off
   only that message (2^attempt, at most 60 s).
 
+### Campaigns through the Go dispatcher (`Application/Dispatcher`, ADR 0017)
+
+Where the feature `go_dispatcher` is on (off by default; numbers on Meta or 360dialog, and only with `REDPANDA_PROXY_URL`), a drain job plans instead
+of sending. `BroadcastHandover` leases the campaign's next sends (`WHATSAPP_DISPATCH_WINDOW_SECONDS`, 20, of them at the number's rate), fails those to
+blocked customers, adds the personal links and writes `whatsapp.send_batch.v1` records to `trik.whatsapp.sends`; it comes back every 5 seconds until
+nothing is queued. `services/dispatcher` sends them and writes outcomes and counters through the `whatsapp_dispatch_*` functions
+(migration `2026_12_31_002100`), so the campaign page, the tick, the reports and the webhooks work as before.
+
+- **A send belongs to whoever holds its exact `lease_until`.** Every claim writes a new one, and beginning a send (in PHP too) asks for it. Two senders,
+  a late record or a hung worker can't both send it. A send that was attempted and has no error is in doubt and never claimed again.
+- **One clock per number:** `whatsapp_number_pace` (`NumberPace`) once a number has been handed over; `SendRate` uses it for single messages and PHP drains.
+- **The switch may turn in the middle of a campaign**, both ways. Runbook: `docs/runbooks/dispatcher.md`.
+
 ## Several numbers (#267) and the test number (#268)
 
 - `label`, `color` and `default_team_id` per number (`PATCH`); a new conversation on the number starts in that team

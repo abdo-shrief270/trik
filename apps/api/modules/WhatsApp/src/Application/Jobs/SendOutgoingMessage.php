@@ -126,7 +126,16 @@ class SendOutgoingMessage implements ShouldQueue
                 $kind = $message->kind === 'document' ? 'document' : $file->sendableKind()->value;
                 $message = $message->withMediaId($this->providerMediaId($file, $number, $providers), $kind, $file->filename);
             }
-            $result = $providers->for($number->toConnected())->send($this->to, $message, $this->replyTo);
+            $adapter = $providers->for($number->toConnected());
+            // the number's rate is shared with a campaign the Go dispatcher sends (ADR 0017); paused meanwhile: not sent,
+            // no attempt spent
+            if (($wait = SendRate::turn($number->id)) > 0 && $this->attempts() < $this->tries) {
+                $row->decrement('attempts');
+                $this->release($wait);
+
+                return;
+            }
+            $result = $adapter->send($this->to, $message, $this->replyTo);
         } catch (ProviderRequestFailed $e) {
             $row->forceFill(['error' => $e->toArray()])->save();
 

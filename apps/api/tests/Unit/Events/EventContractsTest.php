@@ -48,7 +48,8 @@ it('has a producer for each contract, or says why not', function (): void {
     $produced = array_unique(array_map(fn (OutboxEvent $e): string => $e->toContract()['schema'], producedEvents()));
     // message.received.v1 needs the conversation, which the inbox makes in the webhook batch: it joins the outbox
     // with the Go intake (ADR 0010), not on the PHP hot path (docs/architecture/notes/2026-12-outbox.md)
-    $pending = ['message.received.v1'];
+    // whatsapp.send_batch.v1 doesn't go through the outbox: WhatsApp/tests/Unit/SendBatchRecordTest.php checks its producer
+    $pending = ['message.received.v1', 'whatsapp.send_batch.v1'];
 
     expect(array_values(array_diff($files, $produced, $pending)))->toBe([])
         ->and($files)->toContain('order.confirmed.v1', 'deposit.paid.v1');

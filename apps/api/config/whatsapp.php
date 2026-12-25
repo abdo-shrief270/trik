@@ -48,6 +48,9 @@ return [
     // worker's --timeout (60 s by default) so a worker never kills a run while a message is at the provider.
     'broadcast_run_seconds' => (int) env('WHATSAPP_BROADCAST_RUN_SECONDS', 30),
 
+    // How many seconds of a campaign's sends the Go dispatcher holds at a time (ADR 0017); 1 to 120, far inside their lease.
+    'dispatch_window_seconds' => (int) env('WHATSAPP_DISPATCH_WINDOW_SECONDS', 20),
+
     'retention' => [
         'webhook_events_months' => (int) env('WHATSAPP_WEBHOOK_RETENTION_MONTHS', 2),
         'inbound_keys_days' => (int) env('WHATSAPP_INBOUND_KEYS_DAYS', 30),

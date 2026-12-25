@@ -2,7 +2,16 @@ name: Services
 
 on:
   pull_request:
-    paths: ["services/**", "!services/status-worker/**", ".github/workflows/services.yml"]
+    paths:
+      - "services/**"
+      - "!services/status-worker/**"
+      - ".github/workflows/services.yml"
+      # what the dispatcher shares with Laravel: the records, the database functions, the planning
+      - "packages/contracts/events/whatsapp.*"
+      - "packages/contracts/fixtures/**"
+      - "apps/api/modules/WhatsApp/database/migrations/**"
+      - "apps/api/modules/WhatsApp/src/Application/Dispatcher/**"
+      - "apps/api/modules/WhatsApp/src/Application/Jobs/**"
   push:
     branches: [main]
     paths: ["services/**", "!services/status-worker/**"]
@@ -31,3 +40,42 @@ jobs:
       - run: go test -race ./...
       - name: The images build
         run: for s in webhook-intake message-writer dispatcher; do docker build -q --build-arg "SERVICE=$s" -t "trik-$s" .; done
+
+  # The dispatcher with what it really works with: PostgreSQL with Laravel's migrations, Redpanda, Laravel itself and a fake
+  # Graph API. It is killed in the middle of a send, joined by a second one, and switched off and on during a campaign.
+  dispatcher:
+    name: Dispatcher with Laravel, PostgreSQL and Redpanda
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TEST_DATABASE_URL: postgres://trik:trik@127.0.0.1:5432/trik_test
+      TEST_REDPANDA_BROKERS: 127.0.0.1:19092
+      TEST_LARAVEL_URL: http://127.0.0.1:18090
+      REQUIRE_INTEGRATION: "1" # a missing setting fails instead of skipping
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: services/go.mod
+          cache-dependency-path: services/go.sum
+      - name: Redpanda, the version of docker-compose.yml
+        run: |
+          image=$(grep -oE 'redpandadata/redpanda:[^ ]+' docker-compose.yml)
+          docker run -d --name trik-redpanda -p 19092:19092 -p 18082:8082 "$image" redpanda start --mode dev-container --smp 1 \
+            --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092 --advertise-kafka-addr internal://127.0.0.1:9092,external://127.0.0.1:19092 \
+            --pandaproxy-addr 0.0.0.0:8082
+      - uses: ./.github/actions/api-setup
+        with: { databases: single }
+      - name: Migrations, and Laravel's side of the test
+        working-directory: apps/api
+        run: |
+          php artisan trik:migrate --force | tail -3
+          key="base64:$(printf 'k%.0s' $(seq 32) | base64 -w0)" # dispatchtest.Key
+          APP_ENV=testing APP_KEY="$key" CACHE_STORE=file QUEUE_CONNECTION=null MAIL_MAILER=array CENTRIFUGO_API_URL= REDPANDA_PROXY_URL=http://127.0.0.1:18082 \
+            nohup php -S 127.0.0.1:18090 ../../services/dispatcher/testdata/laravel.php > /tmp/laravel.log 2>&1 &
+          for _ in $(seq 60); do docker exec trik-redpanda rpk cluster health 2>/dev/null | grep -qE 'Healthy:.+true' && exit 0; sleep 1; done
+          echo "::error::Redpanda did not start"; docker logs trik-redpanda | tail -30; exit 1
+      - run: go test -race -count=1 ./dispatcher/... ./internal/dispatch/...
+        working-directory: services
+      - if: failure()
+        run: tail -100 /tmp/laravel.log; docker logs trik-redpanda 2>&1 | tail -30
