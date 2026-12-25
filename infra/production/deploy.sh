@@ -100,7 +100,14 @@ fi
 if [[ "$(env_value GO_SERVICES)" == true ]]; then
   healthy_before="$(go_healthy)"
   # a release has the Go services when its API has the command that wakes the drain for them
-  if docker run --rm --network none --entrypoint test "$(env_value IMAGE_REPO)/trik-api:${tag}" -e /app/modules/WhatsApp/src/Infrastructure/Console/WakeCommand.php; then
+  without=0
+  docker run --rm --network none --entrypoint test "$(env_value IMAGE_REPO)/trik-api:${tag}" -e /app/modules/WhatsApp/src/Infrastructure/Console/WakeCommand.php || without=$?
+  if ((without > 1)); then # Docker's own failure, not an answer
+    set_tag "${live:-$tag}"
+    log "can't look whether ${tag} has the Go services; nothing changed"
+    record pull_failed
+    exit 1
+  elif ((without == 0)); then
     if ! docker compose --profile go pull --quiet --ignore-buildable; then
       set_tag "${live:-$tag}"
       log "the Go services' images could not be pulled; nothing changed"
