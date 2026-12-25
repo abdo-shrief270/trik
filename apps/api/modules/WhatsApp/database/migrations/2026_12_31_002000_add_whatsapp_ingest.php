@@ -19,6 +19,9 @@ use Illuminate\Support\Facades\DB;
  *  - whatsapp_webhook_events.only_statuses: a delivery with nothing but statuses, so that a drain can take customers' own
  *    messages first. Laravel's path leaves it false. A constant default: no table is rewritten.
  *
+ *  - pg_temp comes last in the search path of what trik_ingest may call. Left out, PostgreSQL looks there first: a role that
+ *    may make temporary tables could put its own `whatsapp_numbers` before the real one, and code in it would run as the owner.
+ *
  *  - five of Trik HQ's functions could be called by every role (nobody had taken PUBLIC's right away), so by trik_ingest
  *    too. Only the app's role keeps it.
  *
@@ -40,7 +43,7 @@ return new class extends Migration
         DB::statement(<<<'SQL'
             create or replace function whatsapp_ingest_store(p_ids uuid[], p_workspaces uuid[], p_numbers uuid[], p_received timestamptz[], p_payloads text[], p_only_statuses boolean)
             returns text[]
-            language plpgsql volatile security definer set search_path = pg_catalog, public
+            language plpgsql volatile security definer set search_path = pg_catalog, public, pg_temp
             as $$
             declare
                 v_outcomes text[];
@@ -78,7 +81,7 @@ return new class extends Migration
         DB::statement(<<<'SQL'
             create or replace function whatsapp_ingest_waiting()
             returns setof uuid
-            language sql stable security definer set search_path = pg_catalog, public
+            language sql stable security definer set search_path = pg_catalog, public, pg_temp
             as $$
                 select distinct e.workspace_id from whatsapp_webhook_events e
                 where e.processed_at is null and e.attempts < 5 and e.created_at > now() - interval '7 days'
@@ -96,6 +99,7 @@ return new class extends Migration
 
         $this->role();
         foreach (self::INGEST as $function) {
+            DB::statement("alter function {$function} set search_path = pg_catalog, public, pg_temp");
             DB::statement("do \$\$ begin if exists (select 1 from pg_roles where rolname = 'trik_ingest') then grant execute on function {$function} to trik_ingest; end if; end \$\$");
         }
     }

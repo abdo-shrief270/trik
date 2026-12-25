@@ -39,6 +39,7 @@ alter role trik_ingest set statement_timeout = '15s';
 alter role trik_ingest set idle_in_transaction_session_timeout = '30s';
 alter role trik_ingest set lock_timeout = '5s';
 alter role trik_ingest set log_parameter_max_length = 0;   -- its parameters are customers' messages: never in the log
+alter role trik_ingest set log_error_verbosity = terse;    -- nor quoted in an error
 \password trik_ingest
 alter role trik_ingest login;
 -- only if the release with the functions is already there (its migration grants them when the role exists):
@@ -48,6 +49,9 @@ grant execute on function whatsapp_ingest_store(uuid[], uuid[], uuid[], timestam
 
 With shards: the `grant connect` and the last grant on every shard's database. Then `message-writer`'s `/readyz` answers 200; `503 postgres 1 is not ready` with the
 database up means that the last grant is missing. To take it all back: `alter role trik_ingest nologin;`.
+
+If its password leaks: whoever has it reads no table, but can find the workspace of a phone number id they know and store invented deliveries for it. Take the
+login away at once, then set a new password.
 
 ## Checking a server
 

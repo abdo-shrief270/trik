@@ -43,6 +43,8 @@ alter role trik_ingest set idle_in_transaction_session_timeout = '30s';
 alter role trik_ingest set lock_timeout = '5s';
 -- its parameters are customers' messages: never in the server's log, also when a statement is slow
 alter role trik_ingest set log_parameter_max_length = 0;
+-- and an error is logged without its detail: PostgreSQL quotes the line of JSON it can't read
+alter role trik_ingest set log_error_verbosity = terse;
 select :'ingest_password' <> '' as ingest_logs_in \gset
 \if :ingest_logs_in
   alter role trik_ingest login password :'ingest_password';

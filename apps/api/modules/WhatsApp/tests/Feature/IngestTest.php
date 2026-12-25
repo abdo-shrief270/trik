@@ -107,6 +107,11 @@ it('lets trik_ingest call its functions and touch nothing else', function (): vo
         ->whereRaw("has_function_privilege('trik_ingest', p.oid, 'execute')")->orderBy('p.proname')->pluck('p.proname')->all();
     expect($allowed)->toBe(['whatsapp_ingest_store', 'whatsapp_webhook_route_trik_app', 'whatsapp_webhook_route_trik_waba']);
 
+    // a temporary table named as one of ours must never stand before it: what is in it would run as the owner
+    $paths = $db->table('pg_proc as p')->join('pg_namespace as n', 'n.oid', '=', 'p.pronamespace')->where('n.nspname', 'public')->whereIn('p.proname', [...$allowed, 'whatsapp_ingest_waiting'])
+        ->selectRaw("array_to_string(p.proconfig, ';') as path")->pluck('path')->unique()->all();
+    expect($paths)->toBe(['search_path=pg_catalog, public, pg_temp']);
+
     $tables = $db->select("select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'S') and has_table_privilege('trik_ingest', c.oid, 'select, insert, update, delete, truncate, references, trigger')");
     expect($tables)->toBe([]);
 
