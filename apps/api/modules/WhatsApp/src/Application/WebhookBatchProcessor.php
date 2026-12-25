@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Application;
 
 use App\Support\Features\Features;
+use App\Support\Queue\Turn;
+use App\Support\Queue\Turns;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -33,11 +35,21 @@ use Modules\WhatsApp\Infrastructure\Models\WebhookEvent;
  *    the first time go to MessagesDelivered (the cost meter: one more statement, only when some were)
  * Must run inside the workspace and inside a transaction. Returns the events to publish
  * after commit; MessagesLogged is dispatched inside the transaction (see that event).
+ *
+ * A message is stored at the time WhatsApp says it was written (`created_at`, whole seconds like every message), and its
+ * id follows the arrival: threads, their cursors, searches and exports sort by the two, so one that WhatsApp delivers
+ * late goes where it belongs and two of the same second keep the order they arrived in.
  */
 final class WebhookBatchProcessor
 {
     /** Status webhooks for messages older than this are ignored (keeps partition pruning). */
     public const STATUS_WINDOW_DAYS = 30;
+
+    /** A time further back (or ahead by minutes) is not believed: the message is stored as arriving now. WhatsApp retries for 7 days. */
+    private const int OLDEST_DAYS = 30;
+
+    /** @var list<Turn> places kept for the batch's reactions (settle()) */
+    private array $reserved = [];
 
     public function __construct(private readonly ProviderRegistry $providers, private readonly Dispatcher $dispatcher) {}
 
@@ -113,6 +125,8 @@ final class WebhookBatchProcessor
         $media = [];
         // inbound files (#65) are downloaded on the queue, never here: one job per 10 files, after the commit
         $fetch = Features::enabled('media', $workspaceId);
+        $latest = $now->getTimestamp() + 300;
+        $earliest = $now->getTimestamp() - self::OLDEST_DAYS * 86400;
 
         foreach ($items as [$numberId, $m]) {
             if (! isset($isFresh[$numberId.'|'.$m->messageId])) {
@@ -120,10 +134,11 @@ final class WebhookBatchProcessor
             }
 
             $id = (string) Str::uuid7();
-            $receivedAt = $m->timestamp > 0 ? Carbon::createFromTimestamp($m->timestamp) : $now;
+            $receivedAt = $m->timestamp > 0 && $m->timestamp <= $latest ? Carbon::createFromTimestamp($m->timestamp) : $now;
+            $writtenAt = $m->timestamp >= $earliest ? $receivedAt : $now;
             $hasFile = $m->mediaId !== null && in_array($m->type, Message::MEDIA_TYPES, true);
             if ($hasFile && $fetch) {
-                $media[] = ['message_id' => $id, 'created_at' => $now->format(DB::connection()->getQueryGrammar()->getDateFormat()), 'number_id' => $numberId, 'media_id' => (string) $m->mediaId,
+                $media[] = ['message_id' => $id, 'created_at' => $writtenAt->format(DB::connection()->getQueryGrammar()->getDateFormat()), 'number_id' => $numberId, 'media_id' => (string) $m->mediaId,
                     'type' => $m->type, 'filename' => is_string(data_get($m->raw, 'document.filename')) ? data_get($m->raw, 'document.filename') : null,
                     'received_at' => $receivedAt->toIso8601String()];
             }
@@ -147,7 +162,7 @@ final class WebhookBatchProcessor
                 ], fn ($v) => $v !== null), JSON_THROW_ON_ERROR),
                 'status' => MessageStatus::Received->value,
                 'received_at' => $receivedAt,
-                'created_at' => $now,
+                'created_at' => $writtenAt,
                 'updated_at' => $now,
             ];
             $events[] = new MessageReceived($workspaceId, $numberId, $id, $m);
@@ -166,6 +181,7 @@ final class WebhookBatchProcessor
         }
 
         if ($rows !== []) {
+            $this->keepOrder($logged);
             DB::table('whatsapp_messages')->insert($rows);
             $this->dispatcher->dispatch(new MessagesLogged($workspaceId, $logged));
         }
@@ -174,6 +190,38 @@ final class WebhookBatchProcessor
         }
 
         return $events;
+    }
+
+    /**
+     * What a batch sets off is queued module by module, not message by message. For a customer with several messages in
+     * it, a place is kept in their line first: another worker can't start on the second message's reaction before the
+     * first one's is in the queue. settle() gives the places up.
+     *
+     * @param  list<LoggedMessage>  $logged
+     */
+    private function keepOrder(array $logged): void
+    {
+        $first = [];
+        $several = [];
+        foreach ($logged as $m) {
+            isset($first[$m->contactPhone]) ? $several[$m->contactPhone] = true : $first[$m->contactPhone] = $m->messageId;
+        }
+        foreach (array_keys($several) as $phone) {
+            $turn = Turn::customer((string) $phone, $first[$phone]);
+            if ($turn !== null && app(Turns::class)->reserve($turn)) {
+                $this->reserved[] = $turn;
+            }
+        }
+    }
+
+    /** After the batch's events are published (or it failed): its reactions may run, in the order of the messages. */
+    public function settle(): void
+    {
+        $turns = $this->reserved;
+        $this->reserved = [];
+        foreach ($turns as $turn) {
+            app(Turns::class)->release($turn);
+        }
     }
 
     /**

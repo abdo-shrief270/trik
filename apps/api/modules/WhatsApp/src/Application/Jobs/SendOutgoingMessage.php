@@ -6,6 +6,11 @@ namespace Modules\WhatsApp\Application\Jobs;
 
 use App\Support\Encryption\UnreadableSecret;
 use App\Support\Events\EventPublisher;
+use App\Support\Queue\InOrder;
+use App\Support\Queue\TakeTurn;
+use App\Support\Queue\Turn;
+use App\Support\Queue\Turns;
+use App\Support\Queue\WaitsItsTurn;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -32,35 +37,56 @@ use Throwable;
 /**
  * Sends one queued message. Retries throttling and outages with backoff; gives up on permanent errors. Not final: a
  * message carrying a secret goes through SendOutgoingSecretMessage (the same, encrypted on the queue).
+ *
+ * The messages to one customer from one number leave in the order they were written (Turns): the next one waits until
+ * this one is sent or has failed. One that keeps failing holds the others for HOLD_SECONDS at most (five or six tries;
+ * a pause Meta put on the number doesn't count), and is then marked failed (FailOvertakenMessage), so it never leaves
+ * after a later one. With nothing waiting behind it, it has all its tries (about 45 minutes).
  */
-class SendOutgoingMessage implements ShouldQueue
+class SendOutgoingMessage implements InOrder, ShouldQueue
 {
     use Dispatchable;
     use InteractsWithQueue;
     use Queueable;
+    use WaitsItsTurn;
 
-    public int $tries = 6;
+    /** Long enough for WhatsApp being slow or down for some minutes: then the later messages would fail too, and giving up the first gains nothing. */
+    public const int HOLD_SECONDS = 600;
+
+    public int $tries = 8;
 
     public function __construct(
         public readonly string $messageId,
         public readonly PhoneNumber $to,
         public readonly OutgoingMessage $message,
         public readonly ?string $replyTo = null,
+        // the sending number (null in a job queued by the release before: it keeps no order)
+        public readonly ?string $numberId = null,
     ) {
         $this->onQueue((string) config('whatsapp.queue', 'default'));
+    }
+
+    public static function lane(string $numberId, string $phone): string
+    {
+        return "send:{$numberId}:{$phone}";
+    }
+
+    public function turn(): ?Turn
+    {
+        return ($this->numberId ?? null) === null ? null : new Turn(self::lane($this->numberId, $this->to->digits), $this->messageId, self::HOLD_SECONDS, exact: true);
     }
 
     /** @return list<int> seconds between attempts */
     public function backoff(): array
     {
-        return [10, 30, 120, 600, 1800];
+        return [10, 30, 60, 120, 300, 900, 1200];
     }
 
     /** @return list<object> */
     public function middleware(): array
     {
         // credentials no key can read (#362) don't get better with retries: fail now, once
-        return [new FailOnException([UnreadableSecret::class])];
+        return [new TakeTurn, new FailOnException([UnreadableSecret::class])];
     }
 
     public function handle(ProviderRegistry $providers, EventPublisher $events): void
@@ -92,6 +118,7 @@ class SendOutgoingMessage implements ShouldQueue
         $number = WhatsAppNumber::query()->findOrFail($row->number_id);
         // the number is paused after a throttle (#330, SendRate): wait it out without spending an attempt at the provider
         if (($cooling = SendRate::coolingFor($number->id)) > 0 && $this->attempts() < $this->tries) {
+            app(Turns::class)->extendHold($cooling); // the number's pause, not this message's fault
             $this->release($cooling);
 
             return;
@@ -138,7 +165,9 @@ class SendOutgoingMessage implements ShouldQueue
             }
             // throttled: pause the number for the provider's Retry-After and try this one again then
             if ($e->throttled() && $this->attempts() < $this->tries) {
-                $this->release(SendRate::throttled($number->id, $e, $this->attempts()));
+                $wait = SendRate::throttled($number->id, $e, $this->attempts());
+                app(Turns::class)->extendHold($wait);
+                $this->release($wait);
 
                 return;
             }
@@ -177,7 +206,7 @@ class SendOutgoingMessage implements ShouldQueue
             return null;
         }
         if ($file->status === MediaStatus::Pending) {
-            self::dispatch($this->messageId, $this->to, $this->message, $this->replyTo)->delay(10);
+            $this->comeBack();
 
             return null;
         }
@@ -200,12 +229,19 @@ class SendOutgoingMessage implements ShouldQueue
             return $file;
         }
         if ($file->status === MediaStatus::Pending && $file->createdAt !== null && now()->subMinutes(15)->lessThanOrEqualTo($file->createdAt)) {
-            self::dispatch($this->messageId, $this->to, $this->message, $this->replyTo)->delay(10);
+            $this->comeBack();
 
             return false;
         }
 
         return null;
+    }
+
+    /** A fresh copy of this job in 10 seconds (no attempt spent); the message keeps its turn. */
+    private function comeBack(): void
+    {
+        $this->keepsTurn = true;
+        static::dispatch($this->messageId, $this->to, $this->message, $this->replyTo, $this->numberId ?? null)->delay(10);
     }
 
     /** Uploaded to the provider once per number: the media id is reused for 25 days (Meta keeps it 30). */

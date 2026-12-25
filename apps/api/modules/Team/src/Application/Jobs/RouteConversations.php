@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Team\Application\Jobs;
 
+use App\Support\Queue\InOrder;
+use App\Support\Queue\Turn;
+use App\Support\Queue\WaitsItsTurn;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -16,17 +19,18 @@ use Modules\Team\Infrastructure\Models\TeamSettings;
 use Throwable;
 
 /**
- * Routes the conversations customers just wrote in (one job per webhook batch, inside its workspace): the response
+ * Routes the conversations customers just wrote in (one job per webhook batch, one more per new conversation; Listeners): the response
  * target's due time, the branch's team (#291) and the automatic assignment of new and reopened conversations, then the
  * welcome or away message.
  * Each step is idempotent (a due time is set once per wait, an assigned conversation is left alone, an automatic
  * message is keyed on the customer's message), so a retry repeats nothing; one conversation's failure doesn't hold up
  * the others.
  */
-final class RouteConversations implements ShouldQueue
+final class RouteConversations implements InOrder, ShouldQueue
 {
     use Dispatchable;
     use Queueable;
+    use WaitsItsTurn;
 
     public int $tries = 3;
 
@@ -35,6 +39,13 @@ final class RouteConversations implements ShouldQueue
 
     /** @param list<CustomerWrote> $conversations */
     public function __construct(public readonly array $conversations) {}
+
+    public function turn(): ?Turn
+    {
+        $only = count($this->conversations) === 1 ? $this->conversations[0] : null;
+
+        return $only?->opened === null ? null : Turn::customer($only->phone, $only->messageId);
+    }
 
     public function handle(ResponseTargets $targets, Assigner $assigner, AutoReplies $replies, Branches $branches): void
     {

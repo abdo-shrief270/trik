@@ -28,16 +28,24 @@ final class InboundMatches implements KeywordAnswers
     public const int RECENT_SECONDS = 120;
 
     /**
+     * The active automations a customer's message can start.
+     *
+     * @return list<array{id: string, version_id: string, status: string, trigger: string, priority: int, exit_on_order: bool, params: array<string, mixed>, keywords: list<string>}>
+     */
+    public static function index(string $workspaceId): array
+    {
+        return AutomationIndex::forTriggers($workspaceId, [TriggerType::Keyword, TriggerType::MessageReceived, TriggerType::CampaignReply, TriggerType::ButtonReply]);
+    }
+
+    /**
      * @param  string|null  $replyId  the button or list row the message chose (#66)
+     * @param  list<array{id: string, version_id: string, status: string, trigger: string, priority: int, exit_on_order: bool, params: array<string, mixed>, keywords: list<string>}>|null  $index  index(), read once for a batch
      * @return list<array{automation_id: string, version_id: string, trigger: string, keyword: string|null, fallback?: bool}>
      */
-    public static function for(string $workspaceId, ?string $text, ?string $opened, ?string $replyId = null): array
+    public static function for(string $workspaceId, ?string $text, ?string $opened, ?string $replyId = null, ?array $index = null): array
     {
-        if (StopWords::matches($text)) {
-            return [];
-        }
-        $index = AutomationIndex::forTriggers($workspaceId, [TriggerType::Keyword, TriggerType::MessageReceived, TriggerType::CampaignReply, TriggerType::ButtonReply]);
-        if ($index === []) {
+        $index ??= self::index($workspaceId);
+        if ($index === [] || StopWords::matches($text)) {
             return [];
         }
         $folded = $text === null ? '' : TextNormalizer::fold($text);

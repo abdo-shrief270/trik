@@ -1,10 +1,10 @@
 import type { components } from '~/types/api'
-import { refreshedList } from '../utils/inbox'
+import { isOlder, refreshedList } from '../utils/inbox'
 import { mergeActivity, type ConversationPayment, type OrderEvent } from '../utils/orders'
 import { lastSeenMessageId, mergeNotes, type Priority, type SnoozeChoice, type ViewFilters } from '../utils/tools'
 import { humanAgentOpen, type TemplatePayload } from '../utils/templates'
 import type { MediaFile } from '../utils/attachments'
-import { dropUnsent, keepUnsent, settleSent, unsentOf } from '../utils/drafts'
+import { dropUnsent, inTurn, keepUnsent, settleSent, unsentOf } from '../utils/drafts'
 
 export type Conversation = components['schemas']['Conversation']
 export type Message = components['schemas']['WhatsAppMessage'] & { local?: { state: 'sending' | 'failed'; key: string; text: string; force?: boolean; file?: MediaFile | null } }
@@ -197,25 +197,36 @@ export function useConversation(id: Ref<string | null>) {
     }
   }
 
+  /** The time of a message that came late (WhatsApp delivers out of order at times): it belongs further up than the newest page. */
+  let lateFrom: string | null = null
+
   /** Background refresh of the newest page: new messages and status changes (sent → delivered → read). */
   async function refresh() {
     const cid = id.value
     if (!cid || loading.value) return
+    const late = lateFrom
+    lateFrom = null
     try {
       const [c, m] = await Promise.all([call(useApi().GET('/inbox/conversations/{conversation}', { params: path(cid) })), fetchMessages(cid)])
+      // read on up to where the late message belongs, when that is on the screen already (older pages bring it by themselves)
+      const shownFrom = Date.parse(messages.value.at(-1)?.created_at ?? '')
+      for (let pages = 1; late && m.next && pages < 10 && Date.parse(late) >= shownFrom && Date.parse(m.data.at(-1)?.created_at ?? '') >= Date.parse(late); pages++) {
+        const more = await fetchMessages(cid, m.next)
+        Object.assign(m, { next: more.next, data: [...m.data, ...more.data], notes: [...m.notes, ...more.notes], events: [...m.events, ...more.events], payments: [...m.payments, ...more.payments] })
+      }
       if (id.value !== cid) return
       conversation.value = c.data ?? conversation.value
       const fresh = new Map(m.data.map((x) => [x.id, x]))
       const pending = messages.value.filter((x) => x.local)
       const kept = messages.value.filter((x) => !x.local && !fresh.has(x.id))
-      messages.value = [...pending, ...m.data, ...kept.filter((x) => (x.created_at ?? '') < (m.data.at(-1)?.created_at ?? ''))]
+      messages.value = [...pending, ...m.data, ...kept.filter((x) => isOlder(x, m.data.at(-1)))]
       const from = m.next ? m.data.at(-1)?.created_at ?? null : null
       notes.value = mergeNotes(notes.value, m.notes, from)
       orderEvents.value = mergeActivity(orderEvents.value, m.events, from)
       payments.value = mergeActivity(payments.value, m.payments, from)
       if ((conversation.value?.unread_count ?? 0) > 0) void markRead(cid)
     } catch {
-      // try again next tick
+      lateFrom ??= late // try again next tick
     }
   }
 
@@ -231,7 +242,8 @@ export function useConversation(id: Ref<string | null>) {
 
   /**
    * Sends a reply: a text, or an uploaded file with the text as its caption. The message shows at once; the
-   * Idempotency-Key is kept per message, so a retry after a network error can never send it twice.
+   * Idempotency-Key is kept per message, so a retry after a network error can never send it twice. Messages to one
+   * customer go one after the other (inTurn), in the order they were written.
    */
   async function send(text: string, key: string = crypto.randomUUID(), force = false, file: MediaFile | null = null): Promise<void> {
     const cid = id.value
@@ -251,10 +263,11 @@ export function useConversation(id: Ref<string | null>) {
     keepUnsent(unsentKey(cid), temp)
     messages.value = [temp, ...messages.value.filter((m) => m.id !== temp.id)]
     try {
-      const res = await call(useApi().POST('/inbox/conversations/{conversation}/messages', {
-        params: { ...path(cid), header: { ...inWorkspace().header, 'Idempotency-Key': key } },
+      const params = { ...path(cid), header: { ...inWorkspace().header, 'Idempotency-Key': key } }
+      const res = await inTurn(unsentKey(cid), () => call(useApi().POST('/inbox/conversations/{conversation}/messages', {
+        params,
         body: { ...(file ? { type: 'media' as const, media: { file_id: file.id!, ...(text ? { caption: text } : {}) } } : { type: 'text' as const, text }), ...tag, ...(force ? { force: true } : seen && UUID.test(seen) ? { last_seen_message_id: seen } : {}) },
-      }))
+      })))
       dropUnsent(unsentKey(cid), temp.id)
       messages.value = settleSent(messages.value, temp.id!, res.data as Message | undefined)
     } catch (e) {
@@ -382,6 +395,7 @@ export function useConversation(id: Ref<string | null>) {
   }
 
   watch(id, (cid) => {
+    lateFrom = null
     conversation.value = null
     messages.value = []
     older.value = null
@@ -403,7 +417,10 @@ export function useConversation(id: Ref<string | null>) {
   const ordersSoon = settle(() => id.value && loadOrders(id.value))
   onRealtime((e) => {
     if (e.type === 'resync') return soon()
-    if ((e.type === 'conversation.updated' || e.type === 'conversation.response_overdue') && e.id === id.value) soon()
+    if ((e.type === 'conversation.updated' || e.type === 'conversation.response_overdue') && e.id === id.value) {
+      if (e.type === 'conversation.updated' && e.late_message_at && (!lateFrom || Date.parse(e.late_message_at) < Date.parse(lateFrom))) lateFrom = e.late_message_at
+      soon()
+    }
     // a teammate wrote, changed or deleted a note here: the next page of messages carries the notes
     if ((e.type === 'note.created' || e.type === 'note.updated' || e.type === 'note.deleted') && e.conversation_id === id.value) soon()
     if (e.type === 'conversation.snooze_ended' && e.conversation_id === id.value) soon()

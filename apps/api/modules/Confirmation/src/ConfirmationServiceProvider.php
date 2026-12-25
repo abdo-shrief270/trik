@@ -22,6 +22,7 @@ use Modules\Payments\Application\Events\DepositExpired;
 use Modules\WhatsApp\Application\Events\MessageReceived;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
 use Modules\WhatsApp\Application\Events\MessageStatusChanged;
+use Modules\WhatsApp\Domain\MessageStatus;
 
 /** The confirmation engine: template on new COD orders, button replies, reminders, escalation. */
 final class ConfirmationServiceProvider extends ModuleServiceProvider
@@ -46,10 +47,15 @@ final class ConfirmationServiceProvider extends ModuleServiceProvider
     protected function bootModule(): void
     {
         Event::listen(OrderChanged::class, [Listeners::class, 'orderChanged']);
-        Event::listen(MessageReceived::class, [Listeners::class, 'messageReceived']);
+        Event::listen(MessageReceived::class, Listeners::messageReceived(...));
         Event::listen(MessagesLogged::class, [Listeners::class, 'messagesLogged']);
         Event::listen(OrderChangeDecided::class, [Listeners::class, 'orderChangeDecided']);
-        Event::listen(MessageStatusChanged::class, [Listeners::class, 'messageStatusChanged']);
+        // (looked at here: the listeners are not built for each of the thousands that are no failure)
+        Event::listen(MessageStatusChanged::class, function (MessageStatusChanged $event): void {
+            if ($event->status === MessageStatus::Failed) {
+                app(Listeners::class)->messageStatusChanged($event);
+            }
+        });
         Event::listen(DepositExpired::class, [Listeners::class, 'depositExpired']);
         Event::listen(DepositConfirmedOrder::class, [Listeners::class, 'depositConfirmedOrder']);
         $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'confirmation');

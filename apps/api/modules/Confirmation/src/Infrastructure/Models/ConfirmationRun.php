@@ -21,6 +21,7 @@ use Modules\Confirmation\Domain\RunStatus;
  * @property string|null $last_message_id
  * @property Carbon|null $next_action_at
  * @property Carbon|null $resolved_at
+ * @property Carbon|null $answered_at when the customer pressed the last button that counted, by WhatsApp's clock
  * @property string|null $outcome
  * @property string|null $customer_phone
  * @property Carbon|null $created_at
@@ -45,6 +46,7 @@ final class ConfirmationRun extends Model
             'reminders_sent' => 'integer',
             'next_action_at' => 'datetime',
             'resolved_at' => 'datetime',
+            'answered_at' => 'datetime',
         ];
     }
 

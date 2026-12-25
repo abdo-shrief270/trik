@@ -86,6 +86,10 @@ final class Listeners
     /** A customer opened a new conversation or reopened a closed one (after commit already). */
     public function customersWrote(CustomersWrote $e): void
     {
+        // asked once for the batch, not once per customer
+        if (array_filter($e->conversations, fn ($c): bool => $c->opened !== null) === [] || ! $this->webhooks->wants($e->workspaceId, 'conversation.opened')) {
+            return;
+        }
         foreach ($e->conversations as $c) {
             if ($c->opened !== null) {
                 $this->later($e->workspaceId, 'conversation.opened', fn (): array => ['conversation' => [

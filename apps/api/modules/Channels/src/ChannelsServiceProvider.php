@@ -64,7 +64,7 @@ final class ChannelsServiceProvider extends ModuleServiceProvider
             Route::group([], $this->modulePath().'/src/Http/public.php');
         }
 
-        Event::listen(MessageReceived::class, [EntryPoints::class, 'messageReceived']);
+        Event::listen(MessageReceived::class, EntryPoints::messageReceived(...));
         app(PersonalDataRegistry::class)->register(ChannelsPersonalData::class); // privacy requests (#293)
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {

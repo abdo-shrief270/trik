@@ -108,7 +108,7 @@ final class ChangeFlow
         $waiting = $this->changes->collectingFor(array_values(array_unique(array_column($texts, 'phone'))));
         foreach ($texts as $m) {
             if (isset($waiting[$m['phone']])) {
-                Jobs\HandleChangeReply::dispatch($waiting[$m['phone']], $m['message_id'])->afterCommit();
+                Jobs\HandleChangeReply::dispatch($waiting[$m['phone']], $m['message_id'], $m['phone'])->afterCommit();
             }
         }
 

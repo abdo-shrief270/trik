@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Automations\Application\Jobs;
 
+use App\Support\Queue\InOrder;
+use App\Support\Queue\Turn;
+use App\Support\Queue\WaitsItsTurn;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
@@ -18,17 +21,18 @@ use Modules\WhatsApp\Application\CampaignRecipients;
 use Throwable;
 
 /**
- * The automations a webhook batch's customer messages start (#131, #247), one job per batch, inside the workspace: one
+ * The automations customers' messages start (#131, #247), one job per customer and webhook batch, inside the workspace: one
  * query for the customers' phones, one for those in the middle of a confirmation (their messages are the
  * confirmation's: never answered by an automation), one for recent campaign messages when a "campaign reply"
  * automation matched; then each entry (Enrollment). The trigger key is the customer's message: a retry starts nothing
  * twice. A "message received" automation held back for a keyword or button answer (`fallback`) starts only when no
  * answer's run started (blocked, once per customer, cooldown, the daily limit, its conditions).
  */
-final class HandleInbound implements ShouldQueue
+final class HandleInbound implements InOrder, ShouldQueue
 {
     use Dispatchable;
     use Queueable;
+    use WaitsItsTurn;
 
     public int $tries = 3;
 
@@ -36,7 +40,12 @@ final class HandleInbound implements ShouldQueue
     public array $backoff = [10, 60];
 
     /** @param list<array{contact_id: string, conversation_id: string, number_id: string|null, message_id: string, reply_id?: string|null, matches: list<array{automation_id: string, version_id: string, trigger: string, keyword: string|null, fallback?: bool}>}> $items */
-    public function __construct(public readonly array $items) {}
+    public function __construct(public readonly array $items, public readonly ?string $phone = null) {}
+
+    public function turn(): ?Turn
+    {
+        return count($this->items) === 1 ? Turn::customer($this->phone ?? null, $this->items[0]['message_id']) : null;
+    }
 
     public function handle(Enrollment $enrollment, ContactDirectory $contacts, ActiveConfirmations $confirmations, CampaignRecipients $campaigns, TenantContext $tenant): void
     {

@@ -87,6 +87,12 @@ export function windowLeft(closesAt: string | null | undefined, now: number): { 
   return { hours: Math.floor(minutes / 60), minutes: minutes % 60 }
 }
 
+/** Whether a message comes before another in the thread: the API's order, by time, then by id within one second. */
+export function isOlder(m: { id?: string; created_at?: string }, than: { id?: string; created_at?: string } | undefined): boolean {
+  const [a, b] = [Date.parse(m.created_at ?? ''), Date.parse(than?.created_at ?? '')]
+  return a < b || (a === b && (m.id ?? '') < (than?.id ?? ''))
+}
+
 /** Messages (newest first from the API) → oldest first, grouped by calendar day (the shop's). */
 export function groupByDay<T extends { created_at?: string }>(newestFirst: T[]): { day: string; items: T[] }[] {
   const groups: { day: string; items: T[] }[] = []

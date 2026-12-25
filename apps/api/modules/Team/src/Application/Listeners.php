@@ -15,7 +15,7 @@ use Modules\Team\Infrastructure\Models\TeamSettings;
 final class Listeners
 {
     /**
-     * After a batch of customer messages is committed: one routing job for the batch, only when the workspace uses a
+     * After a batch of customer messages is committed: one routing job for the batch (and one per new conversation), only when the workspace uses a
      * rule that acts on it (one primary-key read otherwise, and nothing queued).
      */
     public function customersWrote(CustomersWrote $event): void
@@ -24,7 +24,19 @@ final class Listeners
             return;
         }
 
-        RouteConversations::dispatch($event->conversations);
+        // new and reopened ones may get a welcome message: one job each, in the customer's line (Queue\Turn), so it goes
+        // before the answer to their next message. The others stay one job for the batch.
+        $open = [];
+        foreach ($event->conversations as $wrote) {
+            if ($wrote->opened !== null) {
+                RouteConversations::dispatch([$wrote]);
+            } else {
+                $open[] = $wrote;
+            }
+        }
+        if ($open !== []) {
+            RouteConversations::dispatch($open);
+        }
     }
 
     /**
