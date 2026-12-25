@@ -103,6 +103,8 @@ jobs:
           # the API trusts the address the edge has, and webhook-intake gets the same from compose.yml
           grep -qx 'EDGE_ADDRESS=172.30.0.250' /tmp/go.env
           grep -qx 'TRUSTED_PROXIES=172.30.0.250' /tmp/go.app.env
+          # the alert and Redpanda have the same line for a full disk
+          [ "$(grep REDPANDA_MIN_FREE_BYTES= /tmp/go.env)" = "$(grep REDPANDA_MIN_FREE_BYTES= /tmp/go.app.env)" ]
           grep -qx 'GO_DATABASES=postgres:5432/trik db2:6432/two' /tmp/go.env
           grep -qx 'DATABASE_URLS=postgres://trik_ingest:IN@postgres:5432/trik postgres://trik_ingest:IN@db2:6432/two' /tmp/go.go-message-writer.env
           grep -qx 'DATABASE_URL=postgres://trik_dispatch:OUT@postgres:5432/trik' /tmp/go.go-dispatcher.env
@@ -120,6 +122,22 @@ jobs:
       # row, and an unreachable repo2 fails `check` and its drill
       - name: Backups with an off-server S3 repository
         run: infra/production/test-backups.sh s3
+
+      # Why the edge has a high address with the Go services: when the server starts, Docker starts all containers at once and gives each the lowest free
+      # address, so another one can sit on the edge's before it starts. .10 is only shown (it is a race); .250 must come back every time.
+      - name: The edge's address after Docker starts again
+        run: |
+          docker version --format 'Docker {{.Server.Version}}'
+          docker network create --subnet 172.31.78.0/24 boot > /dev/null
+          for n in 10 250; do docker run -d --name "edge$n" --restart unless-stopped --network boot --ip "172.31.78.$n" redis:8-alpine sleep 3600 > /dev/null; done
+          # the nine others that production has without the Go services
+          for n in $(seq 9); do docker run -d --name "other$n" --restart unless-stopped --network boot redis:8-alpine sleep 3600 > /dev/null; done
+          for round in 1 2 3; do
+            sudo systemctl reset-failed docker; sudo systemctl restart docker; sleep 10
+            for n in 10 250; do echo "start $round, .$n: $(docker inspect -f '{{.State.Status}} {{.State.Error}}' "edge$n")"; done
+            [ "$(docker inspect -f '{{.State.Status}}' edge250)" = running ]
+            docker start edge10 > /dev/null || true
+          done
 
   # Production's own files (Ansible, compose.yml, deploy.sh, go-services.sh, the edge) from a server without the Go services to one with them
   # and back, while Meta writes all the time: no call fails at a switch, every message is stored once and in order

@@ -146,6 +146,7 @@ step "Meta's deliveries go to the intake, back, and there again"
 go receive go; sleep 3
 go receive laravel; sleep 2
 go receive go; sleep 3
+if go make-room; then die "it shortened the way in"; fi
 calls "three switches" strict
 
 step "nothing goes back to Laravel while the writer is away"
@@ -153,6 +154,12 @@ step "nothing goes back to Laravel while the writer is away"
 sleep 2
 if go receive laravel; then die "it switched with deliveries still in Redpanda"; fi
 [[ -e "$live/switches/whatsapp-intake" && "$(cat "$live/switches/whatsapp-receiver")" == webhook-intake ]] || die "the intake doesn't take them any more"
+sleep 1
+# the SSH connection is lost while the edge holds the deliveries
+(cd "$live" && exec ./go-services.sh receive laravel) & lost=$!
+for _ in $(seq 100); do [[ "$(cat "$live/switches/whatsapp-receiver")" != 127.0.0.2 ]] || break; sleep 0.05; done
+kill -HUP "$lost"; if wait "$lost"; then die "it switched with deliveries still in Redpanda"; fi
+[[ "$(cat "$live/switches/whatsapp-receiver")" == webhook-intake ]] || die "a lost connection left the deliveries held"
 (cd "$live" && docker compose --profile go start message-writer > /dev/null 2>&1)
 calls "the writer away for a while" strict
 
@@ -167,6 +174,15 @@ echo "the edge said $code"
 (cd "$live" && docker compose --profile go start webhook-intake > /dev/null 2>&1)
 new_number; sql "update whatsapp_numbers set external_id = '$number' where workspace_id = '$ws'"; sleep 6
 python3 infra/production/test-go-services.py "$EDGE_PORT" "$work/calls" "$number" "$app_secret" & meta=$!
+
+step "Redpanda's data is lost: the runbook's way to an empty one"
+sleep 3
+go receive laravel --lost
+(cd "$live" && docker compose --profile go stop redpanda webhook-intake message-writer dispatcher && docker compose --profile go rm -f redpanda redpanda-setup) > /dev/null 2>&1
+docker volume rm "${COMPOSE_PROJECT_NAME}_redpanda_data" > /dev/null
+go start > /dev/null
+go receive go; sleep 3
+calls "with a new Redpanda" strict
 else
   go receive go
 fi
@@ -198,6 +214,7 @@ fi
 
 step "off again"
 go receive laravel
+go make-room
 echo '{"go_services": false}' > "$work/go.json"
 if ansible_app; then die "Ansible turned off what still runs"; fi
 grep -q 'the Go services run' "$work/ansible.log" || { tail -20 "$work/ansible.log"; die "it doesn't say why"; }
