@@ -87,6 +87,7 @@ func NewConsumer(engine *Engine, brokers, group, topic string, limit int64, m *M
 		// cooperative: only the partitions that move stop
 		kgo.Balancers(kgo.CooperativeStickyBalancer()),
 		kgo.FetchMaxBytes(16<<20), kgo.FetchMaxPartitionBytes(4<<20), kgo.FetchMaxWait(500*time.Millisecond),
+		kgo.ProducerBatchMaxBytes(8<<20), // the .dead topic takes whatever the topic took (services/topics.sh)
 		kgo.SessionTimeout(10*time.Second), kgo.HeartbeatInterval(2*time.Second),
 	)
 	c.client = client

@@ -295,9 +295,9 @@ describe('what the dispatcher may begin', function (): void {
             ->and(goBegin(as: ['broadcast' => (string) Str::uuid7()])['sends'])->toBe([])
             ->and(goAs('select count(*) as n from whatsapp_dispatch_number(?, ?)', [$other, $this->number->id])->n)->toBe(0);
 
-        foreach (['whatsapp_numbers', 'whatsapp_broadcast_sends', 'whatsapp_number_pace', 'workspaces', 'users'] as $table) {
-            expect(goAs("select has_table_privilege('trik_dispatch', ?, 'select, insert, update, delete') as may", [$table])->may)->toBeFalse();
-        }
+        $tables = goAs("select count(*) as n from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'S') and has_table_privilege('trik_dispatch', c.oid, 'select, insert, update, delete, truncate, references, trigger')", []);
+        expect($tables->n)->toBe(0);
+        // a new function for the dispatcher is added here on purpose, never by accident
         $open = goAs("select string_agg(p.proname, ',' order by p.proname) as names from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prosecdef and has_function_privilege('trik_dispatch', p.oid, 'execute')", []);
         expect($open->names)->toBe('whatsapp_dispatch_begin,whatsapp_dispatch_finish,whatsapp_dispatch_number,whatsapp_dispatch_pause,whatsapp_dispatch_release');
     });

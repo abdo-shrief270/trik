@@ -73,8 +73,8 @@ jobs:
           key="base64:$(printf 'k%.0s' $(seq 32) | base64 -w0)" # dispatchtest.Key
           APP_ENV=testing APP_KEY="$key" CACHE_STORE=file QUEUE_CONNECTION=null MAIL_MAILER=array CENTRIFUGO_API_URL= REDPANDA_PROXY_URL=http://127.0.0.1:18082 \
             nohup php -S 127.0.0.1:18090 ../../services/dispatcher/testdata/laravel.php > /tmp/laravel.log 2>&1 &
-          for _ in $(seq 60); do docker exec trik-redpanda rpk cluster health 2>/dev/null | grep -qE 'Healthy:.+true' && exit 0; sleep 1; done
-          echo "::error::Redpanda did not start"; docker logs trik-redpanda | tail -30; exit 1
+          for _ in $(seq 60); do docker exec trik-redpanda rpk cluster health 2>/dev/null | grep -qE 'Healthy:.+true' && break; sleep 1; done
+          docker exec -i trik-redpanda sh -s < ../../services/topics.sh # fails when Redpanda did not start
       - run: go test -race -count=1 ./dispatcher/... ./internal/dispatch/...
         working-directory: services
       - if: failure()

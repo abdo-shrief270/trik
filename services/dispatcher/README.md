@@ -44,7 +44,7 @@ template, no phone number and no credential.
 | `CALL_TIMEOUT` | `20s` | at most 20 s |
 | `OPS_ADDR` | `:9100` | `/healthz`, `/readyz`, `/metrics` (`trik_dispatcher_*`) |
 
-It needs 30 seconds to stop: the calls in hand end and their outcomes are stored. Run as many as you like, up to the topic's partitions. A
+`services/topics.sh` makes the topics. It needs 30 seconds to stop: the calls in hand end and their outcomes are stored. Run as many as you like, up to the topic's partitions. A
 number is on one partition, so one dispatcher has it; when it moves, the next one starts a second after the last moment the first one took.
 
 ## Tests
