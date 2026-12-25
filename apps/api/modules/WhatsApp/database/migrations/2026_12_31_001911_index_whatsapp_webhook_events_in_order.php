@@ -49,6 +49,9 @@ return new class extends Migration
         }
         $index = $partition.'_ordered_idx';
         $state = DB::selectOne('select i.indisvalid as valid from pg_index i where i.indexrelid = to_regclass(?)', ['public.'.$index]);
+        // a concurrent build waits for every transaction open in the database, and nobody waits for it: a report that runs for
+        // a minute must not fail the deploy
+        DB::statement("set lock_timeout = '5min'");
         if ($state !== null && ! (bool) $state->valid) {
             DB::statement("drop index concurrently if exists \"{$index}\""); // left by an interrupted build
             $state = null;
@@ -56,6 +59,7 @@ return new class extends Migration
         if ($state === null) {
             DB::statement("create index concurrently if not exists \"{$index}\" on \"{$partition}\" ".self::COLUMNS);
         }
+        DB::statement("set lock_timeout = '5s'");
         DB::statement('alter index '.self::INDEX." attach partition \"{$index}\"");
     }
 
