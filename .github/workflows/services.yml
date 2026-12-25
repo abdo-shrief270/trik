@@ -2,7 +2,14 @@ name: Services
 
 on:
   pull_request:
-    paths: ["services/**", "!services/status-worker/**", ".github/workflows/services.yml"]
+    paths:
+      - "services/**"
+      - "!services/status-worker/**"
+      - "packages/contracts/fixtures/**"
+      # what the receiving path has on Laravel's side
+      - "apps/api/modules/WhatsApp/**"
+      - ".github/actions/api-setup/**"
+      - ".github/workflows/services.yml"
   push:
     branches: [main]
     paths: ["services/**", "!services/status-worker/**"]
@@ -27,7 +34,24 @@ jobs:
         run: |
           test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
           go vet ./...
+          go vet -tags integration ./...
           go mod tidy -diff
       - run: go test -race ./...
       - name: The images build
         run: for s in webhook-intake message-writer dispatcher; do docker build -q --build-arg "SERVICE=$s" -t "trik-$s" .; done
+
+  # A real Redpanda, Laravel's migrations on two shards, and SIGKILL at the worst moments; then one customer's messages
+  # from Meta's request to the inbox, through the built services, whatsapp:wake and the drain.
+  receiving:
+    name: The receiving path, killed and restarted
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: services/go.mod
+          cache-dependency-path: services/go.sum
+      - uses: ./.github/actions/api-setup
+        with: { databases: shards }
+      - run: services/test/receiving.sh

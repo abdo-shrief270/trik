@@ -14,7 +14,7 @@ One file per scenario. Each runbook says: how you notice, how bad it is, what to
 - [`backups.md`](backups.md): backups on and off the server, restore (point in time, new server), drills
 - [`database-failover.md`](database-failover.md): Patroni, HAProxy and etcd; guarantees, failover drills, step 4 rollout
 - [`shard-add.md`](shard-add.md): adding a database shard (ADR 0015)
-- [`database-roles.md`](database-roles.md): the three PostgreSQL roles and where each is used
+- [`database-roles.md`](database-roles.md): the PostgreSQL roles, where each is used, and adding the Go services' one
 - [`app-key-rotation.md`](app-key-rotation.md): APP_KEY escrow, rotation, re-encryption, rollback, a suspected leak
 - [`secret-rotation.md`](secret-rotation.md): every other secret: where it lives, how to rotate it, who notices
 - [`edge-proxy.md`](edge-proxy.md): client IPs and trusted proxies behind Cloudflare

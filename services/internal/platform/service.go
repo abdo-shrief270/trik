@@ -64,3 +64,21 @@ func Serve(ctx context.Context, srv *http.Server, grace time.Duration) error {
 	}
 	return nil
 }
+
+// Run runs every part of a service until ctx ends or one part stops, then lets the others stop too. It gives the first error.
+func Run(ctx context.Context, parts ...func(context.Context) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	ended := make(chan error, len(parts))
+	for _, part := range parts {
+		go func() { ended <- part(ctx) }()
+	}
+	var first error
+	for range parts {
+		if err := <-ended; err != nil && first == nil {
+			first = err
+		}
+		cancel()
+	}
+	return first
+}

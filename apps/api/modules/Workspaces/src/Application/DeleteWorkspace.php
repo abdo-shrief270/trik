@@ -25,6 +25,12 @@ final class DeleteWorkspace
     /** @return bool false when it was already gone */
     public function handle(string $workspaceId): bool
     {
+        // Its numbers stop receiving first, in a statement of its own: the delete below locks the workspace's row for as
+        // long as the cascade takes, and a delivery for it would wait there, and with it the batch of other workspaces'
+        // messages it is stored with (ADR 0017).
+        foreach ($this->shards->shardOwners() as $shard) {
+            DB::connection($shard)->table('whatsapp_numbers')->where('workspace_id', $workspaceId)->where('status', 'active')->update(['status' => 'disconnected', 'updated_at' => now()]);
+        }
         $row = DB::connection($this->shards->catalogOwner())->table('workspaces')->where('id', $workspaceId)->first(['organization_id', 'name']);
         $deleted = DB::connection($this->shards->catalogOwner())->table('workspaces')->where('id', $workspaceId)->delete() === 1;
         if ($deleted && $row !== null) {
