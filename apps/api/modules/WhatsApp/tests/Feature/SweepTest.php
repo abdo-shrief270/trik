@@ -7,7 +7,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\ConnectNumber;
+use Modules\WhatsApp\Application\Jobs\ApplyEarlyStatuses;
 use Modules\WhatsApp\Application\Jobs\ProcessWebhookEvents;
+use Modules\WhatsApp\Application\WebhookBatchProcessor;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Models\WebhookEvent;
 use Modules\WhatsApp\Tests\Fixtures\CloudApi;
@@ -42,6 +44,44 @@ it('wakes the drain job for deliveries that were stored but never queued', funct
     $this->artisan('whatsapp:sweep')->assertSuccessful();
 
     Queue::assertPushed(ProcessWebhookEvents::class, fn (ProcessWebhookEvents $job) => $job->workspaceId === $this->ids['ws']);
+});
+
+it('has statuses that came before their message applied, and forgets them after a day', function (): void {
+    Queue::fake();
+    $row = fn (string $wamid, int $hours): array => ['id' => (string) Str::uuid7(), 'workspace_id' => $this->ids['ws'], 'number_id' => $this->ids['number'], 'provider_message_id' => $wamid,
+        'statuses' => json_encode(['sent' => now()->toIso8601String()]), 'created_at' => now()->subHours($hours)];
+    DB::connection('owner')->table('whatsapp_early_statuses')->insert([$row('wamid.A', 0), $row('wamid.B', 1), $row('wamid.C', 25)]);
+
+    $this->artisan('whatsapp:sweep')->assertSuccessful();
+
+    Queue::assertPushed(ApplyEarlyStatuses::class, 1);
+    Queue::assertPushed(ApplyEarlyStatuses::class, fn (ApplyEarlyStatuses $job): bool => $job->workspaceId === $this->ids['ws'] && $job->all);
+    expect(DB::connection('owner')->table('whatsapp_early_statuses')->where('workspace_id', $this->ids['ws'])->orderBy('provider_message_id')->pluck('provider_message_id')->all())->toBe(['wamid.A', 'wamid.B']);
+});
+
+it('never takes a kept status that another worker is applying', function (): void {
+    $o = DB::connection('owner');
+    foreach (['wamid.A', 'wamid.B'] as $wamid) {
+        $o->table('whatsapp_messages')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => $this->ids['ws'], 'number_id' => $this->ids['number'], 'direction' => 'out', 'contact_phone' => '201012345678',
+            'type' => 'text', 'body' => '{}', 'status' => 'sent', 'provider_message_id' => $wamid, 'created_at' => now()]);
+        $o->table('whatsapp_early_statuses')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => $this->ids['ws'], 'number_id' => $this->ids['number'], 'provider_message_id' => $wamid,
+            'statuses' => json_encode(['delivered' => now()->toIso8601String()])]);
+    }
+    $o->beginTransaction();
+    $o->select("select 1 from whatsapp_early_statuses where provider_message_id = 'wamid.A' and workspace_id = ? for update", [$this->ids['ws']]);
+    try {
+        $batch = app(TenantContext::class)->run($this->ids['ws'], fn (): array => DB::transaction(function (): array {
+            $batch = app(WebhookBatchProcessor::class)->processEarly($this->ids['ws'], 10);
+            DB::rollBack(); // the fixtures are removed through the other connection: hold no row of theirs
+            DB::beginTransaction();
+
+            return $batch;
+        }));
+    } finally {
+        $o->rollBack();
+    }
+
+    expect($batch['taken'])->toBe(1)->and(array_map(fn (object $e): string => $e->providerMessageId, $batch['events']))->toBe(['wamid.B']);
 });
 
 it('marks messages that were never sent as failed instead of sending them late', function (): void {
