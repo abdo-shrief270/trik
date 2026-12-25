@@ -159,7 +159,7 @@ func (w *Writer) handle(ctx context.Context, records []*kgo.Record) error {
 		}
 		items = append(items, &item{r, d})
 	}
-	refused, err := w.pass(ctx, items)
+	refused, err := w.pass(ctx, items, false)
 	if err != nil {
 		return err
 	}
@@ -170,7 +170,7 @@ func (w *Writer) handle(ctx context.Context, records []*kgo.Record) error {
 	for _, it := range refused {
 		delete(w.routes.of, it.Key)
 	}
-	refused, err = w.pass(ctx, refused)
+	refused, err = w.pass(ctx, refused, true)
 	for range refused {
 		w.count("refused", 1)
 	}
@@ -178,8 +178,9 @@ func (w *Writer) handle(ctx context.Context, records []*kgo.Record) error {
 }
 
 // pass routes and stores the items and gives back those whose number refused them. Once a key is refused, its later
-// records are given back too: stored now, they would overtake the one that was refused.
-func (w *Writer) pass(ctx context.Context, items []*item) ([]*item, error) {
+// records are given back too: stored now, they would overtake the one that was refused. The last pass asks the database
+// about each: nobody asks again for a record that is only held back, and it was acknowledged.
+func (w *Writer) pass(ctx context.Context, items []*item, last bool) ([]*item, error) {
 	found, err := w.find(ctx, items)
 	if err != nil {
 		return nil, err
@@ -207,30 +208,31 @@ func (w *Writer) pass(ctx context.Context, items []*item) ([]*item, error) {
 			refused = append(refused, it)
 		}
 	}
+	holdBack := func(r Row) bool {
+		if last || !refusedKeys[r.item.Key] {
+			return false
+		}
+		refuse(r.item)
+		return true
+	}
 	for i, rows := range perShard {
 		for len(rows) > 0 {
 			n, size := 0, 0
-			chunk := make([]Row, 0, min(len(rows), w.cfg.Batch))
-			for ; n < len(rows) && len(chunk) < w.cfg.Batch && (size == 0 || size+len(rows[n].Value) <= w.cfg.Bytes); n++ {
-				if refusedKeys[rows[n].item.Key] {
-					refuse(rows[n].item)
-					continue
-				}
+			for ; n < min(len(rows), w.cfg.Batch) && (size == 0 || size+len(rows[n].Value) <= w.cfg.Bytes); n++ {
 				size += len(rows[n].Value)
-				chunk = append(chunk, rows[n])
 			}
-			rows = rows[n:]
-			if err := w.store(ctx, w.shards[i], chunk, refuse); err != nil {
+			if err := w.store(ctx, w.shards[i], rows[:n], holdBack, refuse); err != nil {
 				return nil, err
 			}
+			rows = rows[n:]
 		}
 	}
 	return refused, nil
 }
 
 // store keeps the rows in their order. A row the database can't take is found by halving, and put away.
-func (w *Writer) store(ctx context.Context, shard Shard, rows []Row, refuse func(*item)) error {
-	if len(rows) == 0 {
+func (w *Writer) store(ctx context.Context, shard Shard, rows []Row, holdBack func(Row) bool, refuse func(*item)) error {
+	if rows = slices.DeleteFunc(rows, holdBack); len(rows) == 0 {
 		return nil
 	}
 	started := time.Now()
@@ -251,10 +253,10 @@ func (w *Writer) store(ctx context.Context, shard Shard, rows []Row, refuse func
 			return w.bury(ctx, rows[0].item.record, reason(badRecord))
 		}
 		half := len(rows) / 2
-		if err := w.store(ctx, shard, rows[:half], refuse); err != nil {
+		if err := w.store(ctx, shard, rows[:half], holdBack, refuse); err != nil {
 			return err
 		}
-		return w.store(ctx, shard, rows[half:], refuse)
+		return w.store(ctx, shard, rows[half:], holdBack, refuse)
 	}
 	storeSeconds.WithLabelValues(w.lane.Name).Observe(time.Since(started).Seconds())
 	stored, repeated := 0, 0

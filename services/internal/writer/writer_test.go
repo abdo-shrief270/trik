@@ -21,6 +21,7 @@ type fakeShard struct {
 	numbers  map[string]Route
 	accounts map[string][]Route
 	inactive map[uuid.UUID]bool
+	refuse   func(Row) bool
 	fail     func(rows []Row) error
 	rows     []Row
 	lookups  int
@@ -58,7 +59,7 @@ func (f *fakeShard) Store(_ context.Context, rows []Row, _ bool) ([]string, erro
 	outcomes := make([]string, len(rows))
 	for i, r := range rows {
 		outcomes[i] = Stored
-		if f.inactive[r.Route.Number] {
+		if f.inactive[r.Route.Number] || f.refuse != nil && f.refuse(r) {
 			outcomes[i] = Refused
 			continue
 		}
@@ -230,6 +231,33 @@ func TestARefusedRecordIsNotOvertaken(t *testing.T) {
 	}
 	if got := shard.values(); got != "x a b" {
 		t.Fatalf("stored %q", got)
+	}
+}
+
+// A record that came before the number was here is refused for good; the ones after it are the number's own and were
+// acknowledged, also when they are in a later statement or a later half of one with a bad record in it.
+func TestARecordRefusedForGoodTakesNoneOfTheLaterOnesWithIt(t *testing.T) {
+	for name, batch := range map[string]int{"a statement each": 1, "one statement": 100} {
+		t.Run(name, func(t *testing.T) {
+			shard := &fakeShard{numbers: map[string]Route{"1": route()}, refuse: func(r Row) bool { return string(r.Value) == "too early" }}
+			shard.fail = func(rows []Row) error {
+				for _, r := range rows {
+					if string(r.Value) == "bad" {
+						return &pgconn.PgError{Code: "22P05"}
+					}
+				}
+				return nil
+			}
+			w, dead := newWriter(shard)
+			w.cfg.Batch = batch
+			var m made
+			if err := w.handle(t.Context(), []*kgo.Record{m.record("1", "too early"), m.record("1", "a"), m.record("1", "bad"), m.record("1", "b"), m.record("1", "c")}); err != nil {
+				t.Fatal(err)
+			}
+			if got := shard.values(); got != "a b c" || len(*dead) != 1 {
+				t.Fatalf("stored %q, %d dead", got, len(*dead))
+			}
+		})
 	}
 }
 
