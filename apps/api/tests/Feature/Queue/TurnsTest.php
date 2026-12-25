@@ -24,6 +24,9 @@ class LineJob implements InOrder, ShouldQueue
     use Queueable;
     use WaitsItsTurn;
 
+    /** Before every line's name: what a test that failed left in Redis must not hold up the next run. */
+    public static string $shop = '';
+
     /** @var list<string> */
     public static array $ran = [];
 
@@ -39,7 +42,7 @@ class LineJob implements InOrder, ShouldQueue
 
     public function turn(): ?Turn
     {
-        return $this->nested ? app(Turns::class)->behindCurrent() : ($this->line === null ? null : new Turn($this->line, $this->name, 60));
+        return $this->nested ? app(Turns::class)->behindCurrent() : ($this->line === null ? null : new Turn(self::$shop.$this->line, $this->name, 60));
     }
 
     public function handle(): void
@@ -52,7 +55,7 @@ class LineJob implements InOrder, ShouldQueue
 final class SecretLineJob extends LineJob implements ShouldBeEncrypted {}
 
 beforeEach(function (): void {
-    useRedisQueue();
+    LineJob::$shop = useRedisQueue().':';
     LineJob::$ran = [];
     LineJob::$does = [];
 });
@@ -152,7 +155,7 @@ it('puts what a job queues for its own line right behind it, before the next mes
 
 it('keeps a batch\'s jobs back until all of them are queued, then runs them in order', function (): void {
     $turns = app(Turns::class);
-    $place = new Turn('mona', '1');
+    $place = new Turn(LineJob::$shop.'mona', '1');
     expect($turns->reserve($place))->toBeTrue();
     LineJob::dispatch('2');
     queueWork(); // another worker is faster than the batch
@@ -192,8 +195,8 @@ it('leaves nothing behind in Redis once a line is empty', function (): void {
     queueWork();
     $redis = Queue::connection('redis')->getConnection();
     expect(LineJob::$ran)->toBe(['1', '2', '3', '4', '5'])
-        ->and((int) $redis->exists('turns:cleanup'))->toBe(0)
-        ->and((int) $redis->exists('turns:cleanup:state'))->toBe(0);
+        ->and((int) $redis->exists('turns:'.LineJob::$shop.'cleanup'))->toBe(0)
+        ->and((int) $redis->exists('turns:'.LineJob::$shop.'cleanup:state'))->toBe(0);
     $this->travel(61)->seconds();
     queueWork(); // the watch finds nobody waiting and ends
     expect(Queue::connection('redis')->size())->toBe(0);
