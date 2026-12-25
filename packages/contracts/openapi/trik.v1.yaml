@@ -43443,6 +43443,7 @@ components:
           format: date-time
         queues:
           type: array
+          description: 'The workers'' queues; where the Go services run also what waits in Redpanda (redpanda:messages, redpanda:statuses, redpanda:campaigns), as platform:watch last read it: oldest_pending_at is since when it hasn''t caught up, failed the records put aside in the last 24 hours'
           items:
             type: object
             properties:
@@ -45860,7 +45861,7 @@ components:
       properties:
         key:
           type: string
-          description: platform_alerts key, e.g. queue.lag.default, webhooks.backlog, scheduler.overdue, backups.stale, redis.memory.queue
+          description: platform_alerts key, e.g. queue.lag.default, webhooks.backlog, scheduler.overdue, backups.stale, redis.memory.queue, go.waiting.messages
         family:
           type: string
           enum:
@@ -45869,11 +45870,12 @@ components:
           - scheduler_overdue
           - backups_stale
           - redis_memory
+          - go
         subject:
           type:
           - string
           - 'null'
-          description: The queue's name (queue_lag) or the Redis role, queue or cache (redis_memory); null for the others
+          description: 'The queue''s name (queue_lag), the Redis role, queue or cache (redis_memory), or what about the Go services (go): down, waiting.messages, waiting.statuses, waiting.campaigns, dead, refused, retries, disk; null for the others'
         state:
           type: string
           enum:
@@ -45948,13 +45950,13 @@ components:
       - reading
     AdminOpsAlertReading:
       type: object
-      description: 'queue_lag: queue, pending, oldest_seconds. webhooks_backlog: pending, capped, oldest_seconds, by_source, shards. scheduler_overdue: overdue_seconds, tasks, unseen. backups_stale: checked_at, check_age_seconds, ok, problems, last_backup_at, last_backup_age_seconds, last_full_at, last_full_age_seconds, reasons. redis_memory: role, used_bytes, max_bytes, ratio, policy. Ages are as of checked_at.'
+      description: 'queue_lag: queue, pending, oldest_seconds. webhooks_backlog: pending, capped, oldest_seconds, by_source, shards. scheduler_overdue: overdue_seconds, tasks, unseen. backups_stale: checked_at, check_age_seconds, ok, problems, last_backup_at, last_backup_age_seconds, last_full_at, last_full_age_seconds, reasons. redis_memory: role, used_bytes, max_bytes, ratio, policy. go: pending and behind_seconds (waiting.*), services and behind_seconds (down, retries), count and topics (dead), count (refused), free_bytes, min_bytes and refusing (disk). Ages are as of checked_at.'
       properties:
         queue:
           type: string
         pending:
           type: integer
-          description: Jobs waiting on the queue (queue_lag); deliveries waiting, parked ones aside, counted up to 5,000 per source and shard (webhooks_backlog)
+          description: Jobs waiting on the queue (queue_lag); deliveries waiting, parked ones aside, counted up to 5,000 per source and shard (webhooks_backlog); records waiting in Redpanda (go)
         oldest_seconds:
           type:
           - integer
@@ -46071,6 +46073,30 @@ components:
           - string
           - 'null'
           description: maxmemory-policy
+        behind_seconds:
+          type: integer
+          description: For how long it has been so, run after run (go)
+        count:
+          type: integer
+          description: Records put aside in the last 24 hours (go.dead), or deliveries refused since the last run (go.refused)
+        services:
+          type: array
+          items:
+            type: string
+          description: The services that don't answer (go.down) or keep trying (go.retries)
+        topics:
+          type: array
+          items:
+            type: string
+          description: Redpanda topics with records put aside (go.dead)
+        free_bytes:
+          type: integer
+        min_bytes:
+          type: integer
+          description: Redpanda takes no more records with less than this free (go.disk)
+        refusing:
+          type: boolean
+          description: Redpanda takes no more records now (go.disk)
     ConsentPurpose:
       type: string
       enum:

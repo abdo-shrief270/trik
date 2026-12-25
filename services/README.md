@@ -12,7 +12,10 @@ where latency and throughput matter most:
 They communicate only through Redpanda topics ([`topics.sh`](topics.sh) makes them); [ADR 0017](../docs/architecture/adr/0017-go-services-first-step.md) describes the records and the rules.
 
 One Go module: a `main` package per service, everything else in `internal/` (`internal/platform` is shared). Settings come from the environment;
-a service names every wrong one and doesn't start. `/healthz`, `/readyz` and `/metrics` are on `OPS_ADDR` (`:9100`), never public.
+a service names every wrong one and doesn't start. `/healthz`, `/readyz` and `/metrics` are on `OPS_ADDR` (`:9100`), never public; `/service healthcheck` asks
+`/readyz`, for the container's health check. `REDPANDA_USERNAME` and `REDPANDA_PASSWORD` (SCRAM-SHA-512) where Redpanda has users, as in production.
+
+In production: [`docs/runbooks/go-services.md`](../docs/runbooks/go-services.md).
 
 ```bash
 cd services && go test -race ./...

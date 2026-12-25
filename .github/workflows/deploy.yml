@@ -5,7 +5,7 @@ name: Deploy
 # DEPLOY_ENABLED=true (Settings → Variables).
 #
 #   Publish a release (Releases → Draft a new release → tag v1.2.0 on main → Publish)
-#     → builds the API and edge images tagged v1.2.0 and puts them live. Publishing is the approval.
+#     → builds the API, edge and Go services' images tagged v1.2.0 and puts them live. Publishing is the approval.
 #   A pre-release (v1.3.0-rc1, "Set as a pre-release") builds the images but never goes live.
 #   Choose what runs in production: Actions → Deploy → Run workflow → a release (an earlier one rolls back).
 on:
@@ -58,6 +58,34 @@ jobs:
           tags: ${{ env.REGISTRY }}/trik-api:${{ steps.meta.outputs.tag }}
           cache-from: type=gha,scope=api
           cache-to: type=gha,mode=max,scope=api
+      # The Go services (ADR 0017), built with every release like the two above; a server uses them only with go_services: true
+      - name: webhook-intake image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: services
+          push: true
+          build-args: SERVICE=webhook-intake
+          tags: ${{ env.REGISTRY }}/trik-webhook-intake:${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=go
+          cache-to: type=gha,mode=max,scope=go
+      - name: message-writer image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: services
+          push: true
+          build-args: SERVICE=message-writer
+          tags: ${{ env.REGISTRY }}/trik-message-writer:${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=go
+          cache-to: type=gha,mode=max,scope=go
+      - name: dispatcher image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: services
+          push: true
+          build-args: SERVICE=dispatcher
+          tags: ${{ env.REGISTRY }}/trik-dispatcher:${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=go
+          cache-to: type=gha,mode=max,scope=go
       - name: Edge image (Caddy + landing site + web app)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:

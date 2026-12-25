@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -18,6 +19,30 @@ type Check func(context.Context) error
 
 func Logger(service string) *slog.Logger {
 	return slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", service)
+}
+
+// Probe answers `<service> healthcheck`, the container's health check: the image has no shell and no curl. It asks this
+// container's own /readyz and ends the process; without that argument it does nothing.
+func Probe() {
+	if len(os.Args) < 2 || os.Args[1] != "healthcheck" {
+		return
+	}
+	if !ready((&Env{}).Str("OPS_ADDR", ":9100")) {
+		os.Exit(1)
+	}
+	os.Exit(0)
+}
+
+func ready(addr string) bool {
+	if strings.HasPrefix(addr, ":") {
+		addr = "127.0.0.1" + addr
+	}
+	res, err := (&http.Client{Timeout: 4 * time.Second}).Get("http://" + addr + "/readyz")
+	if err != nil {
+		return false
+	}
+	res.Body.Close()
+	return res.StatusCode == http.StatusOK
 }
 
 // Signals gives a context that ends at SIGINT or SIGTERM.

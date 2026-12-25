@@ -6,7 +6,6 @@
 #   BIN=dir     take webhook-intake, message-writer and writer.test from there instead of building them
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-root=$PWD
 work=$(mktemp -d)
 bin=${BIN:-$work}
 redpanda=${REDPANDA_CONTAINER:-trik-receiving-redpanda}
@@ -36,7 +35,7 @@ docker run -d --name "$redpanda" --memory 1g -p "127.0.0.1:$port:19092" "$image"
 [ -n "$(sql "$DB_DATABASE" "select 1 from pg_database where datname = '$DB_SHARD_2_DATABASE'")" ] || sql "$DB_DATABASE" "create database $DB_SHARD_2_DATABASE"
 (cd apps/api && php artisan trik:migrate --force) > "$work/migrate.log"
 [ "${INGEST_CAN_LOG_IN:-}" = yes ] || sql "$DB_DATABASE" "alter role trik_ingest login password '$ingest_password'"
-for _ in $(seq 60); do docker exec "$redpanda" rpk cluster health 2> /dev/null | grep -Eq 'Healthy:.+true' && break; sleep 0.5; done
+for _ in $(seq 60); do [[ "$(docker exec "$redpanda" rpk cluster health 2> /dev/null)" =~ Healthy:\ +true ]] && break; sleep 0.5; done
 docker exec -i "$redpanda" sh -s < services/topics.sh > "$work/topics.log"
 [ -z "${building:-}" ] || wait "$building"
 

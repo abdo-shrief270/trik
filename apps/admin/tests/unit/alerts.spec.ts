@@ -17,6 +17,18 @@ const backups = alert({ key: 'backups.stale', family: 'backups_stale', state: 'a
 const redis = alert({ key: 'redis.memory.queue', family: 'redis_memory', subject: 'queue', state: 'warn', reading: { role: 'queue', used_bytes: 1_660_000_000, max_bytes: 2_000_000_000, ratio: 0.83, policy: 'noeviction' } })
 const cacheUnknown = alert({ key: 'redis.memory.cache', family: 'redis_memory', subject: 'cache', state: 'unknown', readable: false, reason: 'maxmemory is not set' })
 
+// the Go services (ADR 0017): one family, a subject per question
+const go = [
+  alert({ key: 'go.down', family: 'go', subject: 'down', state: 'alert', reading: { services: ['message-writer'], behind_seconds: 240 } }),
+  alert({ key: 'go.waiting.messages', family: 'go', subject: 'waiting.messages', state: 'alert', reading: { pending: 1, behind_seconds: 0 } }),
+  alert({ key: 'go.waiting.statuses', family: 'go', subject: 'waiting.statuses', state: 'warn', reading: { pending: 4200, behind_seconds: 180 } }),
+  alert({ key: 'go.waiting.campaigns', family: 'go', subject: 'waiting.campaigns', state: 'unknown', readable: false, reason: 'no reading' }),
+  alert({ key: 'go.dead', family: 'go', subject: 'dead', state: 'alert', reading: { count: 2, topics: ['trik.whatsapp.deliveries'] } }),
+  alert({ key: 'go.refused', family: 'go', subject: 'refused', state: 'warn', reading: { count: 3 } }),
+  alert({ key: 'go.retries', family: 'go', subject: 'retries', state: 'warn', reading: { services: ['dispatcher'], behind_seconds: 200 } }),
+  alert({ key: 'go.disk', family: 'go', subject: 'disk', state: 'alert', reading: { free_bytes: 18_000_000_000, min_bytes: 21_474_836_480, refusing: true } }),
+]
+
 const text = (messages: unknown, key: string): string => key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], messages) as string
 
 describe('humanDuration', () => {
@@ -70,6 +82,24 @@ describe('alertFacts', () => {
     expect(facts[0]!.params.n).toBe('5,000')
     expect(facts[2]!.params).toEqual({ n: '5,000', age: '2 minutes' })
     expect(keys({ ...webhooks, reading: { pending: 40, capped: false, oldest_seconds: 10, by_source: [] } })).toEqual(['deliveries', 'oldestDelivery'])
+  })
+
+  it('Go services: every line has a title, its facts and the runbook, in both languages', () => {
+    const { lines } = opsAlertLines(go, 'en')
+    expect(lines).toHaveLength(8)
+    for (const line of lines) {
+      for (const messages of [en, ar]) {
+        expect(text(messages, `health.alerts.title.${line.title}`), line.title).toBeTypeOf('string')
+        for (const f of line.facts) expect(text(messages, `health.alerts.fact.${f.key}`), f.key).toBeTypeOf('string')
+      }
+      expect(line.runbook).toContain('go-services.md')
+    }
+    expect(alertFacts(go[0]!, 'en')).toEqual([{ key: 'services', params: {}, items: ['message-writer'] }, { key: 'forLong', params: { age: '4 minutes' } }])
+    expect(keys(go[1]!)).toEqual(['records'])
+    expect(keys(go[4]!)).toEqual(['putAside', 'topics'])
+    expect(keys(go[5]!)).toEqual(['refused'])
+    expect(keys(go[7]!)).toEqual(['diskRefusing'])
+    expect(keys({ ...go[7]!, reading: { free_bytes: 30_000_000_000, min_bytes: 21_474_836_480, refusing: false } })).toEqual(['diskFree'])
   })
 
   it('scheduler: each late task by name with its delay, then the ones that never ran', () => {
@@ -198,7 +228,12 @@ describe('opsAnnouncement', () => {
 describe('runbook links', () => {
   // GitHub's heading anchors: lower case, punctuation dropped, spaces to hyphens
   const slug = (heading: string) => heading.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s/g, '-')
-  const headings = readFileSync(join(__dirname, '../../../../docs/runbooks/ops-alerts.md'), 'utf8').split('\n').filter((l) => /^#{2,3} /.test(l)).map((l) => slug(l.replace(/^#+ /, '')))
+  const sections = (file: string) => readFileSync(join(__dirname, '../../../../docs/runbooks', file), 'utf8').split('\n').filter((l) => /^#{2,3} /.test(l)).map((l) => slug(l.replace(/^#+ /, '')))
+  const headings = sections('ops-alerts.md')
+
+  it('of the Go services point at their own runbook', () => {
+    for (const a of go) expect(sections('go-services.md'), a.key).toContain(runbookAnchor(a))
+  })
 
   it('point at a section that exists in docs/runbooks/ops-alerts.md', () => {
     const cases = [queue, webhooks, scheduler, backups, redis, { ...cacheUnknown, state: 'warn' as const }, cacheUnknown]

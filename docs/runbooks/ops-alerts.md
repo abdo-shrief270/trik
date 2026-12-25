@@ -28,6 +28,7 @@ an hour.
 | `backups.stale` | `backups.json` (`backup.sh check`) | check 15 min old, or no backup in 26 h | see below | none of them holds | daily |
 | `redis.memory.queue` | used / maxmemory of the queue instance | 60 % | 80 % | under 70 % | hourly |
 | `redis.memory.cache` | used / maxmemory of the cache instance | 95 % | never | | |
+| `go.*` | Redpanda and the Go services, only where they run | | | | |
 | `secrets.tombstone_key` | production only: `TOMBSTONE_KEY` missing or under 32 bytes, or a `TOMBSTONE_PREVIOUS_KEYS` entry under 32 bytes, or the legacy APP_KEY fallback (`TOMBSTONE_LEGACY_APP_KEY`) on (configuration, no read) | never | at once | as soon as fixed (no hold) | hourly |
 
 Backups alert when any of these holds: the check is over 30 minutes old (`check_stale`), the check found a problem
@@ -37,6 +38,10 @@ full backup in 8 days (`no_recent_full`; the Sunday full was missed).
 The critical tasks (`trik.alerts.scheduler.critical_tasks`): `whatsapp:sweep`, `commerce:sweep`, `confirmation:tick`,
 `platform:run-deletions`, `whatsapp:maintain`, `platform:maintain`, `queue:prune-failed`. `platform:watch` is never one:
 when the scheduler stops, the watch stops too, and healthchecks.io's silence is the alert.
+
+`go.down`, `go.waiting.<messages, statuses, campaigns>`, `go.dead`, `go.refused`, `go.retries` and `go.disk`: what each means and what to do is in
+[go-services.md](go-services.md#when-something-alerts). Lines (`alerts.go` in `config/trik.php`): a service silent for 3 minutes; records that haven't caught up for 5 minutes (campaigns 10);
+any record put aside (a day long); 20 deliveries refused in a minute; 5 minutes of retries; under 30 GB free (Redpanda refuses under 20).
 
 ## What staff see
 

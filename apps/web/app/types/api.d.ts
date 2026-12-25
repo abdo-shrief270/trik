@@ -14127,6 +14127,7 @@ export interface components {
         AdminHealth: {
             /** Format: date-time */
             at: string;
+            /** @description The workers' queues; where the Go services run also what waits in Redpanda (redpanda:messages, redpanda:statuses, redpanda:campaigns), as platform:watch last read it: oldest_pending_at is since when it hasn't caught up, failed the records put aside in the last 24 hours */
             queues: {
                 name: string;
                 pending: number | null;
@@ -15033,11 +15034,11 @@ export interface components {
         };
         /** @description One operational signal as platform:watch last stored it (counts, ages and names only). warn shows in HQ only; alert emails owner staff and fails the alert URL. */
         AdminOpsAlert: {
-            /** @description platform_alerts key, e.g. queue.lag.default, webhooks.backlog, scheduler.overdue, backups.stale, redis.memory.queue */
+            /** @description platform_alerts key, e.g. queue.lag.default, webhooks.backlog, scheduler.overdue, backups.stale, redis.memory.queue, go.waiting.messages */
             key: string;
             /** @enum {string} */
-            family: "queue_lag" | "webhooks_backlog" | "scheduler_overdue" | "backups_stale" | "redis_memory";
-            /** @description The queue's name (queue_lag) or the Redis role, queue or cache (redis_memory); null for the others */
+            family: "queue_lag" | "webhooks_backlog" | "scheduler_overdue" | "backups_stale" | "redis_memory" | "go";
+            /** @description The queue's name (queue_lag), the Redis role, queue or cache (redis_memory), or what about the Go services (go): down, waiting.messages, waiting.statuses, waiting.campaigns, dead, refused, retries, disk; null for the others */
             subject: string | null;
             /**
              * @description unknown: the last run couldn't read the source (see reason); nothing was decided or sent. An open alert stays alert while unreadable (readable false)
@@ -15080,10 +15081,10 @@ export interface components {
              */
             cause?: "over_alert_line" | "over_warn_line" | "held" | "unreadable" | null;
         };
-        /** @description queue_lag: queue, pending, oldest_seconds. webhooks_backlog: pending, capped, oldest_seconds, by_source, shards. scheduler_overdue: overdue_seconds, tasks, unseen. backups_stale: checked_at, check_age_seconds, ok, problems, last_backup_at, last_backup_age_seconds, last_full_at, last_full_age_seconds, reasons. redis_memory: role, used_bytes, max_bytes, ratio, policy. Ages are as of checked_at. */
+        /** @description queue_lag: queue, pending, oldest_seconds. webhooks_backlog: pending, capped, oldest_seconds, by_source, shards. scheduler_overdue: overdue_seconds, tasks, unseen. backups_stale: checked_at, check_age_seconds, ok, problems, last_backup_at, last_backup_age_seconds, last_full_at, last_full_age_seconds, reasons. redis_memory: role, used_bytes, max_bytes, ratio, policy. go: pending and behind_seconds (waiting.*), services and behind_seconds (down, retries), count and topics (dead), count (refused), free_bytes, min_bytes and refusing (disk). Ages are as of checked_at. */
         AdminOpsAlertReading: {
             queue?: string;
-            /** @description Jobs waiting on the queue (queue_lag); deliveries waiting, parked ones aside, counted up to 5,000 per source and shard (webhooks_backlog) */
+            /** @description Jobs waiting on the queue (queue_lag); deliveries waiting, parked ones aside, counted up to 5,000 per source and shard (webhooks_backlog); records waiting in Redpanda (go) */
             pending?: number;
             /** @description How long the oldest job or delivery has waited; null when none waits */
             oldest_seconds?: number | null;
@@ -15136,6 +15137,19 @@ export interface components {
             ratio?: number;
             /** @description maxmemory-policy */
             policy?: string | null;
+            /** @description For how long it has been so, run after run (go) */
+            behind_seconds?: number;
+            /** @description Records put aside in the last 24 hours (go.dead), or deliveries refused since the last run (go.refused) */
+            count?: number;
+            /** @description The services that don't answer (go.down) or keep trying (go.retries) */
+            services?: string[];
+            /** @description Redpanda topics with records put aside (go.dead) */
+            topics?: string[];
+            free_bytes?: number;
+            /** @description Redpanda takes no more records with less than this free (go.disk) */
+            min_bytes?: number;
+            /** @description Redpanda takes no more records now (go.disk) */
+            refusing?: boolean;
         };
         /**
          * @description Meta's template categories: marketing needs an opt-in; utility goes to existing customers except those who opted out.

@@ -242,6 +242,30 @@ www.{$LANDING_DOMAIN} {
 		respond 404
 	}
 
+	# Meta's deliveries at Trik's own address go to webhook-intake (ADR 0017) while the file `whatsapp-intake` is there, and
+	# to Laravel like everything else when it isn't (the default). Only the POST: Meta's GET handshake stays with Laravel.
+	# infra/production/go.sh makes and removes it, and writes who takes the deliveries into `whatsapp-receiver`: webhook-intake, api, or an
+	# address where nobody listens, to hold them for a moment. Both are read again for each request, the address for each
+	# try too, so a switch restarts nothing, drops nothing, and no other site notices it.
+	# While nobody answers, a delivery waits here for 5 seconds; then Meta gets a 502 and sends it again. Never to Laravel
+	# instead: what the intake accepted may still wait in Redpanda, and a newer message would be stored before it.
+	@meta_deliveries {
+		method POST
+		path /webhooks/whatsapp/meta_cloud
+		file {
+			root /etc/caddy/switches
+			try_files /whatsapp-intake
+		}
+	}
+	handle @meta_deliveries {
+		reverse_proxy {file./etc/caddy/switches/whatsapp-receiver}:8080 {
+			header_up X-Forwarded-For {client_ip}
+			header_up X-Forwarded-Proto https
+			lb_try_duration 5s
+			lb_try_interval 100ms
+		}
+	}
+
 	handle {
 		reverse_proxy api:8080 {
 			# The real visitor, from Cloudflare's header (trusted above). Replaces anything the client sent,

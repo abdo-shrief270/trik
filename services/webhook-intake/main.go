@@ -15,6 +15,7 @@ import (
 )
 
 func main() {
+	platform.Probe()
 	log := platform.Logger("webhook-intake")
 	if err := run(log); err != nil {
 		log.Error("stopped", "err", err)
@@ -27,7 +28,7 @@ func run(log *slog.Logger) error {
 	env := &platform.Env{}
 	addr := env.Str("HTTP_ADDR", ":8080")
 	ops := env.Str("OPS_ADDR", ":9100")
-	brokers := env.Required("REDPANDA_BROKERS")
+	brokers := env.Brokers()
 	secret := env.Required("META_APP_SECRET")
 	proxies, ok := intake.ParseProxies(env.Str("TRUSTED_PROXIES", "127.0.0.1,::1"))
 	memory := env.Int("INTAKE_MEMORY_MB", 64, 16, 4096)

@@ -10,6 +10,7 @@ use App\Support\Mail\ToPerson;
 use App\Support\Mail\TrikMail;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Modules\Platform\Application\Alerts\GoServicesSource;
 use Modules\Platform\Application\Alerts\QueueLagSource;
 use Modules\Platform\Application\Alerts\RedisMemorySource;
 use Modules\Platform\Application\Alerts\SchedulerSource;
@@ -27,7 +28,7 @@ use Modules\Platform\Application\PlatformAlerts;
  * typed, and this email leaves Trik HQ.
  *
  * E15, in the staff member's language: a headline, then counts, ages, queue, task and Redis role names. The other
- * signals (OpsWatch) use the same layout: queue lag, webhook backlog, late scheduled tasks, backups and Redis memory.
+ * signals (OpsWatch) use the same layout: queue lag, webhook backlog, late scheduled tasks, backups, Redis memory, the Go services.
  */
 final class PlatformAlertNotice extends Notification
 {
@@ -68,7 +69,11 @@ final class PlatformAlertNotice extends Notification
             ->say(__(self::T."{$kind}.line", $with))
             ->rows($this->rows())
             ->button(__(self::T.'action'), MailLinks::hq('/health'))
-            ->fine(__(self::T.'next', ['runbook' => MailText::ltr($this->isFailedJobs() ? 'docs/runbooks/failed-jobs-alert.md' : 'docs/runbooks/ops-alerts.md')]))
+            ->fine(__(self::T.'next', ['runbook' => MailText::ltr(match (true) {
+                $this->isFailedJobs() => 'docs/runbooks/failed-jobs-alert.md',
+                str_starts_with($this->key, GoServicesSource::FAMILY.'.') => 'docs/runbooks/go-services.md',
+                default => 'docs/runbooks/ops-alerts.md',
+            })]))
             ->footer(__('platform::mail.staff_why'), [__('platform::mail.hq') => MailLinks::hq()]);
     }
 
@@ -88,6 +93,7 @@ final class PlatformAlertNotice extends Notification
             $this->key === SchedulerSource::KEY => 'scheduler',
             str_starts_with($this->key, RedisMemorySource::FAMILY.'.') => 'redis',
             $this->key === TombstoneKeySource::KEY => 'tombstone',
+            str_starts_with($this->key, GoServicesSource::FAMILY.'.') => str_replace('.', '_', $this->key),
             default => 'backups',
         };
     }
@@ -105,6 +111,16 @@ final class PlatformAlertNotice extends Notification
                 $this->row('policy', $this->name((string) ($this->reading['policy'] ?? 'unknown'))),
             ],
             'tombstone' => $this->tombstone(),
+            'go_waiting_messages', 'go_waiting_statuses', 'go_waiting_campaigns' => [$this->row('records', $this->count('pending'), true), $this->row('behind', self::age($this->reading['seconds'] ?? null))],
+            'go_down' => [$this->row('silent', $this->names('services'), true), $this->row('since', self::age($this->reading['seconds'] ?? null))],
+            'go_retries' => [$this->row('service', $this->names('services'), true), $this->row('since', self::age($this->reading['seconds'] ?? null))],
+            'go_dead' => [
+                $this->row('put_aside', $this->count('count'), true),
+                ...array_map(fn (string $topic): array => ['label' => $this->name($topic), 'value' => number_format((int) ($this->reading['topics'][$topic]['count'] ?? 0))],
+                    array_keys(array_filter((array) ($this->reading['topics'] ?? []), fn (mixed $t): bool => is_array($t) && ($t['count'] ?? 0) > 0))),
+            ],
+            'go_refused' => [$this->row('refused', $this->count('count'), true)],
+            'go_disk' => [$this->row('free', MailText::ltr($this->megabytes('free_bytes').' MB'), true), $this->row('refuses_under', MailText::ltr($this->megabytes('min_bytes').' MB'))],
             default => $this->backups(),
         };
     }
@@ -218,6 +234,12 @@ final class PlatformAlertNotice extends Notification
         $items = $this->reading[$key] ?? [];
 
         return is_array($items) ? array_values(array_filter($items, 'is_array')) : [];
+    }
+
+    /** Names of services: code, in one line. */
+    private function names(string $key): string
+    {
+        return $this->name(implode(', ', array_filter((array) ($this->reading[$key] ?? []), 'is_string')) ?: '–');
     }
 
     /** A queue, job, task or source name: code, so left to right. */

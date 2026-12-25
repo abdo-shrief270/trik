@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+# Production's own files with the Go services (ADR 0017), from a server that has never heard of them to one that uses them and
+# back: Ansible, deploy.sh, go-services.sh, the edge, Redpanda with its users, and Meta writing all the time. What must hold:
+# nothing changes while they are off; a half-filled setup is refused; no switch fails a request, breaks a customer's order, stores a
+# message twice or touches the other site behind the edge; a release without them, and a broken one, are survived.
+#
+# Its own compose project, network and port on 127.0.0.1, about 3 GB of memory, removed at the end. Needs Docker, Ansible,
+# Python and openssl. Used by CI (infra.yml).   API_IMAGE, INTAKE_IMAGE, WRITER_IMAGE, DISPATCHER_IMAGE: images made already
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+root=$PWD
+export COMPOSE_PROJECT_NAME=${TEST_PROJECT:-trik-go-test} BACKEND_SUBNET=172.31.77.0/24 EDGE_ADDRESS=172.31.77.10 EDGE_BIND=127.0.0.1 EDGE_PORT=${EDGE_PORT:-18443}
+export PG_SHARED_BUFFERS=256MB PG_EFFECTIVE_CACHE_SIZE=512MB PG_MEMORY=1g API_MEMORY=1g WORKER_REPLICAS=1 REDPANDA_MEMORY=1g REDPANDA_RAM=700M REDPANDA_MIN_FREE_BYTES=1073741824
+[[ "$COMPOSE_PROJECT_NAME" != trik ]] || { echo "not on production's own project" >&2; exit 2; }
+registry=127.0.0.1:${REGISTRY_PORT:-15999}
+work=$(mktemp -d)
+app=$work/srv; live=$app/infra/production
+step() { printf '\n=== %s\n' "$*"; }
+die() { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
+finish() {
+  code=$?
+  [[ -z "${meta:-}" ]] || kill "$meta" 2> /dev/null || true
+  if [[ "$code" != 0 && -d "$live" ]]; then (cd "$live" && docker compose --profile go ps -a && docker compose --profile go logs --tail 25 --no-color 2>&1 | grep -v 'postgres-1.*pgbackrest' | tail -150) || true; fi
+  [[ ! -d "$live" ]] || (cd "$live" && docker compose --profile go --profile tools down -v --timeout 1 > /dev/null 2>&1) || true
+  docker rm -f "$COMPOSE_PROJECT_NAME-registry" > /dev/null 2>&1 || true
+  rm -f "$root/infra/ansible/vault.yml"
+  sudo -n rm -rf "$work" 2> /dev/null || rm -rf "$work" || true
+  exit "$code"
+}
+[[ ! -e infra/ansible/vault.yml ]] || { echo "infra/ansible/vault.yml exists: this test writes one of its own" >&2; exit 2; }
+trap finish EXIT
+# shellcheck source=infra/production/test-lib.sh
+source infra/production/test-lib.sh
+
+# ---------------------------------------------------------------- images: v2 has the Go services, v1 has none, v3's writer is broken
+step "images"
+docker rm -f "$COMPOSE_PROJECT_NAME-registry" > /dev/null 2>&1 || true
+docker run -d --name "$COMPOSE_PROJECT_NAME-registry" -p "$registry:5000" registry:3 > /dev/null
+build_images v2
+# v1: an API without the command that wakes the drain, an edge that knows no switch
+printf 'FROM %s\nUSER root\nRUN rm modules/WhatsApp/src/Infrastructure/Console/WakeCommand.php\nUSER www-data\n' "$registry/trik-api:v2" | docker build -q -t "$registry/trik-api:v1" - > /dev/null
+mkdir "$work/edge1"
+python3 - "$work/edge1" << 'PY'
+import re, sys
+text = open("infra/edge/Caddyfile").read()
+old, n = re.subn(r"\t# Meta's deliveries at Trik's own address.*?\n\thandle @meta_deliveries \{.*?\n\t\}\n", "", text, flags=re.S)
+assert n == 1 and "meta_deliveries" not in old
+open(sys.argv[1] + "/Caddyfile", "w").write(old)
+PY
+cp infra/edge/cloudflare-ips.caddy "$work/edge1/"
+edge_image v1 "$work/edge1"
+for name in trik-api trik-edge trik-webhook-intake trik-dispatcher; do docker tag "$registry/$name:v2" "$registry/$name:v3"; done
+printf 'FROM %s\nENV WRITER_LANES=nonsense\n' "$registry/trik-message-writer:v2" | docker build -q -t "$registry/trik-message-writer:v3" - > /dev/null
+for image in $(docker images --format '{{.Repository}}:{{.Tag}}' | grep "^$registry/"); do docker push -q "$image" > /dev/null; done
+
+# ---------------------------------------------------------------- the server's settings, written by the real Ansible tasks
+make_secrets "$app" '*.trik.chat' neighbour.test
+echo '{}' > "$work/go.json"
+sql() { (cd "$live" && docker compose exec -T postgres psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d trik -c "$1"); }
+services() { (cd "$live" && docker compose --profile go ps --format '{{.Service}}' | sort | xargs); }
+go() { (cd "$live" && ./go-services.sh "$@"); }
+deploy() { (cd "$live" && ./deploy.sh "$1"); }
+
+step "a server without the Go services: Ansible with nothing new, and a release"
+mkdir -p "$app"
+ansible_app || { tail -40 "$work/ansible.log"; die "Ansible with the defaults"; }
+mkdir -p "$live/sites"
+printf 'neighbour.test {\n\ttls /certs/origin.pem /certs/origin.key\n\trespond "the other product"\n}\n' > "$live/sites/neighbour.caddy"
+deploy v2
+without="api centrifugo edge lab-worker postgres redis-cache redis-queue scheduler worker"
+[[ "$(services)" == "$without" ]] || die "other containers than before: $(services)"
+[[ -z "$(docker volume ls -q --filter "name=${COMPOSE_PROJECT_NAME}_redpanda")" && -z "$(ls "$live/go" 2> /dev/null)" ]] || die "something of the Go services is there"
+[[ "$(sql "select rolcanlogin from pg_roles where rolname = 'trik_ingest'")" == f ]] || die "trik_ingest can log in"
+
+new_number() { number=$(printf '9%05d%05d' $RANDOM $RANDOM); }
+ws=$(cat /proc/sys/kernel/random/uuid); new_number
+sql "insert into workspaces_organizations (id, name) values ('$ws', 'Test'); insert into workspaces (id, organization_id, name, slug) values ('$ws', '$ws', 'Test', 'test-$ws');
+  insert into whatsapp_numbers (id, workspace_id, provider, external_id, credentials, created_at) values (gen_random_uuid(), '$ws', 'meta_cloud', '$number', '', now())"
+
+for _ in $(seq 30); do curl -sk --resolve "neighbour.test:$EDGE_PORT:127.0.0.1" -o /dev/null "https://neighbour.test:$EDGE_PORT/" && break; sleep 1; done
+
+# ---- Meta writes from here on. `calls <what> strict`: since the last look every call got its 200, and so did the other site's;
+# `loose`: a release may break a call, not the count or the order
+python3 infra/production/test-go-services.py "$EDGE_PORT" "$work/calls" "$number" "$app_secret" & meta=$!
+calls() { # stop Meta, look, and start it again with a new number
+  touch "$work/calls.stop"; wait "$meta"
+  python3 - "$work/calls" "$1" "$2" << 'PY'
+import json, sys
+c, what, strict = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3] == "strict"
+print(f"{what}: {sum(c['taken'].values())} messages taken, {len(c['failed'])} calls failed {sorted(set(c['failed']))}, the other site {c['neighbour']}")
+if strict and (c["failed"] or c["neighbour"]["failed"]): sys.exit("a call failed")
+PY
+  # every message is in the inbox once, and each customer's in the order they were sent
+  local problem=""
+  for _ in $(seq 120); do
+    problem=$(sql "select provider_message_id from whatsapp_messages where workspace_id = '$ws' and provider_message_id like 'wamid.$number.%' order by id" | python3 -c '
+import json, sys
+stored = {}
+for line in sys.stdin:
+    _, _, who, n = line.strip().split(".")
+    stored.setdefault(int(who), []).append(int(n))
+for phone, n in sorted(json.load(open(sys.argv[1]))["taken"].items()):
+    got = stored.get(int(phone[-3:]), [])
+    if got != list(range(1, n + 1)): print(f"{phone}: sent 1 to {n}, stored {got[:400]}")' "$work/calls")
+    [[ -n "$problem" ]] || break
+    sleep 1
+  done
+  [[ -z "$problem" ]] || { echo "$problem"; die "$1: not every message once and in order"; }
+  rm -f "$work/calls" "$work/calls.stop"
+  new_number
+  sql "update whatsapp_numbers set external_id = '$number' where workspace_id = '$ws'"
+  sleep 6 # message-writer forgets the old number
+  python3 infra/production/test-go-services.py "$EDGE_PORT" "$work/calls" "$number" "$app_secret" & meta=$!
+}
+sleep 5
+calls "without the Go services" strict
+
+step "Ansible refuses a half-filled setup and changes nothing"
+sum() { find "$live" -type f \( -name '*.env' -o -name .env \) -exec sha256sum {} + | sort | sha256sum; }
+before=$(sum)
+echo '{"go_services": true, "go_redpanda_admin_password": "'"$(openssl rand -hex 20)"'"}' > "$work/go.json"
+if ansible_app; then die "a half-filled vault was accepted"; fi
+grep -q 'go_db_ingest_password' "$work/ansible.log" || { tail -20 "$work/ansible.log"; die "it doesn't name what is missing"; }
+[[ "$(sum)" == "$before" ]] || die "a refused run changed the settings"
+
+step "Ansible turns them on; the database users; start"
+go_secrets
+ansible_app || { tail -40 "$work/ansible.log"; die "Ansible with the Go services"; }
+[[ "$(services)" == "$without" ]] || die "Ansible started something"
+if go receive go; then die "it switched to an intake that doesn't run"; fi
+go roles; go roles
+go start
+[[ "$(sql "select has_table_privilege('trik_ingest', 'whatsapp_numbers', 'select') or has_table_privilege('trik_dispatch', 'whatsapp_numbers', 'select')")" == f ]] || die "a service's user reads a table"
+calls "while they started" loose
+
+step "Meta's deliveries go to the intake, back, and there again"
+go receive go; sleep 3
+go receive laravel; sleep 2
+go receive go; sleep 3
+calls "three switches" strict
+
+step "nothing goes back to Laravel while the writer is away"
+(cd "$live" && docker compose --profile go stop message-writer > /dev/null 2>&1)
+sleep 2
+if go receive laravel; then die "it switched with deliveries still in Redpanda"; fi
+[[ -e "$live/switches/whatsapp-intake" && "$(cat "$live/switches/whatsapp-receiver")" == webhook-intake ]] || die "the intake doesn't take them any more"
+(cd "$live" && docker compose --profile go start message-writer > /dev/null 2>&1)
+calls "the writer away for a while" strict
+
+step "without the intake a delivery waits, then fails; Laravel never takes it"
+touch "$work/calls.stop"; wait "$meta"; rm -f "$work/calls.stop"
+(cd "$live" && docker compose --profile go stop webhook-intake > /dev/null 2>&1)
+rows=$(sql "select count(*) from whatsapp_webhook_events")
+code=$(curl -sk --resolve "api.trik.chat:$EDGE_PORT:127.0.0.1" -o /dev/null -w '%{http_code} %{time_total}' -d '{}' "https://api.trik.chat:$EDGE_PORT/webhooks/whatsapp/meta_cloud")
+echo "the edge said $code"
+[[ "$code" == 502\ [56]* ]] || die "expected a 502 after 5 seconds"
+[[ "$(sql "select count(*) from whatsapp_webhook_events")" == "$rows" ]] || die "Laravel took it"
+(cd "$live" && docker compose --profile go start webhook-intake > /dev/null 2>&1)
+new_number; sql "update whatsapp_numbers set external_id = '$number' where workspace_id = '$ws'"; sleep 6
+python3 infra/production/test-go-services.py "$EDGE_PORT" "$work/calls" "$number" "$app_secret" & meta=$!
+
+step "a release whose writer is broken goes back by itself"
+if deploy v3; then die "a broken writer went live"; fi
+[[ "$(cat "$live/.live_tag")" == v2 && "$(sed -n 's/^IMAGE_TAG=//p' "$live/.env")" == v2 ]] || die "v2 is not back"
+go start > /dev/null
+calls "through a failed release" loose
+
+step "a release without them is refused while campaigns use the dispatcher"
+forget() { (cd "$live" && docker compose exec -T -e XDG_CONFIG_HOME=/tmp api php artisan tinker --execute="App\\Support\\Features\\Features::invalidate('$ws');" > /dev/null); } # as HQ does with a change
+sql "insert into workspace_features (workspace_id, feature, enabled, reason) values ('$ws', 'go_dispatcher', true, 'test')"; forget
+if deploy v1; then die "it went back with the dispatcher on"; fi
+[[ "$(sed -n 's/^IMAGE_TAG=//p' "$live/.env")" == v2 && "$(cat "$live/switches/whatsapp-receiver")" == webhook-intake ]] || die "the refused rollback changed something"
+if go stop; then die "it stopped services in use"; fi
+sql "delete from workspace_features where workspace_id = '$ws'"; forget
+
+step "a release without the Go services, then one with them"
+deploy v1
+[[ "$(services)" == "$without" && ! -e "$live/switches/whatsapp-intake" ]] || die "the Go services still run: $(services)"
+calls "through a rollback to a release without them" loose
+deploy v2
+go start > /dev/null
+go receive go
+calls "with them again" loose
+
+step "off again"
+go receive laravel
+if (echo '{"go_services": false}' > "$work/go-off.json"; ansible_app -e "@$work/go-off.json"); then :; fi
+go stop
+[[ "$(services)" == "$without" ]] || die "still running: $(services)"
+calls "after turning them off" loose
+step "all of it held"
