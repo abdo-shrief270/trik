@@ -65,7 +65,7 @@ final readonly class OrderSnapshot
     /** What the courier asks the customer for; of an order paid already, its total. */
     public function amountDue(): int
     {
-        return $this->isCod() ? $this->codAmount : $this->total;
+        return $this->isCod() ? max(0, $this->total - $this->amountPaid) : $this->total;
     }
 
     public function isCod(): bool
