@@ -6,6 +6,7 @@ use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\NetworkTimeoutException;
 use GuzzleHttp\Psr7\Request;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Queue\WorkerOptions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -14,6 +15,8 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\BroadcastStats;
 use Modules\WhatsApp\Application\CampaignHold;
+use Modules\WhatsApp\Application\CancelBroadcast;
+use Modules\WhatsApp\Application\ConnectedNumber;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
 use Modules\WhatsApp\Application\Jobs\ProcessWebhookEvents;
@@ -27,6 +30,8 @@ use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Models\Message;
 use Modules\WhatsApp\Infrastructure\Models\WebhookEvent;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
+use Modules\WhatsApp\Infrastructure\Providers\Dialog360Provider;
+use Modules\WhatsApp\Infrastructure\Providers\MetaCloudProvider;
 use Modules\WhatsApp\Tests\Fixtures\CloudApi;
 
 /*
@@ -103,6 +108,31 @@ it('does with each answer what the Go dispatcher does', function (array $answer)
 })->with(fn (): array => array_column(array_map(fn (array $a): array => [$a['name'], [$a]],
     json_decode((string) file_get_contents(__DIR__.'/../../../../../../packages/contracts/fixtures/whatsapp-send-answers.json'), true, flags: JSON_THROW_ON_ERROR)['answers']), 1, 0));
 
+it('reads the same answers the same way from 360dialog, and from a gateway that quotes the token', function (): void {
+    $answers = json_decode((string) file_get_contents(__DIR__.'/../../../../../../packages/contracts/fixtures/whatsapp-send-answers.json'), true, flags: JSON_THROW_ON_ERROR)['answers'];
+    $answers[] = ['name' => 'a page with the token in it', 'status' => 502, 'body' => '<html>Bearer meta-token: upstream failed</html>', 'then' => 'unknown'];
+    $read = function (Provider $provider, array $answer): string {
+        $http = (new Factory)->preventStrayRequests()->fake(['*' => Factory::response($answer['body'], $answer['status'])]);
+        $number = new ConnectedNumber('n', $provider, 'PNID-7', '1', ['access_token' => 'meta-token', 'api_key' => 'd360-key']);
+        try {
+            ($provider === Provider::MetaCloud ? new MetaCloudProvider($number, $http) : new Dialog360Provider($number, $http))->send(PhoneNumber::fromString('201000000001'), new TextMessage('hi'));
+        } catch (ProviderRequestFailed $e) {
+            expect($e->getMessage())->not->toContain('meta-token');
+
+            return $e->mayHaveArrived ? 'unknown' : ($e->retryable ? 'again' : 'failed');
+        }
+
+        return 'sent';
+    };
+
+    foreach ($answers as $answer) {
+        expect($read(Provider::MetaCloud, $answer))->toBe($answer['then'], $answer['name']);
+        if (! str_contains($answer['body'], 'meta-token')) {
+            expect($read(Provider::Dialog360, $answer))->toBe($answer['then'], $answer['name']);
+        }
+    }
+});
+
 it('never sends again what left without an answer, and does send what never left', function (string $error, bool $left): void {
     unclearCampaign(2);
     $asked = [];
@@ -167,6 +197,38 @@ it('holds the campaign after eight failures in a row, so an outage does not use 
     $this->travel(5)->seconds();
     unclearRun();
     expect(unclearCounts())->toBe(['sent' => 31, 'failed' => 9])->and(max(unclearAsked()))->toBe(1);
+});
+
+it('holds all campaigns of the number and no other\'s, for all workers at once, and a cancel ends one meanwhile', function (): void {
+    unclearCampaign(12);
+    $first = $this->broadcast;
+    Http::fake(['graph.facebook.com/*/messages' => Http::response('', 504)]);
+    unclearRun();
+    $this->broadcast = (string) Str::uuid7();
+    unclearCampaign(5);
+    unclearRun();
+    expect(Http::recorded())->toHaveCount(8)->and(unclearCounts())->toBe(['queued' => 5]);
+
+    // seven more workers whose calls were on their way when the hold began don't make it longer
+    foreach (range(1, 7) as $_) {
+        CampaignHold::failed($this->number->id);
+    }
+    expect(CampaignHold::secondsFor($this->number->id))->toBe(2)->and(CampaignHold::secondsFor((string) Str::uuid7()))->toBe(0);
+
+    inWs($this->ws, fn () => app(CancelBroadcast::class)->handle($first));
+    $this->travel(3)->seconds();
+    $this->broadcast = $first;
+    unclearRun();
+    expect(Http::recorded())->toHaveCount(8)->and(unclearCounts())->toBe(['failed' => 8]);
+
+    // however long it lasts, a minute at most, and it ends by itself
+    foreach (range(1, 10) as $_) {
+        $this->travel(61)->seconds();
+        CampaignHold::failed($this->number->id);
+        expect(CampaignHold::secondsFor($this->number->id))->toBeLessThanOrEqual(60);
+    }
+    $this->travel(61)->seconds();
+    expect(CampaignHold::secondsFor($this->number->id))->toBe(0);
 });
 
 it('sends an order confirmation or a reply again after the same answers, as ever', function (Closure $first): void {
