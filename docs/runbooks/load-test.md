@@ -101,7 +101,8 @@ SENDS=1500 CUSTOMERS=1500 SECONDS_LONG=300 tests/load/peak/trik.sh <address of B
 ```
 
 **Without the Go services:** `WAY=laravel` in front of the same line runs Trik as it is with `go_services: false`: Laravel receives and sends. Ask for much less, and for one thing at a time. A worker
-sends one campaign message after the other and waits for Meta each time, about six a second with an answer in 150 ms; while it does, it takes no customer's message. So `WORKERS` decides how fast campaigns go:
+sends one campaign message after the other and waits for Meta each time, about six a second with an answer in 150 ms; while it does, it takes no customer's message. So `WORKERS` decides how fast campaigns go. With `KILLS=yes` it fails today:
+a worker that dies takes the counters of its campaign's last seconds with it, and nothing counts them again.
 
 ```bash
 WAY=laravel KILLS=no SECONDS_LONG=300 SENDS=0 CUSTOMERS=300 tests/load/peak/trik.sh <address of B> <token> first               # receiving only
