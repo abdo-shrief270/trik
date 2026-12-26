@@ -15,6 +15,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   made customers' messages wait 29 seconds for the inbox (p95). They now wait behind everything else in a queue per campaign, which the same workers serve when nothing else is due; a run makes way
   after a second, and sellers take turns. No setting and no step on the server. HQ › Health shows the row `campaigns`.
 
+- **A campaign message is never sent again when WhatsApp gave no clear answer** (a timeout, a lost connection, a gateway's error): the customer may have it. It counts as failed, with its own reason on the
+  campaign's page, as with the Go dispatcher; about one customer in 2,000 got such a message twice. What WhatsApp certainly didn't take is still tried again, and so are order confirmations and replies.
+  While WhatsApp is failing, a campaign waits instead of giving up its messages one by one.
+
 ### Fixed
 - **A campaign's numbers stay right when a worker is killed.** Up to 30 seconds of sends were missing from them, and the campaign was "sending" for ever. A send and its counter are now written
   together, and `whatsapp:sweep` counts campaigns with wrong numbers again.

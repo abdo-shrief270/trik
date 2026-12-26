@@ -11485,7 +11485,7 @@ export interface paths {
         };
         /**
          * Why a campaign's messages failed, by cause (W32)
-         * @description Requires `campaigns.campaigns.view`. Failed messages grouped by cause, biggest first, each with its error codes (Meta's Cloud API codes, or Trik's own such as `contact-blocked`). Causes: `not_on_whatsapp`, `marketing_limit` (Meta's per-person limit on marketing messages), `opted_out`, `window_closed`, `rate_limit`, `template`, `media`, `account`, `blocked`, `not_sent`, `other`. Returns 404 where campaigns are off (feature flag `campaigns`).
+         * @description Requires `campaigns.campaigns.view`. Failed messages grouped by cause, biggest first, each with its error codes (Meta's Cloud API codes, or Trik's own such as `contact-blocked`). Causes: `not_on_whatsapp`, `marketing_limit` (Meta's per-person limit on marketing messages), `opted_out`, `window_closed`, `rate_limit`, `template`, `media`, `account`, `blocked`, `not_sent`, `may_have_arrived` (WhatsApp gave no clear answer: the customer may have the message, so it is not sent again), `other`. Returns 404 where campaigns are off (feature flag `campaigns`).
          */
         get: operations["campaignFailures"];
         put?: never;
@@ -49676,7 +49676,7 @@ export interface operations {
                     "application/json": {
                         data: {
                             /** @enum {string} */
-                            cause: "not_on_whatsapp" | "marketing_limit" | "opted_out" | "window_closed" | "rate_limit" | "template" | "media" | "account" | "blocked" | "not_sent" | "other";
+                            cause: "not_on_whatsapp" | "marketing_limit" | "opted_out" | "window_closed" | "rate_limit" | "template" | "media" | "account" | "blocked" | "not_sent" | "may_have_arrived" | "other";
                             count: number;
                             codes: {
                                 code: string;

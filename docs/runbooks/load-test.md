@@ -117,8 +117,7 @@ It kills the API, a worker and PostgreSQL on the way. Two things are slower afte
 - **The campaign's last messages come 5 minutes later.** The few that a dead worker had taken belong to it for that long, so that nobody gets one twice; then the campaigns' tick finds them.
 - **Customers' messages of one number can wait up to 75 seconds**, when the worker died while it was storing them: "Customers' messages don't wait behind receipts" may then say **NO**. For the speed, run it with `KILLS=no`.
 
-One thing Laravel can't do as the Go services do is left out unless you ask for it, and then the run ends with **FAILED**: `FAULTS=yes`. Meta also answers some calls with a 502 or not at all, Laravel sends those
-messages again, and about one customer in 2,000 gets the message twice.
+Meta answers some calls with a 502 or not at all here too. Such a message is given up and never sent again, as the dispatcher does (ADR 0017): the customer may have it.
 
 ## Deleting it
 

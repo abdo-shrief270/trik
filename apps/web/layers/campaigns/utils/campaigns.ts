@@ -392,7 +392,7 @@ export const CAMPAIGN_ERROR_KEYS = [
 // Why messages failed (W32)
 // ---------------------------------------------------------------------------------------------------------------
 
-export const FAILURE_CAUSES = ['not_on_whatsapp', 'marketing_limit', 'opted_out', 'window_closed', 'rate_limit', 'template', 'media', 'account', 'blocked', 'not_sent', 'other'] as const
+export const FAILURE_CAUSES = ['not_on_whatsapp', 'marketing_limit', 'opted_out', 'window_closed', 'rate_limit', 'template', 'media', 'account', 'blocked', 'not_sent', 'may_have_arrived', 'other'] as const
 
 /** Where a cause can be fixed, and the permission to go there; null: nothing to do on a page (the text says what). */
 export function failureFix(cause: string): { to: string; permission?: string } | null {

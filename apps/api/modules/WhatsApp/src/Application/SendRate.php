@@ -17,8 +17,8 @@ use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
  *    1,000 once Meta raised the number to high throughput (stored by the health check);
  *  - **cool-down:** when the provider throttles (HTTP 429, Meta 4 / 80007 / 130429 / 131056), the whole number pauses
  *    for the provider's Retry-After (else a backoff), so parallel drains and sends stop hammering it at once;
- *  - **retries:** a 5xx or timeout retries that message with backoff (the callers' own schedules); a permanent error
- *    fails it at once.
+ *  - **retries:** a 5xx or timeout retries that message with backoff (the callers' own schedules; a campaign only
+ *    when WhatsApp certainly didn't take it); a permanent error fails it at once.
  * The cool-down is a cache key with a deadline (shared by every worker). A number that was handed to the Go dispatcher
  * (ADR 0017) has its clock and its cool-down in the database as well (NumberPace), shared by both. Stateless (Octane).
  */
