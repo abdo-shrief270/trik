@@ -66,6 +66,7 @@ final class RecordOrder
                     'placed_at' => $input->placedAt,
                     'note' => $input->note,
                     'conversation_id' => $input->conversationId,
+                    ...($input->stockAccepted ? ['stock_accepted_at' => now()] : []),
                     'delivery_status' => $delivery,
                     'delivery_status_at' => $delivery === null ? null : now(),
                     ...$this->money($input),

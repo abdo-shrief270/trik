@@ -58,6 +58,7 @@ use Modules\Orders\Infrastructure\Factories\OrderFactory;
  * @property string|null $stage
  * @property string|null $conversation_id
  * @property Carbon|null $items_edited_at
+ * @property Carbon|null $stock_accepted_at a person sold it knowing its stock is short (#199)
  * @property DeliveryStatus|null $delivery_status
  * @property Carbon|null $delivery_status_at
  * @property Carbon|null $held_at
@@ -112,6 +113,7 @@ final class Order extends Model
             'needs_call_at' => 'datetime',
             'risk_score' => 'integer',
             'items_edited_at' => 'datetime',
+            'stock_accepted_at' => 'datetime',
             'delivery_status' => DeliveryStatus::class,
             'delivery_status_at' => 'datetime',
             'held_at' => 'datetime',

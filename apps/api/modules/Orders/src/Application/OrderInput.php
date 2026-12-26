@@ -41,6 +41,8 @@ final readonly class OrderInput
         public ?DeliveryStatus $deliveryStatus = null,
         // the conversation a chat order was created from (#112)
         public ?string $conversationId = null,
+        // a person sold it knowing its stock is short: the customer's yes is enough (#199, `stock_accepted_at`)
+        public bool $stockAccepted = false,
     ) {
         if ($items === []) {
             throw new InvalidArgumentException('An order needs at least one item.');

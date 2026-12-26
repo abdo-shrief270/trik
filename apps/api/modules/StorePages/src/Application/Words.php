@@ -36,6 +36,7 @@ final class Words
         'invalid_number' => ['ar' => 'رقم غلط', 'en' => 'Invalid number'],
         'duplicate' => ['ar' => 'غالبًا طلب مكرر', 'en' => 'Possible duplicate'],
         'deposit_expired' => ['ar' => 'العربون ماتدفعش', 'en' => 'Deposit unpaid'],
+        'out_of_stock' => ['ar' => 'منتج ممكن يكون خلص', 'en' => 'An item may be sold out'],
         'team_request' => ['ar' => 'فريقك طلب', 'en' => 'Your team asked'],
     ];
 

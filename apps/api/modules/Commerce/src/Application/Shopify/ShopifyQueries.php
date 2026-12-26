@@ -35,7 +35,7 @@ final class ShopifyQueries
     public const FULFILLMENT_CREATE = 'mutation ($fulfillment: FulfillmentInput!) { fulfillmentCreate(fulfillment: $fulfillment) { fulfillment { id } userErrors { field message } } }';
 
     /** A page of products with their variants (#116), oldest id first. */
-    public const PRODUCTS = 'query ($after: String) { products(first: 50, after: $after, sortKey: ID) { pageInfo { hasNextPage endCursor } nodes { legacyResourceId title status handle updatedAt onlineStoreUrl featuredMedia { preview { image { url } } } variants(first: 50) { nodes { legacyResourceId title sku price inventoryQuantity } } } } }';
+    public const PRODUCTS = 'query ($after: String) { products(first: 50, after: $after, sortKey: ID) { pageInfo { hasNextPage endCursor } nodes { legacyResourceId title status handle updatedAt onlineStoreUrl featuredMedia { preview { image { url } } } variants(first: 50) { nodes { legacyResourceId title sku price inventoryQuantity inventoryPolicy inventoryItem { tracked } } } } } }';
 
     public static function order(): string
     {

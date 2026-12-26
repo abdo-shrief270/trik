@@ -9,7 +9,7 @@ use DateTimeImmutable;
 /** A product as a store sends it, money in minor units. `variants`: [{external_id, title, sku, price, stock}]. */
 final readonly class ProductInput
 {
-    /** @param list<array{external_id: string, title: string, sku: string|null, price: int|null, stock: int|null}> $variants */
+    /** @param list<array{external_id: string, title: string, sku: string|null, price: int|null, stock: int|null, tracked?: bool|null}> $variants `tracked`: whether the store counts it, when it says (Shopify) */
     public function __construct(
         public string $externalId,
         public string $title,

@@ -101,6 +101,7 @@ final class ChatOrders
                 source: OrderSource::Chat,
                 externalId: null,
                 number: null,
+                stockAccepted: ($data['stock_accepted'] ?? false) === true, // the order form's (not in rules() until it asks, #112)
                 customerPhone: $draft['customer_phone'],
                 customerName: is_string($name) ? $name : null,
                 address: $address,

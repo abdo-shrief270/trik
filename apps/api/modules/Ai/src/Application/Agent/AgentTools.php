@@ -157,6 +157,9 @@ final class AgentTools
             return ToolOutcome::refused('not-awaiting-confirmation', 'This order is not waiting for confirmation.');
         }
         $result = $this->confirmOrder->byCustomer($order->id, 'ai_agent');
+        if ($result === 'stock') {
+            return ToolOutcome::refused('needs-person', 'Something in this order may be sold out, so it is not confirmed. Say that the team is checking and will get back to them; promise nothing.');
+        }
         if (in_array($result, ['hold', 'call', 'settled'], true)) {
             return ToolOutcome::refused('needs-person', 'The team must look at this order before it is confirmed. Offer to pass the chat to the team.');
         }

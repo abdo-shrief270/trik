@@ -180,6 +180,9 @@ export function eventView(e: { type?: string; data?: Record<string, unknown> | n
     case 'payment_on_closed_link': // money nobody expected: the team gives it back or keeps it on purpose
     case 'payment_mismatch':
     case 'order_checks':
+    case 'stock_short': // the customer said yes to something that isn't there (#199)
+    case 'stock_accepted':
+    case 'confirmed_short':
     case 'upsell_offered':
     case 'upsell_accepted':
     case 'upsell_declined':
@@ -211,7 +214,7 @@ export function eventView(e: { type?: string; data?: Record<string, unknown> | n
 }
 
 /** Why an order needs a call, as the board's Step column says it (`board.callReason.<reason>`); unknown reasons read "Needs a call". */
-export const CALL_REASONS = ['no_reply', 'change_requested', 'send_failed', 'no_number', 'address_unclear', 'address_no_reply', 'risk_hold', 'risk_call', 'customer_replied', 'not_on_whatsapp', 'invalid_number', 'duplicate', 'deposit_expired', 'team_request'] as const
+export const CALL_REASONS = ['no_reply', 'change_requested', 'send_failed', 'no_number', 'address_unclear', 'address_no_reply', 'risk_hold', 'risk_call', 'customer_replied', 'not_on_whatsapp', 'invalid_number', 'duplicate', 'deposit_expired', 'out_of_stock', 'team_request'] as const
 export const isCallReason = (v: unknown): v is (typeof CALL_REASONS)[number] => typeof v === 'string' && (CALL_REASONS as readonly string[]).includes(v)
 
 /**
@@ -232,7 +235,7 @@ export function callReasons(counts: Record<string, number> | null | undefined): 
 
 /** A confirmation run's statuses and outcomes the UI has names for (`board.run.statusName`, `board.run.outcomeName`). */
 export const RUN_STATUSES = ['pending', 'sent', 'resolved', 'escalated', 'awaiting_address', 'awaiting_change', 'failed', 'skipped'] as const
-export const RUN_OUTCOMES = ['confirmed', 'cancelled', 'change_requested', 'no_reply', 'settled_elsewhere', 'address-needs-fix', 'address_requested', 'address_unclear', 'address_no_reply', 'no_number', 'send_failed', 'deposit_requested', 'customer_replied', 'not_on_whatsapp', 'invalid_number', 'duplicate', 'risk_hold', 'risk_call'] as const
+export const RUN_OUTCOMES = ['confirmed', 'cancelled', 'change_requested', 'no_reply', 'settled_elsewhere', 'address-needs-fix', 'address_requested', 'address_unclear', 'address_no_reply', 'no_number', 'send_failed', 'deposit_requested', 'customer_replied', 'not_on_whatsapp', 'invalid_number', 'duplicate', 'risk_hold', 'risk_call', 'out_of_stock'] as const
 
 /** Optimistic move: the list without an order that just left the stage, and the stage counts after it (never below 0). */
 export function withoutOrder<T extends { id: string }>(rows: readonly T[], counts: Partial<Record<Stage, number>>, id: string, from: Stage, to: Stage | null): { rows: T[]; counts: Partial<Record<Stage, number>>; index: number } {
@@ -333,7 +336,7 @@ export function eventLook(type: string | undefined, data?: Record<string, unknow
   if (kind.startsWith('return_')) return { icon: 'undo', tone: 'warning' }
   if (kind.startsWith('review_')) return { icon: 'star', tone: 'neutral' }
   if (kind === 'needs_call' || kind === 'needs_call_cleared' || kind === 'confirmation_escalated') return { icon: 'call', tone: kind === 'needs_call_cleared' ? 'success' : 'warning' }
-  if (/^(risk_|order_held|order_checks|address_flagged)/.test(kind)) return { icon: 'alert', tone: 'warning' }
+  if (/^(risk_|order_held|order_checks|address_flagged|stock_short|confirmed_short)/.test(kind)) return { icon: 'alert', tone: 'warning' }
   if (kind === 'address_captured' || kind === 'address_fixed' || kind === 'hold_released' || kind === 'change_approved') return { icon: 'check', tone: 'success' }
   if (kind === 'owner_changed') return { icon: 'user', tone: 'neutral' }
   if (kind === 'store_updated') return { icon: 'store', tone: 'neutral' }

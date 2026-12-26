@@ -50,6 +50,10 @@ final readonly class OrderSnapshot
         public ?DateTimeInterface $deliveredAt = null,
         /** why it is in "needs a call", while it is */
         public ?string $needsCallReason = null,
+        /** a person changed its items (#111) */
+        public bool $itemsEdited = false,
+        /** a person sold it knowing its stock is short (#199) */
+        public bool $stockAccepted = false,
     ) {}
 
     /** The address must be fixed before the order can go out: flagged, missing, or a low confidence. */
