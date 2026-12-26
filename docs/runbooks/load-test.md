@@ -87,7 +87,7 @@ Then the parts:
 - **Fast enough?** the rate that was asked for, the ack p99 under 50 ms (how fast WhatsApp gets its answer), and customers' messages in the inbox within seconds, whatever the receipts do.
   Receipts may fall behind at the peak.
 - **Meta's machine**: when its CPUs were nearly all used, B was the slow one, and the run says nothing about Trik: rent a bigger B.
-- **Everything was processed N s after…**: how long Trik needs to catch up.
+- **Everything was processed N s after…**: how long Trik needs to catch up. When it isn't done half an hour after the last message, the run is cut off: Meta stops, the rest of the campaigns is cancelled, and what was done until then is compared.
 - **Service**: the one near its limit is the one to give more, or to split onto a server of its own. `worker` is Laravel applying what arrived: more CPUs, then `WORKERS=64 tests/load/peak/trik.sh …`
   (it takes as many as there are CPUs).
 - **crashed** counts the restarts: 1 for each of the five that were killed. The workers may show some too: they end when PostgreSQL goes, and start again.
@@ -100,14 +100,21 @@ Put the tables into the ADR (a pull request, or send them to the developers). Pr
 SENDS=1500 CUSTOMERS=1500 SECONDS_LONG=300 tests/load/peak/trik.sh <address of B> <token> first
 ```
 
-**Without the Go services:** `WAY=laravel` in front of the same line runs Trik as it is with `go_services: false`: Laravel receives and sends. Ask for much less, and for one thing at a time. A worker
-sends one campaign message after the other and waits for Meta each time, about six a second with an answer in 150 ms; while it does, it takes no customer's message. So `WORKERS` decides how fast campaigns go. With `KILLS=yes` it fails today:
-a worker that dies takes the counters of its campaign's last seconds with it, and nothing counts them again.
+**Without the Go services:** `WAY=laravel` in front of the same line runs Trik as it is with `go_services: false`: Laravel receives and sends. v1.11.0 doesn't know `WAY` and would run the Go services all
+the same: on A, take `main` until a newer release is out (`git fetch --depth 1 origin main && git checkout FETCH_HEAD`; B can stay). The table's title must end with "Laravel alone".
+
+Ask for much less. A worker sends one campaign message after the other and waits for Meta each time, about six a second with an answer in 150 ms; while it does, it takes no customer's message.
+At most 8 workers send for one campaign (`whatsapp.broadcast_drains`), so one number gets to about 45 a second however many there are, and with 8 workers or fewer the customers' messages wait behind it.
 
 ```bash
-WAY=laravel KILLS=no SECONDS_LONG=300 SENDS=0 CUSTOMERS=300 tests/load/peak/trik.sh <address of B> <token> first               # receiving only
-WAY=laravel KILLS=no SECONDS_LONG=300 SENDS=76 CUSTOMERS=100 WORKERS=16 tests/load/peak/trik.sh <address of B> <token> first   # with a campaign
+WAY=laravel SECONDS_LONG=300 SENDS=0 CUSTOMERS=300 tests/load/peak/trik.sh <address of B> <token> first               # receiving only
+WAY=laravel SECONDS_LONG=300 SENDS=45 CUSTOMERS=100 WORKERS=16 tests/load/peak/trik.sh <address of B> <token> first   # with a campaign
 ```
+
+Two things Laravel can't do as the Go services do are left out unless you ask for them, and then the run ends with **FAILED**:
+
+- `KILLS=yes`: a worker that dies takes the counters of its campaign's last seconds with it, and nothing counts them again.
+- `FAULTS=yes`: Meta also answers some calls with a 502 or not at all. Laravel sends those messages again, and about one customer in 2,000 gets the message twice.
 
 ## Deleting it
 
@@ -121,7 +128,7 @@ Only one server left, or you want to start again on it: `tests/load/peak/trik.sh
 
 The workflow **Load** runs the same scripts, small, only for changes of the services, the drain and the production files: 600 deliveries a second for 70 seconds with the same five kills, on one shared
 runner that also plays WhatsApp. Then it breaks what the run left, one thing at a time (`mutate.py`: a message gone, two swapped, a counter one off, a campaign message twice, …), and expects the check to see
-each. It takes about 5 minutes; what bigger runs reached there is in the ADR. A longer one: **Actions › Load › Run workflow**. The table is on the run's page.
+each. Beside it the same without the Go services, much smaller and without the kills. It takes about 5 minutes; what bigger runs reached there is in the ADR. A longer one: **Actions › Load › Run workflow**. The table is on the run's page.
 
 ## How it works
 
