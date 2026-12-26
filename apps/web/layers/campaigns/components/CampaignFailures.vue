@@ -36,8 +36,8 @@ const link = (cause: string) => { const f = failureFix(cause); return f && (!f.p
   <section class="overflow-hidden rounded-card border border-line bg-surface" aria-labelledby="campaign-failures">
     <header class="flex flex-wrap items-baseline gap-x-2.5 px-4 py-3">
       <h2 id="campaign-failures" class="text-title font-semibold">{{ t('campaigns.failures.title') }}</h2>
-      <!-- Meta may charge for the ones that may have arrived -->
-      <p v-if="!rows?.some((r) => r.cause === 'may_have_arrived')" class="text-caption text-muted">{{ t('campaigns.failures.free') }}</p>
+      <!-- only once the causes are known: Meta may charge for the ones that may have arrived -->
+      <p v-if="rows && !rows.some((r) => r.cause === 'may_have_arrived')" class="text-caption text-muted">{{ t('campaigns.failures.free') }}</p>
     </header>
     <UiErrorState v-if="broken" compact class="px-4 pb-4" :message="t('campaigns.failures.error')" @retry="load" />
     <UiSkeletonRows v-else-if="!rows" class="px-4 pb-4" shape="lines" :rows="2" />
