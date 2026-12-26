@@ -536,7 +536,8 @@
       "todo": "لسه",
       "noAccess": "اسأل المدير",
       "needsEmail": "أكّد إيميلك الأول",
-      "pending": "مستني Meta"
+      "pending": "مستني Meta",
+      "invited": "اتدعوا، ولسه محدش انضم"
     },
     "optional": "اختياري",
     "showSteps": "اعرض الخطوات",

@@ -53,6 +53,8 @@ To give one shop a feature for a few weeks only, use an override with an end dat
 
 Stay here at least a week. Look at HQ › Health, failed jobs in Operations, and the support desk, and call the shops.
 
+For a **new** shop, use the next section instead: everything it starts with, in one go.
+
 ### 3. Announce it (optional)
 
 1. Choose what the other shops see: **Hidden**, **Coming soon** (with a day if you are sure of it), or **Locked, with upgrade**.
@@ -75,6 +77,31 @@ Prefer Sunday to Wednesday, in the morning. Avoid the days before a big sale or 
 
 When everyone has it and it has been quiet for two weeks, set the label to **Live** or **No label**. Update the guide if it says "if
 your plan has it".
+
+## Start a shop
+
+HQ › Workspaces › a workspace › **Start** turns on everything a new shop needs, with one reason and one code. The guide:
+[Workspaces](../guides/hq/en/workspaces.md#start-a-shop).
+
+- **The set** is in one place, `Modules\Platform\Domain\StarterSet`: 13 features for a shop on EasyOrders, `commerce_woocommerce` or
+  `commerce_custom` more for the others, no `commerce` without a store. Everything in it works with nothing from outside Trik.
+  Changing it is a code change: a feature after the ones it needs, and its line in HQ's texts (`start.what`), both languages.
+- **It writes overrides**, as the Features tab does, one audit entry each. Nothing else works while a feature is on the server's
+  setting. So a shop started this way **keeps these features whatever you do to their rules later** (a plan, a roll back, off on a
+  day): only an emergency off beats an override. Before selling one of them by plan, decide what these shops keep: the rule's page
+  counts them under "override", and **Follow the rules** on the shop's Features tab ends it.
+- **Who wins stays as above.** What is on already gets no override. An emergency off is respected, and the feature starts there when
+  you lift it. A feature turned off for that shop stays off, one its plan doesn't have stays off, and so does what needs them. A
+  paused rollout doesn't stop it: a pause holds planned changes, and this one is made now; the page says the feature is paused.
+- **Customers**: turning the set on sends nothing by itself. Confirmation, the risk line, order checks and deposits are off until the
+  shop sets them, and campaigns go out when somebody sends them. A shop that had some of these before gets back what it had set up: its
+  rules apply to the orders that come in from then on, and back-in-stock messages customers asked for while "Selling in chat" was on
+  go out if the product is in stock and the request hasn't lapsed.
+- **Pressing it again** does only what is left.
+- **"Not possible yet"** is read from the server's settings (`ServerConnections`), yes or no, never a value: 360dialog's partner
+  credentials (`D360_PARTNER_*`), the Shopify app, a payment gateway, a real courier, Google Sheets, Trik's Meta app for Instagram
+  and Messenger, ClamAV's own address (`CLAMAV_HOST` or `CLAMAV_SOCKET`, not the default `127.0.0.1`), the AI key. It says what is set up, not what
+  Meta, Google or Shopify approved: a line that went away still needs the check in the release notes.
 
 ## Changing a plan
 

@@ -536,7 +536,8 @@
       "todo": "To do",
       "noAccess": "Ask an admin",
       "needsEmail": "Confirm your email first",
-      "pending": "Waiting for Meta"
+      "pending": "Waiting for Meta",
+      "invited": "Invited, nobody joined yet"
     },
     "optional": "optional",
     "showSteps": "Show the steps",

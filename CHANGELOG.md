@@ -19,6 +19,16 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - **Products show their pictures** in that form, brought through Trik as small thumbnails: no page loads anything from a shop's own site (`GET /v1/catalog/pictures`). The API's image now has PHP's `gd`.
   Four migrations: a new table, two nullable columns and an index (built concurrently) on `selling_carts`, one nullable column on `orders_orders`; v1.12.0 keeps working with them.
 
+- **Start a shop from Trik HQ.** A workspace has a new tab, **Start**: one button turns on the 13 features a new shop needs (12 without a store, 14 with WooCommerce or their own website), with one
+  reason and one code; the ones that can't be turned on say why, and pressing again does only what is left. Beside it, what the shop still has to do, with dates and a guide link to send, and what is
+  not possible yet, read from the server's settings. Opening it calls nothing outside Trik: whether a message made in Meta's own pages is approved is asked when staff press **Ask WhatsApp**. The rules of "who wins" stay: an emergency off, a feature turned off for that shop and one its plan doesn't have are respected
+  (`docs/runbooks/feature-rollout.md`, "Start a shop"). API: `GET` and `POST /v1/admin/workspaces/{ws}/start`.
+
+### Changed
+- **The setup steps have one source.** The seller's home page and guided setup read them in one request (`GET /v1/workspace/setup`) instead of up to eight, and Trik HQ shows the same ones. The step
+  "confirmation message approved" now needs a message that can ask for a confirmation: Meta's own `hello_world`, approved on every account, ticked it before. An invited team shows as waiting.
+  One migration: a nullable column (`confirmation_settings.enabled_at`), safe while the release before serves. No setting and no Ansible run.
+
 ## [1.12.0] - not published yet
 
 The notes: `docs/releases/v1.12.0.md`.

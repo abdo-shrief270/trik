@@ -5,7 +5,7 @@ import type { components } from '~/types/api'
 type Workspace = components['schemas']['AdminWorkspace']
 type Event = components['schemas']['AdminTimelineEvent']
 const props = defineProps<{ ws: Workspace }>()
-const emit = defineEmits<{ go: [tab: 'channels' | 'billing' | 'features' | 'timeline' | 'members'] }>()
+const emit = defineEmits<{ go: [tab: 'start' | 'channels' | 'billing' | 'features' | 'timeline' | 'members'] }>()
 const { t, te, locale } = useI18n()
 const api = useAdminApi()
 const { when, ago, day, num } = useWhen()
@@ -72,7 +72,7 @@ const features = computed(() => [...props.ws.features].sort((a, b) => Number(b.s
         <p class="mt-2">{{ ws.confirmation?.enabled ? t('workspace.confirmationOn', { template: ws.confirmation?.template_name ?? '' }) : t('workspace.confirmationOff') }}</p>
         <ul v-if="runs" class="mt-2 flex flex-wrap gap-1.5"><li v-for="(n, k) in ws.confirmations_30d" :key="k"><UiChip><bdi>{{ te(`workspace.runs.${k}`) ? t(`workspace.runs.${k}`) : k }} · {{ num(n) }}</bdi></UiChip></li></ul>
       </HqCard>
-      <WsSetup :ws="ws" />
+      <WsSetup :ws="ws" @go="emit('go', $event)" />
     </div>
 
     <HqCard :title="t('workspace.recent')">

@@ -182,6 +182,11 @@ r = call("GET", "/v1/workspace/support-access", B["token"], A["ws"])
 check("cannot see another workspace's support access", r.status_code in (403, 404), f"{r.status_code} {r.text[:120]}")
 r = call("GET", "/v1/workspace/support-access/requests/" + "x" * 48, A["token"], A["ws"])
 check("a forged support request token is refused", r.status_code == 410, f"{r.status_code} {r.text[:120]}")
+# the setup steps (the home page): a member's own workspace only, and a role is told what it may not see, not the state
+r = call("GET", "/v1/workspace/setup", B["token"], A["ws"])
+check("cannot see another workspace's setup steps", r.status_code in (403, 404), f"{r.status_code} {r.text[:120]}")
+r = call("GET", "/v1/workspace/setup", A["token"], A["ws"])
+check("setup steps say their state and nothing more", r.status_code == 200 and all(set(s) == {"id", "optional", "state"} for s in r.json()["data"]), f"{r.status_code} {r.text[:160]}")
 r = call("GET", "/v1/whatsapp/numbers", B["token"], A["ws"])
 check("cannot act in a workspace you are not a member of", r.status_code == 403, r.status_code)
 for method, path, body in [
@@ -1645,6 +1650,7 @@ ADMIN_ROUTES = [("GET", "/v1/admin/me"), ("GET", "/v1/admin/audit"), ("GET", "/v
                 ("POST", "/v1/admin/features/gulf/pause"), ("PATCH", f"/v1/admin/features/gulf/changes/{uuid.uuid4()}"),
                 ("GET", "/v1/admin/features/releases"), ("POST", "/v1/admin/features/releases/pause"), ("GET", "/v1/admin/features/plans"),
                 ("PUT", "/v1/admin/features/plans"), ("GET", f"/v1/admin/workspaces/{A['ws']}/features"),
+                ("GET", f"/v1/admin/workspaces/{A['ws']}/start"), ("POST", f"/v1/admin/workspaces/{A['ws']}/start"),
                 # the refreshed HQ screens (ui-refresh API-HQ)
                 ("GET", f"/v1/admin/workspaces/{A['ws']}/audit"), ("GET", f"/v1/admin/workspaces/{A['ws']}/support-access"),
                 ("POST", f"/v1/admin/users/{A['id']}/unlock"), ("GET", "/v1/admin/audit/export"), ("GET", "/v1/admin/staff/roles"),
@@ -1720,6 +1726,27 @@ r = call("POST", "/v1/whatsapp/numbers", C["token"], C["ws"], {"provider": "fake
 NC = r.json()["data"]["id"]
 C_ORG = sql(f"select organization_id from workspaces where id = '{C['ws']}'")
 REASON = {"reason": "api probe"}
+
+# "Start a shop": staff who may change features, a fresh step-up; the set and the workspace are the server's, never the body's
+START = f"/v1/admin/workspaces/{C['ws']}/start"
+r = patient("GET", START, HQ_SUPPORT["admin"])
+check("support staff see where a shop stands, with no address, name or configuration value", r.status_code == 200 and C["email"] not in r.text and all(set(c) == {"id", "ready"} for c in r.json()["data"]["connections"]), f"{r.status_code} {r.text[:200]}")
+r = patient("POST", START, HQ_SUPPORT["admin"], body={"store": "easyorders", **REASON})
+check("support staff cannot start a shop", r.status_code == 403, r.status_code)
+for bad in ({"store": "easyorders"}, {"store": "shopify", **REASON}, {"store": ["none"], **REASON}, REASON):
+    r = patient("POST", START, HQ_OWNER["admin"], body=bad)
+    check(f"starting a shop refuses {json.dumps(bad)}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+# one of the set is off for everyone for a moment, so there is something to turn on whatever this server's settings give
+r = patient("PATCH", "/v1/admin/features/call_queue", HQ_OWNER["admin"], body={"state": "off", **REASON})
+assert r.status_code == 200, r.text
+r = patient("POST", START, HQ_OWNER["admin"], body={"store": "easyorders", **REASON, "features": ["outbox", "go_dispatcher"], "workspace_id": B["ws"], "enabled": False, "ends_at": "2099-01-01T00:00:00Z"})
+rows = sql(f"select count(*) || ' ' || count(*) filter (where workspace_id <> '{C['ws']}' or feature in ('outbox', 'go_dispatcher') or not enabled or ends_at is not null) from workspace_features where workspace_id in ('{B['ws']}', '{C['ws']}')")
+check("a shop is started in the path's workspace with the server's own set", r.status_code == 200 and rows.split()[1] == "0" and int(rows.split()[0]) > 0 and "call_queue" in r.json()["data"]["result"]["turned_on"], f"{r.status_code} {rows} {r.text[:160]}")
+before = sql(f"select count(*) from platform_audit_events where action = 'flags.changed' and workspace_id = '{C['ws']}'")
+r = patient("POST", START, HQ_OWNER["admin"], body={"store": "easyorders", **REASON})
+after = sql(f"select count(*) from platform_audit_events where action = 'flags.changed' and workspace_id = '{C['ws']}'")
+check("starting a shop twice changes and records nothing more", r.status_code == 200 and r.json()["data"]["result"]["turned_on"] == [] and before == after != "0", f"{r.status_code} {before} {after}")
+patient("PATCH", "/v1/admin/features/call_queue", HQ_OWNER["admin"], body={"state": "default", **REASON})
 
 # HQ billing (#151, #149): staff with the billing permission, a fresh step-up, audited; the workspace from the path
 BILL_ACTIONS = [("POST", f"/v1/admin/workspaces/{C['ws']}/billing/trial", {**REASON, "days": 3}),

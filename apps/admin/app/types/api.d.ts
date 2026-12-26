@@ -12012,6 +12012,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/workspaces/{workspace}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a new shop starts with, and what it still has to do
+         * @description One page to start a shop. `features`: every feature a new shop starts with, for each kind of store (the set is kept on the server), on or off here and why. `steps`: the same steps, from the same source, as the seller's own home page (`GET /workspace/setup`), with the dates and counts staff may see: never a customer or an order. `connections`: what this server is connected to, yes or no, read from its configuration (never a value). Reading it calls nothing outside Trik: when Trik doesn't know whether a confirmation message is approved, the `template` step is `unknown` with `not_asked`, and `check=whatsapp` asks.
+         */
+        get: operations["adminStartShop"];
+        put?: never;
+        /**
+         * Turn on everything a new shop starts with
+         * @description Turns the whole set on for this workspace in one request: an override "on" for each feature it doesn't have yet. Always 200, also when some could not be turned on: `result.not_on` names them, and each feature's `why` says the reason. A feature that is on already is left as it is; `emergency` is kept and starts when the stop is lifted; `turned_off` (staff turned it off here), `not_in_plan` and `needs` are never overruled; `not_saved` can be tried again. Safe to repeat: the same request does only what is left, and changes and records nothing when nothing is left. Needs a reason and a fresh authenticator code (`step-up-required`). Audited as `flags.changed`, one entry per feature, with `set`.
+         */
+        post: operations["adminStartShopTurnOn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the shop still has to do before it confirms orders
+         * @description The setup steps of the home page, in order, each with where it stands. For every member, before their email is confirmed too: a step says itself `no_access` when their role may not see it, and `needs_email` when they have to confirm their email first. `off`: its feature is off in this workspace, so there is nothing to do. `pending`: waiting for WhatsApp's review of the confirmation message, or for people who were invited. `unknown`: WhatsApp didn't answer. The shop is ready when every step that isn't `optional` (nor `off`) is `done`.
+         */
+        get: operations["workspaceSetup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     storeOrderChanged: {
@@ -21403,6 +21447,96 @@ export interface components {
                 /** Format: date-time */
                 call_at: string | null;
             };
+        };
+        SetupStep: {
+            /**
+             * @description `template`: a message that can ask customers to confirm an order is approved. `first_order`: the first order was confirmed.
+             * @enum {string}
+             */
+            id: "email" | "whatsapp" | "template" | "store" | "confirmation" | "first_order" | "team" | "two_factor";
+            /** @description Doesn't hold the shop back from confirming orders. */
+            optional: boolean;
+            /** @enum {string} */
+            state: "done" | "todo" | "pending" | "off" | "unknown" | "no_access" | "needs_email";
+        };
+        /** @description A step of the shop's setup as staff see it: the seller's own step, with its date and what is beside it. */
+        AdminSetupStep: {
+            /**
+             * @description `template`: a message that can ask customers to confirm an order is approved. `first_order`: the first order was confirmed.
+             * @enum {string}
+             */
+            id: "email" | "whatsapp" | "template" | "store" | "confirmation" | "first_order" | "team" | "two_factor";
+            optional: boolean;
+            /** @enum {string} */
+            state: "done" | "todo" | "pending" | "off" | "unknown";
+            /**
+             * @description Nobody can do this step yet: the step that comes first, or `features` (its features are off).
+             * @enum {string|null}
+             */
+            waits_for: "features" | "whatsapp" | "template" | "confirmation" | null;
+            /**
+             * Format: date-time
+             * @description When it was done; while `pending`, since when it waits; for a refused message, when. Null when not known.
+             */
+            at: string | null;
+            /** @description `whatsapp`: the shop's own number. */
+            phone: string | null;
+            /** @description `store`: the platforms of the connected stores. */
+            platforms: string[];
+            /** @description `store`: orders that came in from stores. `first_order`: orders confirmed. `team`: members, or while `pending` the open invitations. */
+            count: number | null;
+            /**
+             * Format: date-time
+             * @description `store`: when the last order came in from a store.
+             */
+            last_at: string | null;
+            /**
+             * @description `test_number`: only the test number is connected. `rejected`: WhatsApp refused the message. `without_store`: the shop said it has no store. `not_asked`: Trik doesn't know whether a message is approved, and WhatsApp was not asked (`check=whatsapp` does).
+             * @enum {string|null}
+             */
+            note: "test_number" | "rejected" | "without_store" | "not_asked" | null;
+        };
+        /** @description A feature a new shop starts with, and where it stands in this workspace. */
+        AdminStartFeature: {
+            feature: string;
+            /** @enum {string} */
+            group: "connect" | "confirm" | "chat" | "grow";
+            /** @description The kinds of shop that start with it. */
+            stores: ("easyorders" | "woocommerce" | "custom" | "none")[];
+            on: boolean;
+            /**
+             * @description Why it is off, beyond nobody having turned it on: `emergency` stopped for the whole app; `turned_off` staff turned it off for this shop; `not_in_plan` sold by plan, and this shop's plan (`detail`) doesn't have it; `needs` a feature it needs (`detail`) is off; `not_saved` this request couldn't save it, try again.
+             * @enum {string|null}
+             */
+            why: "emergency" | "turned_off" | "not_in_plan" | "needs" | "not_saved" | null;
+            detail: string | null;
+            /** @description The override's reason, when staff set one here. */
+            reason: string | null;
+            /**
+             * Format: date-time
+             * @description When that override ends.
+             */
+            ends_at: string | null;
+            /** @description Its rollout, or every planned release, is paused. Turning it on here still works: a pause holds planned changes only. */
+            paused: boolean;
+            /** @description Turning the set on would change it. */
+            can_turn_on: boolean;
+        };
+        AdminStartShop: {
+            /**
+             * @description Where the shop sells, as far as Trik can tell: the store it connected, else what was turned on for it, else `easyorders`.
+             * @enum {string}
+             */
+            store: "easyorders" | "woocommerce" | "custom" | "none";
+            /** @description Every feature of any kind of shop, in order. */
+            features: components["schemas"]["AdminStartFeature"][];
+            steps: components["schemas"]["AdminSetupStep"][];
+            /** @description What this server is connected to, from its configuration. The ones that are not ready are what a new shop must not be promised. */
+            connections: {
+                /** @enum {string} */
+                id: "whatsapp_onboarding" | "shopify" | "payments" | "couriers" | "google_sheets" | "social" | "media_scanner" | "ai";
+                ready: boolean;
+            }[];
         };
     };
     responses: {
@@ -51270,6 +51404,135 @@ export interface operations {
                 content?: never;
             };
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminStartShop: {
+        parameters: {
+            query?: {
+                /** @description Somebody pressed for it. `whatsapp` asks WhatsApp, with the shop's own credentials, whether its confirmation message is approved, when Trik doesn't know. At most 5 seconds, and at most once a minute for a number however often it is sent. */
+                check?: "whatsapp";
+            };
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The start of a shop */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminStartShop"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    adminStartShopTurnOn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Where the shop sells: which set it starts with.
+                     * @enum {string}
+                     */
+                    store: "easyorders" | "woocommerce" | "custom" | "none";
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The start of a shop, after it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminStartShop"] & {
+                            result: {
+                                /** @description On now, and not before this request. */
+                                turned_on: string[];
+                                /** @description Of this kind of shop's set, still off. */
+                                not_on: string[];
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired`, or `step-up-required` where noted. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    workspaceSetup: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The steps */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SetupStep"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
         };
     };
     storeOrderChanged: {
