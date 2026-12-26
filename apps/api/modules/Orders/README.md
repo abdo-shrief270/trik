@@ -13,9 +13,12 @@ updated store webhook updates the order instead of duplicating it.
 On an update from a store:
 - items, totals, courier and tracking follow the store;
 - the status only moves forward, so a late webhook never moves a shipped order back;
-- an address an agent fixed is kept.
+- an address an agent fixed is kept, and so are items a person changed, until the store has them;
+- what the customer paid through Trik (`amount_paid`) and the discount they got for it (`paid_discount`) stay off the cash to
+  collect, whatever the store says it is.
 
-Money is in minor units (piastres). `cod_amount` equals the total for cash-on-delivery orders.
+Money is in minor units (piastres). `cod_amount` is what the courier collects: the total of a cash-on-delivery order less
+what was paid. Items added to a prepaid order are collected on delivery.
 The customer is resolved to a contact by phone, so the order shows on that customer's conversation.
 
 ## Lifecycle
@@ -74,6 +77,11 @@ person, `previous_order` when the normaliser was confident in it). `POST /v1/inb
 is pushed as `order.updated`. A COD order's customer is asked to confirm it, with the summary, when the confirmation
 engine is on. Without an address the order asks for a fix and "ask for the address" (#108) works on it.
 
+The app's form uses Selling's `OrderForm` (`…/order-form`: real products, server prices, stock, a deposit) and enters here through
+`ChatOrders::create()` with `ChatOrderTerms`: created in `awaiting_deposit` when a deposit is asked for with it, the `checks` it starts
+with (`sold_without_stock`), and what the agent decided (`discount_typed`, `shipping_typed`, `sold_without_stock`) on the timeline after
+`created`. `stock_accepted_at`: a person sold it knowing that its stock is short, so the customer's yes is enough (#199).
+
 ## Edit an order in chat (#111)
 
 The customer taps Change on the confirmation template and picks what to change (Confirmation module):
@@ -88,8 +96,9 @@ The customer taps Change on the confirmation template and picks what to change (
   order ships (409 `order-not-editable`). `OrderChangeDecided` then tells the customer (Confirmation).
 - `POST …/reject` with an optional `reason`: nothing is sent, the agent explains in the chat.
 
-Items a person changed (`items_edited_at`) are kept, with their totals, when the store updates the order later, like a
-fixed address: the agent's version wins until it is written back to the store. A request left open is cancelled when the
+Items a person changed (`items_edited_at`) are kept, with their totals, when the store updates the order later: they win
+until the store has them (`items_synced_at`), written there by Commerce (`itemsEdit()`, `itemsSynced()`) or by hand. What
+the store had meanwhile is kept in `items_base`. `Domain\OrderLines` says when two lists are the same goods. A request left open is cancelled when the
 order ships or closes. The customer's words are in privacy exports and cleared on redaction.
 
 ## Delivery status (#113)
@@ -131,7 +140,8 @@ Set by Confirmation's power-ups, through `ManageOrder` (each on the timeline): `
 `hold_reason`; a held order can't be confirmed: 409 `order-on-hold`), `requireDeposit` / `depositPaid` /
 `depositWaived` (`deposit_status`, `deposit_due`, `deposit_paid` in piastres; confirming with a deposit still requested
 is 409 `deposit-required`), `addChecks` (`checks`: `duplicate`, `invalid_number`, `not_on_whatsapp`), `setRiskAction`
-(`risk_action`) and `addItem` (an accepted add-on). `DuplicateOrders::find` lists the same phone's other open orders
+(`risk_action`) and `addItem` (an accepted add-on). `acceptStock` / `stock_accepted_at`: a person
+sold it knowing its stock is short (#199). `DuplicateOrders::find` lists the same phone's other open orders
 within a window. The order's API shape carries `hold`, `deposit`, `checks` and `risk_action` for the board's chips.
 
 ## Segments and merges (WP27)
@@ -158,6 +168,8 @@ per-row form. `OrdersMergeStep` moves a merged customer's orders (and the folded
 | Emits | Listens to |
 |---|---|
 | `OrderChanged` (created, updated, status_changed, address_fixed), after commit | `OrderChanged` (cancels an open change request when the order ships or closes) |
+| `OrderChanged` carries `part` (`items`, `payment`) when a store or a courier must hear of an `updated` | — |
+| `OrderItemsSynced` (the store has the changed items) | — |
 | `OrderDeliveryChanged` (#113) | — |
 | `OrderChangeDecided` (#111: approved or rejected, notify) | — |
 | real time: `change_request.updated` on `inbox:{workspace}` | — |
@@ -210,8 +222,6 @@ Events: `OrderNeedsCall` and `OrderDepositPaid` (after commit; Notifications lis
 
 ## Not yet
 
-- Writing changed items back to the store (what a connector writes back is in the Commerce README).
-- Shipping fees by zone when creating an order from chat (#112).
 - Agents proposing a change on the customer's behalf (today the customer starts it; the agent can edit through approve).
 
 **Phone search (#91):** `?phone=` on the orders list takes a number or its start as typed (local, `+20`, `0020`,

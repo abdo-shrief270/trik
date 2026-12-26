@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Support\Http\Idempotency;
 use Illuminate\Support\Facades\Route;
 use Modules\Selling\Http\Controllers\CartController;
+use Modules\Selling\Http\Controllers\OrderFormController;
 use Modules\Selling\Http\Controllers\SellingController;
 
 // Selling in chat (WP23). Behind `chat_commerce` (404 where off).
@@ -49,3 +51,13 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:chat_
     Route::post('orders/{order}/receipt', [SellingController::class, 'sendReceipt'])->whereUuid('order')->middleware(['can:selling.carts.manage', 'can:whatsapp.messages.send', 'idempotency:required'])->name('selling.orders.receipt.send');
     Route::get('orders/{order}/stock', [SellingController::class, 'orderStock'])->whereUuid('order')->middleware('can:orders.orders.view')->name('selling.orders.stock');
 });
+
+// The order form inside a chat (#112): where the inbox and orders are, with or without selling in chat (then lines and the
+// delivery fee are typed).
+Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:inbox', 'feature:orders', 'can:orders.orders.create'])
+    ->prefix('inbox/conversations/{conversation}/order-form')->whereUuid('conversation')->name('selling.order_form.')->group(function (): void {
+        Route::get('/', [OrderFormController::class, 'show'])->name('show');
+        // reads only: nothing to replay, and its answers must not fill the store of idempotent writes
+        Route::post('quote', [OrderFormController::class, 'quote'])->withoutMiddleware(Idempotency::class)->middleware('throttle:120,1,order-form-quote')->name('quote');
+        Route::post('/', [OrderFormController::class, 'store'])->middleware('idempotency:required')->name('store');
+    });

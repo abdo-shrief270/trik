@@ -29,8 +29,8 @@ use Throwable;
 /**
  * Upsell at confirmation (#188): right after the customer confirms on WhatsApp (the 24-hour window is open: they just
  * tapped), one add-on from the seller's offers, with Add / No thanks buttons. Add puts it on the same order (Orders'
- * change path: totals again, `items_edited_at` so a store update keeps it). A store order can't be edited from Trik yet
- * (write-back), so the offer records `store_synced: false` and the order page tells the agent to add it in the store.
+ * change path: totals again, `items_edited_at` so a store update keeps it), and is written to the store with the order's
+ * items (Commerce); until the store has it the offer says `store_synced: false`.
  * One offer per order, never twice. Behind `upsell` and the seller's `upsell.enabled`.
  */
 final class Upsell
@@ -111,12 +111,18 @@ final class Upsell
 
                 return;
             }
-            // a store's order keeps its own items until Trik can write changes back: the agent adds it in the store
+            // not in the store yet: Commerce writes it there after this commits, then storeHasItems()
             $synced = $order->source === null || $order->source === 'chat' ? null : false;
             $offer->fill(['status' => 'accepted', 'decided_at' => now(), 'store_synced' => $synced])->save();
             OrderTimeline::add($order->id, 'upsell_accepted', null, ['title' => $offer->title, 'price' => $offer->price, 'store_synced' => $synced]);
             $this->say($run, $order, new TextMessage(trans('confirmation::upsell.added', ['title' => $offer->title], $language)));
         });
+    }
+
+    /** The store has the order's items as they are in Trik, the add-on with them. */
+    public function storeHasItems(string $orderId): void
+    {
+        UpsellOffer::query()->where('order_id', $orderId)->where('status', 'accepted')->where('store_synced', false)->update(['store_synced' => true]);
     }
 
     private function say(ConfirmationRun $run, OrderSnapshot $order, OutgoingMessage $message): ?string

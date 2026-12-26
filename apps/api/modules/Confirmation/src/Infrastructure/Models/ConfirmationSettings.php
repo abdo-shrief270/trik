@@ -52,7 +52,7 @@ final class ConfirmationSettings extends Model
         'ladder' => ['quiet_hours' => null, 'stop_on_reply' => true],
         'risk_actions' => ['deposit_at' => null, 'call_at' => null, 'hold_at' => null],
         'deposits' => ['mode' => 'percent', 'value' => 20, 'methods' => ['manual'], 'instructions' => null, 'expiry_hours' => 24],
-        'checks' => ['enabled' => false, 'duplicate_window_hours' => 24, 'duplicate_action' => 'flag', 'sms_fallback' => false],
+        'checks' => ['enabled' => false, 'duplicate_window_hours' => 24, 'duplicate_action' => 'flag', 'sms_fallback' => false, 'stock' => true],
         'upsell' => ['enabled' => false, 'offers' => []],
         'calls' => ['retry_minutes' => 30, 'max_attempts' => 3, 'team_id' => null],
     ];

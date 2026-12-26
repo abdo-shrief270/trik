@@ -1,11 +1,18 @@
 <script setup lang="ts">
 /**
- * Where a product's picture goes: a parcel for now. Store pictures live on the stores' own addresses, which the app's
- * Content-Security-Policy does not load (`img-src 'self'`): they need to come through Trik first.
+ * A product's picture: the small one Trik made (`useProductPictures`), or a parcel where there is none or it isn't here yet.
+ * A shop's own address is never put here: the app's Content-Security-Policy doesn't load it (`img-src 'self' data: blob:`).
  */
-withDefaults(defineProps<{ size?: 'md' | 'lg' }>(), { size: 'md' })
+const props = withDefaults(defineProps<{ size?: 'md' | 'lg' | 'xl'; src?: string | null; /** Sold out: still there to see. */ faded?: boolean }>(), { size: 'md', src: null })
+const shown = computed(() => (props.src?.startsWith('data:image/') ? props.src : null))
 </script>
 
 <template>
-  <span class="grid shrink-0 place-items-center rounded-control bg-surface-sunken text-muted" :class="size === 'lg' ? 'size-11' : 'size-9'" aria-hidden="true"><UiIcon name="box" :size="16" /></span>
+  <span
+    class="grid shrink-0 place-items-center overflow-hidden rounded-control bg-surface-sunken text-muted"
+    :class="[{ md: 'size-9', lg: 'size-11', xl: 'size-14' }[size], shown ? 'border border-line' : '', faded ? 'opacity-55' : '']"
+    aria-hidden="true"
+  >
+    <img v-if="shown" :src="shown" alt="" decoding="async" class="size-full object-cover"><UiIcon v-else name="box" :size="size === 'xl' ? 20 : 16" />
+  </span>
 </template>

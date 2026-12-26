@@ -5,6 +5,7 @@
 import fs from 'node:fs'
 import { parse } from 'yaml'
 import { hqBilling, hqPack } from './hq.mjs'
+import { orderFormPack } from './orderForm.mjs'
 
 const SPEC = parse(fs.readFileSync(new URL('../../../../packages/contracts/openapi/trik.v1.yaml', import.meta.url), 'utf8'))
 
@@ -701,7 +702,7 @@ function insightsPack(pathname, method, state, url) {
   const blank = state === 'empty' || state === 'firstrun'
   const q = new URL(url, 'http://x').searchParams
   const ok = (data, meta, status = 200) => ({ status, body: { data, ...(meta ? { meta } : {}) } })
-  if (pathname === '/addresses/governorates') return ok([['C', 'القاهرة', 'Cairo'], ['GZ', 'الجيزة', 'Giza'], ['ALX', 'الإسكندرية', 'Alexandria'], ['DK', 'الدقهلية', 'Dakahlia'], ['GH', 'الغربية', 'Gharbia'], ['SHR', 'الشرقية', 'Sharqia'], ['ASN', 'أسوان', 'Aswan'], ['AST', 'أسيوط', 'Asyut']].map(([code, name_ar, name_en]) => ({ code, name_ar, name_en })))
+  if (pathname === '/addresses/governorates') return ok([['C', 'القاهرة', 'Cairo'], ['GZ', 'الجيزة', 'Giza'], ['ALX', 'الإسكندرية', 'Alexandria'], ['DK', 'الدقهلية', 'Dakahlia'], ['MT', 'مطروح', 'Matrouh'], ['GH', 'الغربية', 'Gharbia'], ['SHR', 'الشرقية', 'Sharqia'], ['ASN', 'أسوان', 'Aswan'], ['AST', 'أسيوط', 'Asyut']].map(([code, name_ar, name_en]) => ({ code, name_ar, name_en })))
   const range = { from: q.get('from') ?? dayOf(29), to: q.get('to') ?? dayOf(0), timezone: 'Africa/Cairo' }
   const count = Math.max(1, Math.round((Date.parse(range.to) - Date.parse(range.from)) / 86_400_000) + 1)
   // the period before is a little worse, so a change shows
@@ -966,7 +967,7 @@ function settingsScreens(pathname, method, state) {
     const reasons = [reason('refused_before', 50, 'رفض طلبين قبل كده', 'Refused 2 orders before'), reason('baseline', 15, 'نقطة البداية', 'Starting point'), reason('cancelled_before', 12, 'لغى طلب قبل كده', 'Cancelled 1 order before'), reason('delivered_before', -5, 'استلم طلب قبل كده', 'Received 1 order before')]
     return ok({ score: 72, threshold: 60, flagged: true, top: reasons.filter((r) => r.code !== 'baseline').slice(0, 3), reasons, model: 'rules-v1', scored_at: ago(3) })
   }
-  if (pathname === '/addresses/governorates') return ok([['C', 'القاهرة', 'Cairo'], ['GZ', 'الجيزة', 'Giza'], ['ALX', 'الإسكندرية', 'Alexandria'], ['DK', 'الدقهلية', 'Dakahlia'], ['ASN', 'أسوان', 'Aswan']].map(([code, name_ar, name_en]) => ({ code, name_ar, name_en })))
+  if (pathname === '/addresses/governorates') return ok([['C', 'القاهرة', 'Cairo'], ['GZ', 'الجيزة', 'Giza'], ['ALX', 'الإسكندرية', 'Alexandria'], ['DK', 'الدقهلية', 'Dakahlia'], ['MT', 'مطروح', 'Matrouh'], ['ASN', 'أسوان', 'Aswan']].map(([code, name_ar, name_en]) => ({ code, name_ar, name_en })))
   // S22: product costs and profit; S23 to S25: the inbox tools and fields; S27: privacy; S28: developers
   if (pathname === '/profit/settings') return ok({ currency: 'EGP', shipping_cost: 5500, return_cost: 4000, cod_fee_bps: 100, cod_fee_fixed: 500, payment_fee_bps: 275, include_message_costs: true })
   if (pathname === '/profit/product-costs' && method === 'GET') {
@@ -1132,12 +1133,6 @@ function orderOps(pathname, body, state) {
     const names = { picked_up: null, in_transit: null, out_for_delivery: 'order_followup', failed_attempt: null, delivered: 'order_confirmation_ar', returned: null }
     for (const [k, name] of Object.entries(names)) body.data.updates[k] = { enabled: k === 'out_for_delivery' || k === 'delivered' || k === 'failed_attempt', template_name: name }
     Object.assign(body.data, { language: 'ar', number_id: null, providers: ['fake'], review: { enabled: true, delay_hours: 24, template_name: 'order_followup', link: 'https://reviews.example.test/beit-el-otn' } })
-  }
-  if (/\/order-draft$/.test(pathname) && body.data) {
-    Object.assign(body.data, {
-      customer_name: 'منى أحمد', customer_phone: '201012345678', address_source: 'previous_order',
-      address: { raw: 'ش 9 المعادي عمارة 14 الدور 3', governorate: 'C', area: 'المعادي', street: 'شارع 9', building: '14', floor: '3', apartment: null, landmark: 'جنب محطة المترو', line: 'شارع 9، عمارة 14، المعادي، القاهرة', confidence: 88, order_id: FIRST_ID, order_number: '#1041' },
-    })
   }
   return body
 }
@@ -1637,7 +1632,7 @@ function ordersPack(pathname, method, state, url) {
     if (/^\/orders\/[^/]+\/change-requests$/.test(pathname) && state !== 'shipped' && state !== 'book' && pathname.split('/')[2] !== FIRST_ID) return ok([])
     if (/^\/orders\/[^/]+\/deposit$/.test(pathname)) return ok({ id: uuid('deposit', 1), order_id: FIRST_ID, status: 'requested', method: 'manual', amount: EGP(200), expires_at: new Date(Date.now() + 12 * 3_600_000).toISOString(), gateway: null, link_url: null, received_via: null, waive_reason: null, has_proof: false })
     if (/^\/orders\/[^/]+\/attempts$/.test(pathname)) return ok([['whatsapp', 'first', 'sent', 1], ['whatsapp', 'reminder', 'sent', 0.7], ['call', 'call', 'no_answer', 0.4]].map(([channel, step, outcome, h], i) => ({ id: uuid('attempt', i), channel, step, outcome, message_id: null, cost_micros: 3600, agent_id: null, note: null, callback_at: null, created_at: ago(h) })), { meta: { cost_micros: 7200, cost_egp: { currency: 'EGP', amount_minor: 36, estimate: true } } })
-    if (pathname === '/addresses/governorates') return ok([['C', 'القاهرة', 'Cairo'], ['GZ', 'الجيزة', 'Giza'], ['ALX', 'الإسكندرية', 'Alexandria'], ['DK', 'الدقهلية', 'Dakahlia']].map(([code, name_ar, name_en]) => ({ code, name_ar, name_en })))
+    if (pathname === '/addresses/governorates') return ok([['C', 'القاهرة', 'Cairo'], ['GZ', 'الجيزة', 'Giza'], ['ALX', 'الإسكندرية', 'Alexandria'], ['DK', 'الدقهلية', 'Dakahlia'], ['MT', 'مطروح', 'Matrouh']].map(([code, name_ar, name_en]) => ({ code, name_ar, name_en })))
     if (/^\/orders\/[^/]+\/timeline$/.test(pathname)) return ok(ORDER_TIMELINE)
     if (/^\/orders\/[^/]+\/risk$/.test(pathname)) return ok({ order_id: SHOP_DAY[0].id, score: 72, threshold: 60, flagged: true, top: REASONS.slice(0, 2), reasons: REASONS, model: 'rules-1', computed_at: ago(1) })
     if (/^\/orders\/[^/]+\/returns$/.test(pathname)) return ok([])
@@ -1790,6 +1785,8 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     if (state === 'loading') return // never answers: the page stays on its skeletons
     if (state === 'error') return json(500, { type: 'about:blank', code: 'server-error', status: 500, title: 'Server error', request_id: 'req_demo_123' })
 
+    const form = app === 'web' ? orderFormPack(pathname, req.method(), state, /\/order-form/.test(pathname) && req.method() === 'POST' ? req.postDataJSON() : {}, locale, SHOP_DAY[0], req.url()) : null
+    if (form) return json(form.status, form.body)
     const round2 = app === 'web' ? roundTwo(pathname, req.method(), state, req.url()) : null
     if (round2) return json(round2.status, round2.body)
     const insights = app === 'web' ? insightsPack(pathname, req.method(), state, req.url()) : null

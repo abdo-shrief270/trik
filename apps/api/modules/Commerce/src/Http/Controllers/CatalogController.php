@@ -14,6 +14,7 @@ use Illuminate\Http\Response;
 use Modules\Commerce\Application\Catalog\BuiltInCatalog;
 use Modules\Commerce\Application\Catalog\CatalogPresenter;
 use Modules\Commerce\Application\Catalog\Collections;
+use Modules\Commerce\Application\Catalog\ProductPictures;
 use Modules\Commerce\Infrastructure\Models\Collection;
 use Modules\Commerce\Infrastructure\Models\Product;
 use Modules\Workspaces\Application\WorkspaceLocale;
@@ -98,6 +99,15 @@ final class CatalogController
         $updated = $catalog->changeStock($product, $variant, isset($data['set']) ? (int) $data['set'] : null, isset($data['adjust']) ? (int) $data['adjust'] : null, array_key_exists('set', $data));
 
         return response()->json(['data' => CatalogPresenter::product($updated->refresh(), self::currency())]);
+    }
+
+    /** The pictures of these products as small data URIs; `pending` ones are being fetched (ask again in a moment). */
+    public function pictures(Request $request, ProductPictures $pictures): JsonResponse
+    {
+        $id = '[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}';
+        $data = $request->validate(['ids' => ['required', 'string', 'max:800', "regex:/^{$id}(?:,{$id}){0,".(ProductPictures::MAX_IDS - 1).'}$/D']]);
+
+        return response()->json(['data' => $pictures->of(explode(',', strtolower((string) $data['ids'])))])->header('Cache-Control', 'no-store');
     }
 
     public function collections(Request $request): JsonResponse

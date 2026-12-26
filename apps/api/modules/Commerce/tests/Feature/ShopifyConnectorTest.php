@@ -77,7 +77,7 @@ describe('connecting a store', function (): void {
 
         expect(str_starts_with($url, 'https://'.SHOP.'/admin/oauth/authorize?'))->toBeTrue()
             ->and($q['client_id'])->toBe('cid')
-            ->and($q['scope'])->toBe('read_orders,write_orders,read_fulfillments,read_customers,read_products,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders')
+            ->and($q['scope'])->toBe('read_orders,write_orders,write_order_edits,read_fulfillments,read_customers,read_products,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders')
             ->and($q['redirect_uri'])->toBe('https://api.trik.test/webhooks/shopify/oauth/callback')
             ->and(strlen($q['state']))->toBe(40)
             ->and(isset($q['grant_options']))->toBeFalse(); // offline token

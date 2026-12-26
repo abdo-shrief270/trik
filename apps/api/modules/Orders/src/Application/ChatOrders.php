@@ -12,6 +12,7 @@ use Modules\Addresses\Application\AddressRules;
 use Modules\Addresses\Domain\Address;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Orders\Domain\OrderSource;
+use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\Workspaces\Application\WorkspaceLocale;
 
@@ -78,7 +79,7 @@ final class ChatOrders
      * @param  array<string, mixed>  $data  validated with rules()
      * @return array{0: Order, 1: list<string>} the order, and the fields filled from the contact's history
      */
-    public function create(string $conversationId, string $contactId, array $data, ?string $actorId): array
+    public function create(string $conversationId, string $contactId, array $data, ?string $actorId, ?ChatOrderTerms $terms = null): array
     {
         $draft = $this->draft($contactId);
         $prefilled = [];
@@ -101,6 +102,7 @@ final class ChatOrders
                 source: OrderSource::Chat,
                 externalId: null,
                 number: null,
+                stockAccepted: ($data['stock_accepted'] ?? false) === true, // the order form's (not in rules() until it asks, #112)
                 customerPhone: $draft['customer_phone'],
                 customerName: is_string($name) ? $name : null,
                 address: $address,
@@ -117,6 +119,10 @@ final class ChatOrders
                 paymentMethod: (string) ($data['payment_method'] ?? 'cod'),
                 note: isset($data['note']) ? (string) $data['note'] : null,
                 conversationId: $conversationId,
+                // the order form's (Selling, #112): a deposit is asked for with the order, and what the agent decided
+                status: $terms?->awaitingDeposit === true ? OrderStatus::AwaitingDeposit : null,
+                checks: $terms->checks ?? [],
+                decisions: $terms->decisions ?? [],
             ), $actorId);
         } catch (InvalidArgumentException $e) {
             throw Problem::invalid(['order' => [$e->getMessage()]]);

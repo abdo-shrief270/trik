@@ -43,6 +43,7 @@ export const useSessionStore = defineStore('session', {
       try {
         const me = await withRetry(() => call(useApi().GET('/auth/me'), { quiet401: true }), undefined, undefined, 2000)
         this.user = me.user ?? null
+        if (import.meta.client && this.user?.id) clearTabDrafts(sessionStorage, this.user.id)
         this.workspaces = me.workspaces ?? []
         this.organizations = me.organizations ?? []
         this.unavailable = null
@@ -120,6 +121,7 @@ export const useSessionStore = defineStore('session', {
       try {
         await call(useApi().POST('/auth/logout'), { quiet401: true })
       } finally {
+        if (import.meta.client) clearTabDrafts(sessionStorage)
         this.reset()
         await navigateTo('/sign-in')
       }

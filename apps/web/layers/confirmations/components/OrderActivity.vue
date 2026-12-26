@@ -8,7 +8,7 @@ import type { TimelineItem } from '../../ui/components/UiTimeline.vue'
  * `#note` under it. A long history shows its latest entries; the rest is one tap away.
  */
 const props = withDefaults(defineProps<{ orderId: string; refreshKey?: number; level?: 2 | 3; names?: Record<string, string> }>(), { refreshKey: 0, level: 3, names: () => ({}) })
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const session = useSessionStore()
 const SHORT = 8
 
@@ -31,7 +31,7 @@ const when = (iso?: string | null) => whenAt(iso, true)
 const runStatus = (s?: string | null) => ((RUN_STATUSES as readonly string[]).includes(s ?? '') ? t(`board.run.statusName.${s}`) : t('board.run.other'))
 const runOutcome = (s?: string | null) => ((RUN_OUTCOMES as readonly string[]).includes(s ?? '') ? t(`board.run.outcomeName.${s}`) : t('board.run.other'))
 const statusName = (s: string) => (s ? t(`order.status.${s}`, s) : '')
-const storeName = (s?: string) => ({ shopify: 'Shopify', easyorders: 'EasyOrders', woocommerce: 'WooCommerce' } as Record<string, string>)[s ?? ''] ?? s ?? ''
+const storeName = (s?: string) => ({ shopify: 'Shopify', easyorders: 'EasyOrders', woocommerce: 'WooCommerce', sheets: 'Google Sheets', custom: t('board.source.custom') } as Record<string, string>)[s ?? ''] ?? s ?? ''
 const actor = (id?: string | null) => (!id ? '' : id === session.user?.id ? t('inbox.youName') : props.names[id] ?? '')
 
 const all = ref(false)
@@ -41,7 +41,7 @@ const items = computed<TimelineItem[]>(() => [...(data.value?.timeline ?? [])].r
   const who = actor(e.actor_id)
   return {
     id: `${list.length - i}:${e.type}`,
-    title: isolate(t(v.key, { ...v.params, from: statusName(v.params.from ?? ''), to: statusName(v.params.to ?? ''), store: storeName(v.params.store) })),
+    title: isolate(t(v.key, { ...v.params, from: statusName(v.params.from ?? ''), to: statusName(v.params.to ?? ''), store: storeName(v.params.store), ...(v.params.amount && v.params.currency ? { amount: formatMoney({ amount: Number(v.params.amount), currency: v.params.currency }, locale.value) } : {}) })),
     meta: isolate([sentenceStart(when(e.at)), who ? t('order.page.by', { name: isolate(who) }) : ''].filter(Boolean).join(' ')),
     ...eventLook(e.type, e.data),
   }

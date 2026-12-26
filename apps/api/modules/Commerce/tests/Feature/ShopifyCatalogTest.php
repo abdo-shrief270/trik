@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Modules\Commerce\Application\Catalog\ProductCatalog;
+use Modules\Commerce\Application\Shopify\ShopifyCatalogMapper;
 use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
@@ -115,4 +116,21 @@ it('marks the order fulfilled in Shopify with its tracking number, only when the
         'trackingInfo' => ['number' => 'BST-123', 'url' => 'https://bosta.co/t/BST-123', 'company' => 'Bosta'],
         'notifyCustomer' => false,
     ]);
+});
+
+it('never calls out of stock what Shopify does not count, or sells without stock on purpose', function (): void {
+    $variant = fn (int $id, int $quantity, string $policy = 'deny'): array => ['id' => $id, 'title' => 'V'.$id, 'sku' => 'V-'.$id, 'price' => '10.00', 'inventory_quantity' => $quantity, 'inventory_policy' => $policy];
+    $product = fn (int $minute, array $variants): array => ['id' => 5, 'title' => 'Bag', 'status' => 'active', 'updated_at' => now()->addMinutes($minute)->toIso8601String(), 'variants' => $variants];
+    $stock = fn (): array => inWs($this->ws, fn (): array => [DB::table('commerce_products')->value('stock'), ...array_map(fn (array $v): array => [$v['stock'], $v['tracked']], json_decode((string) DB::table('commerce_products')->value('variants'), true))]);
+
+    shopifyHook('products/create', $product(0, [$variant(1, 0), $variant(2, -3, 'continue')]))->assertOk();
+    expect($stock())->toBe([null, [0, null], [null, null]]);
+    // a number that moves is counted; a webhook never takes back what is known
+    shopifyHook('products/update', $product(1, [$variant(1, 4)]))->assertOk();
+    shopifyHook('products/update', $product(2, [$variant(1, 4)]))->assertOk();
+    expect($stock())->toBe([4, [4, true]]);
+
+    $node = app(ShopifyCatalogMapper::class)->productNode(['legacyResourceId' => '6', 'title' => 'Card', 'updatedAt' => '2026-12-15T10:00:00Z', 'variants' => ['nodes' => [
+        ['legacyResourceId' => '61', 'title' => 'Default Title', 'sku' => 'CARD', 'price' => '5.00', 'inventoryQuantity' => 0, 'inventoryPolicy' => 'DENY', 'inventoryItem' => ['tracked' => false]]]]], 'EGP');
+    expect($node->stock)->toBeNull()->and($node->variants[0])->toMatchArray(['stock' => null, 'tracked' => false]);
 });

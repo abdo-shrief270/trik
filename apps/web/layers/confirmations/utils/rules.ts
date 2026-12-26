@@ -26,7 +26,7 @@ export function rulesForm(s: ConfirmationSettings): ConfirmationForm {
     change_options: form.change_options ?? true,
     ladder: { quiet_hours: form.ladder?.quiet_hours ?? null, stop_on_reply: form.ladder?.stop_on_reply ?? true },
     risk_actions: { deposit_at: form.risk_actions?.deposit_at ?? null, call_at: form.risk_actions?.call_at ?? null, hold_at: form.risk_actions?.hold_at ?? null },
-    checks: { enabled: false, duplicate_window_hours: 24, duplicate_action: 'flag', sms_fallback: false, ...form.checks },
+    checks: { enabled: false, duplicate_window_hours: 24, duplicate_action: 'flag', sms_fallback: false, stock: true, ...form.checks },
     upsell: { enabled: form.upsell?.enabled ?? false, offers: form.upsell?.offers ?? [] },
     calls: { retry_minutes: form.calls?.retry_minutes ?? 30, max_attempts: form.calls?.max_attempts ?? 3, team_id: form.calls?.team_id ?? null },
   }

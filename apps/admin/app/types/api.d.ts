@@ -951,6 +951,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/inbox/conversations/{conversation}/order-form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the order form in a chat opens with (#112)
+         * @description Requires the `orders.orders.create` permission in the workspace. Returns 404 where the inbox or orders are off. Works with or without selling in chat (`chat_commerce`) and `deposits`: the answer says what the form can offer.
+         */
+        get: operations["getConversationOrderForm"];
+        put?: never;
+        /**
+         * Save the order of the form and tell the customer once (#112)
+         * @description Requires the `orders.orders.create` permission in the workspace. The order is priced again; 409 `order-form-changed` when it no longer matches `version`, `order-form-not-ready` (with the problems) or `out-of-stock` without `sell_without_stock`, each with the new `quote`. Built-in stock is taken (never below zero) and the order keeps that it was sold without stock (`checks`, its timeline). One `form_id` makes one order: sent again it answers with that order and `repeated: true`; in another conversation 409 `order-form-used`. A cash-on-delivery order's customer gets the confirmation message, one with a deposit only the deposit's, a paid one nothing. A typed discount or fee is on the order's timeline with the member's name. Returns 404 where the inbox or orders are off.
+         */
+        post: operations["placeConversationOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/conversations/{conversation}/order-form/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Price the order being filled in (#112)
+         * @description Requires the `orders.orders.create` permission in the workspace. Nothing is stored. Says what is missing before the order can be saved (`problems`) and what ran out (`short`, with the sizes and colours that are there). Up to 120 a minute. Returns 404 where the inbox or orders are off.
+         */
+        post: operations["quoteConversationOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/inbox/conversations/{conversation}/orders": {
         parameters: {
             query?: never;
@@ -966,7 +1010,7 @@ export interface paths {
         put?: never;
         /**
          * Create an order for this conversation's customer (#112)
-         * @description Requires the `orders.orders.create` permission in the workspace. Phone from the contact; name and address default to the draft (`meta.prefilled` lists what was filled). The order is linked to the conversation (`conversation_id`, the `created` timeline entry), appears on the order card (`order.updated` in real time), and a COD order's customer is asked to confirm it when the confirmation engine is on. Returns 404 where orders are not rolled out yet (feature flag).
+         * @description Requires the `orders.orders.create` permission in the workspace. Phone from the contact; name and address default to the draft (`meta.prefilled` lists what was filled). The order is linked to the conversation (`conversation_id`, the `created` timeline entry), appears on the order card (`order.updated` in real time), and a COD order's customer is asked to confirm it when the confirmation engine is on. Returns 404 where orders are not rolled out yet (feature flag). The app's order form uses `POST …/order-form`, which prices real products and takes their stock.
          */
         post: operations["createConversationOrder"];
         delete?: never;
@@ -8548,6 +8592,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalog/pictures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Small pictures of products (#112)
+         * @description Requires `commerce.catalog.view` in the workspace. Thumbnails made by Trik (168 pixels, a data URI), so no page loads a picture from a shop's own site. No address is taken: only the picture a product's store gave, or a built-in product's own file. `pending`: being fetched, ask again in a moment; `none`: no picture, one that can't be read, or no such product. Up to 120 a minute. Returns 404 where selling in chat is off (feature flag `chat_commerce`).
+         */
+        get: operations["getProductPictures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/catalog/products": {
         parameters: {
             query?: never;
@@ -12285,8 +12349,8 @@ export interface components {
                 due?: components["schemas"]["Money"];
                 paid?: components["schemas"]["Money"] | null;
             } | null;
-            /** @description What the duplicate and fake checks found (#198) */
-            checks?: ("duplicate_phone" | "duplicate_address" | "invalid_number" | "not_on_whatsapp")[];
+            /** @description What the duplicate and fake checks found (#198); `sold_without_stock`: an agent sold it knowing that something ran out (#112) */
+            checks?: ("duplicate_phone" | "duplicate_address" | "invalid_number" | "not_on_whatsapp" | "sold_without_stock")[];
             /**
              * @description The risk action this order got (#190)
              * @enum {string|null}
@@ -13034,6 +13098,11 @@ export interface components {
                  * @default false
                  */
                 sms_fallback: boolean;
+                /**
+                 * @description When the customer says yes (#199): an order whose items are not there goes to a person (`out_of_stock`) instead of being confirmed, and the customer is told that it is being checked. A store that gives no stock, or an old number, never stops an order. Works without `enabled`
+                 * @default true
+                 */
+                stock: boolean;
             };
             /** @description Upsell at confirmation (#188): after the customer confirms on WhatsApp, one add-on is offered with Add / No thanks buttons; Add puts it on the same order. Behind `upsell`. */
             upsell?: {
@@ -13072,7 +13141,7 @@ export interface components {
              * @enum {string}
              */
             status?: "pending" | "sent" | "resolved" | "escalated" | "awaiting_address" | "awaiting_change" | "failed" | "skipped";
-            /** @description confirmed, cancelled, change_requested, no_reply, settled_elsewhere, address-needs-fix, no_number, send_failed, address_unclear, address_no_reply, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, unreachable */
+            /** @description confirmed, cancelled, change_requested, no_reply, settled_elsewhere, address-needs-fix, no_number, send_failed, address_unclear, address_no_reply, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, out_of_stock, unreachable */
             outcome?: string | null;
             messages_sent?: number;
             reminders_sent?: number;
@@ -13140,8 +13209,12 @@ export interface components {
             settings: {
                 /** @description Shopify: tag orders `trik-confirmed` / `trik-cancelled` (default on) */
                 tag_orders?: boolean;
-                /** @description Shopify: send a fixed address as the shipping address, keeping its name and phone. EasyOrders and WooCommerce: add it as a private order note. Default on */
+                /** @description Shopify and WooCommerce: send a fixed address as the delivery address, keeping its name and phone, unless it was changed there meanwhile (WooCommerce gets a private note too). EasyOrders: add it as a private order note. Default on */
                 write_address?: boolean;
+                /** @description When items, quantities, the delivery fee or the discount were changed in Trik with the customer. Shopify and WooCommerce: change the order itself (removed items go back to stock), unless it was changed there meanwhile. EasyOrders: a private note with the new items, its API changes only the status. Default on. Shopify needs the `write_order_edits` scope: a store connected before has to be connected again */
+                write_items?: boolean;
+                /** @description When the customer paid a deposit or online through Trik. Shopify: a payment on the order (part payments on Shopify Plus only), else the order's note says what is left to collect, with the tag `trik-deposit-paid`. WooCommerce: a private note and the custom fields `trik_amount_paid` and `trik_amount_to_collect`. EasyOrders: a private note. Default on */
+                write_payment?: boolean;
                 /** @description Shopify: cancel the order there (restocked, no refund, customer not emailed) when it is cancelled in Trik (default off) */
                 cancel_in_store?: boolean;
                 /** @description EasyOrders: set the order status to `confirmed` / `canceled`. WooCommerce: set it to `processing` / `cancelled`. Default on */
@@ -17650,7 +17723,7 @@ export interface components {
             id: string;
             /** Format: uri */
             url: string;
-            events: ("order.created" | "order.status_changed" | "order.address_fixed" | "order.delivery_changed")[];
+            events: ("order.created" | "order.status_changed" | "order.address_fixed" | "order.items_changed" | "order.payment_changed" | "order.delivery_changed")[];
             active: boolean;
             /** @description Deliveries in a row that failed for good; reset by a success */
             consecutive_failures: number;
@@ -17669,7 +17742,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            event: "order.created" | "order.status_changed" | "order.address_fixed" | "order.delivery_changed" | "ping";
+            event: "order.created" | "order.status_changed" | "order.address_fixed" | "order.items_changed" | "order.payment_changed" | "order.delivery_changed" | "ping";
             /**
              * Format: uuid
              * @description The same on a replay: receivers de-duplicate on it
@@ -17699,7 +17772,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            type: "order.created" | "order.status_changed" | "order.address_fixed" | "order.delivery_changed" | "ping";
+            type: "order.created" | "order.status_changed" | "order.address_fixed" | "order.items_changed" | "order.payment_changed" | "order.delivery_changed" | "ping";
             /** Format: date-time */
             created_at: string;
             /** Format: uuid */
@@ -17727,6 +17800,23 @@ export interface components {
             /** @description Minor units (piastres) */
             total?: number;
             currency?: string;
+            /** @enum {string} */
+            payment_method?: "cod" | "prepaid";
+            /** @description What the customer has paid so far through Trik (a deposit, a payment link), in minor units */
+            amount_paid?: number;
+            /** @description What the courier still collects on delivery: the total less what was paid, in minor units (0 for a prepaid order) */
+            amount_to_collect?: number;
+            /** @description The items as agreed with the customer, after changes made in Trik */
+            items?: {
+                title: string;
+                variant?: string | null;
+                sku?: string | null;
+                quantity: number;
+                /** @description Minor units */
+                unit_price: number;
+                /** @description As you sent it; null for an item added or changed in Trik */
+                product_id?: string | null;
+            }[];
         };
         /** StoreApiOrderInput */
         StoreApiOrderInput: {
@@ -17925,7 +18015,7 @@ export interface components {
             };
             /** @enum {string} */
             status?: "queued" | "claimed" | "done";
-            /** @description Why it needs a call: no_reply, change_requested, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, send_failed, team_request… */
+            /** @description Why it needs a call: no_reply, change_requested, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, out_of_stock, send_failed, team_request… */
             reason?: string;
             /** @description Order value (1 point per 100 EGP, up to 50) + risk score / 2 + waiting time (1 every 10 minutes, up to 50); +100 for a callback that is due */
             priority?: number;
@@ -21243,6 +21333,147 @@ export interface components {
             /** @description Made by Trik for the app's webhook settings. Only in this answer, and null once Meta confirmed the address; `POST …/own-app/callback` makes a new one */
             verify_token?: string | null;
         };
+        /** @description Either a product of the catalogue (`product_id`, with `variant_id` when it has variants: its name and price are the catalogue's, never sent) or a typed line (`title` and `unit_price`, for what the catalogue doesn't have). */
+        OrderFormItem: {
+            /** Format: uuid */
+            product_id?: string | null;
+            variant_id?: string | null;
+            title?: string | null;
+            variant?: string | null;
+            /** @description Minor units */
+            unit_price?: number | null;
+            quantity: number;
+        };
+        /**
+         * OrderForm
+         * @description What the order form inside a chat opens with (#112): the customer, their last good address and what this shop can do.
+         */
+        OrderForm: {
+            customer_name: string | null;
+            /** @description Masked without `contacts.pii.view` (#85) */
+            customer_phone: string;
+            /** @description The customer's last address worth reusing (one captured in chat or fixed by a person, else a confident one): the Address fields plus line, confidence (null when a person fixed it), order_id and order_number it came from */
+            address: Record<string, never> | null;
+            /** @enum {string|null} */
+            address_source: "fixed" | "previous_order" | null;
+            currency: string;
+            catalogue: {
+                /** @description Products can be picked (feature `chat_commerce`, permission `commerce.catalog.view`). Otherwise lines are typed. */
+                available: boolean;
+                has_products: boolean;
+                /** @description This member may add products in Trik */
+                can_add: boolean;
+            };
+            rates: {
+                /** @description Delivery rates are used (feature `chat_commerce`). Otherwise the fee is typed. */
+                available: boolean;
+                can_add: boolean;
+            };
+            payments: ("cod" | "deposit" | "paid")[];
+            /** @description Would a cash-on-delivery order of this customer get the confirmation message? */
+            confirmation: {
+                asks: boolean;
+                /** @enum {string|null} */
+                reason: "off" | "blocked" | "no-number" | null;
+            };
+        };
+        /** OrderQuoteLine */
+        OrderQuoteLine: {
+            /** Format: uuid */
+            product_id: string | null;
+            variant_id: string | null;
+            title: string | null;
+            variant: string | null;
+            sku: string | null;
+            /** @enum {string|null} */
+            source: "builtin" | "store" | "typed" | null;
+            quantity: number;
+            unit_price: number | null;
+            total: number | null;
+            /** @description What is there now; null: not tracked */
+            stock: number | null;
+            /** @description How many of the quantity aren't in stock. A warning: the order can be sent with `sell_without_stock`. */
+            short: number;
+            /**
+             * @description Why this line can't be sold
+             * @enum {string|null}
+             */
+            problem: "unavailable" | "variant-required" | "no-price" | "currency-mismatch" | null;
+            /** @description The product's other sizes and colours that are in stock */
+            swaps: {
+                variant_id: string;
+                title: string;
+                price: number | null;
+                stock: number | null;
+            }[];
+        };
+        /**
+         * OrderQuote
+         * @description The order as Trik would record it now: names, prices, the fee and the totals are the server's, in minor units of `currency`.
+         */
+        OrderQuote: {
+            /** @description What was shown, to send back when placing the order */
+            version: string;
+            currency: string;
+            lines: components["schemas"]["OrderQuoteLine"][];
+            subtotal: number;
+            shipping: {
+                /** @enum {string} */
+                source: "rate" | "typed" | "missing";
+                /**
+                 * @description Why there is no rate
+                 * @enum {string|null}
+                 */
+                reason: "off" | "no-rates" | "no-address" | "not-covered" | null;
+                fee: number | null;
+                min_days: number | null;
+                max_days: number | null;
+            };
+            discount: number;
+            total: number;
+            /** @enum {string} */
+            payment: "cod" | "deposit" | "paid";
+            deposit: {
+                amount: number;
+                rest: number;
+                suggested: number;
+                /** @enum {string} */
+                method: "link" | "manual";
+                /** @description The seller's settings hold the transfer's details (or a link needs none) */
+                instructions: boolean;
+            } | null;
+            /** @description Left for the courier to collect */
+            collect: number;
+            /** @description The refusal risk (feature `risk`; cash on delivery only) */
+            risk: {
+                score: number;
+                threshold: number;
+                flagged: boolean;
+            } | null;
+            /** @description Something isn't in stock: placing the order needs `sell_without_stock` */
+            short: boolean;
+            problems: ("no-items" | "unavailable" | "variant-required" | "no-price" | "currency-mismatch" | "needs-fee" | "discount-too-large" | "deposit-too-large" | "deposit-unavailable")[];
+            ready: boolean;
+        };
+        /** PlacedChatOrder */
+        PlacedChatOrder: {
+            order: components["schemas"]["Order"];
+            /** @description This form had made its order already: here it is, unchanged */
+            repeated: boolean;
+            deposit: components["schemas"]["Deposit"] | null;
+            /** @description The order is saved, but the deposit could not be asked for: ask for it from the order */
+            deposit_failed: boolean;
+            /** @description What the confirmation engine does with it */
+            confirmation: {
+                asks: boolean;
+                /** @enum {string|null} */
+                reason: "off" | "blocked" | "no-number" | "plan-limit" | null;
+                /** Format: date-time */
+                reminder_at: string | null;
+                /** Format: date-time */
+                call_at: string | null;
+            };
+        };
         SetupStep: {
             /**
              * @description `template`: a message that can ask customers to confirm an order is approved. `first_order`: the first order was confirmed.
@@ -24057,6 +24288,160 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getConversationOrderForm: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrderForm"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    placeConversationOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+                /** @description Required here. Use a new UUID per action and reuse it on retries (rules as for the optional `Idempotency-Key`). */
+                "Idempotency-Key": components["parameters"]["IdempotencyKeyRequired"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description The form's own id, made when it opened and kept while it is filled in
+                     */
+                    form_id: string;
+                    version: string;
+                    items: components["schemas"]["OrderFormItem"][];
+                    /** @description The delivery fee typed by the agent. Used only where no rate covers the place (`shipping.source` is not `rate`). */
+                    shipping?: number | null;
+                    /** @description The discount typed by the agent (minor units). */
+                    discount?: number | null;
+                    /**
+                     * @description `deposit`: cash on delivery with part of it paid first (feature `deposits`, permission `payments.deposits.record`). `paid`: the customer paid already.
+                     * @default cod
+                     * @enum {string}
+                     */
+                    payment?: "cod" | "deposit" | "paid";
+                    /** @description The deposit to ask for; default: what the seller's settings say. */
+                    deposit?: number | null;
+                    /** @description Default: the customer's last good address (as `GET …/order-form` gave it). */
+                    address?: components["schemas"]["Address"] | null;
+                    /**
+                     * @description The agent saw that something ran out and sells it anyway
+                     * @default false
+                     */
+                    sell_without_stock?: boolean;
+                    customer_name?: string | null;
+                    /** @description For the team, never sent */
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PlacedChatOrder"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    quoteConversationOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                conversation: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    items: components["schemas"]["OrderFormItem"][];
+                    /** @description The delivery fee typed by the agent. Used only where no rate covers the place (`shipping.source` is not `rate`). */
+                    shipping?: number | null;
+                    /** @description The discount typed by the agent (minor units). */
+                    discount?: number | null;
+                    /**
+                     * @description `deposit`: cash on delivery with part of it paid first (feature `deposits`, permission `payments.deposits.record`). `paid`: the customer paid already.
+                     * @default cod
+                     * @enum {string}
+                     */
+                    payment?: "cod" | "deposit" | "paid";
+                    /** @description The deposit to ask for; default: what the seller's settings say. */
+                    deposit?: number | null;
+                    /** @description Default: the customer's last good address (as `GET …/order-form` gave it). */
+                    address?: components["schemas"]["Address"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrderQuote"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
     getConversationOrders: {
         parameters: {
             query?: never;
@@ -24874,8 +25259,12 @@ export interface operations {
                     settings: {
                         /** @description Shopify: tag orders `trik-confirmed` / `trik-cancelled` (default on) */
                         tag_orders?: boolean;
-                        /** @description Shopify: send a fixed address as the shipping address, keeping its name and phone. EasyOrders and WooCommerce: add it as a private order note. Default on */
+                        /** @description Shopify and WooCommerce: send a fixed address as the delivery address, keeping its name and phone, unless it was changed there meanwhile (WooCommerce gets a private note too). EasyOrders: add it as a private order note. Default on */
                         write_address?: boolean;
+                        /** @description When items, quantities, the delivery fee or the discount were changed in Trik with the customer. Shopify and WooCommerce: change the order itself (removed items go back to stock), unless it was changed there meanwhile. EasyOrders: a private note with the new items, its API changes only the status. Default on. Shopify needs the `write_order_edits` scope: a store connected before has to be connected again */
+                        write_items?: boolean;
+                        /** @description When the customer paid a deposit or online through Trik. Shopify: a payment on the order (part payments on Shopify Plus only), else the order's note says what is left to collect, with the tag `trik-deposit-paid`. WooCommerce: a private note and the custom fields `trik_amount_paid` and `trik_amount_to_collect`. EasyOrders: a private note. Default on */
+                        write_payment?: boolean;
                         /** @description Shopify: cancel the order there (restocked, no refund, customer not emailed) when it is cancelled in Trik (default off) */
                         cancel_in_store?: boolean;
                         /** @description EasyOrders: set the order status to `confirmed` / `canceled`. WooCommerce: set it to `processing` / `cancelled`. Default on */
@@ -36675,7 +37064,7 @@ export interface operations {
                      * @description https only, public addresses only (422 `unsafe-url`)
                      */
                     url: string;
-                    events: ("order.created" | "order.status_changed" | "order.address_fixed" | "order.delivery_changed")[];
+                    events: ("order.created" | "order.status_changed" | "order.address_fixed" | "order.items_changed" | "order.payment_changed" | "order.delivery_changed")[];
                 };
             };
         };
@@ -36748,7 +37137,7 @@ export interface operations {
                      * @description https only, public addresses only (422 `unsafe-url`)
                      */
                     url?: string;
-                    events?: ("order.created" | "order.status_changed" | "order.address_fixed" | "order.delivery_changed")[];
+                    events?: ("order.created" | "order.status_changed" | "order.address_fixed" | "order.items_changed" | "order.payment_changed" | "order.delivery_changed")[];
                     active?: boolean;
                 };
             };
@@ -42515,6 +42904,45 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getProductPictures: {
+        parameters: {
+            query: {
+                /** @description Up to 20 product ids, comma separated */
+                ids: string;
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            [key: string]: {
+                                /** @enum {string} */
+                                state: "ready" | "pending" | "none";
+                                src: string | null;
+                            };
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
         };
     };

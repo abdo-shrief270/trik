@@ -21,9 +21,9 @@ export type Tone = 'neutral' | 'success' | 'warning' | 'danger' | 'info'
 
 /** The write-back switches each platform has, in display order (the API refuses the others). */
 export const STORE_SETTINGS: Record<Platform, string[]> = {
-  shopify: ['tag_orders', 'write_address', 'cancel_in_store', 'write_fulfillment'],
-  easyorders: ['write_status', 'write_address'],
-  woocommerce: ['write_status', 'write_address'],
+  shopify: ['tag_orders', 'write_address', 'write_items', 'write_payment', 'cancel_in_store', 'write_fulfillment'],
+  easyorders: ['write_status', 'write_address', 'write_items', 'write_payment'],
+  woocommerce: ['write_status', 'write_address', 'write_items', 'write_payment'],
   sheets: ['write_orders', 'read_status'],
   custom: [],
 }
@@ -37,7 +37,7 @@ export const platformName = (p: string | undefined) => NAMES[p ?? ''] ?? (p ?? '
 export const KEY_SCOPES = ['orders:write', 'orders:read', 'products:write', 'customers:write', 'carts:write', 'pages:read', 'pages:write'] as const
 
 /** The events a webhook endpoint can receive, in display order. */
-export const WEBHOOK_EVENTS = ['order.created', 'order.status_changed', 'order.address_fixed', 'order.delivery_changed'] as const
+export const WEBHOOK_EVENTS = ['order.created', 'order.status_changed', 'order.address_fixed', 'order.items_changed', 'order.payment_changed', 'order.delivery_changed'] as const
 
 /** The sheet's fields, in display order; the first two are required. */
 export const SHEET_FIELDS = ['order_number', 'status', 'placed_at', 'customer_name', 'phone', 'address', 'governorate', 'items', 'total', 'payment', 'tracking'] as const

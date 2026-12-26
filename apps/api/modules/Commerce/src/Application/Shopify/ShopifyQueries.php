@@ -17,6 +17,7 @@ final class ShopifyQueries
         id legacyResourceId name createdAt updatedAt cancelledAt note phone
         displayFinancialStatus displayFulfillmentStatus currencyCode
         currentTotalPriceSet { shopMoney { amount } }
+        totalOutstandingSet { shopMoney { amount } }
         totalShippingPriceSet { shopMoney { amount } }
         currentTotalDiscountsSet { shopMoney { amount } }
         customer { firstName lastName }
@@ -35,7 +36,7 @@ final class ShopifyQueries
     public const FULFILLMENT_CREATE = 'mutation ($fulfillment: FulfillmentInput!) { fulfillmentCreate(fulfillment: $fulfillment) { fulfillment { id } userErrors { field message } } }';
 
     /** A page of products with their variants (#116), oldest id first. */
-    public const PRODUCTS = 'query ($after: String) { products(first: 50, after: $after, sortKey: ID) { pageInfo { hasNextPage endCursor } nodes { legacyResourceId title status handle updatedAt onlineStoreUrl featuredMedia { preview { image { url } } } variants(first: 50) { nodes { legacyResourceId title sku price inventoryQuantity } } } } }';
+    public const PRODUCTS = 'query ($after: String) { products(first: 50, after: $after, sortKey: ID) { pageInfo { hasNextPage endCursor } nodes { legacyResourceId title status handle updatedAt onlineStoreUrl featuredMedia { preview { image { url } } } variants(first: 50) { nodes { legacyResourceId title sku price inventoryQuantity inventoryPolicy inventoryItem { tracked } } } } } }';
 
     public static function order(): string
     {
@@ -72,7 +73,7 @@ final class ShopifyQueries
     public const METAFIELDS_DELETE = 'mutation ($metafields: [MetafieldIdentifierInput!]!) { metafieldsDelete(metafields: $metafields) { userErrors { field message } } }';
 
     /** What orderUpdate would otherwise wipe: it replaces the whole shipping address. */
-    public const ORDER_SHIPPING_ADDRESS = 'query ($id: ID!) { order(id: $id) { cancelledAt shippingAddress { firstName lastName phone zip company countryCodeV2 } } }';
+    public const ORDER_SHIPPING_ADDRESS = 'query ($id: ID!) { order(id: $id) { cancelledAt shippingAddress { firstName lastName phone zip company address1 address2 city province countryCodeV2 } } }';
 
     public const ORDER_UPDATE = 'mutation ($input: OrderInput!) { orderUpdate(input: $input) { order { id } userErrors { field message } } }';
 

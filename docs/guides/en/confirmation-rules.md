@@ -170,6 +170,22 @@ The order is flagged on the board and its page. For a repeated order, **When one
 **Flag it only**, **Send it to the call queue**, or **Hold it**. An impossible number always goes to a person.
 **Send an SMS when the number isn't on WhatsApp** sends nothing for now: no SMS provider is connected.
 
+<a id="stock"></a>
+
+### Check the stock when the customer confirms
+
+In the same place, this switch is on by default. When a customer says yes to an order and an item isn't there, Trik doesn't
+confirm it: the order moves to **Needs a call** with **Item may be sold out: call**, the customer hears that you are checking,
+and no deposit is asked for. Then you decide:
+
+- **Confirm** it yourself, if you have the item or it comes soon. The order's timeline keeps that it was confirmed anyway;
+- choose **Send reminder** to ask the customer again: their next yes confirms the order;
+- agree on something else with the customer, or cancel the order.
+
+Only a number that is certain counts. An order from your store is stopped when the store says that it sold more than it has; the orders placed last go without first.
+A store that gives no stock (such as EasyOrders), an old number, a product that isn't tracked, or one you sell without stock
+on purpose never stops an order. When only the last piece is left and this order has it, the order is confirmed.
+
 ## Offer an add-on
 
 If it is on for your workspace, under **Add-on offer**:
@@ -180,7 +196,7 @@ If it is on for your workspace, under **Add-on offer**:
 
 Right after a customer confirms on WhatsApp, Trik offers the first item the order doesn't already have, with two
 buttons: add it, or no thanks. Adding it puts the item on the same order and updates the total. A store order (Shopify,
-EasyOrders) keeps its own items in the store: add the item in the store too.
+EasyOrders) gets it too, as with any item changed in Trik: the order's **Timeline** says so, or what to do by hand.
 
 ## What each status means
 
@@ -202,7 +218,7 @@ The order page and the order panel on the board show the confirmation under **Wh
 **Customer was asked for the address**, **The address the customer sent wasn't clear**,
 **The customer didn't send the address**, **A deposit was asked for**, **Customer wrote instead of tapping**,
 **Number not on WhatsApp**, **Invalid number**, **Possible duplicate**, **Held for risk**,
-**Sent to a call for risk**.
+**Sent to a call for risk**, **An item may be sold out**.
 
 ## Common problems
 

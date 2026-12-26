@@ -87,7 +87,7 @@ final class ShopifyWebhookHandler
     {
         $p = $event->payload;
         [$kind, $result] = match (true) {
-            str_starts_with($event->topic, 'products/') => ['product', ($in = $this->catalogMapper->product($p, $this->locale->get($store->workspace_id)['currency'], $event->topic === 'products/delete')) === null ? null : $this->catalog->products($store, [$in])],
+            str_starts_with($event->topic, 'products/') => ['product', ($in = $this->catalogMapper->product($p, $this->locale->get($store->workspace_id)['currency'], $event->topic === 'products/delete', $this->catalog->variantStock($store, (string) (is_scalar($p['id'] ?? null) ? $p['id'] : '')))) === null ? null : $this->catalog->products($store, [$in])],
             str_starts_with($event->topic, 'customers/') => ['customer', ($in = $this->catalogMapper->customer($p)) === null ? null : $this->catalog->customers($store, [$in])],
             default => ['cart', ($in = $this->catalogMapper->checkout($p)) === null ? null : $this->catalog->carts($store, [$in])],
         };
