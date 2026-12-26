@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Commerce\Application\Catalog;
 
 use App\Support\Commerce\OrderStock;
+use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
 use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Application\OrderSnapshot;
@@ -14,7 +15,8 @@ use Modules\Orders\Application\OrderSnapshot;
  * order usually means that this order has the last piece. Read plainly, it would stop every last piece sold. So:
  *
  *  - **An order from a store** is compared with that store's own products only. Its number counts the order when it is from
- *    after it was placed: below zero, the store sold more than it has. An older number says nothing about this order.
+ *    after it was placed: below zero, the store sold more than it has. An older number says nothing about this order. The
+ *    missing pieces are the last orders': one sold after this order, and still waiting for its yes, goes without first.
  *  - **A chat checkout** took its built-in stock when it was placed: those pieces are the customer's.
  *  - **Any other order** (the inbox form, the API) reserved nothing: the number must cover its quantity. A store's number is
  *    read only while it is fresh (`commerce.stock_fresh_hours`).
@@ -48,18 +50,26 @@ final class OrderStockCheck implements OrderStock
 
         return array_values(array_map(fn (array $line, int $i): array => [
             'title' => $line['title'], 'variant' => $line['variant'], 'quantity' => $line['quantity'],
-            'short' => $of[$i] !== null && $this->isShort($order, $fromStore, $line['external_id'], $of[$i], $wanted[$of[$i]['key']]),
+            'short' => $of[$i] !== null && $this->isShort($order, $fromStore ? (string) $storeId : null, $line['external_id'], $of[$i], $wanted[$of[$i]['key']], $goods),
         ], $lines, array_keys($lines)));
     }
 
-    /** @param array{key: string, stock: int|null, tracked: bool|null, source: string, platform: string|null, source_updated_at: string, updated_at: string} $g */
-    private function isShort(OrderSnapshot $order, bool $fromStore, ?string $reference, array $g, int $quantity): bool
+    /**
+     * @param  string|null  $storeId  the store the order is from, if one
+     * @param  array{key: string, sku: string, stock: int|null, tracked: bool|null, source: string, platform: string|null, source_updated_at: string, updated_at: string, ...}  $g
+     * @param  list<array{key: string, reference: string, sku: string, variant: string, stock: int|null, tracked: bool|null, source: string, platform: string|null, source_updated_at: string, updated_at: string}>  $goods
+     */
+    private function isShort(OrderSnapshot $order, ?string $storeId, ?string $reference, array $g, int $quantity, array $goods): bool
     {
         if ($g['stock'] === null) {
             return false; // not tracked, or sold without stock on purpose
         }
-        if ($fromStore) {
-            return $g['stock'] < 0 && $order->placedAt !== null && strtotime($g['source_updated_at']) >= $order->placedAt->getTimestamp();
+        if ($g['stock'] <= 0 && $g['platform'] === 'shopify' && $g['tracked'] !== true) {
+            return false; // Shopify's webhook gives a number for a product whose stock it doesn't track, too: 0, or what it was once
+        }
+        if ($storeId !== null) {
+            return $g['stock'] < 0 && $order->placedAt !== null && strtotime($g['source_updated_at']) >= $order->placedAt->getTimestamp()
+                && $this->waitingAfter($order, $storeId, $g, $goods) < -$g['stock'];
         }
         if ($g['source'] === 'builtin') {
             // a checkout's line names its product and took its stock; once the items were edited nobody knows what is held
@@ -68,11 +78,23 @@ final class OrderStockCheck implements OrderStock
         if (strtotime($g['updated_at']) < now()->subHours((int) config('commerce.stock_fresh_hours', 24))->getTimestamp()) {
             return false;
         }
-        if ($g['stock'] === 0 && $g['platform'] === 'shopify' && $g['tracked'] !== true) {
-            return false; // Shopify's webhook says 0 for a product whose stock it doesn't track, too
-        }
 
         return $g['stock'] < $quantity;
+    }
+
+    /**
+     * How many pieces of these goods the store's later orders took that still wait for a yes, as far as its number counts them.
+     *
+     * @param  array{key: string, sku: string, source_updated_at: string, ...}  $g
+     * @param  list<array{key: string, reference: string, sku: string, variant: string, stock: int|null, tracked: bool|null, source: string, platform: string|null, source_updated_at: string, updated_at: string}>  $goods
+     */
+    private function waitingAfter(OrderSnapshot $order, string $storeId, array $g, array $goods): int
+    {
+        $lines = array_filter($this->orders->waitingAfter($order, [$g['sku']], new DateTimeImmutable($g['source_updated_at'])),
+            fn (array $l): bool => (self::certain([...$l, 'external_id' => null], $goods)['key'] ?? null) === $g['key']);
+        $here = $lines === [] ? [] : DB::table('commerce_order_versions')->where('store_id', $storeId)->whereIn('external_id', array_values(array_unique(array_column($lines, 'order'))))->pluck('external_id')->flip()->all();
+
+        return array_sum(array_map(fn (array $l): int => isset($here[$l['order']]) ? $l['quantity'] : 0, $lines));
     }
 
     /**

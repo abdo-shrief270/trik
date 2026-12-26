@@ -38,7 +38,7 @@ function stockSays(?int $stock, ?DateTimeInterface $at = null, array $row = []):
 {
     inWs(test()->ws, fn () => DB::table('commerce_products')->upsert([[
         'id' => (string) Str::uuid7(), 'workspace_id' => test()->ws, 'store_id' => test()->store, 'external_id' => '700', 'title' => 'فستان', 'status' => 'active', 'currency' => 'EGP',
-        'variants' => json_encode([['external_id' => '701', 'title' => 'M', 'sku' => 'DRESS-1', 'price' => 90000, 'stock' => $stock, 'tracked' => null]]),
+        'variants' => json_encode([['external_id' => '701', 'title' => 'M', 'sku' => 'DRESS-1', 'price' => 90000, 'stock' => $stock, 'tracked' => true]]),
         'source_updated_at' => $at ?? now()->addMinute(), 'updated_at' => $at ?? now(), ...$row,
     ]], ['store_id', 'external_id'], ['variants', 'source_updated_at', 'updated_at']));
 }
@@ -87,6 +87,21 @@ it('sends an order the store oversold to a person instead of confirming it, and 
     expect(yes($order)->status->value)->toBe('confirmed');
 });
 
+it('stops only as many orders as the store sold too many: the last ones, whoever answers first', function (): void {
+    [$first, $second, $third] = [orderFromStore('S-1'), orderFromStore('S-2'), orderFromStore('S-3')];
+    $of = fn (Order $o, int $minutes) => inWs($this->ws, fn () => $o->forceFill(['placed_at' => now()->subMinutes($minutes)])->save());
+    [$of($first, 30), $of($second, 20), $of($third, 10)];
+    stockSays(-1);
+    expect(yes($third))->needs_call_reason->toBe('out_of_stock')
+        ->and(yes($first)->status->value)->toBe('confirmed')->and(yes($second)->status->value)->toBe('confirmed');
+
+    // the team gave the last piece to the third order all the same: the next one without is the one before it
+    $fourth = orderFromStore('S-4');
+    [$of($fourth, 15), stockSays(-2)];
+    inboxAs($this->s['owner']['headers'])->postJson("/v1/orders/{$third->id}/confirm")->assertOk();
+    expect(yes($fourth)->needs_call_reason)->toBe('out_of_stock');
+});
+
 it('never stops a yes for a number that does not say so', function (?int $stock, ?int $minutesFromOrder): void {
     $order = orderFromStore();
     if ($minutesFromOrder !== null) {
@@ -99,6 +114,12 @@ it('never stops a yes for a number that does not say so', function (?int $stock,
     'stock not tracked' => [null, 1],
     'no product known' => [null, null],
 ]);
+
+it('does not believe a number Shopify may not count: one from before Trik asked, or from when it was still tracked', function (): void {
+    $order = orderFromStore();
+    stockSays(-3, null, ['variants' => json_encode([['external_id' => '701', 'title' => 'M', 'sku' => 'DRESS-1', 'price' => 90000, 'stock' => -3]])]);
+    expect(yes($order)->status->value)->toBe('confirmed');
+});
 
 it('does nothing where the check is off', function (string $off): void {
     if ($off === 'the feature') {

@@ -509,6 +509,9 @@ final class ConfirmationEngine
 
         $run = ConfirmationRun::query()->where('order_id', $orderId)->first();
         if ($run === null) {
+            if ($order->needsCallReason === 'out_of_stock') { // they said yes in the shop, before any message
+                $this->manage->acceptStock($orderId);
+            }
             $this->start($orderId);
 
             return 'started';

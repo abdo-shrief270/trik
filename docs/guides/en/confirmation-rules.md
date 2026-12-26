@@ -182,7 +182,7 @@ and no deposit is asked for. Then you decide:
 - choose **Send reminder** to ask the customer again: their next yes confirms the order;
 - agree on something else with the customer, or cancel the order.
 
-Only a number that is certain counts. An order from your store is stopped when the store says that it sold more than it has.
+Only a number that is certain counts. An order from your store is stopped when the store says that it sold more than it has; the orders placed last go without first.
 A store that gives no stock (such as EasyOrders), an old number, a product that isn't tracked, or one you sell without stock
 on purpose never stops an order. When only the last piece is left and this order has it, the order is confirmed.
 
