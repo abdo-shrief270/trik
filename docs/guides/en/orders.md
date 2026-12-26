@@ -2,7 +2,7 @@
 title: Orders
 description: Find any order, add an order taken by phone or chat, fix its address, set its owner and note, and follow it until delivery.
 order: 10
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Orders
@@ -74,7 +74,7 @@ Every change goes on the **Timeline** with who did it and when.
 
 ## Download orders as a spreadsheet
 
-If your plan has it, owners and admins see **Export**.
+If it is on for your workspace, owners and admins see **Export**.
 
 1. Filter the list first: the file holds what the list shows. On the confirmation board it holds the open tab.
 2. Choose **Export**, then **Request export**.

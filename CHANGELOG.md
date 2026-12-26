@@ -7,6 +7,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 ## [Unreleased]
 
 ### Changed
+- **The pricing page of trik.chat shows the prices** instead of "Ask on WhatsApp": each plan's price a month in EGP, its orders, what an order over them costs, people and numbers, 15% off paid
+  yearly and the 14-day trial. The plan finder recommends the cheapest plan for a month's orders, extra orders included. Every plan has every feature, and the site and the seller guides no
+  longer say otherwise. Its FAQ no longer promises cards, wallets, Fawry and tax invoices: online payment isn't available yet, and it says so. A seller keeps their number, but it leaves the WhatsApp app on
+  the phone: the site said both could be used together. A test compares the prices with the API's.
 - **Campaigns no longer hold up customers' messages.** A campaign's jobs shared one queue with everything else, up to 30 seconds each: with production's two workers, one of 420 messages
   made customers' messages wait 29 seconds for the inbox (p95). They now wait behind everything else in a queue per campaign, which the same workers serve when nothing else is due; a run makes way
   after a second, and sellers take turns. No setting and no step on the server. HQ › Health shows the row `campaigns`.

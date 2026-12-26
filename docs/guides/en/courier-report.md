@@ -2,7 +2,7 @@
 title: Compare couriers
 description: See which courier delivers best in each governorate and area, how fast, how many parcels come back, and what it costs you.
 order: 12.5
-updated: 2026-12-23
+updated: 2026-12-26
 ---
 
 # Compare couriers
@@ -14,7 +14,7 @@ parcels: who delivers, where, how fast and for how much.
 
 Owners, admins, supervisors and read-only members see it.
 
-The report is there if your plan has couriers, and it fills up once you book parcels from Trik with your own courier
+The report is there if couriers are on for your workspace, and it fills up once you book parcels from Trik with your own courier
 accounts. Until then the **Couriers** tab is missing from the reports, or its page says why it is off.
 
 ## Compare your couriers

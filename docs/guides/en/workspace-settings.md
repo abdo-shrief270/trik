@@ -2,7 +2,7 @@
 title: Workspace settings
 description: Set your workspace's time zone and currency, choose your own language, manage your organisation, add and switch workspaces, and find a customer by phone.
 order: 17
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Workspace settings
@@ -109,8 +109,8 @@ For another brand or shop: it gets its own numbers, orders and team.
 
 ## Features that aren't turned on
 
-Trik turns some features on workspace by workspace. **Settings** › **Features** lists what is on, what is coming and what
-is in a bigger plan: see [What is on in your workspace](./features.md). If you open the page of a feature that isn't part
+Trik turns some features on workspace by workspace. **Settings** › **Features** lists what is on and what is coming:
+see [What is on in your workspace](./features.md). If you open the page of a feature that isn't part
 of your workspace from an old link, Trik says "This page is not part of your workspace".
 
 ## Common problems

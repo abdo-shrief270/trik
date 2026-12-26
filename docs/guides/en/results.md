@@ -2,7 +2,7 @@
 title: Results
 description: See how Trik changed your refusals, confirmations and cancellations compared with before, and read the confirmation report.
 order: 12
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Results
@@ -16,7 +16,7 @@ Owners, admins, supervisors, marketers and read-only members see **Results** (cu
 permission). Only owners and admins change the go-live date. Once there are results, **Home** also shows a short card,
 **Your results with Trik**, with **See the results**.
 
-Where to find it: **Results** in the menu, or **More** › **Results** on a phone. Where your plan has reports, the menu
+Where to find it: **Results** in the menu, or **More** › **Results** on a phone. Where reports are on for your workspace, the menu
 shows **Reports** instead: open it and choose the **Your results** tab. The other tabs are explained in
 [Reports](./reports.md).
 

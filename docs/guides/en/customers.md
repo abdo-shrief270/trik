@@ -2,7 +2,7 @@
 title: Customers
 description: Read a customer's profile and value, flag or block a customer, merge duplicates, add your own fields, and import or export your contacts.
 order: 10.5
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Customers
@@ -15,7 +15,7 @@ that happened with them.
 
 Open **Customers** from the icon menu on a computer; on a phone, choose **More**, then **Customers**. The side panel
 holds **All customers** and **Imports and exports**, and [segments](./segments.md), [deals](./deals.md),
-[tasks](./tasks.md) and **Duplicates** if your plan has them.
+[tasks](./tasks.md) and **Duplicates** if they are on for your workspace.
 
 Everyone who can see customers can open a profile. Editing, flagging and blocking are for owners, admins, supervisors
 and agents. Importing is for owners, admins and marketers. Exporting and custom fields are for owners and admins.
@@ -136,7 +136,7 @@ item. **Load earlier activity** shows older entries.
 The same person can end up as two customers, for example after ordering with a second number. Merging keeps one profile
 and moves the other one's orders, chats, notes and tasks to it. Trik never merges by itself: you decide every pair.
 
-**Duplicates** shows if your plan has it, for owners, admins and supervisors. Until then it isn't in the menu.
+**Duplicates** shows if it is on for your workspace, for owners, admins and supervisors. Until then it isn't in the menu.
 
 1. Open **Customers** › **Duplicates**. Trik compares phone numbers, emails and full names, and looks again every
    night when your customers changed. Choose **Scan again** to look now; new pairs show on the page after a few minutes.

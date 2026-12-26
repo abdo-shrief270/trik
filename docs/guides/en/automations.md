@@ -2,7 +2,7 @@
 title: Automations
 description: Let Trik send a message, add a tag or hand a chat to your team by itself when something happens.
 order: 15.2
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Automations
@@ -12,7 +12,7 @@ updated: 2026-12-24
 An automation does a follow-up for you: when an order ships, send the tracking link; when a customer asks about the
 price, answer. You choose when it starts, for whom, and what it does.
 
-Automations are there if your plan has them. Until then, the menu has no **Automations**, or shows it locked. Owners,
+Automations are there if they are on for your workspace. Until then, the menu has no **Automations**, or shows it locked. Owners,
 admins and marketers create and publish them. Supervisors and read-only members can look. **Automations** is in the icon
 menu on a computer, and under **More** on a phone.
 

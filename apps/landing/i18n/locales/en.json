@@ -250,7 +250,7 @@
     "steps": [
       {
         "title": "Connect WhatsApp",
-        "body": "Sign in with Meta and connect the number your customers already know. Keep using the WhatsApp Business app beside Trik if you want."
+        "body": "Connect the number your customers already know. It first comes off the WhatsApp app on your phone, and your team answers from Trik."
       },
       {
         "title": "Connect your store",
@@ -273,55 +273,66 @@
     "sub": "Monthly plans in Egyptian pounds with a bundle of orders included. No charge per contact, conversation or message.",
     "finderLabel": "How many orders do you get a month?",
     "finderValue": "{n} orders a month",
+    "finderCost": "{plan}: {price} a month",
+    "finderCostExtra": "{plan} with extra orders: {price}",
     "recommended": "Fits you",
-    "priceSoon": "Ask on WhatsApp",
-    "priceNote": "Launch prices are being finalised. Message us and we will send you yours.",
+    "trial": "Start with {days} days free on the {plan} plan, with {n} orders.",
+    "yearly": "Pay for a year at once and save {n}% on any plan.",
+    "priceNote": "Prices don't include Meta's WhatsApp message fees, which you pay to Meta directly, or VAT if it applies.",
     "perMonth": "/ month",
-    "bundle": "Up to {n} orders a month",
+    "bundle": "{n} orders a month included",
+    "overage": "{price} for each order over that",
+    "people": {
+      "one": "{n} person",
+      "two": "Up to {n} people",
+      "few": "Up to {n} people",
+      "many": "Up to {n} people",
+      "other": "Up to {n} people"
+    },
+    "numbers": {
+      "one": "{n} WhatsApp number",
+      "two": "{n} WhatsApp numbers",
+      "few": "{n} WhatsApp numbers",
+      "many": "{n} WhatsApp numbers",
+      "other": "{n} WhatsApp numbers"
+    },
     "plans": [
       {
         "name": "Starter",
-        "for": "One seller with a phone",
-        "features": [
-          "Shared inbox for 1 person",
-          "Confirmation messages and reminders",
-          "Orders taken in chat"
-        ]
+        "for": "One seller with a phone"
       },
       {
         "name": "Growth",
-        "for": "Small teams with a store",
-        "features": [
-          "Everything in Starter",
-          "Up to 5 people",
-          "Shopify and EasyOrders",
-          "Refusal risk and deposits"
-        ]
+        "for": "Small teams"
       },
       {
         "name": "Pro",
-        "for": "Teams of 5 to 50",
-        "features": [
-          "Everything in Growth",
-          "Up to 50 people",
-          "Several brands, one login",
-          "Call queue and bulk actions"
-        ]
+        "for": "Teams of 5 to 50"
       }
+    ],
+    "sharedTitle": "Every feature, in every plan",
+    "shared": [
+      "WhatsApp inbox",
+      "Confirmation messages and reminders",
+      "Orders taken in chat",
+      "Shopify and EasyOrders",
+      "Refusal risk and deposits",
+      "Call queue and bulk actions",
+      "Several brands, one login (a plan for each brand)"
     ],
     "faqTitle": "Questions",
     "faq": [
       {
         "q": "Do you charge per message?",
-        "a": "No. Plans are monthly with a bundle of orders. Meta's own WhatsApp conversation fees are shown to you before you send."
+        "a": "No. Plans are monthly with a bundle of orders. Meta's own WhatsApp fees are paid to Meta directly, and you see what a campaign will cost before you send it."
       },
       {
         "q": "Can I keep my WhatsApp number?",
-        "a": "Yes. Trik connects to the number your customers already know."
+        "a": "Yes, the same number your customers know, but it first comes off the WhatsApp app on your phone and you use it in Trik."
       },
       {
-        "q": "Which payment methods will you accept?",
-        "a": "Cards, mobile wallets, Fawry and bank transfer, with tax invoices."
+        "q": "How do I pay?",
+        "a": "Online payment isn't available yet. Message us on WhatsApp and we'll agree on how you pay."
       },
       {
         "q": "What if I want to leave?",
@@ -362,8 +373,8 @@
       "description": "Connect WhatsApp and your store, set your confirmation rules and go live in an afternoon."
     },
     "pricing": {
-      "title": "Pricing · Trik",
-      "description": "Monthly plans in EGP with a bundle of orders. No charge per contact, conversation or message."
+      "title": "Pricing from {price} a month · Trik",
+      "description": "Monthly plans from {price} with {n} orders, and the first {days} days free. No charge per contact, conversation or message."
     },
     "privacy": {
       "title": "Privacy Policy · Trik",

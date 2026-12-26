@@ -2,7 +2,7 @@
 title: Shipping updates
 description: Choose which delivery updates your customers get on WhatsApp, offer a new day when a delivery fails, and ask for a review.
 order: 16
-updated: 2026-12-23
+updated: 2026-12-26
 ---
 
 # Shipping updates
@@ -34,7 +34,7 @@ If your workspace has Trik's customer pages, **Tracking link in the messages** l
 
 ## Offer a new day when a delivery fails
 
-This part shows if your plan has couriers. On the same page, under **When a delivery fails**:
+This part shows if couriers are on for your workspace. On the same page, under **When a delivery fails**:
 
 1. Turn on **Offer a new delivery day**. When a delivery attempt fails, Trik asks the customer on WhatsApp with three
    buttons: tomorrow, another day, or fix the address. Between 10 pm and 9 am the question waits until the morning. A
@@ -63,7 +63,7 @@ A "Bad" answer comes to your team at once: Trik shows a notice, and the customer
 
 ## Also on this page
 
-If your plan has them, the same page holds **Rates** (what delivery costs the customer when you sell in chat) and
+If they are on for your workspace, the same page holds **Rates** (what delivery costs the customer when you sell in chat) and
 **Couriers**, **Scorecard** and **Settlements** ([Hand orders to couriers and print labels](./courier-labels.md)).
 
 ## What each status means
