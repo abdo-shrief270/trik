@@ -2794,6 +2794,24 @@ r = pcall("POST", f"/v1/inbox/conversations/{CON}/cart/items", A["token"], A["ws
 check("a cart line refuses a forged price", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 r = pcall("POST", f"/v1/inbox/conversations/{CON}/cart/items", A["token"], A["ws"], {"product_id": PROD, "quantity": 2}, headers=IDEM())
 check("an owner fills a conversation's cart at the catalogue's price", r.status_code == 200 and r.json()["data"]["subtotal"] == 19800, f"{r.status_code} {r.text[:160]}")
+# the order form in a chat (#112): prices are the server's, one form is one order, pictures by product id only
+FORM = f"/v1/inbox/conversations/{CON}/order-form"
+LINE = {"items": [{"product_id": PROD, "quantity": 1}], "shipping": 0}
+r = pcall("POST", f"{FORM}/quote", A["token"], A["ws"], {"items": [{"product_id": PROD, "quantity": 1, "unit_price": 1}], "shipping": 0})
+check("the order form refuses a price for a catalogue product", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"{FORM}/quote", A["token"], A["ws"], {**LINE, "total": 1, "workspace_id": SELL_OUT["ws"]})
+check("the order form refuses a forged total and workspace", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", f"{FORM}/quote", A["token"], A["ws"], LINE)
+FORM_V = r.json()["data"]["version"] if r.status_code == 200 else ""
+check("the order form prices from the catalogue", r.status_code == 200 and r.json()["data"]["subtotal"] == 9900, f"{r.status_code} {r.text[:160]}")
+r = pcall("POST", FORM, A["token"], A["ws"], {**LINE, "form_id": str(uuid.uuid4()), "version": "forged"}, headers=IDEM())
+check("an order isn't placed on a price nobody was shown", r.status_code == 409 and r.json()["code"] == "order-form-changed", f"{r.status_code} {r.text[:120]}")
+r = pcall("POST", FORM, A["token"], A["ws"], {**LINE, "form_id": str(uuid.uuid4()), "version": FORM_V, "status": "confirmed"}, headers=IDEM())
+check("the order form refuses a forged status", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("GET", "/v1/catalog/pictures?ids=http://169.254.169.254/latest/meta-data", A["token"], A["ws"])
+check("product pictures take ids, never an address", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("GET", f"/v1/catalog/pictures?ids={PROD}", SELL_OUT["token"], SELL_OUT["ws"])
+check("another workspace learns nothing of a product's picture", r.status_code == 200 and r.json()["data"][PROD]["state"] == "none", f"{r.status_code} {r.text[:120]}")
 r = pcall("PATCH", f"/v1/inbox/conversations/{CON}/cart", A["token"], A["ws"], {"status": "checked_out", "order_id": str(uuid.uuid4())})
 check("a cart refuses a forged status or order", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 A_SELL_ORDER = data_sql(f"select id from orders_orders where workspace_id = '{A['ws']}' limit 1") or str(uuid.uuid4())
@@ -2805,6 +2823,7 @@ for m, path, body in [
     ("POST", f"/v1/selling/stock-alerts/{ALERT}/cancel", {}), ("GET", f"/v1/selling/products/{PROD}/availability", None),
     ("GET", f"/v1/inbox/conversations/{CON}/cart", None), ("PATCH", f"/v1/inbox/conversations/{CON}/cart", {"note": "x"}),
     ("POST", f"/v1/inbox/conversations/{CON}/cart/items", {"product_id": PROD}), ("POST", f"/v1/inbox/conversations/{CON}/cart/checkout", {}),
+    ("GET", FORM, None), ("POST", f"{FORM}/quote", {"items": []}), ("POST", FORM, {**LINE, "form_id": str(uuid.uuid4()), "version": "x"}),
     ("DELETE", f"/v1/inbox/conversations/{CON}/cart", None), ("GET", f"/v1/inbox/conversations/{CON}/reorder", None),
     ("POST", f"/v1/inbox/conversations/{CON}/stock-reply", {"product_id": PROD}), ("POST", f"/v1/inbox/conversations/{CON}/stock-alerts", {"product_id": PROD, "customer_asked": True}),
     ("GET", f"/v1/orders/{A_SELL_ORDER}/receipt", None), ("POST", f"/v1/orders/{A_SELL_ORDER}/receipt", {}), ("GET", f"/v1/orders/{A_SELL_ORDER}/stock", None),
@@ -2828,6 +2847,7 @@ for m, path, body in [("POST", "/v1/catalog/products", {"title": "x", "price": 1
     r = pcall(m, path, AGENT["token"], A["ws"], body, headers=IDEM() if m == "POST" else None)
     check(f"an agent cannot {m} {path.split('/v1/')[1]}", r.status_code == 403, f"{r.status_code} {r.text[:120]}")
 for m, path, body in [("POST", f"/v1/inbox/conversations/{CON}/cart/items", {"product_id": PROD}), ("POST", f"/v1/inbox/conversations/{CON}/cart/checkout", {}),
+                      ("POST", FORM, {**LINE, "form_id": str(uuid.uuid4()), "version": "x"}), ("POST", f"{FORM}/quote", LINE),
                       ("POST", f"/v1/inbox/conversations/{CON}/reorder", {}), ("POST", f"/v1/selling/stock-alerts/{ALERT}/cancel", {})]:
     r = pcall(m, path, SELL_RO["token"], A["ws"], body, headers=IDEM())
     check(f"a read-only member cannot {m} {path.split('/v1/')[1][:48]}", r.status_code == 403, f"{r.status_code} {r.text[:120]}")

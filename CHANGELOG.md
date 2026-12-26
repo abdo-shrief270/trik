@@ -11,6 +11,13 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   Trik HQ › Reels and posts makes the links and shows visits, pages, WhatsApp presses and their rate for 7 and 30 days. The site counts by itself, as daily totals: no cookie, no address,
   nothing about a visitor, so no consent banner; bots and people who ask not to be tracked are left out. The privacy page says so (version 1.2). The counts go through the site's own address
   (`POST /v1/site/events`), so its Content-Security-Policy stays as it is. One migration: a new table on the catalog, safe while the release before serves. No setting and no Ansible run.
+- **The order form inside a chat takes real products** (#112). The agent finds a product, taps its size and colour, and Trik does the rest: the price, the delivery fee from the shop's rates, the
+  total and the customer's last good address. Cash on delivery, a deposit first, or paid: one button saves the order, and the customer gets one message (a paid order sends none, and the button says so).
+  A product that ran out is a warning with the sizes that are there; the order can be sent knowingly, and then says that it was sold without stock and by whom. A discount, and a delivery fee
+  where no rate covers the place, are typed, and the order's history says who gave what. Without products in Trik (EasyOrders sends none) or with `chat_commerce` off, lines and the fee are typed.
+  An unfinished form waits in its tab, a weak connection loses nothing, and one form never makes two orders. API: `GET`/`POST …/order-form`, `POST …/order-form/quote`.
+- **Products show their pictures** in that form, brought through Trik as small thumbnails: no page loads anything from a shop's own site (`GET /v1/catalog/pictures`). The API's image now has PHP's `gd`.
+  Four migrations: a new table, two nullable columns and an index (built concurrently) on `selling_carts`, one nullable column on `orders_orders`; v1.12.0 keeps working with them.
 
 ## [1.12.0] - not published yet
 

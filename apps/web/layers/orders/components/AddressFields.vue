@@ -159,7 +159,7 @@ function pick(d: DistrictLike) {
         <UiInput v-model="apartment" dir="auto" :label="t('orders.apartment')" />
       </div>
       <UiInput v-model="landmark" dir="auto" :label="t('orders.landmark')" />
-      <UiInput v-model="raw" dir="auto" :label="t('orders.raw')" :hint="t('orders.rawHint')" />
+      <UiInput v-if="!pair || raw" v-model="raw" dir="auto" :label="t('orders.raw')" :hint="t('orders.rawHint')" />
     </div>
   </div>
 </template>

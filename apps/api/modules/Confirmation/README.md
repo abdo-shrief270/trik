@@ -172,6 +172,7 @@ admin) releases a held order (audited as `orders.hold_released`).
 | `ConfirmOrder` | the checks of a yes, then confirmed (above) |
 | `SettingsWriter` | the settings' rules and the one place they are saved (the app's page, a store's page) |
 | `ShopperCodes` | the thank-you page's "Confirm on WhatsApp" link and what its message does |
+| `ConfirmationOutlook` | whether a customer's order will be asked about, and when what follows (the order form in a chat, #112) |
 | `ConfirmationEngine` | start, advance (send / remind / escalate), reply, settled |
 | `AddressCapture` | ask for the address (from a run, a change or an agent), read replies, expire |
 | `ChangeFlow` | the change menu, the customer's choice and words, telling them after approval (#111) |

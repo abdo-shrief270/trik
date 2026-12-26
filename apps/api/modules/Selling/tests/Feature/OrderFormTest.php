@@ -284,5 +284,24 @@ it('refuses forged prices and fields, other shops\' products, and people who may
 
 it('needs a key to save, and none to price', function (): void {
     inboxAs($this->headers)->postJson($this->base, [])->assertStatus(400)->assertJsonPath('code', 'idempotency-key-required');
+    // its answers aren't kept for a replay: one key, two forms
+    formPost($this->headers, "{$this->base}/quote", ['items' => []], 'same')->assertOk();
+    formPost($this->headers, "{$this->base}/quote", ['items' => [], 'shipping' => 5], 'same')->assertOk()->assertJsonPath('data.shipping.fee', 5);
     inboxAs($this->headers)->postJson("{$this->base}/quote", ['items' => []])->assertOk()->assertJsonPath('data.problems', ['no-items', 'needs-fee']);
+});
+
+it('asks for a deposit that never got asked, when the form comes back', function (): void {
+    $form = ['items' => [['title' => 'فستان', 'unit_price' => 90000, 'quantity' => 1]], 'shipping' => 0, 'payment' => 'deposit'];
+    $id = (string) Str::uuid7();
+    $first = sendForm($this->headers, $this->base, $form, ['form_id' => $id])->assertCreated()->json('data');
+    // the server died between the order and its deposit
+    inWs($this->ws, function () use ($first): void {
+        DB::table('payments_deposits')->delete();
+        DB::table('orders_orders')->where('id', $first['order']['id'])->update(['deposit_status' => null, 'deposit_due' => null]);
+    });
+    $soon = sendForm($this->headers, $this->base, $form, ['form_id' => $id])->assertCreated()->json('data');
+    expect($soon['deposit'])->toBeNull()->and($soon['deposit_failed'])->toBeFalse(); // perhaps the first try is still at it
+    $this->travel(3)->minutes();
+    $again = sendForm($this->headers, $this->base, [...$form, 'payment' => 'cod'], ['form_id' => $id])->assertCreated()->json('data');
+    expect($again['repeated'])->toBeTrue()->and($again['deposit']['amount']['amount'])->toBe(18000)->and($again['order']['deposit']['status'])->toBe('requested');
 });

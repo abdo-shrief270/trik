@@ -18,6 +18,7 @@ store API keys.
 | `commerce_order_versions` | The store's last applied `updated_at` per order. A late, replayed or out-of-order payload (or the backfill, reading orders webhooks have since updated) is **stale** and dropped instead of rolling the order back. |
 
 | `commerce_products`, `commerce_customers`, `commerce_carts` | The store's catalogue, customers and abandoned carts (Shopify, WooCommerce, the store API, the WooCommerce plugin), unique per (store, external id) and versioned by `updated_at`. Customers and carts are personal data: exported and erased with the customer (`CommercePersonalData`). |
+| `commerce_product_pictures` | A thumbnail per product (#112): what it was made of (a hash), `ready` or `failed` until `retry_at`, at most 64 KB. |
 | `commerce_api_keys` | Store API keys: SHA-256 hash only (the key is shown once), scopes, `last_used_at`, an expiry for the replaced key (24 hours after a rotation), `revoked_at`. |
 | `commerce_webhook_endpoints`, `commerce_webhook_deliveries` | Outbound webhooks: https endpoint, encrypted `whsec_` secret, events; one row per delivery with attempts, next try, last answer (code and 1 KB of body), kept 30 days. |
 | `commerce_sheet_rows` | Google Sheets: which row holds which order, and the status Trik last wrote there (the conflict rule needs it). |
@@ -137,7 +138,8 @@ job for the right number of seconds.
 | `Shopify\ShopifyInstall` | OAuth start / finish (bound to the browser), installs started in Shopify and their claim, app launch verification |
 | `Consent\BrowserBinding` | The consent cookies (issue, read, compare, clear) |
 | `Catalog\ProductCatalog` | `search()` the active products, `find(ids)` them in the asked order (WhatsApp product cards, #66), `collection()`, `alternatives()` (in stock, #219), `bySkus()` (re-order and stock checks), `stockOf()` / `priceOf()` / `variant()`. Built-in and store products alike (`source`, `store_id` null for built-in) |
-| `Catalog\BuiltInCatalog` | The built-in catalogue (#119): create, update, delete, `changeStock()`, and `take()` / `giveBack()` stock (locked, all or nothing) for chat checkouts |
+| `Catalog\BuiltInCatalog` | The built-in catalogue (#119): create, update, delete, `changeStock()`, and `take()` / `giveBack()` stock (locked, all or nothing) for chat checkouts, `takeWhatIsThere()` for the order form |
+| `Catalog\ProductPictures` | Small pictures of products, fetched by Trik (#112) |
 | `Catalog\Collections` | Collections of up to 30 products (#213) |
 | `Catalog\CheckoutLinks` | A pre-filled checkout link to the connected store (Shopify cart permalink, WooCommerce add-to-cart) for a chat cart (#214) |
 | `StorePages\ConnectedStores`, `StorePages\StoreKeyCaller` | the calling store of the store pages API: its connection, its own orders (`OrderScope`), the switches Trik writes back with, its carts; and who a store key speaks for |
@@ -173,7 +175,16 @@ and their (store, external id) versioning, and stay read-only in Trik (409 `prod
 - **Collections** (`commerce_collections`, `commerce_collection_products`): a unique name and up to 30 products (built-in
   or synced) in order; at most 200 per workspace.
 - **Endpoints:** `GET/POST /catalog/products`, `GET/PATCH/DELETE /catalog/products/{product}`,
-  `POST /catalog/products/{product}/stock`, `GET/POST /catalog/collections`, `PATCH/DELETE /catalog/collections/{collection}`.
+  `POST /catalog/products/{product}/stock`, `GET/POST /catalog/collections`, `PATCH/DELETE /catalog/collections/{collection}`,
+  `GET /catalog/pictures?ids=`.
+- **Pictures** (#112, `Catalog\ProductPictures`): the app's pages load nothing from a shop's site (its Content-Security-Policy), so
+  Trik fetches a product's picture once, on the queue (`FetchProductPicture`), draws a 168 pixel thumbnail of it and answers with
+  data URIs, 20 products a request. **No address is ever taken from a request**: only what a store gave with its product, or a
+  built-in product's own clean file (a link typed for a built-in product isn't fetched). `SafeUrl` checks and pins every hop (two
+  redirects at most), `ResponseLimit` cuts at 10 MB, the bytes say what it is (JPEG, PNG, WebP, GIF; never SVG), the size in pixels is
+  read before decoding (16 million at most). Kept in `commerce_product_pictures` (RLS, gone with the product), again when
+  the store's address changes or after 30 days; a failure is remembered for 6 hours; 120 new ones a minute per workspace
+  (`commerce.pictures`). Lab workspaces never fetch. Needs PHP's `gd` (in the image); without it every picture is a parcel.
   Writes refuse fields they don't take (422). Behind `chat_commerce` (404 where off), not `commerce`: a seller with no store
   connected uses it.
 

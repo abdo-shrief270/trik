@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   addressKnown, amount, blocker, draftKeyOf, dropDraft, emptyDraft, estimate, fillFrom, isTouched, lineOf, MAX_LINES, pieces, placeBody, quoteBody, readDraft,
-  sameMoney, saveDraft, swapLine, toggleLine, typedErrors, typedLine, withQuote, type CatalogProduct, type OrderDraft, type OrderFormStart, type OrderQuote,
+  sameMoney, saveDraft, swapLine, toggleLine, toWhom, typedErrors, typedLine, withQuote, type CatalogProduct, type OrderDraft, type OrderFormStart, type OrderQuote,
 } from '../../layers/inbox/utils/orderForm'
 import { clearTabDrafts } from '../../app/utils/tabDrafts'
 import { eventLook, eventView, powerupFlags } from '../../layers/confirmations/utils/board'
@@ -134,6 +134,10 @@ describe('the order form in a chat (#112)', () => {
     // no products to pick from: the first thing on the screen is where to type one
     expect(fillFrom(emptyDraft('f'), { ...start, catalogue: { available: true, has_products: false, can_add: true } }).typing).toBe(true)
     expect(typedErrors({ title: '', variant: '', price: 'x' }, 'EGP')).toEqual({ title: 'required', price: 'money' })
+  })
+
+  it('writes "to" with the name, as Arabic does', () => {
+    expect([toWhom('منى', 'ar'), toWhom('المعادي', 'ar'), toWhom('Mona', 'ar'), toWhom('Maadi', 'en')]).toEqual(['لمنى', 'للمعادي', 'لـ Mona', 'Maadi'])
   })
 
   it('tells the order\'s history who gave what away', () => {

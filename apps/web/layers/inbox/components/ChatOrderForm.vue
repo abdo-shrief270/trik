@@ -3,7 +3,7 @@ import type { Conversation, Order } from '../composables/useInbox'
 import { useOrderForm } from '../composables/useOrderForm'
 import { useOpsError } from '../../orders/composables/useOrderOps'
 import { addressForm, addressLooksComplete } from '../../orders/utils/orders'
-import { amount, emptyTyped, pieces, swapLine, typedErrors, typedLine, typedStarted, addressKnown, MAX_LINES, MAX_QUANTITY, type CatalogProduct, type FormLine, type Payment, type TypedErrors } from '../utils/orderForm'
+import { amount, emptyTyped, pieces, swapLine, toWhom, typedErrors, typedLine, typedStarted, addressKnown, MAX_LINES, MAX_QUANTITY, type CatalogProduct, type FormLine, type Payment, type TypedErrors } from '../utils/orderForm'
 import { useProductPictures } from '../../products/composables/useProductPictures'
 
 /**
@@ -25,6 +25,7 @@ onMounted(load)
 
 const money = (amount: number) => formatMoney({ amount, currency: currency.value }, locale.value)
 const num = (n: number) => formatNumber(n, locale.value)
+const to = (name: string) => isolate(toWhom(name, locale.value))
 const unit = computed(() => t(`inbox.orderForm.unit.${currency.value}`, currency.value))
 const phone = computed(() => start.value?.customer_phone || props.conversation.contact?.phone || '')
 const customer = computed(() => draft.value.name.trim() || start.value?.customer_name || props.conversation.contact?.name || '')
@@ -98,10 +99,10 @@ const address = computed({
   set: (v) => { draft.value.address = v; draft.value.addressTouched = true },
 })
 const place = computed(() => draft.value.address.area.trim() || governorates.nameOf(draft.value.address.governorate) || '')
-const placeLine = computed(() => [draft.value.address.area.trim(), governorates.nameOf(draft.value.address.governorate)].filter(Boolean).join(locale.value === 'ar' ? '، ' : ', '))
+const placeLine = computed(() => [draft.value.address.area.trim(), governorates.nameOf(draft.value.address.governorate)].filter((p): p is string => !!p).map(isolate).join(locale.value === 'ar' ? '، ' : ', '))
 const streetLine = computed(() => {
   const a = draft.value.address
-  const parts = [a.street.trim(), a.building.trim() && t('inbox.orderForm.building', { n: a.building.trim() }), a.floor.trim() && t('inbox.orderForm.floor', { n: a.floor.trim() }), a.apartment.trim() && t('inbox.orderForm.apartment', { n: a.apartment.trim() }), a.landmark.trim()].filter(Boolean)
+  const parts = [a.street.trim(), a.building.trim() && t('inbox.orderForm.building', { n: a.building.trim() }), a.floor.trim() && t('inbox.orderForm.floor', { n: a.floor.trim() }), a.apartment.trim() && t('inbox.orderForm.apartment', { n: a.apartment.trim() }), a.landmark.trim()].filter((p): p is string => !!p).map(isolate)
   return parts.join(locale.value === 'ar' ? '، ' : ', ') || a.raw.trim()
 })
 const from = computed(() => (draft.value.addressTouched ? null : start.value?.address?.order_number ?? null))
@@ -114,8 +115,7 @@ const days = computed(() => {
 const wantsFee = computed(() => !!shipping.value && shipping.value.source !== 'rate')
 const feeWhy = computed(() => {
   const reason = shipping.value?.reason
-  if (reason === 'not-covered') return t('inbox.orderForm.noRate', { place: place.value })
-  if (reason === 'no-address') return t('inbox.orderForm.noAddress')
+  if (reason === 'not-covered') return t('inbox.orderForm.noRate', { to: to(place.value) })
   return ''
 })
 
@@ -145,8 +145,8 @@ const why = computed(() => {
 const after = computed(() => {
   if (short.value) return t('inbox.orderForm.after.short')
   if (payment.value === 'deposit') return t('inbox.orderForm.after.deposit')
-  if (payment.value === 'paid') return t('inbox.orderForm.after.paid', { name: who.value })
-  if (asks.value) return t('inbox.orderForm.after.ask', { name: who.value })
+  if (payment.value === 'paid') return t('inbox.orderForm.after.paid', { to: to(who.value) })
+  if (asks.value) return t('inbox.orderForm.after.ask', { to: to(who.value) })
   return t(`inbox.orderForm.after.noAsk.${start.value?.confirmation.reason ?? 'off'}`)
 })
 const failed = ref('')
@@ -250,8 +250,8 @@ const useAddressAgain = () => { draft.value.address = addressForm(start.value?.a
           </div>
 
           <template v-else>
-            <UiButton v-if="draft.lines.length && catalogue" variant="secondary" block class="mt-1 max-md:h-11" data-order-search @click="look(true)"><UiIcon name="search" :size="16" />{{ t('create.addItem') }}</UiButton>
-            <button type="button" class="mt-1 flex min-h-11 items-center gap-2 text-start font-medium text-indigo" data-order-typed @click="openTyped"><UiIcon :name="catalogue ? 'edit' : 'plus'" :size="16" />{{ t(catalogue ? 'inbox.orderForm.byHand' : 'create.addItem') }}</button>
+            <UiButton v-if="draft.lines.length && catalogue" variant="secondary" block class="mt-1 max-md:h-11" data-order-search @click="look(true)"><UiIcon name="search" :size="16" />{{ t('inbox.orderForm.addProduct') }}</UiButton>
+            <button type="button" class="mt-1 flex min-h-11 items-center gap-2 text-start font-medium text-indigo" data-order-typed @click="openTyped"><UiIcon :name="catalogue ? 'edit' : 'plus'" :size="16" />{{ t(catalogue ? 'inbox.orderForm.byHand' : 'inbox.orderForm.addProduct') }}</button>
           </template>
         </UiEndPanelSection>
 
@@ -274,13 +274,13 @@ const useAddressAgain = () => { draft.value.address = addressForm(start.value?.a
 
           <div v-if="shipping?.source === 'rate'" class="mt-2.5 flex items-center gap-2.5 rounded-control bg-surface-sunken px-3 py-2">
             <UiIcon name="truck" :size="16" class="shrink-0 text-muted" />
-            <p class="min-w-0 flex-1"><span class="block">{{ place ? t('inbox.orderForm.feeTo', { place }) : t('orders.shipping') }}</span><span class="block text-caption text-muted">{{ [t('inbox.orderForm.fromRates'), days].filter(Boolean).join(' · ') }}</span></p>
+            <p class="min-w-0 flex-1"><span class="block">{{ place ? t('inbox.orderForm.feeTo', { to: to(place) }) : t('inbox.orderForm.fee') }}</span><span class="block text-caption text-muted">{{ [t('inbox.orderForm.fromRates'), days].filter(Boolean).join(' · ') }}</span></p>
             <bdi class="font-semibold tabular-nums">{{ shipping.fee ? money(shipping.fee) : t('inbox.orderForm.free') }}</bdi>
           </div>
           <div v-else-if="wantsFee" class="mt-2.5" :class="feeWhy ? 'rounded-control border border-warning/25 bg-warning-bg px-3 py-2.5' : ''">
             <p v-if="feeWhy" class="flex items-start gap-2 font-medium text-warning"><UiIcon name="alert" :size="16" class="mt-0.5" />{{ feeWhy }}</p>
-            <UiInput v-model="draft.fee" :class="feeWhy ? 'mt-2.5' : ''" dir="ltr" inputmode="decimal" autocomplete="off" data-order-fee :label="t(feeWhy ? 'inbox.orderForm.feeOnce' : 'inbox.orderForm.fee')" :hint="t('inbox.orderForm.feeZero')" :suffix="unit" :error="fee.bad ? t('create.err.money') : undefined" />
-            <NuxtLink v-if="start?.rates.can_add" to="/settings/shipping" class="mt-1 flex min-h-11 items-center text-caption font-medium text-indigo hover:underline">{{ place && feeWhy ? t('inbox.orderForm.addRate', { place }) : t('inbox.orderForm.addRates') }}</NuxtLink>
+            <UiInput v-model="draft.fee" :class="feeWhy ? 'mt-2.5' : ''" dir="ltr" inputmode="decimal" autocomplete="off" data-order-fee :label="t(feeWhy ? 'inbox.orderForm.feeOnce' : 'inbox.orderForm.fee')" :hint="t(shipping?.reason === 'no-address' ? 'inbox.orderForm.noAddress' : 'inbox.orderForm.feeZero')" :suffix="unit" :error="fee.bad ? t('create.err.money') : undefined" />
+            <NuxtLink v-if="start?.rates.can_add" to="/settings/shipping" class="mt-1 flex min-h-11 items-center text-caption font-medium text-indigo hover:underline">{{ place && feeWhy ? t('inbox.orderForm.addRate', { to: to(place) }) : t('inbox.orderForm.addRates') }}</NuxtLink>
           </div>
         </UiEndPanelSection>
 
@@ -302,7 +302,7 @@ const useAddressAgain = () => { draft.value.address = addressForm(start.value?.a
           <UiEndPanelSection :title="t('inbox.orderForm.summary')" data-order-summary>
             <dl class="space-y-2">
               <div class="flex justify-between gap-3"><dt class="text-muted">{{ t('inbox.orderForm.items') }}</dt><dd><bdi class="tabular-nums">{{ money(sums.subtotal) }}</bdi></dd></div>
-              <div class="flex justify-between gap-3"><dt class="text-muted">{{ t('orders.shipping') }}</dt><dd><bdi v-if="sums.fee !== null" class="tabular-nums">{{ money(sums.fee) }}</bdi><span v-else class="font-medium text-warning">{{ t('inbox.orderForm.unknownFee') }}</span></dd></div>
+              <div class="flex justify-between gap-3"><dt class="text-muted">{{ t('inbox.orderForm.fee') }}</dt><dd><bdi v-if="sums.fee !== null" class="tabular-nums">{{ money(sums.fee) }}</bdi><span v-else class="font-medium text-warning">{{ t('inbox.orderForm.unknownFee') }}</span></dd></div>
               <div class="flex items-start justify-between gap-3"><dt class="pt-2 text-muted">{{ t('orders.discount') }}</dt><dd class="w-32"><UiInput v-model="draft.discount" dir="ltr" inputmode="decimal" autocomplete="off" hide-label :label="t('orders.discount')" :suffix="unit" :error="discount.bad ? t('create.err.money') : undefined" /></dd></div>
               <div class="flex justify-between gap-3 border-t border-line pt-2 text-title font-semibold"><dt>{{ t(sums.fee === null ? 'inbox.orderForm.totalBefore' : 'order.total') }}</dt><dd data-order-total><bdi class="tabular-nums">{{ money(sums.total) }}</bdi></dd></div>
             </dl>

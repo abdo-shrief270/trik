@@ -143,9 +143,10 @@ final class OrderForm
      * The order as it would be now.
      *
      * @param  array<string, mixed>  $data  validated with rules()
+     * @param  bool  $withRisk  not while an order is being placed: it says nothing new, and rows are locked
      * @return Quote
      */
-    public function quote(string $contactId, array $data): array
+    public function quote(string $contactId, array $data, bool $withRisk = true): array
     {
         $currency = $this->currency();
         [$lines, $weight, $problems] = $this->lines(self::items($data), $currency);
@@ -185,7 +186,7 @@ final class OrderForm
         $quote = [
             'version' => '', 'currency' => $currency, 'lines' => $lines, 'subtotal' => $subtotal, 'shipping' => $shipping, 'discount' => $discount, 'total' => $total,
             'payment' => $payment, 'deposit' => $deposit, 'collect' => $payment === 'paid' ? 0 : ($deposit['rest'] ?? $total),
-            'risk' => $lines === [] ? null : $this->score($contactId, $total, $payment === 'paid', $address),
+            'risk' => $lines === [] || ! $withRisk ? null : $this->score($contactId, $total, $payment === 'paid', $address),
             'short' => array_filter($lines, fn (array $l): bool => $l['short'] > 0) !== [],
             'problems' => $problems, 'ready' => $problems === [],
         ];
@@ -201,7 +202,7 @@ final class OrderForm
      * @param  array<string, mixed>  $data  validated with rules(place: true)
      * @return array{order: array<string, mixed>, repeated: bool, deposit: array<string, mixed>|null, deposit_failed: bool, confirmation: array<string, mixed>}
      *
-     * @throws Problem 409 `order-form-changed`, `order-form-not-ready`, `out-of-stock` (each with `quote`)
+     * @throws Problem 409 `order-form-changed`, `order-form-not-ready`, `out-of-stock` (each with `quote`; its `risk` is null)
      */
     public function place(string $conversationId, string $contactId, array $data, ?string $actorId): array
     {
@@ -248,7 +249,7 @@ final class OrderForm
 
         // the stock read by the quote below is the stock taken
         $this->builtIn->lock(array_values(array_filter(array_map(self::reference(...), self::items($data)))));
-        $quote = $this->quote($contactId, $data);
+        $quote = $this->quote($contactId, $data, withRisk: false);
         if (! hash_equals($quote['version'], (string) $data['version'])) {
             throw Problem::make(409, 'order-form-changed', 'A price, the stock or the delivery fee changed since you saw it.', ['quote' => $quote]);
         }
@@ -300,12 +301,10 @@ final class OrderForm
      */
     private function askDeposit(Cart $cart, string $orderId, array $data, ?string $actorId): array
     {
+        // the order says whether it waits for one, not this request: the form may come back changed
         $order = $this->orders->find($orderId);
-        if (($data['payment'] ?? 'cod') !== 'deposit' || $order === null) {
-            return [null, false];
-        }
-        $open = $this->asked->latest($orderId);
-        if ($open !== null || $order->status !== OrderStatus::AwaitingDeposit) {
+        $open = $order === null ? null : $this->asked->latest($orderId);
+        if ($order === null || $open !== null || $order->status !== OrderStatus::AwaitingDeposit) {
             return [$open, false];
         }
         // one try at a time, whatever the client does
@@ -314,7 +313,7 @@ final class OrderForm
         if ($mine === 0) {
             return [$this->asked->latest($orderId), false];
         }
-        $amount = isset($data['deposit']) ? (int) $data['deposit'] : $this->deposits->suggest($order->codAmount)['amount'];
+        $amount = isset($data['deposit']) ? min((int) $data['deposit'], $order->codAmount) : $this->deposits->suggest($order->codAmount)['amount'];
         foreach ([[], ['method' => 'manual']] as $how) {
             try {
                 return [$this->deposits->request($order, 'agent', $actorId, [...$how, 'mode' => 'fixed', 'value' => $amount])[0], false];

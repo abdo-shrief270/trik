@@ -222,3 +222,10 @@ export function fillFrom(d: OrderDraft, start: OrderFormStart): OrderDraft {
 }
 
 export const addressKnown = (a: AddressForm): boolean => hasAddress(a)
+
+/** "to Mona", "to Maadi" as Arabic writes it: one word with the name (لمنى، للمعادي), and apart from a Latin one (لـ Mona). */
+export function toWhom(name: string, locale: string): string {
+  const n = name.trim()
+  if (locale !== 'ar' || !n) return n
+  return n.startsWith('ال') ? `لل${n.slice(2)}` : /^[\u0621-\u064A]/.test(n) ? `ل${n}` : `لـ ${n}`
+}

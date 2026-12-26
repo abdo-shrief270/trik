@@ -1585,7 +1585,7 @@
       "apartment": "flat {n}",
       "from": "Address from the last order",
       "lastAddress": "Use the last order's address again",
-      "feeTo": "Delivery to {place}",
+      "feeTo": "Delivery to {to}",
       "fromRates": "From your rates",
       "free": "Free",
       "days": {
@@ -1595,12 +1595,12 @@
         "exact": "1 day | {n} days",
         "range": "{a} to {b} days | {a} to {b} days"
       },
-      "noRate": "Your rates have no fee for {place}",
-      "noAddress": "Pick the area and Trik takes the fee from your rates, or type it",
+      "noRate": "Your rates have no fee for {to}",
+      "noAddress": "Pick the area and Trik takes the fee from your rates, or type it (0 if it's free).",
       "feeOnce": "Fee for this order only",
       "fee": "Delivery fee",
       "feeZero": "Enter 0 if it's free.",
-      "addRate": "Or add a fixed rate for {place}",
+      "addRate": "Or add a fixed rate for {to}",
       "addRates": "Add your delivery rates once",
       "pay": {
         "cod": "On delivery",
@@ -1632,9 +1632,9 @@
         "save": "Save anyway"
       },
       "after": {
-        "ask": "The order is saved, and {name} gets the confirmation message on WhatsApp.",
+        "ask": "The order is saved, and {to} gets the confirmation message on WhatsApp.",
         "deposit": "The order isn't confirmed until the deposit arrives.",
-        "paid": "The order is saved as paid. {name} gets no message.",
+        "paid": "The order is saved as paid. {to} gets no message.",
         "short": "Something here is out of stock. The order will say it was sold without stock, and by you.",
         "noAsk": {
           "off": "The order is saved without a message: confirmation messages are off in your shop.",
@@ -1667,12 +1667,12 @@
           "saved": "Order #{n} is saved"
         },
         "body": {
-          "asked": "A message is on its way to {name} with the order number, the amount and 3 buttons: Confirm, Change, Cancel.",
-          "deposit": "One message is on its way to {name}: the {amount} deposit and how to pay it.",
+          "asked": "A message is on its way to {to} with the order number, the amount and 3 buttons: Confirm, Change, Cancel.",
+          "deposit": "One message is on its way to {to}: the {amount} deposit and how to pay it.",
           "depositUntold": "{name} last wrote more than 24 hours ago, so the message about the {amount} deposit wasn't sent.",
           "depositFailed": "We couldn't ask for the deposit. The order is saved: ask for it from the order's page.",
-          "paid": "Nothing to collect on delivery, and no message was sent to {name}.",
-          "needsCall": "Before any message goes to {name}, this order needs a call or a look from your team."
+          "paid": "Nothing to collect on delivery, and no message was sent to {to}.",
+          "needsCall": "Before any message goes to {to}, this order needs a call or a look from your team."
         },
         "repeated": "This form was sent before: this is the same order, not a second one.",
         "waiting": "Waiting for {name}",
@@ -1704,7 +1704,8 @@
         "includesOff": "After {off} off",
         "quantity": "Qty {n}",
         "open": "Open order"
-      }
+      },
+      "addProduct": "Add a product"
     },
     "byOrder": {
       "label": "Order",

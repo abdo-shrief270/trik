@@ -1,6 +1,7 @@
 // What the visual checks open: every page of the three apps, plus the states that only show with the right data.
 // A page is [name, url]; the screenshot is <app>/<name>[.<variant>]-<ar|en>-<1440|390>.png.
 import { FIRST_ID, PAY, TRACK, uuid, WA_STATE, WIDGET_KEY, waTemplateId } from './mock.mjs'
+import { ORDER_FORM_STATES } from './orderForm.mjs'
 
 const CONVERSATION = FIRST_ID
 const ORDER = FIRST_ID
@@ -8,7 +9,7 @@ const ORDER = FIRST_ID
 export const WEB = [
   ['home', '/'], ['more', '/more'], ['inbox', '/inbox'], ['inbox-chat', `/inbox?c=${CONVERSATION}`], ['inbox-customer', `/inbox?c=${CONVERSATION}&p=customer`],
   ['confirmations', '/confirmations'], ['confirmations-filters', '/confirmations'], ['confirmations-selected', '/confirmations'], ['confirmations-settings', '/confirmations/settings'], ['confirmations-calls', '/confirmations/calls'],
-  ['inbox-create-order', `/inbox?c=${CONVERSATION}`], ['confirmations-drawer', '/confirmations'],
+  ['inbox-create-order', `/inbox?c=${CONVERSATION}`], ['inbox-order', `/inbox?c=${CONVERSATION}&p=order`], ['confirmations-drawer', '/confirmations'],
   ['orders', '/orders'], ['orders-filters', '/orders'], ['order', `/orders/${ORDER}`], ['order-new', '/orders/new'],
   ['results', '/results'], ['report-confirmation', '/reports/confirmation'],
   ['settings', '/settings'], ['settings-whatsapp', '/settings/whatsapp'], ['settings-stores', '/settings/stores'], ['connect-woocommerce', '/connect/woocommerce?site=https%3A%2F%2Fbeit-elotn.example&return=https%3A%2F%2Fbeit-elotn.example%2Fwp-admin%2Fadmin.php%3Fpage%3Dtrik-woocommerce&state=ssssssssssssssssssssssssssssssssssssssss&challenge=ccccccccccccccccccccccccccccccccccccccccccc'], ['connect-woocommerce-broken', '/connect/woocommerce'], ['settings-team', '/settings/team'], ['settings-risk', '/settings/risk'], ['settings-shipping', '/settings/shipping'], ['settings-privacy', '/settings/privacy'],
@@ -97,6 +98,8 @@ export const WEB_INVALID = ['sign-in', 'sign-up', 'forgot-password', 'reset-pass
 
 /** Mock state → the pages worth seeing in it (see mockApi). */
 export const WEB_STATES = {
+  // the order form in a chat (#112): every state of it (orderForm.mjs)
+  ...Object.fromEntries(ORDER_FORM_STATES.map((state) => [state, ['inbox-order']])),
   // a workspace where Campaigns is not turned on (#32): the page says so, and the menu has no Campaigns
   featureoff: ['campaigns'],
   // billing: day 8 of the trial, a limited workspace with an invoice to pay (the banner shows on every page), a cancellation waiting

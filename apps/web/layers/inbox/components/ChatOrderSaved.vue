@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Order } from '../composables/useInbox'
-import type { FormLine, PlacedOrder } from '../utils/orderForm'
+import { toWhom, type FormLine, type PlacedOrder } from '../utils/orderForm'
 
 /**
  * The order is saved (#112): what the customer got, and what happens next. It says only what is so: a paid order sends no
@@ -14,12 +14,13 @@ const when = useWhen()
 const order = computed(() => props.live ?? props.placed.order)
 const number = computed(() => orderNo(props.placed.order.number))
 const num = (n: number) => formatNumber(n, locale.value)
-const at = new Date().toISOString()
+const at = computed(() => props.placed.order.placed_at ?? new Date().toISOString())
+const to = computed(() => toWhom(props.name, locale.value))
 
 type Kind = 'asked' | 'deposit' | 'depositUntold' | 'depositFailed' | 'paid' | 'saved'
 const kind = computed<Kind>(() => {
   const p = props.placed
-  if (p.deposit_failed) return 'depositFailed'
+  if (p.deposit_failed || (!p.deposit && p.order.status === 'awaiting_deposit')) return 'depositFailed'
   if (p.deposit) return p.deposit.message === 'skipped' ? 'depositUntold' : 'deposit'
   if (p.order.payment_method === 'prepaid') return 'paid'
   return p.confirmation.asks ? 'asked' : 'saved'
@@ -30,9 +31,9 @@ const confirmed = computed(() => props.live?.status === 'confirmed')
 const sentOne = computed(() => (kind.value === 'asked' || kind.value === 'deposit') && !needsCall.value)
 const warns = computed(() => kind.value === 'depositUntold' || kind.value === 'depositFailed' || needsCall.value)
 const title = computed(() => t(`inbox.orderForm.saved.title.${needsCall.value ? 'saved' : kind.value}`, { n: number.value }))
-const body = computed(() => (needsCall.value ? t('inbox.orderForm.saved.body.needsCall', { name: props.name }) : kind.value === 'saved'
+const body = computed(() => (needsCall.value ? t('inbox.orderForm.saved.body.needsCall', { to: to.value }) : kind.value === 'saved'
   ? t(`inbox.orderForm.after.noAsk.${props.placed.confirmation.reason ?? 'off'}`)
-  : t(`inbox.orderForm.saved.body.${kind.value}`, { name: props.name, amount: props.placed.deposit?.amount ? formatMoney(props.placed.deposit.amount, locale.value) : '' })))
+  : t(`inbox.orderForm.saved.body.${kind.value}`, { name: props.name, to: to.value, amount: props.placed.deposit?.amount ? formatMoney(props.placed.deposit.amount, locale.value) : '' })))
 const chip = computed(() => {
   if (confirmed.value) return null
   if (kind.value === 'asked') return t('inbox.orderForm.saved.waiting', { name: props.name })
@@ -46,11 +47,11 @@ const next = computed<Step[]>(() => {
   const c = props.placed.confirmation
   switch (kind.value) {
     case 'asked': return needsCall.value ? [] : [
-      s('asked', when.cell(at), 'check', true),
+      s('asked', when.cell(at.value), 'check', true),
       ...(c.reminder_at ? [s('reminder', when.cell(c.reminder_at), 'bell')] : []),
       ...(c.call_at ? [s('call', when.cell(c.call_at), 'call')] : []),
     ]
-    case 'deposit': return [s('depositAsked', when.cell(at), 'check', true), s('depositPaid', t('inbox.orderForm.saved.next.depositPaidWhen'), 'card'), ...(props.placed.deposit?.expires_at ? [s('depositLate', when.cell(props.placed.deposit.expires_at), 'call')] : [])]
+    case 'deposit': return [s('depositAsked', when.cell(at.value), 'check', true), s('depositPaid', t('inbox.orderForm.saved.next.depositPaidWhen'), 'card'), ...(props.placed.deposit?.expires_at ? [s('depositLate', when.cell(props.placed.deposit.expires_at), 'call')] : [])]
     case 'depositUntold': return [s('tellThem', t('inbox.orderForm.saved.next.tellThemWhen'), 'send'), s('depositPaid', t('inbox.orderForm.saved.next.depositPaidWhen'), 'card')]
     case 'depositFailed': return [s('askAgain', t('inbox.orderForm.saved.next.askAgainWhen'), 'card')]
     case 'paid': return [s('paidCheck', t('inbox.orderForm.saved.next.paidCheckWhen'), 'card'), s('confirmIt', t('inbox.orderForm.saved.next.confirmItWhen'), 'check')]

@@ -74,6 +74,11 @@ person, `previous_order` when the normaliser was confident in it). `POST /v1/inb
 is pushed as `order.updated`. A COD order's customer is asked to confirm it, with the summary, when the confirmation
 engine is on. Without an address the order asks for a fix and "ask for the address" (#108) works on it.
 
+The app's form uses Selling's `OrderForm` (`…/order-form`: real products, server prices, stock, a deposit) and enters here through
+`ChatOrders::create()` with `ChatOrderTerms`: created in `awaiting_deposit` when a deposit is asked for with it, the `checks` it starts
+with (`sold_without_stock`), and what the agent decided (`discount_typed`, `shipping_typed`, `sold_without_stock`) on the timeline after
+`created`. `stock_accepted_at`: a person sold it knowing that its stock is short, so the customer's yes is enough (#199).
+
 ## Edit an order in chat (#111)
 
 The customer taps Change on the confirmation template and picks what to change (Confirmation module):
@@ -211,7 +216,6 @@ Events: `OrderNeedsCall` and `OrderDepositPaid` (after commit; Notifications lis
 ## Not yet
 
 - Writing changed items back to the store (what a connector writes back is in the Commerce README).
-- Shipping fees by zone when creating an order from chat (#112).
 - Agents proposing a change on the customer's behalf (today the customer starts it; the agent can edit through approve).
 
 **Phone search (#91):** `?phone=` on the orders list takes a number or its start as typed (local, `+20`, `0020`,

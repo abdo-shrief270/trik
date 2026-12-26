@@ -19,6 +19,7 @@ import { audit, crash, failures, mounted } from './audit.mjs'
 import { covered, sweep } from './overlays.mjs'
 import { FIRST_ID, mockApi, uuid, WA_STATE, WORKSPACES } from './mock.mjs'
 import { EXPECTED_ERRORS, jobsFor, KNOWN_FAILURES } from './pages.mjs'
+import { ORDER_FORM_STATES, orderFormSteps } from './orderForm.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const APPS_DIR = path.resolve(HERE, '../../..')
@@ -194,6 +195,7 @@ async function act(page, job) {
     else await click('[data-agent-status=rail]')
   }
   if (job.state === 'closedsheet') await click('main [data-open-templates]')
+  if (job.name === 'inbox-order' && ORDER_FORM_STATES.includes(job.state)) await orderFormSteps(page, job.state, job.locale)
   if (job.name === 'inbox-create-order') await click('main [data-create-order]')
   if (job.name === 'confirmations-drawer') await click('main [data-row-key] button')
   // settings pack: the invitation's role picker, and "Change role" with one role's "what can this role do?" open
