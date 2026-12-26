@@ -21,7 +21,8 @@ use Modules\WhatsApp\Domain\Messages\TemplateMessage;
  * At most once: a run stops taking sends after RUN_SECONDS (well inside the worker's timeout and the lease), so a run
  * is never killed in the middle of a batch in normal operation and never outlives its lease. If a worker dies anyway
  * while a message is at the provider (attempt counted, no outcome written), that send is "in doubt": the next run marks
- * it failed (`send-outcome-unknown`) instead of sending it again, because the customer may already have it.
+ * it failed (`send-outcome-unknown`) instead of sending it again, because the customer may already have it. The same when
+ * WhatsApp gives no clear answer (ProviderRequestFailed::$mayHaveArrived). Only what it certainly didn't take is tried again.
  *
  * It never keeps a worker from others: its queue is the campaign's own, served when nothing else waits, and a run ends after
  * a second when something does (CampaignQueue).

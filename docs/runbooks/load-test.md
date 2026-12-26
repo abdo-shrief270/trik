@@ -103,21 +103,18 @@ SENDS=1500 CUSTOMERS=1500 SECONDS_LONG=300 tests/load/peak/trik.sh <address of B
 **Without the Go services:** `WAY=laravel` in front of the same line runs Trik as it is with `go_services: false`: Laravel receives and sends. v1.11.0 doesn't know `WAY` and would run the Go services all
 the same: on A, take `main` until a newer release is out (`git fetch --depth 1 origin main && git checkout FETCH_HEAD`; B can stay). The table's title must end with "Laravel alone".
 
-Ask for much less. A worker sends one campaign message after the other and waits for Meta each time, about six a second with an answer in 150 ms; while it does, it takes no customer's message.
-At most 8 workers send for one campaign (`whatsapp.broadcast_drains`), so one number gets to about 45 a second however many there are, and with 8 workers or fewer the customers' messages wait behind it.
+Ask for much less. A worker sends one campaign message after the other and waits for Meta each time, about six a second with an answer in 150 ms. At most 8 workers send for one campaign
+(`whatsapp.broadcast_drains`), so one number gets to about 45 a second however many there are. Customers' messages come first: a worker leaves the campaign within about a second when one waits.
 
 ```bash
 WAY=laravel SECONDS_LONG=300 SENDS=0 CUSTOMERS=300 tests/load/peak/trik.sh <address of B> <token> first               # receiving only
 WAY=laravel SECONDS_LONG=300 SENDS=45 CUSTOMERS=100 WORKERS=16 tests/load/peak/trik.sh <address of B> <token> first   # with a campaign
 ```
 
-With a campaign, the end can take 5 minutes longer: when Meta asks to try a message again later, Laravel's job for it can come back a moment too soon and find nothing to do. If no other job
-is left, the campaigns' tick finds the message after 5 minutes.
+Meta answers some calls with a 502 or not at all here too. Such a message is given up, never sent again, as the dispatcher does (ADR 0017).
 
-Two things Laravel can't do as the Go services do are left out unless you ask for them, and then the run ends with **FAILED**:
-
-- `KILLS=yes`: a worker that dies takes the counters of its campaign's last seconds with it, and nothing counts them again. The run waits half an hour for them in vain: `PATIENCE=400` is enough.
-- `FAULTS=yes`: Meta also answers some calls with a 502 or not at all. Laravel sends those messages again, and about one customer in 2,000 gets the message twice.
+Nothing is killed unless you say `KILLS=yes`. Then the end takes up to 10 minutes longer: the last messages a killed worker had wait for their lease (5 minutes), then for the campaigns' tick. A worker killed while
+it stores a number's messages holds that number's up for 75 seconds.
 
 ## Deleting it
 

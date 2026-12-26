@@ -192,8 +192,8 @@ var (
 	backoff   = []int{2, 5, 15, 30, 60} // SendRate::THROTTLE_BACKOFF
 )
 
-// outcome reads an answer as CloudApiProvider does, with one difference: a 5xx that doesn't say why (a gateway's page,
-// not the API's error) may hide a message that was taken, so it isn't sent again.
+// outcome reads an answer as CloudApiProvider does (packages/contracts/fixtures/whatsapp-send-answers.json holds both to it). A 5xx
+// that doesn't say why (a gateway's page, not the API's error) may hide a message that was taken, so it isn't sent again.
 func (n Number) outcome(status int, retryAfter string, body []byte, attempt int) Outcome {
 	if status < 300 {
 		var ok struct {
@@ -284,6 +284,7 @@ func (n Number) reason(body []byte) (code, message string, said bool) {
 	if e.Message == nil {
 		e.Message = e.Developer
 	}
+	said = said && (e.Code != nil || e.Message != nil)
 	if e.Message == nil {
 		message = string(body)
 	} else if m, ok := e.Message.(string); ok {

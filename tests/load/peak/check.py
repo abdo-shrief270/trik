@@ -177,8 +177,6 @@ print(f"The average includes the slow start of {ramp:.0f} s; \"best seconds\": o
 print(f"Meta's machine: at most {state['calls_at_once']:,} calls at once (it makes no more than {state['calls_at_most']:,}), {state['cpus_most']:.1f} of its {state['cpus']} CPUs in the busiest seconds; one call in a hundred began more than"
       f" {state['late_p99_ms']:.0f} ms late" + (", those after a kill left out" if kills else "") + ".\n")
 table(["From the 200 to the inbox", "p50", "p95", "p99"], [(k, *(f"{x} s" for x in w[1:])) for k, w in sorted(waits.items())])
-if laravel and planned and not plan["faults"].get("gateway"):
-    print("Meta answered every call in this run. Laravel sends again what gets no answer, so a customer can get a campaign message twice (ADR 0017): `FAULTS=yes` shows it.\n")
 print(f"Everything was processed {max(0, times['drained'] - began - seconds):.0f} s after the last message was written.\n")
 steps = [window[i * (len(window) - 1) // 7] for i in range(8)] if len(window) >= 8 else window
 thousands = lambda n: f"{n:,}" + ("+" if n >= 200_000 else "")

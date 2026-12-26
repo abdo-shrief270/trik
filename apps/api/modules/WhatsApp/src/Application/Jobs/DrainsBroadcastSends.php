@@ -13,6 +13,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Modules\WhatsApp\Application\BroadcastCounters;
+use Modules\WhatsApp\Application\CampaignHold;
 use Modules\WhatsApp\Application\Contracts\WhatsAppProvider;
 use Modules\WhatsApp\Application\Dispatcher\BroadcastHandover;
 use Modules\WhatsApp\Application\Dispatcher\NumberPace;
@@ -157,7 +158,8 @@ trait DrainsBroadcastSends
         // the number's throughput (#330: 80 a second, 1,000 for high throughput) and any pause after a throttle
         $limit = SendRate::messagesPerSecond($number);
         $key = 'whatsapp-mps:'.$number->id;
-        $cooling = SendRate::throttledFor($number->id);
+        // and the campaigns' hold while WhatsApp is failing
+        $cooling = max(SendRate::throttledFor($number->id), CampaignHold::secondsFor($number->id));
 
         // a number the Go dispatcher sends from too has one clock for both (NumberPace), not the limiter in Redis; without
         // one, the question is asked once a second and not for every message
@@ -196,6 +198,19 @@ trait DrainsBroadcastSends
                 : new TemplateMessage($this->template->name, $this->template->language, $personal->personalise($this->template->components, (string) $send->contact_phone));
             $result = $adapter->send(PhoneNumber::fromString($send->contact_phone), $message);
         } catch (ProviderRequestFailed $e) {
+            if ($e->mayHaveArrived) {
+                // no clear answer: the customer may have it, so it is never sent again (as services/internal/dispatch)
+                $this->finish($send, 'failed', [json_encode(DrainBroadcast::IN_DOUBT)], 'failed_at = now(), error = ?::jsonb');
+                CampaignHold::failed($number->id);
+
+                return true;
+            }
+            $down = $e->retryable && ! $e->throttled() && ($e->httpStatus === null || $e->httpStatus >= 500);
+            match (true) {
+                $down => CampaignHold::failed($number->id),
+                ! $e->throttled() => CampaignHold::answered($number->id),
+                default => null,
+            };
             if (! $e->retryable || $attempts >= DrainBroadcast::MAX_SEND_ATTEMPTS) {
                 $this->finish($send, 'failed', [json_encode($e->toArray())], 'failed_at = now(), error = ?::jsonb');
 
@@ -216,6 +231,7 @@ trait DrainsBroadcastSends
         }
 
         $this->finish($send, 'sent', [$result->messageId], 'provider_message_id = ?, sent_at = now(), error = null');
+        CampaignHold::answered($number->id);
 
         return true;
     }

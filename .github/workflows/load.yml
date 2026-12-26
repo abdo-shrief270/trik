@@ -51,15 +51,14 @@ jobs:
       SENDS: ${{ inputs.sends || (matrix.way == 'go' && (inputs.way && '760' || '152') || (inputs.way && '45' || '6')) }}
       CUSTOMERS: ${{ inputs.customers || (matrix.way == 'go' && (inputs.way && '750' || '150') || '80') }}
       SECONDS_LONG: ${{ inputs.seconds || '70' }}
-      # Laravel's way isn't killed yet: a worker that dies takes up to 30 seconds of its campaign's counters with it, and nothing counts again
+      # Laravel's way isn't killed here: the last messages a killed worker had wait for their lease and for the campaigns' tick, up to 10 minutes
       KILLS: ${{ (inputs.kills == 'yes' || inputs.kills == 'no') && inputs.kills || (matrix.way == 'go' && 'yes' || 'no') }}
       WORKERS: ${{ inputs.workers || (inputs.way == 'go' && '3' || inputs.way && '12' || '2') }}
       GOALS: "no" # a shared runner can't promise a speed: the table says it, it doesn't fail
       INTAKE_IMAGE: trik-webhook-intake:check
       WRITER_IMAGE: trik-message-writer:check
       DISPATCHER_IMAGE: trik-dispatcher:check
-      # Laravel's last message can stand still for 5 minutes, until the campaigns' tick finds it
-      PATIENCE: ${{ inputs.patience || (matrix.way == 'go' && '240' || '420') }}
+      PATIENCE: ${{ inputs.patience || '240' }}
       API_IMAGE: trik-api:check
       EDGE_PORT: 10443 # something has 443 on some of GitHub's machines
     steps:

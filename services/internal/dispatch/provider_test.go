@@ -2,10 +2,12 @@ package dispatch
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -14,7 +16,7 @@ import (
 
 var onMeta = Number{Provider: "meta_cloud", ExternalID: "123456", Credentials: map[string]string{"access_token": "EAA-secret-token", "appsecret_proof": "proof-of-secret"}}
 
-// The left half of the table is CloudApiProvider's; the lines marked * are where the dispatcher is stricter (ADR 0017).
+// CloudApiProvider's answers; the lines marked * are those that may hide a message that was taken.
 func TestAnswers(t *testing.T) {
 	graph := func(code int) string {
 		return fmt.Sprintf(`{"error":{"message":"said Meta","code":%d}}`, code)
@@ -61,6 +63,29 @@ func TestAnswers(t *testing.T) {
 		}
 		if c.message != "" && (o.Error == nil || o.Error.Message != c.message || o.Error.Retryable != c.saysRetryable) {
 			t.Errorf("%s: %+v", c.name, o.Error)
+		}
+	}
+}
+
+// Laravel's campaigns are held to the same answers (SendAnswersTest).
+func TestAnswersAsLaravelReadsThem(t *testing.T) {
+	raw, err := os.ReadFile("../../../packages/contracts/fixtures/whatsapp-send-answers.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Answers []struct {
+			Name, Body, Then string
+			Status           int
+		}
+	}
+	if err := json.Unmarshal(raw, &file); err != nil || len(file.Answers) == 0 {
+		t.Fatal("no answers", err)
+	}
+	for _, a := range file.Answers {
+		o := onMeta.outcome(a.Status, "", []byte(a.Body), 1)
+		if got := map[string]string{Sent: "sent", Failed: "failed", Retry: "again", "throttled": "again", "unknown": "unknown"}[o.Kind()]; got != a.Then {
+			t.Errorf("%s: %s, not %s", a.Name, got, a.Then)
 		}
 	}
 }
