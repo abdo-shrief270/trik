@@ -15,7 +15,7 @@ embedded = true
 
 [access_scopes]
 # The same as the app in use; Shopify asks for them when the app is installed (managed installation: no OAuth redirect).
-scopes = "read_orders,write_orders,read_fulfillments,read_customers,read_products,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders"
+scopes = "read_orders,write_orders,write_order_edits,read_fulfillments,read_customers,read_products,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders"
 
 [access.admin]
 # The order box reads the order's phone for its "Call" link as the person looking at it: Shopify applies their permissions.

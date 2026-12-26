@@ -11,27 +11,39 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   Trik HQ › Reels and posts makes the links and shows visits, pages, WhatsApp presses and their rate for 7 and 30 days. The site counts by itself, as daily totals: no cookie, no address,
   nothing about a visitor, so no consent banner; bots and people who ask not to be tracked are left out. The privacy page says so (version 1.2). The counts go through the site's own address
   (`POST /v1/site/events`), so its Content-Security-Policy stays as it is. One migration: a new table on the catalog, safe while the release before serves. No setting and no Ansible run.
-
+- **The store hears what was agreed with the customer** (#111, #116, #191). Items, quantities, sizes and the delivery fee changed in Trik go to the Shopify order as an order edit (removed items
+  back in stock) and to the WooCommerce order; Google Sheets rows follow, custom stores get the webhooks `order.items_changed` and `order.payment_changed`, and EasyOrders, whose API can't change
+  an order, gets a private note. Each change once, never over something changed in the store meanwhile, and only when the product is certain and the total is the agreed one: otherwise the order's
+  timeline says what to do by hand. Two new switches per store, on by default: changed items, and what the customer paid. Shopify needs the permission `write_order_edits`: a store connected
+  before has to connect again.
+- **A paid deposit reaches the store**, so that the courier asks for the rest: a payment on the Shopify order (Shopify takes part payments on Shopify Plus only), elsewhere a note that says what is
+  left to collect, with a tag in Shopify and custom fields in WooCommerce.
+- The order's timeline says when a courier was booked for another amount than the one to collect now.
 - **Start a shop from Trik HQ.** A workspace has a new tab, **Start**: one button turns on the 13 features a new shop needs (12 without a store, 14 with WooCommerce or their own website), with one
   reason and one code; the ones that can't be turned on say why, and pressing again does only what is left. Beside it, what the shop still has to do, with dates and a guide link to send, and what is
   not possible yet, read from the server's settings. Opening it calls nothing outside Trik: whether a message made in Meta's own pages is approved is asked when staff press **Ask WhatsApp**. The rules of "who wins" stay: an emergency off, a feature turned off for that shop and one its plan doesn't have are respected
   (`docs/runbooks/feature-rollout.md`, "Start a shop"). API: `GET` and `POST /v1/admin/workspaces/{ws}/start`.
 
 ### Changed
+- WooCommerce: a fixed address is written to the order itself, not only in a note.
+- The store API's orders carry `items`, `payment_method`, `amount_paid` and `amount_to_collect`.
+- Confirmation and change messages ask for what is left to pay, not the full total, once a part is paid.
 - **The setup steps have one source.** The seller's home page and guided setup read them in one request (`GET /v1/workspace/setup`) instead of up to eight, and Trik HQ shows the same ones. The step
   "confirmation message approved" now needs a message that can ask for a confirmation: Meta's own `hello_world`, approved on every account, ticked it before. An invited team shows as waiting.
   One migration: a nullable column (`confirmation_settings.enabled_at`), safe while the release before serves. No setting and no Ansible run.
+- PostgreSQL ends the session of a killed client also in the middle of a long statement (it looks every 2 seconds) and when the client's machine is gone (a minute).
+- The load test's table says how long customers' messages waited after each kill, and a run started by hand can choose what is killed.
 
 ### Fixed
+- **A store's update no longer puts money already paid back on the cash to collect**: an order paid online, or with a discount for it, went back to the full amount, and the courier would have asked
+  for it again. A second deposit no longer forgets the first, a deposit paid in Shopify itself counts, and items added to a prepaid order are collected instead of given away.
+- A write to a store that every retry failed at is now on the order's timeline; it ended in silence.
+- A fixed address no longer overwrites one that was changed in the store meanwhile.
 - **When a worker is killed, the customers of its number no longer wait for a minute or two.** The lock that keeps a number's messages in order stood for up to 75 seconds, and nobody came back before
   the next message or the minute's sweep. The lock now ends with the worker's database session, and a second look follows each delivery until it is processed: the messages go on within about
   4 seconds (10 when the batch was just stored). A slow worker still never loses its number, and order, nothing lost and nothing doubled hold as before. Deploys and rollbacks need nothing: the lock of the
   release before is respected both ways. The reactions of a customer with several messages in the dead worker's batch no longer wait a minute either.
 - `whatsapp:sweep` runs again after 5 minutes, not after a day, when the scheduler was killed in the middle of it.
-
-### Changed
-- PostgreSQL ends the session of a killed client also in the middle of a long statement (it looks every 2 seconds) and when the client's machine is gone (a minute).
-- The load test's table says how long customers' messages waited after each kill, and a run started by hand can choose what is killed.
 
 ## [1.12.0] - not published yet
 

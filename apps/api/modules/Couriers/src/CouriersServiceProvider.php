@@ -19,9 +19,11 @@ use Modules\Couriers\Application\Jobs\HandleRescueReply;
 use Modules\Couriers\Application\Jobs\HandleReviewReply;
 use Modules\Couriers\Application\Rescues;
 use Modules\Couriers\Application\SettledCourierFees;
+use Modules\Couriers\Application\Shipments;
 use Modules\Couriers\Domain\RescueAnswer;
 use Modules\Couriers\Domain\ReviewRating;
 use Modules\Couriers\Infrastructure\Console\TickCommand;
+use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\Events\OrderDeliveryChanged;
 use Modules\WhatsApp\Application\Events\MessageReceived;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
@@ -62,6 +64,12 @@ final class CouriersServiceProvider extends ModuleServiceProvider
         app(PersonalDataRegistry::class)->register(CouriersPersonalData::class);
         app(ContactMergeSteps::class)->register('couriers', CouriersMergeStep::class); // a customer merge (#273)
 
+        // booked already, then paid or changed: the courier still has the old amount
+        Event::listen(OrderChanged::class, function (OrderChanged $event): void {
+            if ($event->part !== null && $event->origin === null) {
+                app(Shipments::class)->amountChanged($event->orderId);
+            }
+        });
         Event::listen(OrderDeliveryChanged::class, fn (OrderDeliveryChanged $event) => app(CustomerUpdates::class)->deliveryChanged($event));
         // answers to a review request (#114) and to a delivery rescue (#196), handled on the queue
         Event::listen(MessageReceived::class, function (MessageReceived $event): void {

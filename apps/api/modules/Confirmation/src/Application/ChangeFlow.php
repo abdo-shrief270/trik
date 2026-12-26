@@ -160,7 +160,7 @@ final class ChangeFlow
         $settings = ConfirmationSettings::current();
         $language = $settings->customerLanguage();
         $this->ask($run, $order, trans('confirmation::change.address_updated', [
-            'line' => $line, 'number' => $order->number, 'amount' => WorkspaceLocale::money($order->total, $order->currency, $language),
+            'line' => $line, 'number' => $order->number, 'amount' => WorkspaceLocale::money($order->amountDue(), $order->currency, $language),
         ], $language), $settings);
 
         return true;
@@ -187,7 +187,7 @@ final class ChangeFlow
             $summary = trans('confirmation::change.updated', [
                 'number' => $order->number,
                 'items' => implode("\n", array_map(fn (array $i): string => '• '.$i['quantity'].' × '.$i['title'].($i['variant'] !== null ? ' ('.$i['variant'].')' : ''), $this->orders->items($orderId))),
-                'amount' => WorkspaceLocale::money($order->total, $order->currency, $language),
+                'amount' => WorkspaceLocale::money($order->amountDue(), $order->currency, $language),
             ], $language);
 
             $reask = $run !== null && $order->status->isPendingConfirmation() && $settings->isActive()

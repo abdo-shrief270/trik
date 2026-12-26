@@ -9,6 +9,8 @@ use Modules\Confirmation\Application\UpsellStats;
 use Modules\Confirmation\Infrastructure\Models\Call;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationRun;
 use Modules\Confirmation\Infrastructure\Models\Upsell;
+use Modules\Orders\Application\ManageOrder;
+use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Application\RecordOrder;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
@@ -89,6 +91,10 @@ it('offers one add-on after the customer confirms, and adds it to the same order
 
     $stats = inWs($s['ws'], fn () => app(UpsellStats::class)->between(now()->subDay(), now()->addMinute()));
     expect($stats)->toMatchArray(['offered' => 1, 'accepted' => 1, 'declined' => 0, 'not_in_store' => 1, 'added' => ['EGP' => 15000]]);
+
+    // the store has the order's items now, the add-on with them
+    inWs($s['ws'], fn () => app(ManageOrder::class)->itemsSynced($order->id, app(OrderReader::class)->itemsEdit($order->id)));
+    expect(inWs($s['ws'], fn () => Upsell::query()->sole()->store_synced))->toBeTrue();
 });
 
 it('records a "no thanks", and never offers with the upsell off', function (): void {

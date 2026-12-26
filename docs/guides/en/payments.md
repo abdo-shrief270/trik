@@ -51,8 +51,17 @@ The deposit comes off the cash to collect, and the order is confirmed, unless it
 risk score rose to your call or hold line meanwhile: then a person decides. If the 24-hour window is open, Trik sends the customer your **When they confirm** message
 ([Confirmation rules](./confirmation-rules.md#replies)); if you left it empty, nothing goes out.
 
-The new amount is in Trik only. If you ship from your store, change the cash to collect there too, or the courier asks
-for the full amount.
+Trik tells your store too, and the order's **Timeline** says how:
+
+- **Shopify**: the payment is recorded on the order. Shopify takes a part of the price only from stores on Shopify Plus. On
+  the other plans the order keeps its full amount, and Trik writes what is left to collect in the order's note, with the
+  tag trik-deposit-paid.
+- **WooCommerce** and **EasyOrders** have no place for a deposit: a private note says what is left to collect.
+- **Google Sheets**: the payment column shows what is left to collect.
+
+When the timeline says **still shows the full amount**, and your courier takes orders from the store, give the courier the
+amount in the note. A shipment booked in Trik always asks for what is left. If it was booked before the customer paid, the
+timeline says **The courier was booked to collect another amount**: tell them.
 
 To go on without it, a supervisor, admin or owner chooses **Waive** and writes why. Then confirm the order yourself.
 

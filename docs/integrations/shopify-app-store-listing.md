@@ -60,7 +60,7 @@ needs a demo store address.
 | 2.3.2 to 2.3.4 Authenticates at once after install and reinstall, then opens its page | **Met** (managed installation and token exchange) |
 | 3.1.2 Expiring offline tokens | **Met** |
 | 3.1.3 IP allowlist | **Owner**: a network policy with the server's address |
-| 3.2 Only the scopes it needs | **Met**: orders, fulfilments, customers, products. `read_all_orders` is not asked for |
+| 3.2 Only the scopes it needs | **Met**: orders and order edits (items changed with the customer), fulfilments, customers, products. `read_all_orders` is not asked for |
 | Privacy webhooks | **Met** (#333) |
 | `frame-ancestors` per shop | **Met** |
 | 4.1 Unique name, the same everywhere | **Owner**: search the App Store for "Trik" first |

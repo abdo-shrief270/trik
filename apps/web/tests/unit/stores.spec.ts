@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STORE_SETTINGS, backfillView, claimProblem, defaultSheetColumns, deliveryError, deliveryTone, healthKey, linkProblem, platformName, returnNotice, sheetColumnsProblem, spreadsheetId } from '../../layers/settings/utils/stores'
-import { eventView } from '../../layers/confirmations/utils/board'
+import { eventLook, eventView } from '../../layers/confirmations/utils/board'
 
 describe('backfillView', () => {
   it('says where the import stands', () => {
@@ -97,6 +97,13 @@ describe('stores', () => {
 
   it('labels the new timeline entries', () => {
     expect(eventView({ type: 'store_updated', data: { store: 'shopify', what: ['tag:trik-confirmed'] } })).toEqual({ key: 'board.event.store_updated', params: { store: 'shopify' } })
+    // a change the store has, one it only has a note of, and one it refused
+    expect(eventView({ type: 'store_updated', data: { store: 'shopify', what: ['items'] } }).key).toBe('board.event.store_wrote.items')
+    expect(eventView({ type: 'store_updated', data: { store: 'easyorders', what: ['payment-note'] } })).toEqual({ key: 'board.event.store_wrote.payment-note', params: { store: 'easyorders' } })
+    expect(eventLook('store_updated', { what: ['payment-note'] }).tone).toBe('warning')
+    expect(eventView({ type: 'store_update_failed', data: { store: 'shopify', what: 'items', reason: 'changed-in-store' } }).key).toBe('board.event.store_refused.changed-in-store')
+    expect(eventView({ type: 'store_update_failed', data: { store: 'shopify', what: 'status', error: 'x' } }).key).toBe('board.event.store_update_failed')
+    expect(eventLook('courier_amount_differs').tone).toBe('danger')
     expect(eventView({ type: 'risk_flagged', data: { score: 72 } })).toEqual({ key: 'board.event.risk_flagged', params: { score: '72' } })
     expect(eventView({ type: 'confirmation_reply', data: { action: 'confirm' } }).params).toEqual({ action: 'confirm' })
   })
