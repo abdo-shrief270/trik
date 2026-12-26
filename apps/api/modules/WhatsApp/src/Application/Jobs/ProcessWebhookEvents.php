@@ -37,7 +37,7 @@ use Throwable;
  * A delivery that fails is tried twice at once, then again later on its own, and parked after MAX_ATTEMPTS; the ones
  * after it don't wait for it.
  *
- * **A killed worker** says nothing, and its job comes back after an hour. So whoever stores a delivery also queues a
+ * **A killed worker** says nothing, and its job comes back after a minute. So whoever stores a delivery also queues a
  * second look some seconds later (wake()): this same job with a delay, and one more after it for as long as something waits. It
  * takes only what nobody has tried yet: what failed has its own time.
  */
