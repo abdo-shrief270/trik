@@ -57,7 +57,8 @@ jobs:
       INTAKE_IMAGE: trik-webhook-intake:check
       WRITER_IMAGE: trik-message-writer:check
       DISPATCHER_IMAGE: trik-dispatcher:check
-      PATIENCE: ${{ inputs.patience || '240' }}
+      # Laravel's last message can stand still for 5 minutes, until the campaigns' tick finds it
+      PATIENCE: ${{ inputs.patience || (matrix.way == 'go' && '240' || '420') }}
       API_IMAGE: trik-api:check
       EDGE_PORT: 10443 # something has 443 on some of GitHub's machines
     steps:

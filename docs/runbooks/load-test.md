@@ -111,6 +111,9 @@ WAY=laravel SECONDS_LONG=300 SENDS=0 CUSTOMERS=300 tests/load/peak/trik.sh <addr
 WAY=laravel SECONDS_LONG=300 SENDS=45 CUSTOMERS=100 WORKERS=16 tests/load/peak/trik.sh <address of B> <token> first   # with a campaign
 ```
 
+With a campaign, the end can take 5 minutes longer: when Meta asks to try a message again later, Laravel's job for it can come back a moment too soon and find nothing to do. If no other job
+is left, the campaigns' tick finds the message after 5 minutes.
+
 Two things Laravel can't do as the Go services do are left out unless you ask for them, and then the run ends with **FAILED**:
 
 - `KILLS=yes`: a worker that dies takes the counters of its campaign's last seconds with it, and nothing counts them again.
