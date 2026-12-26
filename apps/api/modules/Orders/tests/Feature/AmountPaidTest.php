@@ -3,9 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Str;
 use Modules\Addresses\Domain\Address;
-use Modules\Confirmation\Infrastructure\Models\Upsell as UpsellOffer;
 use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Application\OrderInput;
 use Modules\Orders\Application\OrderItemInput;
@@ -79,22 +77,23 @@ it('takes another size from the store, also when nothing about the money changed
     expect(inWs($this->ws, fn () => OrderItem::query()->sole()->variant))->toBe('L');
 });
 
-it('keeps items changed in Trik until the store has them, then the add-on counts as in the store', function (): void {
+it('keeps items changed in Trik until the store has them', function (): void {
     $order = storeOrderOf($this->ws, 100000);
-    inWs($this->ws, function () use ($order): void {
-        app(ManageOrder::class)->addItem($order->id, new OrderItemInput('Belt', 1, 15000));
-        UpsellOffer::query()->create(['order_id' => $order->id, 'run_id' => (string) Str::uuid7(), 'status' => 'accepted', 'title' => 'Belt', 'price' => 15000, 'currency' => 'EGP', 'store_synced' => false, 'offered_at' => now()]);
-    });
+    ($this->manage)(fn (ManageOrder $m, string $id) => $m->addItem($id, new OrderItemInput('Belt', 1, 15000)));
     storeOrderOf($this->ws, 100000);
-    expect(moneyOf($this->ws)[1])->toBe(115000)->and(inWs($this->ws, fn () => UpsellOffer::query()->sole()->store_synced))->toBeFalse();
+    expect(moneyOf($this->ws)[1])->toBe(115000);
 
     $edit = inWs($this->ws, fn () => app(OrderReader::class)->itemsEdit($order->id));
     expect(array_column($edit->baseLines, 'title'))->toBe(['Dress'])->and($edit->storeTotal)->toBe(115000);
-    inWs($this->ws, fn () => app(ManageOrder::class)->itemsSynced($order->id, $edit));
-    expect(inWs($this->ws, fn () => UpsellOffer::query()->sole()->store_synced))->toBeTrue()
-        ->and(inWs($this->ws, fn () => app(OrderReader::class)->itemsEdit($order->id)))->toBeNull();
 
-    // another workspace never sees the change
+    // another workspace never sees the change, nor ends it
     $other = ownerWithWorkspace('Other')['workspace'];
     expect(inWs($other, fn () => app(OrderReader::class)->itemsEdit($order->id)))->toBeNull();
+    inWs($other, fn () => app(ManageOrder::class)->itemsSynced($order->id, $edit));
+    expect(inWs($this->ws, fn () => app(OrderReader::class)->itemsEdit($order->id)))->not->toBeNull();
+
+    inWs($this->ws, fn () => app(ManageOrder::class)->itemsSynced($order->id, $edit));
+    expect(inWs($this->ws, fn () => app(OrderReader::class)->itemsEdit($order->id)))->toBeNull();
+    storeOrderOf($this->ws, 100000); // from now on the store is followed again
+    expect(moneyOf($this->ws)[1])->toBe(100000);
 });
