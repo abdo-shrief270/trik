@@ -132,6 +132,10 @@ export function eligibleFor(action: BulkAction, stage: Stage): boolean {
 
 const DELIVERY_EVENT = ['picked_up', 'in_transit', 'out_for_delivery', 'failed_attempt', 'delivered', 'returned']
 
+/** What Trik told a store beyond the status (`store_updated.what`), and why a change stayed out of it (`store_update_failed.reason`). */
+const STORE_WRITES = ['items', 'items-note', 'payment', 'payment-note']
+const STORE_REFUSALS = ['changed-in-store', 'total-differs', 'not-editable', 'product-not-found', 'missing-scope', 'disconnected', 'no-answer', 'no-webhook']
+
 /** i18n key and params for a timeline event. */
 export function eventView(e: { type?: string; data?: Record<string, unknown> | null }): { key: string; params: Record<string, string> } {
   const data = e.data ?? {}
@@ -199,9 +203,15 @@ export function eventView(e: { type?: string; data?: Record<string, unknown> | n
       return { key: 'board.event.confirmation_reply', params: { action: s(data.action) } }
     case 'confirmation_failed':
       return { key: 'board.event.confirmation_failed', params: {} }
-    case 'store_updated':
+    case 'store_updated': {
+      // where a store has no field for it, the seller hears what is left to do there
+      const what = (Array.isArray(data.what) ? data.what : []).find((w): w is string => STORE_WRITES.includes(w))
+      return { key: what ? `board.event.store_wrote.${what}` : 'board.event.store_updated', params: { store: s(data.store) } }
+    }
     case 'store_update_failed':
-      return { key: `board.event.${e.type}`, params: { store: s(data.store) } }
+      return { key: STORE_REFUSALS.includes(s(data.reason)) ? `board.event.store_refused.${s(data.reason)}` : 'board.event.store_update_failed', params: { store: s(data.store) } }
+    case 'courier_amount_differs':
+      return { key: 'board.event.courier_amount_differs', params: {} }
     case 'delivery_status': {
       const status = s(data.status) || s(data.to)
       return DELIVERY_EVENT.includes(status) ? { key: `board.event.delivery.${status}`, params: {} } : { key: 'board.event.delivery.other', params: {} }
@@ -326,7 +336,7 @@ export function eventLook(type: string | undefined, data?: Record<string, unknow
     if (to === 'cancelled' || to === 'returned') return { icon: 'x', tone: 'danger' }
     return { icon: 'clock', tone: 'info' }
   }
-  if (/failed$/.test(kind) || ['deposit_expired', 'payment_on_closed_link', 'payment_mismatch'].includes(kind)) return { icon: 'alert', tone: 'danger' }
+  if (/failed$/.test(kind) || ['deposit_expired', 'payment_on_closed_link', 'payment_mismatch', 'courier_amount_differs'].includes(kind)) return { icon: 'alert', tone: 'danger' }
   if (kind.startsWith('deposit_')) return { icon: 'card', tone: kind === 'deposit_paid' ? 'success' : 'warning' }
   if (kind === 'delivery_status') {
     const s = data?.status ?? data?.to
@@ -339,7 +349,8 @@ export function eventLook(type: string | undefined, data?: Record<string, unknow
   if (/^(risk_|order_held|order_checks|address_flagged|stock_short|confirmed_short)/.test(kind)) return { icon: 'alert', tone: 'warning' }
   if (kind === 'address_captured' || kind === 'address_fixed' || kind === 'hold_released' || kind === 'change_approved') return { icon: 'check', tone: 'success' }
   if (kind === 'owner_changed') return { icon: 'user', tone: 'neutral' }
-  if (kind === 'store_updated') return { icon: 'store', tone: 'neutral' }
+  // a note only: somebody still has to act on it in the store
+  if (kind === 'store_updated') return { icon: 'store', tone: Array.isArray(data?.what) && data.what.some((w) => w === 'items-note' || w === 'payment-note') ? 'warning' : 'neutral' }
   if (/^(confirmation_|address_re|change_|upsell_)/.test(kind)) return { icon: 'chat', tone: 'success' }
   return { icon: 'edit', tone: 'neutral' }
 }

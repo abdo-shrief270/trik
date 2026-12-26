@@ -88,14 +88,20 @@ final class Store extends Model
             'write_address' => true,    // send an address fixed in Trik as the shipping address
             'cancel_in_store' => false, // cancel (and restock) the order in Shopify when it's cancelled in Trik
             'write_fulfillment' => false, // create the fulfilment (with tracking) when the order ships in Trik
+            'write_items' => true,      // edit the order when its items are changed with the customer (needs write_order_edits)
+            'write_payment' => true,    // record what the customer paid through Trik (a payment, or a note and a tag)
         ],
         'easyorders' => [
             'write_status' => true,     // set the order's status to confirmed / canceled
             'write_address' => true,    // add a private note with the fixed address (the API can't edit addresses)
+            'write_items' => true,      // a private note with the changed items
+            'write_payment' => true,    // a private note with what was paid and what is left to collect
         ],
         'woocommerce' => [
             'write_status' => true,     // confirmed → processing (config), cancelled → cancelled
-            'write_address' => true,    // a private order note with the fixed address
+            'write_address' => true,    // the fixed address on the order, and a private note
+            'write_items' => true,      // change the order's items when they are changed with the customer
+            'write_payment' => true,    // a private note and custom fields with what was paid and what is left to collect
         ],
         'sheets' => [
             'write_orders' => true,     // add new orders as rows

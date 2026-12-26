@@ -196,7 +196,7 @@ If it is on for your workspace, under **Add-on offer**:
 
 Right after a customer confirms on WhatsApp, Trik offers the first item the order doesn't already have, with two
 buttons: add it, or no thanks. Adding it puts the item on the same order and updates the total. A store order (Shopify,
-EasyOrders) keeps its own items in the store: add the item in the store too.
+EasyOrders) gets it too, as with any item changed in Trik: the order's **Timeline** says so, or what to do by hand.
 
 ## What each status means
 

@@ -816,7 +816,7 @@ final class ConfirmationEngine
     public static function components(string $runId, OrderSnapshot $order, string $language = 'ar'): array
     {
         $lang = str_starts_with($language, 'ar') ? 'ar' : 'en';
-        $amount = WorkspaceLocale::money($order->total, $order->currency, $lang); // three digits for KWD and the like
+        $amount = WorkspaceLocale::money($order->amountDue(), $order->currency, $lang); // three digits for KWD and the like
         $name = OutgoingMessages::cleanTemplateText($order->customerName ?? '');
 
         return [

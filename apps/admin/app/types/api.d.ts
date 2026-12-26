@@ -13101,8 +13101,12 @@ export interface components {
             settings: {
                 /** @description Shopify: tag orders `trik-confirmed` / `trik-cancelled` (default on) */
                 tag_orders?: boolean;
-                /** @description Shopify: send a fixed address as the shipping address, keeping its name and phone. EasyOrders and WooCommerce: add it as a private order note. Default on */
+                /** @description Shopify and WooCommerce: send a fixed address as the delivery address, keeping its name and phone, unless it was changed there meanwhile (WooCommerce gets a private note too). EasyOrders: add it as a private order note. Default on */
                 write_address?: boolean;
+                /** @description When items, quantities, the delivery fee or the discount were changed in Trik with the customer. Shopify and WooCommerce: change the order itself (removed items go back to stock), unless it was changed there meanwhile. EasyOrders: a private note with the new items, its API changes only the status. Default on. Shopify needs the `write_order_edits` scope: a store connected before has to be connected again */
+                write_items?: boolean;
+                /** @description When the customer paid a deposit or online through Trik. Shopify: a payment on the order (part payments on Shopify Plus only), else the order's note says what is left to collect, with the tag `trik-deposit-paid`. WooCommerce: a private note and the custom fields `trik_amount_paid` and `trik_amount_to_collect`. EasyOrders: a private note. Default on */
+                write_payment?: boolean;
                 /** @description Shopify: cancel the order there (restocked, no refund, customer not emailed) when it is cancelled in Trik (default off) */
                 cancel_in_store?: boolean;
                 /** @description EasyOrders: set the order status to `confirmed` / `canceled`. WooCommerce: set it to `processing` / `cancelled`. Default on */
@@ -17611,7 +17615,7 @@ export interface components {
             id: string;
             /** Format: uri */
             url: string;
-            events: ("order.created" | "order.status_changed" | "order.address_fixed" | "order.delivery_changed")[];
+            events: ("order.created" | "order.status_changed" | "order.address_fixed" | "order.items_changed" | "order.payment_changed" | "order.delivery_changed")[];
             active: boolean;
             /** @description Deliveries in a row that failed for good; reset by a success */
             consecutive_failures: number;
@@ -17630,7 +17634,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            event: "order.created" | "order.status_changed" | "order.address_fixed" | "order.delivery_changed" | "ping";
+            event: "order.created" | "order.status_changed" | "order.address_fixed" | "order.items_changed" | "order.payment_changed" | "order.delivery_changed" | "ping";
             /**
              * Format: uuid
              * @description The same on a replay: receivers de-duplicate on it
@@ -17660,7 +17664,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            type: "order.created" | "order.status_changed" | "order.address_fixed" | "order.delivery_changed" | "ping";
+            type: "order.created" | "order.status_changed" | "order.address_fixed" | "order.items_changed" | "order.payment_changed" | "order.delivery_changed" | "ping";
             /** Format: date-time */
             created_at: string;
             /** Format: uuid */
@@ -17688,6 +17692,23 @@ export interface components {
             /** @description Minor units (piastres) */
             total?: number;
             currency?: string;
+            /** @enum {string} */
+            payment_method?: "cod" | "prepaid";
+            /** @description What the customer has paid so far through Trik (a deposit, a payment link), in minor units */
+            amount_paid?: number;
+            /** @description What the courier still collects on delivery: the total less what was paid, in minor units (0 for a prepaid order) */
+            amount_to_collect?: number;
+            /** @description The items as agreed with the customer, after changes made in Trik */
+            items?: {
+                title: string;
+                variant?: string | null;
+                sku?: string | null;
+                quantity: number;
+                /** @description Minor units */
+                unit_price: number;
+                /** @description As you sent it; null for an item added or changed in Trik */
+                product_id?: string | null;
+            }[];
         };
         /** StoreApiOrderInput */
         StoreApiOrderInput: {
@@ -24745,8 +24766,12 @@ export interface operations {
                     settings: {
                         /** @description Shopify: tag orders `trik-confirmed` / `trik-cancelled` (default on) */
                         tag_orders?: boolean;
-                        /** @description Shopify: send a fixed address as the shipping address, keeping its name and phone. EasyOrders and WooCommerce: add it as a private order note. Default on */
+                        /** @description Shopify and WooCommerce: send a fixed address as the delivery address, keeping its name and phone, unless it was changed there meanwhile (WooCommerce gets a private note too). EasyOrders: add it as a private order note. Default on */
                         write_address?: boolean;
+                        /** @description When items, quantities, the delivery fee or the discount were changed in Trik with the customer. Shopify and WooCommerce: change the order itself (removed items go back to stock), unless it was changed there meanwhile. EasyOrders: a private note with the new items, its API changes only the status. Default on. Shopify needs the `write_order_edits` scope: a store connected before has to be connected again */
+                        write_items?: boolean;
+                        /** @description When the customer paid a deposit or online through Trik. Shopify: a payment on the order (part payments on Shopify Plus only), else the order's note says what is left to collect, with the tag `trik-deposit-paid`. WooCommerce: a private note and the custom fields `trik_amount_paid` and `trik_amount_to_collect`. EasyOrders: a private note. Default on */
+                        write_payment?: boolean;
                         /** @description Shopify: cancel the order there (restocked, no refund, customer not emailed) when it is cancelled in Trik (default off) */
                         cancel_in_store?: boolean;
                         /** @description EasyOrders: set the order status to `confirmed` / `canceled`. WooCommerce: set it to `processing` / `cancelled`. Default on */
@@ -36546,7 +36571,7 @@ export interface operations {
                      * @description https only, public addresses only (422 `unsafe-url`)
                      */
                     url: string;
-                    events: ("order.created" | "order.status_changed" | "order.address_fixed" | "order.delivery_changed")[];
+                    events: ("order.created" | "order.status_changed" | "order.address_fixed" | "order.items_changed" | "order.payment_changed" | "order.delivery_changed")[];
                 };
             };
         };
@@ -36619,7 +36644,7 @@ export interface operations {
                      * @description https only, public addresses only (422 `unsafe-url`)
                      */
                     url?: string;
-                    events?: ("order.created" | "order.status_changed" | "order.address_fixed" | "order.delivery_changed")[];
+                    events?: ("order.created" | "order.status_changed" | "order.address_fixed" | "order.items_changed" | "order.payment_changed" | "order.delivery_changed")[];
                     active?: boolean;
                 };
             };

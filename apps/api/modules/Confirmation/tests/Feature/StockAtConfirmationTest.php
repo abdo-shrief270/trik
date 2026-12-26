@@ -14,6 +14,7 @@ use Modules\Confirmation\Infrastructure\Models\ConfirmationRun;
 use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Application\OrderInput;
 use Modules\Orders\Application\OrderItemInput;
+use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Application\RecordOrder;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Infrastructure\Models\Order;
@@ -146,6 +147,24 @@ it('asks for no deposit on what is not there, and does not confirm it once one i
     inWs($this->ws, fn () => app(ManageOrder::class)->depositPaid($second->id, $deposit['amount']['amount'] ?? 1000, null));
     expect(inWs($this->ws, fn () => app(ConfirmOrder::class)->afterDeposit($second->id, null, 'whatsapp')))->toBeFalse()
         ->and(inWs($this->ws, fn () => $second->refresh()))->status->value->toBe('awaiting_deposit')->needs_call_reason->toBe('out_of_stock');
+});
+
+it('knows what was paid, changed and sold knowingly, each as itself', function (): void {
+    // the order's snapshot is made with one argument after the other: money (#191) and stock (#199) must not change places
+    $order = orderFromStore();
+    $of = fn (): array => inWs($this->ws, function () use ($order): array {
+        $o = app(OrderReader::class)->find($order->id);
+
+        return [$o->amountPaid, $o->paidDiscount, $o->itemsEdited, $o->stockAccepted];
+    });
+    expect($of())->toBe([0, 0, false, false]);
+    inWs($this->ws, fn () => app(ManageOrder::class)->depositPaid($order->id, 7000, null));
+    expect($of())->toBe([7000, 0, false, false]);
+    inWs($this->ws, fn () => app(ManageOrder::class)->acceptStock($order->id));
+    expect($of())->toBe([7000, 0, false, true]);
+    inWs($this->ws, fn () => app(ManageOrder::class)->paidOnline($order->id, 5000, 1000, 'link'));
+    inWs($this->ws, fn () => app(ManageOrder::class)->addItem($order->id, new OrderItemInput('Belt', 1, 1000)));
+    expect($of())->toBe([12000, 1000, true, true]);
 });
 
 it('leaves the decision to the team: a reminder on purpose makes the next yes count, and a person may confirm it, on the record', function (): void {

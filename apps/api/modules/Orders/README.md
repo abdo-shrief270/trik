@@ -13,9 +13,12 @@ updated store webhook updates the order instead of duplicating it.
 On an update from a store:
 - items, totals, courier and tracking follow the store;
 - the status only moves forward, so a late webhook never moves a shipped order back;
-- an address an agent fixed is kept.
+- an address an agent fixed is kept, and so are items a person changed, until the store has them;
+- what the customer paid through Trik (`amount_paid`) and the discount they got for it (`paid_discount`) stay off the cash to
+  collect, whatever the store says it is.
 
-Money is in minor units (piastres). `cod_amount` equals the total for cash-on-delivery orders.
+Money is in minor units (piastres). `cod_amount` is what the courier collects: the total of a cash-on-delivery order less
+what was paid. Items added to a prepaid order are collected on delivery.
 The customer is resolved to a contact by phone, so the order shows on that customer's conversation.
 
 ## Lifecycle
@@ -88,8 +91,9 @@ The customer taps Change on the confirmation template and picks what to change (
   order ships (409 `order-not-editable`). `OrderChangeDecided` then tells the customer (Confirmation).
 - `POST …/reject` with an optional `reason`: nothing is sent, the agent explains in the chat.
 
-Items a person changed (`items_edited_at`) are kept, with their totals, when the store updates the order later, like a
-fixed address: the agent's version wins until it is written back to the store. A request left open is cancelled when the
+Items a person changed (`items_edited_at`) are kept, with their totals, when the store updates the order later: they win
+until the store has them (`items_synced_at`), written there by Commerce (`itemsEdit()`, `itemsSynced()`) or by hand. What
+the store had meanwhile is kept in `items_base`. `Domain\OrderLines` says when two lists are the same goods. A request left open is cancelled when the
 order ships or closes. The customer's words are in privacy exports and cleared on redaction.
 
 ## Delivery status (#113)
@@ -159,6 +163,8 @@ per-row form. `OrdersMergeStep` moves a merged customer's orders (and the folded
 | Emits | Listens to |
 |---|---|
 | `OrderChanged` (created, updated, status_changed, address_fixed), after commit | `OrderChanged` (cancels an open change request when the order ships or closes) |
+| `OrderChanged` carries `part` (`items`, `payment`) when a store or a courier must hear of an `updated` | — |
+| `OrderItemsSynced` (the store has the changed items) | — |
 | `OrderDeliveryChanged` (#113) | — |
 | `OrderChangeDecided` (#111: approved or rejected, notify) | — |
 | real time: `change_request.updated` on `inbox:{workspace}` | — |
@@ -211,7 +217,6 @@ Events: `OrderNeedsCall` and `OrderDepositPaid` (after commit; Notifications lis
 
 ## Not yet
 
-- Writing changed items back to the store (what a connector writes back is in the Commerce README).
 - Shipping fees by zone when creating an order from chat (#112).
 - Agents proposing a change on the customer's behalf (today the customer starts it; the agent can edit through approve).
 

@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
 use Modules\Commerce\Application\Jobs\DeliverStoreWebhooks;
 use Modules\Commerce\Application\Outbound\OutboundWebhooks;
 use Modules\Orders\Application\ManageOrder;
+use Modules\Orders\Application\OrderItemInput;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
@@ -168,4 +169,28 @@ it('lets only managers of the workspace see or change endpoints', function (): v
     expect(inWs($this->ws, fn () => DB::table('commerce_webhook_endpoints')->count()))->toBe(0);
     inboxAs($this->owner['headers'])->deleteJson("/v1/commerce/stores/{$this->store}/webhooks/{$endpoint}")
         ->assertNotFound()->assertJsonPath('code', 'endpoint-not-found');
+});
+
+it('tells a custom store the agreed items and what is left to collect, or says on the order that nothing asks for it', function (): void {
+    storeApi($this->key, 'POST', 'orders', apiOrder(), ['Idempotency-Key' => 'push-1'])->assertCreated()
+        ->assertJsonPath('data.amount_to_collect', 101000)->assertJsonPath('data.items.0.quantity', 2);
+    $order = inWs($this->ws, fn () => Order::query()->sole());
+    $refused = fn (): array => inWs($this->ws, fn () => DB::table('orders_events')->where('type', 'store_update_failed')->pluck('data')->map(fn (string $d): array => json_decode($d, true))->all());
+
+    inWs($this->ws, fn () => app(ManageOrder::class)->depositPaid($order->id, 20000, null));
+    expect($refused())->toEqual([['store' => 'custom', 'what' => 'payment', 'reason' => 'no-webhook']]);
+
+    inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$this->store}/webhooks", ['url' => HOOK_URL, 'events' => ['order.items_changed', 'order.payment_changed']])->assertCreated();
+    inWs($this->ws, fn () => app(ManageOrder::class)->editItems($order->id, [new OrderItemInput('Linen dress', 1, 47500, 'LD-01')], null, null, null));
+    expect($this->received)->toHaveCount(1)->and($refused())->toHaveCount(1);
+    $event = json_decode($this->received[0]['body'], true);
+    expect($event['type'])->toBe('order.items_changed')
+        ->and($event['data']['order'])->toMatchArray(['external_id' => 'A-1001', 'total' => 53500, 'amount_paid' => 20000, 'amount_to_collect' => 33500, 'payment_method' => 'cod'])
+        ->and($event['data']['order']['items'])->toEqual([['title' => 'Linen dress', 'variant' => null, 'sku' => 'LD-01', 'quantity' => 1, 'unit_price' => 47500, 'product_id' => null]]);
+
+    // the store's own push still has the old items: the agreed ones stay; once it sends the new ones, it is followed again
+    storeApi($this->key, 'POST', 'orders', apiOrder(['updated_at' => now()->toIso8601String()]), ['Idempotency-Key' => 'push-2'])->assertOk()->assertJsonPath('data.total', 53500);
+    storeApi($this->key, 'POST', 'orders', apiOrder(['updated_at' => now()->addSecond()->toIso8601String(), 'items' => [['title' => 'Linen dress', 'quantity' => 1, 'unit_price' => 47500, 'sku' => 'LD-01', 'product_id' => 'P-7']]]), ['Idempotency-Key' => 'push-3'])
+        ->assertOk()->assertJsonPath('data.amount_to_collect', 33500)->assertJsonPath('data.items.0.product_id', 'P-7');
+    expect(inWs($this->ws, fn () => $order->refresh()->items_synced_at))->not->toBeNull()->and($this->received)->toHaveCount(1);
 });

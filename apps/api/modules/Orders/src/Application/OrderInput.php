@@ -41,6 +41,8 @@ final readonly class OrderInput
         public ?DeliveryStatus $deliveryStatus = null,
         // the conversation a chat order was created from (#112)
         public ?string $conversationId = null,
+        // what the source says is paid, when it says how much (Shopify, #191): a part of a cash-on-delivery order, or all of it
+        public int $paid = 0,
         // a person sold it knowing its stock is short: the customer's yes is enough (#199, `stock_accepted_at`)
         public bool $stockAccepted = false,
     ) {
@@ -68,6 +70,6 @@ final readonly class OrderInput
 
     public function codAmount(): int
     {
-        return $this->paymentMethod === 'cod' ? $this->grandTotal() : 0;
+        return $this->paymentMethod === 'cod' ? max(0, $this->grandTotal() - $this->paid) : 0;
     }
 }

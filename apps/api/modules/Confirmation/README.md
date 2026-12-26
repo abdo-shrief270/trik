@@ -166,7 +166,8 @@ never set comes from `ConfirmationSettings::DEFAULTS`, all off or empty).
   reminder the team sends after the check stopped it, `ManageOrder::acceptStock`): it is never held for stock again.
 - **Add-on (`upsell`, #188):** after a WhatsApp Confirm, `Upsell::offer` sends one offer (the first configured one not
   already in the order) with Add / No buttons (`trik:c1:upsell_add|upsell_no:<run>`); Add puts the item on the order
-  through `ManageOrder::addItem` (store orders: `store_synced = false`, no write-back yet). `UpsellStats` counts
+  through `ManageOrder::addItem` and is written to the store with the order's items (`store_synced = false` until the store
+  has it, `OrderItemsSynced`). `UpsellStats` counts
   offered, accepted, declined and added value per currency.
 
 Permissions: `confirmation.calls.work` (agent, confirmation agent; owners and admins through `*`) works the queue;
@@ -221,4 +222,3 @@ deposit, done…) in one query for the page.
 ## Not yet
 
 - A real SMS provider for the ladder's SMS step (only the fake sender exists).
-- Writing an accepted add-on back to the store.

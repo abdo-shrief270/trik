@@ -11,12 +11,29 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   Trik HQ › Reels and posts makes the links and shows visits, pages, WhatsApp presses and their rate for 7 and 30 days. The site counts by itself, as daily totals: no cookie, no address,
   nothing about a visitor, so no consent banner; bots and people who ask not to be tracked are left out. The privacy page says so (version 1.2). The counts go through the site's own address
   (`POST /v1/site/events`), so its Content-Security-Policy stays as it is. One migration: a new table on the catalog, safe while the release before serves. No setting and no Ansible run.
+- **The store hears what was agreed with the customer** (#111, #116, #191). Items, quantities, sizes and the delivery fee changed in Trik go to the Shopify order as an order edit (removed items
+  back in stock) and to the WooCommerce order; Google Sheets rows follow, custom stores get the webhooks `order.items_changed` and `order.payment_changed`, and EasyOrders, whose API can't change
+  an order, gets a private note. Each change once, never over something changed in the store meanwhile, and only when the product is certain and the total is the agreed one: otherwise the order's
+  timeline says what to do by hand. Two new switches per store, on by default: changed items, and what the customer paid. Shopify needs the permission `write_order_edits`: a store connected
+  before has to connect again.
+- **A paid deposit reaches the store**, so that the courier asks for the rest: a payment on the Shopify order (Shopify takes part payments on Shopify Plus only), elsewhere a note that says what is
+  left to collect, with a tag in Shopify and custom fields in WooCommerce.
+- The order's timeline says when a courier was booked for another amount than the one to collect now.
 - **Nobody confirms what isn't there** (#199), with the duplicate and fake order checks (`order_checks`): when a customer says yes (the button, the shop's thank-you page, the AI agent, a paid
   deposit) and the store says an item is sold out, the order goes to the team instead of being confirmed, no deposit is asked for, and the customer hears that it is being checked. A person can
   still confirm it on purpose; the timeline keeps it. A store that gives no stock, or an old number, never stops an order, and neither does the last piece when this order has it. A switch in the
   confirmation rules, on by default. `orders_orders.stock_accepted_at` marks an order sold knowingly without stock.
 
+### Changed
+- WooCommerce: a fixed address is written to the order itself, not only in a note.
+- The store API's orders carry `items`, `payment_method`, `amount_paid` and `amount_to_collect`.
+- Confirmation and change messages ask for what is left to pay, not the full total, once a part is paid.
+
 ### Fixed
+- **A store's update no longer puts money already paid back on the cash to collect**: an order paid online, or with a discount for it, went back to the full amount, and the courier would have asked
+  for it again. A second deposit no longer forgets the first, a deposit paid in Shopify itself counts, and items added to a prepaid order are collected instead of given away.
+- A write to a store that every retry failed at is now on the order's timeline; it ended in silence.
+- A fixed address no longer overwrites one that was changed in the store meanwhile.
 - The order page called an order short of stock when it held the last piece itself.
 - A Shopify variant whose stock isn't tracked, or that is sold without stock on purpose, no longer counts as out of stock; WooCommerce products with backorders neither.
 

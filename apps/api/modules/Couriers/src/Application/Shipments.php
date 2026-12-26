@@ -191,6 +191,23 @@ final class Shipments
     }
 
     /**
+     * The order's items or what was paid of it changed after its parcel was booked: the courier would collect the amount it
+     * was booked with. The team hears of it on the order, with both amounts (couriers take no change of amount through Trik).
+     */
+    public function amountChanged(string $orderId): void
+    {
+        $shipment = Shipment::query()->where('order_id', $orderId)->where('kind', 'delivery')->where('booking_state', Shipment::BOOKED)->first();
+        $order = $shipment === null || $shipment->isFinal() ? null : $this->orders->find($orderId);
+        if ($order === null || $shipment->cod_amount === null) {
+            return;
+        }
+        $due = $order->isCod() ? $order->codAmount : 0;
+        if ($due !== $shipment->cod_amount) {
+            OrderTimeline::add($orderId, 'courier_amount_differs', null, ['courier' => $shipment->provider, 'booked' => $shipment->cod_amount, 'amount' => $due, 'currency' => $order->currency]);
+        }
+    }
+
+    /**
      * Books a pickup from the customer for a return or an exchange (#197): a shipment of kind `return` whose tracking
      * moves the return, never the order.
      */
