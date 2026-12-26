@@ -6,7 +6,7 @@ repositories:
 | | Where | Protects against | Keeps |
 |---|---|---|---|
 | **repo1** | the `pg_backup` volume on the server | a bad migration, a deleted table, a bad release | 2 weekly full backups and their WAL |
-| **repo2** | an S3-compatible bucket off the server (optional, add it now) | losing the server or its disk | 4 weekly full backups and their WAL |
+| **repo2** | an S3-compatible bucket off the server (Cloudflare R2, since 2026-12-26) | losing the server or its disk | 4 weekly full backups and their WAL |
 
 - **Continuous WAL archiving:** every change is shipped within about a minute (`archive_timeout=60`), so a restore
   loses at most the last minute. Measured: a commit was archived 61 s later and was in the restore.
@@ -52,6 +52,8 @@ journalctl -t trik-backup   # what cron's runs printed
 ```
 
 ## Add the off-server copy (Cloudflare R2)
+
+**Done on 2026-12-26** (bucket `trik-backups`, a token of its own; `drill 2` passed in 78 s). The steps stay for a new server or bucket.
 
 Abdo does steps 1–4: they need the Cloudflare account, the vault and a release.
 

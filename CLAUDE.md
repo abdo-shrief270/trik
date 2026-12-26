@@ -235,11 +235,18 @@ used; notes in `docs/releases/v1.9.2.md`), v1.9.1 (2026-12-24, from `85f9fba`: m
 refresh of every screen and email, feature flags v2, and the APIs behind the new screens (#603 to #637). Nearly every feature is off in
 production; they are turned on in **HQ › Features**, not with `FEATURE_*` settings: `docs/runbooks/feature-rollout.md`.
 
+**v1.12.0 is next** (from `main`; notes in `docs/releases/v1.12.0.md`): campaigns no longer hold up customers' messages and are never sent twice, and the prices are on the website. No migration, no Ansible run.
+
+**Measured on 2026-12-26** (8 CPUs, ADR 0017): about 2,300 events a second in comfort with the Go services, 5,000 at most; about 300 and 850 without them. Nothing was lost or out of order in any run.
+
+**No seller can connect WhatsApp in production yet:** Meta's Tech Provider approval isn't asked for (it needs a registered company), 360dialog isn't set up, and `own_meta_app` waits for the owner's test with a
+real number. The owner finds sellers by reels and posts and takes payments by hand (HQ › a workspace › Billing › Grant credit); the `billing` feature is still off.
+
 The Redis roles cutover is done (2026-12-24): production runs `redis-queue` and `redis-cache`; the tombstone key, the shared `app_private`
 volume and two minutes for a worker to finish its job came with it. Owner steps still open: the cache split (`redis_cache_split: true`, step 7
 of the cutover in `docs/runbooks/deploy.md`), encrypted sessions (`session_encrypt: true`, signs web users out once),
 and the rest of the list in `docs/releases/v1.8.0.md`. Done on 2026-12-25: Ansible `--tags app` from v1.11.0's code (the edge's address, and the server's side of the pages inside
-Shopify: `EMBED_DOMAIN` and `SHOPIFY_EMBEDDED_URL`), and customers' data kept out of the database's log (`docs/runbooks/database-roles.md`). The pages inside Shopify still need the DNS record
+Shopify: `EMBED_DOMAIN` and `SHOPIFY_EMBEDDED_URL`), and customers' data kept out of the database's log (`docs/runbooks/database-roles.md`). Done on 2026-12-26: backups also go to Cloudflare R2, and a restore from there passed (`docs/runbooks/backups.md`). The pages inside Shopify still need the DNS record
 `embed.trik.chat` and an app: its id and secret go into the vault (`SHOPIFY_EMBEDDED_APPS` is empty), then `--tags app` once more (`docs/integrations/shopify-pages.md`, "The owner's steps").
 
 Not done: real payment gateways and couriers (#149, #202), an SMS provider (#198), showing the website chat inside a shop's site (the edge forbids

@@ -6,6 +6,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+## [1.12.0] - not published yet
+
+The notes: `docs/releases/v1.12.0.md`.
+
 ### Changed
 - **Campaigns no longer hold up customers' messages.** A campaign's jobs shared one queue with everything else, up to 30 seconds each: with production's two workers, one of 420 messages
   made customers' messages wait 29 seconds for the inbox (p95). They now wait behind everything else in a queue per campaign, which the same workers serve when nothing else is due; a run makes way
