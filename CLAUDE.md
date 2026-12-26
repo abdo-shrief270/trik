@@ -237,10 +237,10 @@ production; they are turned on in **HQ › Features**, not with `FEATURE_*` sett
 
 **v1.12.0 is next** (from `main`; notes in `docs/releases/v1.12.0.md`): campaigns no longer hold up customers' messages and are never sent twice, and the prices are on the website. No migration, no Ansible run.
 
-**Measured on 2026-12-26** (8 CPUs, ADR 0017): about 2,300 events a second in comfort with the Go services, 5,000 at most; about 300 and 850 without them. Nothing was lost or out of order in any run.
+**Measured on 2026-12-26** (8 CPUs, ADR 0017): about 2,300 events a second in comfort with the Go services, 5,000 at most; about 300 and 850 without them. Nothing was lost or out of order in any run. The peak of 15,000 isn't proven.
 
-**No seller can connect WhatsApp in production yet:** Meta's Tech Provider approval isn't asked for (it needs a registered company), 360dialog isn't set up, and `own_meta_app` waits for the owner's test with a
-real number. The owner finds sellers by reels and posts and takes payments by hand (HQ › a workspace › Billing › Grant credit); the `billing` feature is still off.
+**Not set up in production yet:** a way for sellers to connect a WhatsApp number (Trik's own Meta app #336, 360dialog, or `own_meta_app`: `docs/integrations/own-meta-app.md`), and online payment (#149): the
+`billing` feature is off, and a payment made another way is entered in HQ › a workspace › Billing › Grant credit.
 
 The Redis roles cutover is done (2026-12-24): production runs `redis-queue` and `redis-cache`; the tombstone key, the shared `app_private`
 volume and two minutes for a worker to finish its job came with it. Owner steps still open: the cache split (`redis_cache_split: true`, step 7
@@ -289,7 +289,7 @@ Dependabot bumps both together).
 
 **Release v1.4.0** (2026-12-13) ships the fix for the failed-jobs flood (#478), the security updates (#493), the HQ
 workspace page fix (#492) and the small fixes (#498). Database HA (`infra/docker/ha`, #485) is in the repo, not in
-production. Off-server backups (pgBackRest repo2) and the status Worker still need credentials from Abdo.
+production. The status Worker still needs credentials from Abdo.
 
 Next: pilot installs (#335) once the Shopify app exists; infra (#346, #350, #352, #360–#362, mostly needs the server);
 the mobile app. (The real-time token endpoint, `POST /v1/realtime/token`, and team invitations already exist.)
