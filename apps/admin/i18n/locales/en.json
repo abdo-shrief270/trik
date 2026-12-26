@@ -2977,6 +2977,8 @@
     "shopSub": "Read from the shop’s real state: the same steps the owner sees on their Home page.",
     "copyGuide": "Copy guide link",
     "guideCopied": "Guide link copied: send it to the shop",
+    "askWhatsApp": "Ask WhatsApp",
+    "askingWhatsApp": "Asking…",
     "sent": "Sent {when}.",
     "today": "today",
     "yesterday": "yesterday",
@@ -3005,6 +3007,8 @@
         "approved": "approved {when}",
         "rejected": "Meta refused it",
         "unknown": "WhatsApp didn’t answer, so we don’t know yet",
+        "notAsked": "not checked with WhatsApp yet",
+        "ask": "Trik has no approved message for this shop. It may be in the shop’s own Meta account.",
         "wait": "Usually minutes, sometimes a day. Nothing for them to do.",
         "fix": "They change it and send it again in Settings › WhatsApp › Templates."
       },

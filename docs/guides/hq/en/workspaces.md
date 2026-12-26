@@ -206,9 +206,18 @@ never replayed. See [Health and alerts](./health-and-alerts.md).
 
 ## Common problems
 
+The set is for a new shop. In one that had some of these before, what it had set up works again: its risk line, order checks and
+deposits apply to the orders that come in from now on, and customers who asked to hear when a product is back do, once it is in
+stock.
+
+### A step on the Start tab says it isn't checked with WhatsApp yet
+
+Trik knows a message sent for review from Trik. One the shop made in Meta's own pages only WhatsApp knows: select **Ask WhatsApp**
+beside the step. It asks with the shop's own connection, so Trik never does it just because you opened the page.
+
 ### A step on the Start tab says WhatsApp didn't answer
 
-Trik asked WhatsApp whether the message is approved and got no answer in a few seconds. Open the tab again in a minute.
+Trik asked WhatsApp whether the message is approved and got no answer in a few seconds. Select **Ask WhatsApp** again in a minute.
 
 ### The seller says nothing is sending
 

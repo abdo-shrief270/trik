@@ -115,6 +115,7 @@ function START(state) {
     data: [email, startStep('whatsapp', 'todo', { waits_for: 'features' }), startStep('template', 'todo', { waits_for: 'whatsapp' }), startStep('store', 'off', { waits_for: 'features' }), ...after, ...later],
     startfailed: [email, startStep('whatsapp', 'todo'), startStep('template', 'todo', { waits_for: 'whatsapp' }), startStep('store', 'todo'), ...after, ...later],
     starthalf: [email, number, startStep('template', 'pending', { at: ago(24) }), startStep('store', 'done', { at: ago(50), platforms: ['easyorders'], count: 6, last_at: ago(3) }), ...after, startStep('team', 'pending', { at: ago(24), count: 2 }), startStep('two_factor', 'done', { at: ago(24 * 5) })],
+    startunasked: [email, number, startStep('template', 'unknown', { note: 'not_asked' }), startStep('store', 'done', { at: ago(50), platforms: ['easyorders'], count: 6, last_at: ago(3) }), ...after, ...later],
     startdone: [email, number, startStep('template', 'done', { at: ago(72) }), startStep('store', 'done', { at: ago(100), platforms: ['easyorders'], count: 41, last_at: ago(0.1) }), startStep('confirmation', 'done', { at: ago(72) }), startStep('first_order', 'done', { at: ago(71), count: 17 }), startStep('team', 'done', { count: 3 }), startStep('two_factor', 'done', { at: ago(24 * 5) })],
   }[state]
   return { store: 'easyorders', features, steps, connections: ['whatsapp_onboarding', 'shopify', 'payments', 'couriers', 'google_sheets', 'social', 'media_scanner', 'ai'].map((id) => ({ id, ready: false })) }
@@ -247,7 +248,7 @@ const LISTS = {
   '/admin/billing/coupons/uses': [[3, 1, 'PARTNER20', 'بيت القطن', null], [20, 2, 'RAMADAN-27', 'Sinai Outdoor', STAFF[0]], [70, 1, 'PARTNER20', 'Cairo Kicks', null]].map(([hours, n, code, workspace_name, applied_by_staff]) => ({ redeemed_at: ago(hours), coupon_id: id(n), code, workspace_id: id(n), workspace_name, applied_by_staff })),
 }
 
-const START_STATES = ['data', 'starthalf', 'startdone']
+const START_STATES = ['data', 'starthalf', 'startunasked', 'startdone']
 /** One answer, `{ status, body }`, or null when the contract's generated one will do. `at`: the page that asks. */
 export function hqPack(pathname, method, state, url, staffPermissions, at = '') {
   const ok = (data, meta) => ({ status: 200, body: { data, ...(meta ? { meta } : {}) } })

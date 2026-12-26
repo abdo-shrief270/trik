@@ -22,7 +22,7 @@ use Modules\Workspaces\Application\WorkspaceLocale;
  * has; nothing is ticked by hand.
  *
  * States: `done`, `todo`, `pending` (waiting for WhatsApp's review, or for people who were invited), `off` (its feature is off
- * here), `unknown` (WhatsApp didn't answer), and for a member `no_access` (their role may not see it) and `needs_email` (the API
+ * here), `unknown` (WhatsApp didn't answer, or for staff wasn't asked: `not_asked`), and for a member `no_access` (their role may not see it) and `needs_email` (the API
  * answers only people whose email is confirmed).
  *
  * @phpstan-type Step array{id: string, optional: bool, state: string, waits_for: string|null, at: string|null, phone: string|null, platforms: list<string>, count: int|null, last_at: string|null, note: string|null}
@@ -61,25 +61,26 @@ final class SetupSteps
 
         return array_map(
             static fn (array $s): array => ['id' => $s['id'], 'optional' => $s['optional'], 'state' => $s['state']],
-            $this->read($person, array_filter($closed), false),
+            $this->read($person, array_filter($closed), false, true),
         );
     }
 
     /**
-     * For Trik HQ: every step with its date, and what is beside it (the shop's own number, its platforms, counts).
+     * For Trik HQ: every step with its date, and what is beside it (the shop's own number, its platforms, counts). WhatsApp is
+     * asked with the shop's credentials only when `$askWhatsApp` says so: looking at a shop never does.
      *
      * @return list<Step>
      */
-    public function forStaff(SetupPerson $owner): array
+    public function forStaff(SetupPerson $owner, bool $askWhatsApp = false): array
     {
-        return $this->read($owner, [], true);
+        return $this->read($owner, [], true, $askWhatsApp);
     }
 
     /**
      * @param  array<string, string>  $closed  steps this person is not told about, with the state that says why
      * @return list<Step>
      */
-    private function read(SetupPerson $person, array $closed, bool $facts): array
+    private function read(SetupPerson $person, array $closed, bool $facts, bool $askWhatsApp): array
     {
         $workspaceId = $this->tenant->require();
         $orders = $facts && Features::enabled('orders', $workspaceId) ? $this->orders->counts() : null;
@@ -94,7 +95,7 @@ final class SetupSteps
                 default => match ($step) {
                     SetupStep::Email => ['state' => $person->emailVerifiedAt !== null ? 'done' : 'todo', 'at' => $person->emailVerifiedAt],
                     SetupStep::WhatsApp => $this->whatsapp(),
-                    SetupStep::Template => $this->template($whatsapp),
+                    SetupStep::Template => $this->template($whatsapp, $askWhatsApp),
                     SetupStep::Store => $this->store($workspaceId, $orders),
                     SetupStep::Confirmation => $this->confirmation(),
                     SetupStep::FirstOrder => $this->firstOrder($orders),
@@ -144,19 +145,23 @@ final class SetupSteps
     }
 
     /** @return array{state: string, at?: string|null, note?: string|null} */
-    private function template(string $whatsapp): array
+    private function template(string $whatsapp, bool $ask): array
     {
         if ($whatsapp !== 'done') {
             return ['state' => $whatsapp]; // no number yet, so no template; or a number this person may not see
         }
-        $template = $this->template->standing(ConfirmationSettings::current()->template_name);
+        $template = $this->template->standing(ConfirmationSettings::current()->template_name, $ask);
 
         return [
             'state' => match ($template['status']) {
                 'approved' => 'done', 'in_review' => 'pending', 'unknown' => 'unknown', default => 'todo',
             },
             'at' => $template['at'],
-            'note' => $template['status'] === 'rejected' ? 'rejected' : null,
+            'note' => match (true) {
+                $template['status'] === 'rejected' => 'rejected',
+                $template['status'] === 'unknown' && ! $ask => 'not_asked',
+                default => null,
+            },
         ];
     }
 

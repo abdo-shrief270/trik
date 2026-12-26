@@ -33,9 +33,9 @@ function setupStates(?array $headers = null): array
 }
 
 /** @return array<string, mixed> one step as staff see it */
-function setupFact(string $id): array
+function setupFact(string $id, bool $askWhatsApp = false): array
 {
-    return array_column(inWs(test()->ws, fn (): array => app(SetupSteps::class)->forStaff(new SetupPerson(null, null))), null, 'id')[$id];
+    return array_column(inWs(test()->ws, fn (): array => app(SetupSteps::class)->forStaff(new SetupPerson(null, null), $askWhatsApp)), null, 'id')[$id];
 }
 
 function setupNumber(string $externalId = 'PNID-S1'): WhatsAppNumber
@@ -117,6 +117,36 @@ describe('the first confirmation message', function (): void {
         expect(setupStates()['template'])->toBe('done')->and(setupStates()['template'])->toBe('done')
             ->and($this->fake->templateListings)->toBe(1)
             ->and($this->fake->templateDeadlines[0])->toBeLessThanOrEqual(5);
+    });
+
+    it('asks WhatsApp for the shop itself, and for staff only when somebody presses for it', function (): void {
+        $this->fake->templates = ['theirs' => new Template('theirs', 'ar', 'APPROVED', 'UTILITY', confirmComponents())];
+        expect(setupFact('template'))->toMatchArray(['state' => 'unknown', 'note' => 'not_asked'])
+            ->and($this->fake->templateListings)->toBe(0)
+            ->and(setupFact('template', true))->toMatchArray(['state' => 'done', 'note' => null])
+            ->and($this->fake->templateListings)->toBe(1);
+        // known from then on, long after the list is too old for a send
+        $this->travel(2)->days();
+        expect(setupFact('template'))->toMatchArray(['state' => 'done'])->and($this->fake->templateListings)->toBe(1);
+        $this->travel(40)->days();
+        expect(setupFact('template'))->toMatchArray(['state' => 'unknown', 'note' => 'not_asked']);
+    });
+
+    it('says what Trik tracks without asking, for staff', function (): void {
+        setupTemplate($this->number, 'pending');
+        expect(setupFact('template')['state'])->toBe('pending')->and($this->fake->templateListings)->toBe(0);
+    });
+
+    it('leaves a WhatsApp that doesn\'t answer alone for a minute, however often the page is opened', function (): void {
+        $this->fake->templatesFailure = new ProviderRequestFailed('down', retryable: true);
+        foreach (range(1, 4) as $_) {
+            expect(setupStates()['template'])->toBe('unknown');
+        }
+        expect(setupFact('template', true))->toMatchArray(['state' => 'unknown', 'note' => null])->and($this->fake->templateListings)->toBe(1);
+        $this->fake->templatesFailure = null;
+        $this->fake->templates = ['theirs' => new Template('theirs', 'ar', 'APPROVED', 'UTILITY', confirmComponents())];
+        $this->travel(61)->seconds();
+        expect(setupStates()['template'])->toBe('done')->and($this->fake->templateListings)->toBe(2);
     });
 
     it('never counts a message that can\'t ask for a confirmation, unless the shop chose it', function (): void {

@@ -38333,7 +38333,7 @@ paths:
       security:
       - adminBearer: []
       x-permission: platform.workspaces.view
-      description: 'One page to start a shop. `features`: every feature a new shop starts with, for each kind of store (the set is kept on the server), on or off here and why. `steps`: the same steps, from the same source, as the seller''s own home page (`GET /workspace/setup`), with the dates and counts staff may see: never a customer or an order. `connections`: what this server is connected to, yes or no, read from its configuration (never a value). When Trik doesn''t know yet whether a confirmation message is approved, WhatsApp is asked, for 5 seconds at most.'
+      description: 'One page to start a shop. `features`: every feature a new shop starts with, for each kind of store (the set is kept on the server), on or off here and why. `steps`: the same steps, from the same source, as the seller''s own home page (`GET /workspace/setup`), with the dates and counts staff may see: never a customer or an order. `connections`: what this server is connected to, yes or no, read from its configuration (never a value). Reading it calls nothing outside Trik: when Trik doesn''t know whether a confirmation message is approved, the `template` step is `unknown` with `not_asked`, and `check=whatsapp` asks.'
       parameters:
       - in: path
         name: workspace
@@ -38341,6 +38341,13 @@ paths:
         schema:
           type: string
           format: uuid
+      - in: query
+        name: check
+        schema:
+          type: string
+          enum:
+          - whatsapp
+        description: Somebody pressed for it. `whatsapp` asks WhatsApp, with the shop's own credentials, whether its confirmation message is approved, when Trik doesn't know. At most 5 seconds, and at most once a minute for a number however often it is sent.
       responses:
         '200':
           description: The start of a shop
@@ -38353,6 +38360,8 @@ paths:
                     $ref: '#/components/schemas/AdminStartShop'
                 required:
                 - data
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         '404':
           description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
         '401':
@@ -61163,8 +61172,9 @@ components:
           - test_number
           - rejected
           - without_store
+          - not_asked
           - null
-          description: '`test_number`: only the test number is connected. `rejected`: WhatsApp refused the message. `without_store`: the shop said it has no store.'
+          description: '`test_number`: only the test number is connected. `rejected`: WhatsApp refused the message. `without_store`: the shop said it has no store. `not_asked`: Trik doesn''t know whether a message is approved, and WhatsApp was not asked (`check=whatsapp` does).'
       required:
       - id
       - optional

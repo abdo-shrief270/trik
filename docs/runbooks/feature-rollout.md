@@ -93,6 +93,10 @@ HQ › Workspaces › a workspace › **Start** turns on everything a new shop n
 - **Who wins stays as above.** What is on already gets no override. An emergency off is respected, and the feature starts there when
   you lift it. A feature turned off for that shop stays off, one its plan doesn't have stays off, and so does what needs them. A
   paused rollout doesn't stop it: a pause holds planned changes, and this one is made now; the page says the feature is paused.
+- **Customers**: turning the set on sends nothing by itself. Confirmation, the risk line, order checks and deposits are off until the
+  shop sets them, and campaigns go out when somebody sends them. A shop that had some of these before gets back what it had set up: its
+  rules apply to the orders that come in from then on, and back-in-stock messages customers asked for while "Selling in chat" was on
+  go out if the product is in stock and the request hasn't lapsed.
 - **Pressing it again** does only what is left.
 - **"Not possible yet"** is read from the server's settings (`ServerConnections`), yes or no, never a value: 360dialog's partner
   credentials (`D360_PARTNER_*`), the Shopify app, a payment gateway, a real courier, Google Sheets, Trik's Meta app for Instagram

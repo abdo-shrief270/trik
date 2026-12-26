@@ -14,7 +14,7 @@ const session = useAdminSession()
 const api = useAdminApi()
 const w = useFeatureWords()
 const toast = useToast()
-const { start, failed, load, items } = useShopStart(() => props.ws.id)
+const { start, failed, load, items, askWhatsApp } = useShopStart(() => props.ws.id)
 
 const store = ref<StartStore>('easyorders')
 watch(start, (s) => { if (s) store.value = s.store })
@@ -46,6 +46,11 @@ const missing = computed(() => notYet(start.value?.connections ?? []))
 const shopFirst = computed(() => standing.value.ready)
 
 const help = `${String(useRuntimeConfig().public.siteUrl).replace(/\/+$/, '')}/help`
+/** The step's one button: ask WhatsApp what Trik doesn't know, or the guide to send. */
+async function act(step: { id: string }) {
+  if (steps.value.find((s) => s.id === step.id)?.state !== 'unknown') return copyGuide(step)
+  try { await askWhatsApp() } catch { toast.error(t('errors.generic')) }
+}
 async function copyGuide(step: { id: string }) {
   const topic = guide(step.id)
   if (!topic) return
@@ -121,7 +126,7 @@ function finished() {
       </HqCard>
 
       <section class="rounded-card border border-line bg-surface px-4 py-3.5" :class="shopFirst ? 'order-1' : ''" data-start-steps>
-        <UiChecklist :title="t('start.shopTitle')" :steps="checklist" @action="copyGuide" />
+        <UiChecklist :title="t('start.shopTitle')" :steps="checklist" @action="act" />
         <p class="mt-3 text-caption text-muted">{{ t('start.shopSub') }}</p>
       </section>
     </template>

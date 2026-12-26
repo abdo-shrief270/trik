@@ -173,7 +173,7 @@ HQ › a workspace › **Start**. `StartShop` is one page and one request:
 
 | Route | Permission | What |
 |---|---|---|
-| `GET workspaces/{ws}/start` | `platform.workspaces.view` | `features`: the starting set (`Domain\StarterSet`, every kind of shop), on or off here and why; `steps`: Confirmation's `SetupSteps::forStaff()`, the seller's own home checklist with dates and counts; `connections`: `ServerConnections`, what this server is connected to; `store`: where the shop sells, as far as Trik can tell |
+| `GET workspaces/{ws}/start` | `platform.workspaces.view` | `features`: the starting set (`Domain\StarterSet`, every kind of shop), on or off here and why; `steps`: Confirmation's `SetupSteps::forStaff()`, the seller's own home checklist with dates and counts; `connections`: `ServerConnections`, what this server is connected to; `store`: where the shop sells, as far as Trik can tell. Calls nothing outside Trik; `?check=whatsapp`, sent by a button, asks WhatsApp whether the confirmation message is approved when Trik doesn't know |
 | `POST workspaces/{ws}/start` `{store, reason}` | `platform.flags.manage` + step-up | Turns the set of that kind of shop on; answers the same page with `result` (`turned_on`, `not_on`) |
 
 - It writes an override per feature through `WorkspaceFeatures::turnOn()` (its own transaction and `flags.changed` audit entry, with

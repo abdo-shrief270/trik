@@ -177,7 +177,10 @@ the one source of the seller's home page and guided setup (`GET /v1/workspace/se
 - **The message step** is done when a template that can ask for a confirmation is approved (`WhatsApp\ConfirmationTemplate`): three
   quick-reply buttons and a category that may be sent, or the one the settings send. Not any approved template: Meta gives every
   account an approved `hello_world`. Templates tracked in Trik answer first (with their date), then the list read in the last five
-  minutes, then the provider, 5 seconds at most; no answer is `unknown`, never "not approved".
+  minutes, then the provider, 5 seconds at most; no answer is `unknown`, never "not approved", and a provider that didn't answer is
+  left alone for a minute. The question carries the shop's credentials, so only the shop's own page asks by itself: Trik HQ asks when
+  somebody presses for it (`forStaff(…, askWhatsApp: true)`), and until then knows what Trik tracks and the approved ones of the last
+  list the shop read (30 days), else `unknown` with `not_asked`.
 - **Since when** the confirmation is on is `confirmation_settings.enabled_at` (set by the model when `enabled` changes; null for a
   shop that turned it on before the column).
 

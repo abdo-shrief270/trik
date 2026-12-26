@@ -11957,7 +11957,7 @@ export interface paths {
         };
         /**
          * What a new shop starts with, and what it still has to do
-         * @description One page to start a shop. `features`: every feature a new shop starts with, for each kind of store (the set is kept on the server), on or off here and why. `steps`: the same steps, from the same source, as the seller's own home page (`GET /workspace/setup`), with the dates and counts staff may see: never a customer or an order. `connections`: what this server is connected to, yes or no, read from its configuration (never a value). When Trik doesn't know yet whether a confirmation message is approved, WhatsApp is asked, for 5 seconds at most.
+         * @description One page to start a shop. `features`: every feature a new shop starts with, for each kind of store (the set is kept on the server), on or off here and why. `steps`: the same steps, from the same source, as the seller's own home page (`GET /workspace/setup`), with the dates and counts staff may see: never a customer or an order. `connections`: what this server is connected to, yes or no, read from its configuration (never a value). Reading it calls nothing outside Trik: when Trik doesn't know whether a confirmation message is approved, the `template` step is `unknown` with `not_asked`, and `check=whatsapp` asks.
          */
         get: operations["adminStartShop"];
         put?: never;
@@ -21286,10 +21286,10 @@ export interface components {
              */
             last_at: string | null;
             /**
-             * @description `test_number`: only the test number is connected. `rejected`: WhatsApp refused the message. `without_store`: the shop said it has no store.
+             * @description `test_number`: only the test number is connected. `rejected`: WhatsApp refused the message. `without_store`: the shop said it has no store. `not_asked`: Trik doesn't know whether a message is approved, and WhatsApp was not asked (`check=whatsapp` does).
              * @enum {string|null}
              */
-            note: "test_number" | "rejected" | "without_store" | null;
+            note: "test_number" | "rejected" | "without_store" | "not_asked" | null;
         };
         /** @description A feature a new shop starts with, and where it stands in this workspace. */
         AdminStartFeature: {
@@ -51010,7 +51010,10 @@ export interface operations {
     };
     adminStartShop: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Somebody pressed for it. `whatsapp` asks WhatsApp, with the shop's own credentials, whether its confirmation message is approved, when Trik doesn't know. At most 5 seconds, and at most once a minute for a number however often it is sent. */
+                check?: "whatsapp";
+            };
             header?: never;
             path: {
                 workspace: string;
@@ -51045,6 +51048,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            422: components["responses"]["ValidationFailed"];
         };
     };
     adminStartShopTurnOn: {

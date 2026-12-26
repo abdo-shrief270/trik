@@ -16,11 +16,13 @@ use Modules\Platform\Domain\StarterSet;
 /** "Start a shop" on a workspace's page in Trik HQ: the features a new shop starts with, its steps, and what isn't possible yet. */
 final class StartShopController
 {
-    public function show(string $workspace, WorkspaceDirectory $directory, StartShop $start): JsonResponse
+    /** Reads what Trik knows. `check=whatsapp` asks WhatsApp too, for the one step only it may know: never by just opening a page. */
+    public function show(Request $request, string $workspace, WorkspaceDirectory $directory, StartShop $start): JsonResponse
     {
+        $query = $request->validate(['check' => ['sometimes', 'string', Rule::in(['whatsapp'])]]);
         $this->requireWorkspace($workspace, $directory);
 
-        return response()->json(['data' => $start->show($workspace)]);
+        return response()->json(['data' => $start->show($workspace, isset($query['check']))]);
     }
 
     /** All of them in one request, or as many as the rules allow, with the reason beside each of the others. Safe to repeat. */

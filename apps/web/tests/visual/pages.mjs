@@ -176,6 +176,7 @@ export const ADMIN_STATES = {
   paused: ['releases', 'features'],
   ignored: ['feature-picks-ignored'],
   starthalf: ['workspace-start'],
+  startunasked: ['workspace-start'],
   startdone: ['workspace-start'],
   startdown: ['workspace-start'],
 }

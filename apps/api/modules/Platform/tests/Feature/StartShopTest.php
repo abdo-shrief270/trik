@@ -16,6 +16,9 @@ use Modules\Platform\Application\Features\FeatureRules;
 use Modules\Platform\Application\StaffContext;
 use Modules\Platform\Domain\PlatformRole;
 use Modules\Platform\Domain\StarterSet;
+use Modules\WhatsApp\Application\ConnectNumber;
+use Modules\WhatsApp\Domain\Provider;
+use Modules\WhatsApp\Infrastructure\Providers\FakeWhatsApp;
 
 require_once __DIR__.'/../PlatformHelpers.php';
 
@@ -220,6 +223,35 @@ it('keeps the others when one can not be saved, says which, and the same request
     $broken = false;
     startShop()->assertOk()->assertJsonPath('data.result', ['turned_on' => ['order_checks', 'risk_actions', 'deposits'], 'not_on' => []]);
     expect(startAudits())->toBe(13);
+});
+
+it('never undoes an off that a colleague made while the button was at work', function (): void {
+    $crossed = false;
+    DB::connection(Catalog::connection()->getName())->beforeExecuting(function (string $sql, array $bindings) use (&$crossed): void {
+        // the page was read, and the colleague's change is saved before this one has the feature's lock
+        if (! $crossed && str_contains($sql, 'pg_advisory_xact_lock') && in_array("workspace-feature:{$this->ws}:reports", $bindings, true)) {
+            $crossed = true;
+            Catalog::table('workspace_features')->insert(['workspace_id' => $this->ws, 'feature' => 'reports', 'enabled' => false, 'reason' => 'not for them', 'updated_at' => now()]);
+            Features::invalidate($this->ws);
+        }
+    });
+    $items = startItems(startShop()->assertJsonPath('data.result.not_on', ['reports']));
+    expect($crossed)->toBeTrue()->and($items['reports'])->toMatchArray(['on' => false, 'why' => 'turned_off', 'reason' => 'not for them', 'can_turn_on' => false]);
+});
+
+it('asks WhatsApp with the shop\'s credentials only when somebody presses for it', function (): void {
+    inWs($this->ws, fn () => app(ConnectNumber::class)->handle(Provider::Fake, 'PNID-START', ['api_key' => 'k']));
+    $fake = app(FakeWhatsApp::class);
+    $fake->templates = [];
+    expect(startSteps(paAs($this->admin)->getJson($this->url))['template'])->toMatchArray(['state' => 'unknown', 'note' => 'not_asked']);
+    startShop()->assertOk();
+    paAs($this->admin)->getJson($this->url.'?check=everything')->assertUnprocessable();
+    expect($fake->templateListings)->toBe(0);
+
+    foreach (range(1, 3) as $_) {
+        expect(startSteps(paAs($this->admin)->getJson($this->url.'?check=whatsapp'))['template'])->toMatchArray(['state' => 'todo', 'note' => null]);
+    }
+    expect($fake->templateListings)->toBe(1);
 });
 
 it('asks the databases the same few questions however much is on', function (): void {

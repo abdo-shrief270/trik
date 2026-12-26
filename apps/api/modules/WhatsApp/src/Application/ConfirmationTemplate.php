@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application;
 
-use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Domain\Capability;
 use Modules\WhatsApp\Infrastructure\Models\ManagedTemplate;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
@@ -14,8 +13,9 @@ use Throwable;
  * Where the active workspace's first confirmation template stands with WhatsApp: the setup checklist's third step (the seller's
  * home page and Trik HQ). A template counts when it can ask for a confirmation (NumberTemplates::asksToConfirm), or when it is
  * the one the confirmation settings send. What Trik tracks answers first, with its date; then the last list read from the
- * provider; the provider itself only when neither knows, within BUDGET_SECONDS for every number together. A template made in
- * Meta's own pages has no date here.
+ * provider. The provider itself is asked only when neither knows and the caller says so (`$ask`): the shop's own page does, and
+ * Trik HQ only when somebody presses for it, since the question is asked with the shop's credentials. BUDGET_SECONDS for every
+ * number together. A template made in Meta's own pages has no date here.
  */
 final class ConfirmationTemplate
 {
@@ -29,10 +29,11 @@ final class ConfirmationTemplate
 
     /**
      * @param  string|null  $chosen  the template the confirmation settings send
+     * @param  bool  $ask  whether the provider may be asked
      * @return array{status: 'approved'|'in_review'|'rejected'|'none'|'unknown', at: string|null} at: when it was approved, sent for
      *                                                                                            review or refused; null when not known
      */
-    public function standing(?string $chosen): array
+    public function standing(?string $chosen, bool $ask): array
     {
         $numbers = WhatsAppNumber::query()->where('status', 'active')->orderBy('is_test')->orderBy('created_at')->limit(self::MOST_NUMBERS)->get();
         $ours = ManagedTemplate::query()->whereIn('number_id', $numbers->pluck('id'))->where('status', '<>', 'draft')
@@ -44,7 +45,7 @@ final class ConfirmationTemplate
             return ['status' => 'approved', 'at' => $approved->status_changed_at?->toIso8601String()];
         }
 
-        [$theirs, $unread] = $this->atTheProvider($numbers->all(), $chosen);
+        [$theirs, $unread] = $this->atTheProvider($numbers->all(), $chosen, $ask);
         if (in_array('approved', $theirs, true)) {
             return ['status' => 'approved', 'at' => null];
         }
@@ -63,9 +64,9 @@ final class ConfirmationTemplate
 
     /**
      * @param  array<WhatsAppNumber>  $numbers
-     * @return array{0: list<string>, 1: bool} the statuses of the templates that count, and whether a number couldn't be read
+     * @return array{0: list<string>, 1: bool} the statuses of the templates that count, and whether a number's list isn't known now
      */
-    private function atTheProvider(array $numbers, ?string $chosen): array
+    private function atTheProvider(array $numbers, ?string $chosen, bool $ask): array
     {
         $statuses = [];
         $unread = false;
@@ -77,19 +78,13 @@ final class ConfirmationTemplate
                     if (! $this->providers->for($number->toConnected())->supports(Capability::Templates)) {
                         continue;
                     }
-                    if (now()->gte($deadline)) {
-                        throw new ProviderRequestFailed('No time left to read the templates.', retryable: true);
-                    }
-                    $this->templates->fresh($number, $deadline);
-                    $list = $this->templates->recent($number->id) ?? [];
+                    $list = $ask ? $this->templates->recentOrAsk($number, $deadline) : null;
                 } catch (Throwable $e) {
-                    // a checklist never fails over it: "couldn't be checked now"
-                    if (! $e instanceof ProviderRequestFailed) {
-                        report($e);
-                    }
+                    report($e); // a checklist never fails over it: "couldn't be checked now"
+                }
+                if ($list === null) {
                     $unread = true;
-
-                    continue;
+                    $list = $this->templates->lastApproved($number->id);
                 }
             }
             foreach ($list as $t) {

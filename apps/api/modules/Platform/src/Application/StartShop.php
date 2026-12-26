@@ -45,10 +45,13 @@ final class StartShop
         private readonly TenantContext $tenant,
     ) {}
 
-    /** @return array<string, mixed> */
-    public function show(string $workspaceId): array
+    /**
+     * @param  bool  $askWhatsApp  somebody pressed for it: whether the confirmation message is approved, asked with the shop's credentials
+     * @return array<string, mixed>
+     */
+    public function show(string $workspaceId, bool $askWhatsApp = false): array
     {
-        return $this->present($workspaceId, $this->items($workspaceId));
+        return $this->present($workspaceId, $this->items($workspaceId), askWhatsApp: $askWhatsApp);
     }
 
     /**
@@ -96,9 +99,9 @@ final class StartShop
      * @param  array<string, Item>  $items
      * @return array<string, mixed>
      */
-    private function present(string $workspaceId, array $items, ?string $store = null): array
+    private function present(string $workspaceId, array $items, ?string $store = null, bool $askWhatsApp = false): array
     {
-        $steps = $this->tenant->run($workspaceId, fn (): array => $this->steps->forStaff($this->owner($workspaceId)));
+        $steps = $this->tenant->run($workspaceId, fn (): array => $this->steps->forStaff($this->owner($workspaceId), $askWhatsApp));
 
         return [
             'store' => $store ?? self::storeOf($items, $steps),
