@@ -19,6 +19,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - **A paid deposit reaches the store**, so that the courier asks for the rest: a payment on the Shopify order (Shopify takes part payments on Shopify Plus only), elsewhere a note that says what is
   left to collect, with a tag in Shopify and custom fields in WooCommerce.
 - The order's timeline says when a courier was booked for another amount than the one to collect now.
+- **Nobody confirms what isn't there** (#199), with the duplicate and fake order checks (`order_checks`): when a customer says yes (the button, the shop's thank-you page, the AI agent, a paid
+  deposit) and the store says an item is sold out, the order goes to the team instead of being confirmed, no deposit is asked for, and the customer hears that it is being checked. A person can
+  still confirm it on purpose; the timeline keeps it. A store that gives no stock, or an old number, never stops an order, and neither does the last piece when this order has it. A switch in the
+  confirmation rules, on by default. `orders_orders.stock_accepted_at` marks an order sold knowingly without stock.
 - **Start a shop from Trik HQ.** A workspace has a new tab, **Start**: one button turns on the 13 features a new shop needs (12 without a store, 14 with WooCommerce or their own website), with one
   reason and one code; the ones that can't be turned on say why, and pressing again does only what is left. Beside it, what the shop still has to do, with dates and a guide link to send, and what is
   not possible yet, read from the server's settings. Opening it calls nothing outside Trik: whether a message made in Meta's own pages is approved is asked when staff press **Ask WhatsApp**. The rules of "who wins" stay: an emergency off, a feature turned off for that shop and one its plan doesn't have are respected
@@ -39,6 +43,8 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   for it again. A second deposit no longer forgets the first, a deposit paid in Shopify itself counts, and items added to a prepaid order are collected instead of given away.
 - A write to a store that every retry failed at is now on the order's timeline; it ended in silence.
 - A fixed address no longer overwrites one that was changed in the store meanwhile.
+- The order page called an order short of stock when it held the last piece itself.
+- A Shopify variant whose stock isn't tracked, or that is sold without stock on purpose, no longer counts as out of stock; WooCommerce products with backorders neither.
 - **When a worker is killed, the customers of its number no longer wait for a minute or two.** The lock that keeps a number's messages in order stood for up to 75 seconds, and nobody came back before
   the next message or the minute's sweep. The lock now ends with the worker's database session, and a second look follows each delivery until it is processed: the messages go on within about
   4 seconds (10 when the batch was just stored). A slow worker still never loses its number, and order, nothing lost and nothing doubled hold as before. Deploys and rollbacks need nothing: the lock of the

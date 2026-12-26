@@ -56,6 +56,10 @@ return [
         'timeout' => (int) env('SHOPIFY_TIMEOUT', 15),
     ],
 
+    // How long a store's stock number speaks for an order that isn't the store's own (one an agent made, #199); an older one
+    // is not used. A store's own order goes by whether the number is from after it was placed.
+    'stock_fresh_hours' => (int) env('COMMERCE_STOCK_FRESH_HOURS', 24),
+
     'easyorders' => [
         'base_url' => env('EASYORDERS_BASE_URL', 'https://api.easy-orders.net/api/v1/external-apps'),
         'install_url' => env('EASYORDERS_INSTALL_URL', 'https://app.easy-orders.net/#/install-app'),

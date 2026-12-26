@@ -40835,6 +40835,10 @@ components:
               type: boolean
               default: false
               description: 'A number not on WhatsApp also gets a short SMS (no SMS provider yet: the fake provider records it).'
+            stock:
+              type: boolean
+              default: true
+              description: 'When the customer says yes (#199): an order whose items are not there goes to a person (`out_of_stock`) instead of being confirmed, and the customer is told that it is being checked. A store that gives no stock, or an old number, never stops an order. Works without `enabled`'
         upsell:
           type: object
           description: 'Upsell at confirmation (#188): after the customer confirms on WhatsApp, one add-on is offered with Add / No thanks buttons; Add puts it on the same order. Behind `upsell`.'
@@ -40896,7 +40900,7 @@ components:
           type:
           - string
           - 'null'
-          description: confirmed, cancelled, change_requested, no_reply, settled_elsewhere, address-needs-fix, no_number, send_failed, address_unclear, address_no_reply, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, unreachable
+          description: confirmed, cancelled, change_requested, no_reply, settled_elsewhere, address-needs-fix, no_number, send_failed, address_unclear, address_no_reply, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, out_of_stock, unreachable
         messages_sent:
           type: integer
         reminders_sent:
@@ -52881,7 +52885,7 @@ components:
           - done
         reason:
           type: string
-          description: 'Why it needs a call: no_reply, change_requested, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, send_failed, team_request…'
+          description: 'Why it needs a call: no_reply, change_requested, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, out_of_stock, send_failed, team_request…'
         priority:
           type: integer
           description: Order value (1 point per 100 EGP, up to 50) + risk score / 2 + waiting time (1 every 10 minutes, up to 50); +100 for a callback that is due

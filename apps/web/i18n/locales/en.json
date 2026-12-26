@@ -1716,6 +1716,7 @@
       "invalid_number": "Invalid number",
       "duplicate": "Possible duplicate",
       "deposit_expired": "Deposit unpaid: call",
+      "out_of_stock": "Item may be sold out: call",
       "team_request": "Your team asked: call"
     },
     "bulk": {
@@ -1786,7 +1787,8 @@
         "invalid_number": "Invalid number",
         "duplicate": "Possible duplicate",
         "risk_hold": "Held for risk",
-        "risk_call": "Sent to a call for risk"
+        "risk_call": "Sent to a call for risk",
+        "out_of_stock": "An item may be sold out"
       },
       "other": "Other"
     },
@@ -1866,6 +1868,9 @@
       "deposit_failed": "Deposit payment failed",
       "deposit_reminder": "Deposit reminder sent",
       "order_checks": "Order checks flagged something",
+      "stock_short": "The customer confirmed, but an item may be sold out: your team decides",
+      "stock_accepted": "Goes on although an item may be sold out",
+      "confirmed_short": "Confirmed although an item may be sold out",
       "upsell_offered": "Add-on offered on WhatsApp",
       "upsell_accepted": "Customer added the add-on",
       "upsell_declined": "Customer declined the add-on",
@@ -8077,7 +8082,9 @@
           "hold": "Hold it"
         },
         "sms": "Send an SMS when the number isn't on WhatsApp",
-        "smsHint": "No SMS provider is connected yet: nothing is sent for now."
+        "smsHint": "No SMS provider is connected yet: nothing is sent for now.",
+        "stock": "Check the stock when the customer confirms",
+        "stockHint": "When the store's stock says an item isn't there, the order goes to your team instead of being confirmed, and the customer hears that you are checking. A store that gives no stock, or an old number, never stops an order."
       },
       "upsell": {
         "title": "Add-on offer",

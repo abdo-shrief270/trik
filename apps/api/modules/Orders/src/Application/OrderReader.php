@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Orders\Application;
 
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\Addresses\Application\Places;
 use Modules\Orders\Domain\OrderStatus;
@@ -108,6 +109,28 @@ final class OrderReader
     }
 
     /**
+     * The lines with these SKUs of the orders from the same source that came after this one, until a moment, and still wait
+     * for their customer's yes (#199: who gets the pieces that are left).
+     *
+     * @param  list<string>  $skus  in lower case
+     * @return list<array{order: string, title: string, variant: string|null, quantity: int, sku: string|null}> `order`: its external id
+     */
+    public function waitingAfter(OrderSnapshot $order, array $skus, DateTimeInterface $until): array
+    {
+        if ($order->placedAt === null || $skus === []) {
+            return [];
+        }
+        $later = Order::query()->where('source', $order->source)->whereIn('status', [OrderStatus::New, OrderStatus::Confirming, OrderStatus::AwaitingDeposit])
+            ->where('placed_at', '<=', $until)
+            ->where(fn ($q) => $q->where('placed_at', '>', $order->placedAt)->orWhere(fn ($same) => $same->where('placed_at', $order->placedAt)->where('id', '>', $order->id)))
+            ->orderByDesc('placed_at')->limit(1000)->pluck('external_id', 'id');
+
+        return $later->isEmpty() ? [] : array_values(OrderItem::query()->whereIn('order_id', $later->keys()->all())
+            ->whereRaw('lower(sku) in ('.implode(', ', array_fill(0, count($skus), '?')).')', $skus)->get()
+            ->map(fn (OrderItem $i): array => ['order' => (string) $later[$i->order_id], 'title' => $i->title, 'variant' => $i->variant, 'quantity' => $i->quantity, 'sku' => $i->sku])->all());
+    }
+
+    /**
      * What a receipt shows (#217) and what a re-order repeats (#218): the order's money and its lines with prices and the
      * catalogue reference a chat checkout stored (`external_id`). Null when the workspace has no such order.
      *
@@ -167,7 +190,8 @@ final class OrderReader
             $o->courier, $o->tracking_number, $o->tracking_url, $o->delivery_status,
             $o->risk_score, $o->held_at !== null, $o->deposit_status, $o->cod_amount, array_values($o->checks ?? []), $o->risk_action,
             $o->owner_id, $o->deliveryAddress()->regionCode(), $o->delivered_at, $o->needs_call_at === null ? null : $o->needs_call_reason,
-            $o->paidSoFar(), (int) $o->paid_discount,
+            amountPaid: $o->paidSoFar(), paidDiscount: (int) $o->paid_discount,
+            itemsEdited: $o->items_edited_at !== null, stockAccepted: $o->stock_accepted_at !== null,
         );
     }
 
@@ -178,7 +202,7 @@ final class OrderReader
      *
      * @return list<string> contact ids
      */
-    public function contactsLastOrderedBetween(\DateTimeInterface $from, \DateTimeInterface $to, int $limit = 500, ?string $after = null): array
+    public function contactsLastOrderedBetween(DateTimeInterface $from, DateTimeInterface $to, int $limit = 500, ?string $after = null): array
     {
         return array_values(Order::query()->select('contact_id')->when($after !== null, fn ($q) => $q->where('contact_id', '>', $after))->groupBy('contact_id')
             ->havingRaw('max(placed_at) >= ? and max(placed_at) < ?', [$from, $to])

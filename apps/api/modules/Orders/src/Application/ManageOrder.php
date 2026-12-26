@@ -292,6 +292,15 @@ final class ManageOrder
         return $this->editItems($orderId, [...array_values($lines), $item], null, null, null, $context);
     }
 
+    /** The team goes on with an order whose stock is short (#199): the customer's yes confirms it from now on. */
+    public function acceptStock(string $orderId, ?string $actorId = null): void
+    {
+        $order = Order::query()->findOrFail($orderId);
+        if ($order->stock_accepted_at === null) {
+            $this->save($order, ['stock_accepted_at' => now()], 'stock_accepted', $actorId);
+        }
+    }
+
     /** Who is responsible for the order (null = nobody). The caller checks the person may see orders. */
     public function assignOwner(Order $order, ?string $ownerId, ?string $actorId): Order
     {

@@ -138,6 +138,7 @@ job for the right number of seconds.
 | `Shopify\ShopifyInstall` | OAuth start / finish (bound to the browser), installs started in Shopify and their claim, app launch verification |
 | `Consent\BrowserBinding` | The consent cookies (issue, read, compare, clear) |
 | `Catalog\ProductCatalog` | `search()` the active products, `find(ids)` them in the asked order (WhatsApp product cards, #66), `collection()`, `alternatives()` (in stock, #219), `bySkus()` (re-order and stock checks), `stockOf()` / `priceOf()` / `variant()`. Built-in and store products alike (`source`, `store_id` null for built-in) |
+| `Catalog\OrderStockCheck` (`App\Support\Commerce\OrderStock`) | whether an order's goods are there (#199). A store's number counts its own orders: such an order is short only below zero, by a number from after it was placed, and only when no later order that still waits for its yes takes the missing pieces (the last orders go without, not all of them). A chat checkout holds what it took. Any other order needs its quantity, from the built-in stock or a store's number not older than `COMMERCE_STOCK_FRESH_HOURS` (24). Everything unclear (no SKU, two products with it, not tracked, sold without stock on purpose) is not short |
 | `Catalog\BuiltInCatalog` | The built-in catalogue (#119): create, update, delete, `changeStock()`, and `take()` / `giveBack()` stock (locked, all or nothing) for chat checkouts |
 | `Catalog\Collections` | Collections of up to 30 products (#213) |
 | `Catalog\CheckoutLinks` | A pre-filled checkout link to the connected store (Shopify cart permalink, WooCommerce add-to-cart) for a chat cart (#214) |
@@ -279,6 +280,9 @@ mapping into `MappedOrder` and `RecordOrder`, versioning in `commerce_order_vers
 `StoreCallBudget` (per-store calls a minute), `StoreCallFailed` → `last_error`, and `StorePresenter` (capabilities, health,
 counts). Shopify's behaviour is unchanged apart from what #116 adds:
 
+- **Stock:** a variant Shopify doesn't track, or sells without stock on purpose (`inventory_policy: continue`), has no number in
+  Trik (never out of stock). The webhook doesn't say what is tracked: the full sync does (`inventoryItem.tracked`), and so does
+  a number that moves. WooCommerce with backorders allowed: the same.
 - **Products and customers** (`products/*`, `customers/*` webhooks and `SyncShopifyProducts` after install),
   **abandoned checkouts** (`checkouts/*`) as carts, and **fulfilment**: `fulfillments/*` from Shopify set the order's
   tracking; with `write_fulfillment` (default **off**) an order shipped in Trik with a tracking number is fulfilled in

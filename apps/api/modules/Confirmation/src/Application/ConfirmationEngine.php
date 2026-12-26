@@ -216,9 +216,26 @@ final class ConfirmationEngine
     {
         $text = trim((string) ConfirmationSettings::current()->confirmed_reply);
         $order = $text === '' ? null : $this->orders->find($orderId);
-        if ($order === null) {
-            return;
+        if ($order !== null) {
+            $this->say($order, $text);
         }
+    }
+
+    /**
+     * The customer said yes to something that may be sold out (#199): what is true, and that a person answers.
+     *
+     * @param  list<array{title: string, variant: string|null, quantity: int}>  $missing
+     */
+    public function checkingStock(OrderSnapshot $order, array $missing): void
+    {
+        $language = ConfirmationSettings::current()->customerLanguage();
+        $items = implode($language === 'en' ? ', ' : '، ', array_map(fn (array $l): string => $l['title'].($l['variant'] === null ? '' : ' ('.$l['variant'].')'), $missing));
+        $this->say($order, trans('confirmation::stock.checking', ['number' => $order->number, 'items' => mb_substr($items, 0, 500)], $language));
+    }
+
+    /** Only inside the 24-hour window, from the number the customer wrote to; a message that can't go out changes nothing. */
+    private function say(OrderSnapshot $order, string $text): void
+    {
         $window = app(ConversationReader::class)->windowForContact($order->contactId);
         if (! $window['open'] || $window['number_id'] === null || ! $this->numbers->isActive($window['number_id'])) {
             return;
@@ -492,6 +509,9 @@ final class ConfirmationEngine
 
         $run = ConfirmationRun::query()->where('order_id', $orderId)->first();
         if ($run === null) {
+            if ($order->needsCallReason === 'out_of_stock') { // they said yes in the shop, before any message
+                $this->manage->acceptStock($orderId);
+            }
             $this->start($orderId);
 
             return 'started';
@@ -505,6 +525,9 @@ final class ConfirmationEngine
                 return 'skipped'; // no number to send from: the order stays where it is
             }
             if ($stopped) {
+                if ($run->outcome === 'out_of_stock') {
+                    $this->manage->acceptStock($order->id); // the team knows, and asks again on purpose: the next yes counts
+                }
                 $this->manage->clearNeedsCall($order->id);
                 app(CallQueue::class)->close($order->id, 'reminded');
             }

@@ -43,6 +43,8 @@ final readonly class OrderInput
         public ?string $conversationId = null,
         // what the source says is paid, when it says how much (Shopify, #191): a part of a cash-on-delivery order, or all of it
         public int $paid = 0,
+        // a person sold it knowing its stock is short: the customer's yes is enough (#199, `stock_accepted_at`)
+        public bool $stockAccepted = false,
     ) {
         if ($items === []) {
             throw new InvalidArgumentException('An order needs at least one item.');

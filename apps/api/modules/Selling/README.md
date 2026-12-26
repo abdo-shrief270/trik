@@ -88,7 +88,7 @@ production, `all` elsewhere). Off: the endpoints answer 404, customers' taps on 
   else by SKU (`ProductCatalog::bySkus`), at today's prices; what can't be sold is listed in `skipped`. `send` offers the
   cart with "Confirm order": one tap places it.
 - **Stock check at confirmation** (#199): `GET /orders/{order}/stock` maps each line the same way and says whether that
-  quantity is in stock now.
+  quantity is there: the same answer the customer's yes gets (`App\Support\Commerce\OrderStock`, Confirmation).
 
 ### Gulf regions (#296, `gulf`)
 

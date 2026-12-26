@@ -13034,6 +13034,11 @@ export interface components {
                  * @default false
                  */
                 sms_fallback: boolean;
+                /**
+                 * @description When the customer says yes (#199): an order whose items are not there goes to a person (`out_of_stock`) instead of being confirmed, and the customer is told that it is being checked. A store that gives no stock, or an old number, never stops an order. Works without `enabled`
+                 * @default true
+                 */
+                stock: boolean;
             };
             /** @description Upsell at confirmation (#188): after the customer confirms on WhatsApp, one add-on is offered with Add / No thanks buttons; Add puts it on the same order. Behind `upsell`. */
             upsell?: {
@@ -13072,7 +13077,7 @@ export interface components {
              * @enum {string}
              */
             status?: "pending" | "sent" | "resolved" | "escalated" | "awaiting_address" | "awaiting_change" | "failed" | "skipped";
-            /** @description confirmed, cancelled, change_requested, no_reply, settled_elsewhere, address-needs-fix, no_number, send_failed, address_unclear, address_no_reply, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, unreachable */
+            /** @description confirmed, cancelled, change_requested, no_reply, settled_elsewhere, address-needs-fix, no_number, send_failed, address_unclear, address_no_reply, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, out_of_stock, unreachable */
             outcome?: string | null;
             messages_sent?: number;
             reminders_sent?: number;
@@ -17946,7 +17951,7 @@ export interface components {
             };
             /** @enum {string} */
             status?: "queued" | "claimed" | "done";
-            /** @description Why it needs a call: no_reply, change_requested, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, send_failed, team_request… */
+            /** @description Why it needs a call: no_reply, change_requested, customer_replied, risk_call, risk_hold, invalid_number, duplicate, not_on_whatsapp, deposit_expired, out_of_stock, send_failed, team_request… */
             reason?: string;
             /** @description Order value (1 point per 100 EGP, up to 50) + risk score / 2 + waiting time (1 every 10 minutes, up to 50); +100 for a callback that is due */
             priority?: number;
