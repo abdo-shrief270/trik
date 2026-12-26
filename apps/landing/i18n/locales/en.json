@@ -250,7 +250,7 @@
     "steps": [
       {
         "title": "Connect WhatsApp",
-        "body": "Sign in with Meta and connect the number your customers already know. Keep using the WhatsApp Business app beside Trik if you want."
+        "body": "Connect the number your customers already know. It first comes off the WhatsApp app on your phone, and your team answers from Trik."
       },
       {
         "title": "Connect your store",
@@ -273,6 +273,8 @@
     "sub": "Monthly plans in Egyptian pounds with a bundle of orders included. No charge per contact, conversation or message.",
     "finderLabel": "How many orders do you get a month?",
     "finderValue": "{n} orders a month",
+    "finderCost": "{plan}: {price} a month",
+    "finderCostExtra": "{plan} with extra orders: {price}",
     "recommended": "Fits you",
     "trial": "Start with {days} days free on the {plan} plan, with {n} orders.",
     "yearly": "Pay for a year at once and save {n}% on any plan.",
@@ -297,31 +299,26 @@
     "plans": [
       {
         "name": "Starter",
-        "for": "One seller with a phone",
-        "features": [
-          "WhatsApp inbox",
-          "Confirmation messages and reminders",
-          "Orders taken in chat"
-        ]
+        "for": "One seller with a phone"
       },
       {
         "name": "Growth",
-        "for": "Small teams with a store",
-        "features": [
-          "Everything in Starter",
-          "Shopify and EasyOrders",
-          "Refusal risk and deposits"
-        ]
+        "for": "Small teams"
       },
       {
         "name": "Pro",
-        "for": "Teams of 5 to 50",
-        "features": [
-          "Everything in Growth",
-          "Several brands, one login",
-          "Call queue and bulk actions"
-        ]
+        "for": "Teams of 5 to 50"
       }
+    ],
+    "sharedTitle": "Every feature, in every plan",
+    "shared": [
+      "WhatsApp inbox",
+      "Confirmation messages and reminders",
+      "Orders taken in chat",
+      "Shopify and EasyOrders",
+      "Refusal risk and deposits",
+      "Call queue and bulk actions",
+      "Several brands, one login"
     ],
     "faqTitle": "Questions",
     "faq": [
@@ -331,7 +328,7 @@
       },
       {
         "q": "Can I keep my WhatsApp number?",
-        "a": "Yes. Trik connects to the number your customers already know."
+        "a": "Yes, the same number your customers know, but it first comes off the WhatsApp app on your phone and you use it in Trik."
       },
       {
         "q": "How do I pay?",

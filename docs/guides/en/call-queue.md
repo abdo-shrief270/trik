@@ -2,7 +2,7 @@
 title: The call queue
 description: Take the next customer to call, dial with one tap, and record how the call went, without two people calling the same customer.
 order: 6.5
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # The call queue
@@ -21,7 +21,7 @@ Who can use it: the **Agent**, **Confirmation agent** and **Supervisor** roles, 
 **Work the call queue** permission). Owners, admins and supervisors choose how it works in
 **Settings** › **Confirmation**.
 
-The call queue shows if your plan has it. Until it is on, the **Call queue** button doesn't show on the board and
+The call queue shows if it is on for your workspace. Until it is on, the **Call queue** button doesn't show on the board and
 orders that need a person stay in the **Needs a call** tab of the [confirmation board](./confirmation-board.md), as
 before.
 

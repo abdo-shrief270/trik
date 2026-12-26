@@ -2,7 +2,7 @@
 title: Delivery rescue, returns and exchanges
 description: Save a parcel the courier couldn't deliver, and take a customer's return or exchange from the first word to the refund.
 order: 10.2
-updated: 2026-12-23
+updated: 2026-12-26
 ---
 
 # Delivery rescue, returns and exchanges
@@ -10,7 +10,7 @@ updated: 2026-12-23
 ## What it's for
 
 One page for parcels the courier couldn't deliver, and for the returns and exchanges your customers ask for. It comes
-with couriers, if your plan has them. Until then it isn't in the side panel, or it says it isn't on for your workspace.
+with couriers, if they are on for your workspace. Until then it isn't in the side panel, or it says it isn't on for your workspace.
 
 To open it: **Orders**, then **Delivery and returns** in the side panel (on a phone, the button at the start of the top
 bar opens the panel). Everyone who sees orders can read it. Agents, supervisors, admins and owners record a return;

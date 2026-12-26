@@ -2,7 +2,7 @@
 title: Comments and messages from Facebook and Instagram
 description: Connect your Facebook Page and Instagram account, answer their messages and comments in Trik, and let rules reply for you.
 order: 9.3
-updated: 2026-12-23
+updated: 2026-12-26
 ---
 
 # Comments and messages from Facebook and Instagram
@@ -12,7 +12,7 @@ updated: 2026-12-23
 People ask for the price under your posts and in your page's messages. Trik brings both next to your WhatsApp chats:
 Messenger and Instagram messages arrive in the inbox, and comments on your posts have a page of their own.
 
-It is there if your plan has it. Until then, **Settings** has no **Social channels** and the inbox has no **Comments**.
+It is there if it is on for your workspace. Until then, **Settings** has no **Social channels** and the inbox has no **Comments**.
 Owners and admins connect a Page. Agents, supervisors and marketers read and answer comments. Owners, admins and
 marketers write the rules. Read-only members can look.
 

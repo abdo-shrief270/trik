@@ -2,7 +2,7 @@
 title: Confirmation rules
 description: Turn on WhatsApp order confirmation, choose the message, the reminders and when an order moves to "Needs a call", and set the automatic replies.
 order: 5
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Confirmation rules
@@ -67,7 +67,7 @@ Under **If the customer doesn't answer**:
 Until you change them: a reminder after 2 hours, 1 reminder, then "Needs a call" 2 hours later. If your customers order
 late at night, a longer wait avoids messages at odd hours.
 
-If your plan has them, the same card also has:
+If they are on for your workspace, the same card also has:
 
 - **Stop reminders when the customer writes**: when the customer writes a message instead of tapping a button, the
   reminders stop and the order moves to **Needs a call** (and to the [call queue](./call-queue.md)), so a person
@@ -135,13 +135,13 @@ waits for your team on the order ([Orders](./orders.md#change-requests)). Off: e
 
 ## Act on the refusal risk
 
-**Risk actions** (if your plan has them, with [refusal risk](./refusal-risk.md)) do something by themselves from a
+**Risk actions** (if they are on for your workspace, with [refusal risk](./refusal-risk.md)) do something by themselves from a
 score you choose, for cash-on-delivery orders that confirmation handles. Leave a field empty to turn it off.
 
 | Setting | What happens to the order |
 |---|---|
 | **Ask a deposit from** | The message goes out as usual. When the customer taps **Confirm**, Trik asks for a deposit first. |
-| **Call first from** | No WhatsApp message: the order goes straight to **Needs a call**, and to the call queue if your plan has it. |
+| **Call first from** | No WhatsApp message: the order goes straight to **Needs a call**, and to the call queue if it is on for your workspace. |
 | **Hold from** | Nothing is sent and the order can't be confirmed until an owner, admin or supervisor taps **Release the hold** on the order. |
 
 When more than one applies, the strongest wins (hold, then call, then deposit). The score is checked again when the
@@ -158,7 +158,7 @@ steps are in [Payment links and deposits](./payments.md#deposits). The score a d
 
 ## Catch duplicate and fake orders
 
-If your plan has it, **Duplicate and fake orders** › **Check new orders** looks at each new order before the message
+If it is on for your workspace, **Duplicate and fake orders** › **Check new orders** looks at each new order before the message
 goes out:
 
 - the same phone, or the same address with another phone, on an order placed **Within** the time you choose (1 to 72
@@ -172,7 +172,7 @@ The order is flagged on the board and its page. For a repeated order, **When one
 
 ## Offer an add-on
 
-If your plan has it, under **Add-on offer**:
+If it is on for your workspace, under **Add-on offer**:
 
 1. Choose **Add an offer** and fill in **Item**, **SKU** and **Price (EGP)**. You can add up to 3.
    The price can't have more decimals than your currency has.

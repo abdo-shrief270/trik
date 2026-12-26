@@ -2,7 +2,7 @@
 title: Hand orders to couriers and print labels
 description: Connect your own courier account, book many confirmed orders at once, and print their labels.
 order: 10.1
-updated: 2026-12-23
+updated: 2026-12-26
 ---
 
 # Hand orders to couriers and print labels
@@ -12,7 +12,7 @@ updated: 2026-12-23
 Book shipments with your own courier account: many orders in one go, each with its tracking number and label. Trik then
 follows the parcel and moves the order as the courier delivers it.
 
-This shows if your plan has couriers. Until then there are no **Couriers** in **Settings** › **Shipping**, and orders
+This shows if couriers are on for your workspace. Until then there are no **Couriers** in **Settings** › **Shipping**, and orders
 follow the statuses your store sends.
 
 Owners and admins connect accounts, book and print. Supervisors and read-only members can see the accounts.

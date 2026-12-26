@@ -10,19 +10,25 @@ usePageSeo('pricing', { title: t('meta.pricing.title', lowest), description: t('
 const count = (key: 'people' | 'numbers', n: number) => t(`pricing.${key}.${new Intl.PluralRules(locale.value).select(n)}`, { n: formatNumber(n) })
 
 const plans = computed(() => {
-  const copy = list<{ name: string; for: string; features: string[] }>('pricing.plans')
+  const copy = list<{ name: string; for: string }>('pricing.plans')
   return PLANS.map((terms, i) => {
-    const { name = '', for: audience = '', features = [] } = copy[i] ?? {}
-    return { ...terms, name, audience, features: [count('people', terms.people), count('numbers', terms.numbers), ...features] }
+    const { name = '', for: audience = '' } = copy[i] ?? {}
+    return { ...terms, name, audience, limits: [count('people', terms.people), count('numbers', terms.numbers)] }
   })
 })
 const trial = computed(() => t('pricing.trial', { days: TRIAL.days, n: formatNumber(TRIAL.includedOrders), plan: plans.value.find((p) => p.key === TRIAL.plan)?.name ?? '' }))
+const shared = computed(() => list('pricing.shared'))
 const faq = computed(() => list<{ q: string; a: string }>('pricing.faq'))
 
 const MIN = 50
 const MAX = 8000
 const orders = ref(800)
 const pick = computed(() => planFor(orders.value))
+/** What the recommended plan comes to at this many orders. */
+const cost = computed(() => {
+  const plan = plans.value[pick.value]!
+  return t(orders.value > plan.includedOrders ? 'pricing.finderCostExtra' : 'pricing.finderCost', { plan: plan.name, price: price(monthlyCost(plan, orders.value)) })
+})
 const fill = computed(() => `${((orders.value - MIN) / (MAX - MIN)) * 100}%`)
 
 const open = ref<number | null>(0)
@@ -40,7 +46,10 @@ const open = ref<number | null>(0)
         <!-- Plan finder -->
         <div class="card px-5 pt-5 pb-4 lg:px-6 lg:pt-6">
           <label for="finder" class="block text-[15.5px] font-medium">{{ t('pricing.finderLabel') }}</label>
-          <output for="finder" class="mt-1.5 block text-[20px] font-bold">{{ t('pricing.finderValue', { n: formatNumber(orders) }) }}</output>
+          <output for="finder" class="mt-1.5 block">
+            <span class="block text-[20px] font-bold">{{ t('pricing.finderValue', { n: formatNumber(orders) }) }}</span>
+            <span class="mt-0.5 block text-[15px] font-semibold text-indigo-strong">{{ cost }}</span>
+          </output>
           <div class="range-hit">
             <input id="finder" v-model.number="orders" type="range" :min="MIN" :max="MAX" step="50" :aria-valuetext="t('pricing.finderValue', { n: formatNumber(orders) })" class="range" :style="{ '--fill': fill }">
           </div>
@@ -73,7 +82,7 @@ const open = ref<number | null>(0)
           <p class="mt-1.5 text-[15px] font-semibold text-indigo-strong">{{ t('pricing.bundle', { n: formatNumber(p.includedOrders) }) }}</p>
           <p class="mt-0.5 text-[15px] text-muted">{{ t('pricing.overage', { price: price(p.overagePrice) }) }}</p>
           <ul class="mt-6 flex-1 space-y-2 border-t border-line pt-6 text-[16px]">
-            <li v-for="(f, j) in p.features" :key="j" class="flex items-start gap-2.5">
+            <li v-for="(f, j) in p.limits" :key="j" class="flex items-start gap-2.5">
               <svg class="mt-1.5 size-4 flex-none text-indigo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
               <span>{{ f }}</span>
             </li>
@@ -81,6 +90,15 @@ const open = ref<number | null>(0)
           <StartButton :context="p.name" :variant="pick === i ? 'primary' : 'ghost'" size="lg" class="mt-8 w-full" />
         </li>
       </ul>
+      <div class="card mt-4 p-6 lg:mt-6 lg:p-8">
+        <h2 class="font-display text-[19px] font-bold lg:text-[21px]">{{ t('pricing.sharedTitle') }}</h2>
+        <ul class="mt-4 grid grid-cols-1 gap-x-6 gap-y-2 text-[16px] md:grid-cols-2 lg:grid-cols-3">
+          <li v-for="(f, i) in shared" :key="i" class="flex items-start gap-2.5">
+            <svg class="mt-1.5 size-4 flex-none text-indigo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+            <span>{{ f }}</span>
+          </li>
+        </ul>
+      </div>
       <p class="mt-4 text-[14.5px] text-muted">{{ t('pricing.priceNote') }}</p>
     </section>
 

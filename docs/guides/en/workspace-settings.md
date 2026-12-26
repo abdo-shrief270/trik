@@ -109,8 +109,8 @@ For another brand or shop: it gets its own numbers, orders and team.
 
 ## Features that aren't turned on
 
-Trik turns some features on workspace by workspace. **Settings** › **Features** lists what is on, what is coming and what
-is in a bigger plan: see [What is on in your workspace](./features.md). If you open the page of a feature that isn't part
+Trik turns some features on workspace by workspace. **Settings** › **Features** lists what is on and what is coming:
+see [What is on in your workspace](./features.md). If you open the page of a feature that isn't part
 of your workspace from an old link, Trik says "This page is not part of your workspace".
 
 ## Common problems

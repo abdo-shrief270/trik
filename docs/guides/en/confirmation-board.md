@@ -2,7 +2,7 @@
 title: The confirmation board
 description: Work through the orders waiting for confirmation, call the ones that need a person, confirm or cancel one or many at once.
 order: 6
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # The confirmation board
@@ -55,7 +55,7 @@ opens everything about it.
 
 On a computer, people who can see reports also get **Confirmation rate**, **Median time to confirm** and
 **Confirmed on WhatsApp, no agent** above the list, for today or for the days you pick in
-**Placed**. If your plan has deposits, there is also **Deposits collected today**.
+**Placed**. If deposits are on for your workspace, there is also **Deposits collected today**.
 
 ## Handle "Needs a call"
 
@@ -70,7 +70,7 @@ On a computer, people who can see reports also get **Confirmation rate**, **Medi
 
 ## Call from the call queue
 
-If your plan has the call queue, **Call queue** at the top of the board opens one list of every order that needs a
+If the call queue is on for your workspace, **Call queue** at the top of the board opens one list of every order that needs a
 call, the most urgent first, with one-tap dialling and a result for each call. Two people never get the same customer.
 See [The call queue](./call-queue.md).
 
@@ -117,7 +117,7 @@ To cancel an order that is already confirmed, tick it in the **Trik'd** tab and 
 2. A bar shows "N selected" with the actions the tab allows:
    - **Confirm**, with how many can be confirmed now. A line under the bar says which ones can't, and why;
    - **Send reminder**: sends the reminder template again now (also takes orders out of **Needs a call**);
-   - **Add to call queue**, in **New** and **Awaiting customer**, if your plan has the call queue: reminders stop and
+   - **Add to call queue**, in **New** and **Awaiting customer**, if the call queue is on for your workspace: reminders stop and
      your team calls;
    - **Cancel orders**: asks "Cancel N orders?" with the same reason fields, then cancels them all.
 3. Trik reports the result, for example "12 confirmed", "2 skipped (already there)", "1 not done: …".
@@ -156,7 +156,7 @@ The filters apply to every tab. **Clear filters** (or **Reset** in the side pane
 
 ## Download the list
 
-If your plan has it, owners and admins see **Export** at the top of the board on a computer. It asks for a spreadsheet
+If it is on for your workspace, owners and admins see **Export** at the top of the board on a computer. It asks for a spreadsheet
 of the tab as you filtered it. The steps are in [Orders](./orders.md#export).
 
 ## What each status means

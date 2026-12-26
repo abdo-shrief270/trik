@@ -17,7 +17,7 @@ pnpm generate     # static site in .output/public
 | `/` | Home: live chat hero with the 3D mark, the road (Chat → Profit), live confirmation board, refusal calculator, the problem, features, call-to-action band |
 | `/features`, `/features/<slug>` | Overview and one page per feature (`confirmation`, `risk`, `inbox`, `stores`): a product screen drawn in HTML from 1024 px (`FeatureScreen`, `components/mock`), a compact card on a phone (`FeatureVisual`), with pins that match the three points |
 | `/how-it-works` | Four steps, each with its own small card |
-| `/pricing` | Plan finder (orders a month → plan), plans with their prices, FAQ |
+| `/pricing` | Plan finder (orders a month → the cheapest plan with its extra orders), plans with their prices, the features every plan has, FAQ |
 | `/help`, `/help/<slug>` | The Help Center: search, guides by topic, and one page per guide in `docs/guides` |
 
 Every route exists in both languages (`/en/...`). Copy lives only in `i18n/locales/{ar,en}.json`; keep the two
@@ -90,6 +90,9 @@ request that fails can't leave a price empty or wrong. `tests/unit/plans.spec.ts
 prices (the `billing_plans` migration) and trial (`config/billing.php`). It can't see a price changed in Trik HQ › Plans:
 change `utils/plans.ts` too, and the page follows with the next release. Online payment isn't connected yet: the FAQ says
 so, change it when it is.
+
+Every plan has every feature; they differ in orders, people and numbers. No feature may read as belonging to a bigger
+plan, here or in `docs/guides`.
 
 ## Placeholders to settle
 

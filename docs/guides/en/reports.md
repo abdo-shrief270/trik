@@ -2,7 +2,7 @@
 title: Reports
 description: See how your business is doing today, this week and this month, follow orders from placed to delivered, and check your team and your campaigns.
 order: 12.3
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Reports
@@ -25,7 +25,7 @@ across the top of the page.
 Reports count cash-on-delivery orders, and every day is a day in your workspace's time zone (set in **Settings** ›
 **General**), so "today" means the same for everyone on the team.
 
-Reports come with your plan or are turned on by Trik. Until then the menu shows **Results** in the same place, with
+Trik turns reports on for each workspace. Until then the menu shows **Results** in the same place, with
 your before and after numbers. If you expected **Reports**, ask Trik support.
 
 ## Read the overview
@@ -113,7 +113,7 @@ period that ended two weeks ago.
 An agent who opens this page sees **These are your numbers only**: their own work, not the team's. To change the
 targets, choose **Set response targets** above the table. It opens **Settings** › **Teams and hours**.
 
-Where your plan has them, the buttons at the top also open **Live now** ([See the team live](./live-team.md)) and
+Where they are on for your workspace, the buttons at the top also open **Live now** ([See the team live](./live-team.md)) and
 **Quality and targets** ([Quality reviews, targets and commission](./quality-and-targets.md)).
 
 <a id="campaign-results"></a>

@@ -2,7 +2,7 @@
 title: Payment links and deposits
 description: Ask risky customers for a deposit before you ship, send payment links in the chat, and offer to pay now instead of on delivery.
 order: 5.5
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Payment links and deposits
@@ -12,7 +12,7 @@ updated: 2026-12-24
 A deposit is a part of the order paid before you ship. A payment link lets the customer pay what is left online. The
 money goes straight to you: by transfer, or to your own account with a payment company. Trik never holds it.
 
-**Settings** › **Payments** shows if your plan has deposits or payment links, and only the parts you have. Until then,
+**Settings** › **Payments** shows if deposits or payment links are on for your workspace, and only the parts you have. Until then,
 orders are paid on delivery or in your store.
 
 - Owners, admins and supervisors set up deposits.

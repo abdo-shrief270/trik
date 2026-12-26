@@ -28,10 +28,15 @@ export const YEARLY_DISCOUNT = 15
 /** What every new workspace starts with. */
 export const TRIAL = { days: 14, plan: 'growth', includedOrders: 100 } as const
 
-/** Index of the smallest plan whose bundle covers the monthly orders (the last plan above that). */
+/** What a month with this many orders comes to on a plan, in piastres: its price and the orders over its bundle. */
+export function monthlyCost(plan: PlanTerms, ordersPerMonth: number): number {
+  return plan.monthlyPrice + Math.max(0, ordersPerMonth - plan.includedOrders) * plan.overagePrice
+}
+
+/** Index of the cheapest plan for the monthly orders; when two cost the same, the bigger one. */
 export function planFor(ordersPerMonth: number): number {
-  const i = PLANS.findIndex((plan) => ordersPerMonth <= plan.includedOrders)
-  return i === -1 ? PLANS.length - 1 : i
+  const costs = PLANS.map((plan) => monthlyCost(plan, ordersPerMonth))
+  return costs.lastIndexOf(Math.min(...costs))
 }
 
 /** Piastres as pounds in Western digits, as the seller app writes them: "1,499", "1.50", never "1,499.00". */

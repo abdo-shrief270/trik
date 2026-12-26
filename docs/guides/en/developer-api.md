@@ -2,7 +2,7 @@
 title: The Trik developer API
 description: Connect your own systems, Zapier, Make or n8n to Trik with an API key, send WhatsApp messages and login codes, and receive signed webhooks when something happens.
 order: 4.6
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # The Trik developer API
@@ -21,7 +21,7 @@ workspace:
 Only owners and admins of the workspace create keys and webhooks. A key belongs to the workspace, not to the person
 who created it, and it can only do what its scopes allow.
 
-The developer API is opened to sellers separately: you have it if your plan has it and Trik turned it on. Until then
+The developer API is opened to sellers separately: you have it once Trik has turned it on. Until then
 **Settings** has no **Developers** page (or marks it locked or coming soon) and every address below answers 404.
 
 You manage it in **Settings** › **Developers**: **API keys**, **Webhooks** and **Usage** (requests each month, per key).
