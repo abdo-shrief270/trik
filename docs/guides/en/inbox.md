@@ -249,7 +249,7 @@ customer's Confirm isn't held back because of it.
 **The order's history says who decided what**: a discount, a delivery fee typed by hand and an order sold without stock are
 there with the name and the amount.
 
-**A weak connection or a closed tab**: what you filled in waits in the same browser tab until you save the order, for up to 12 hours or until you
+**A weak connection or a closed page**: what you filled in waits in the same browser tab until you save the order, for up to 12 hours or until you
 sign out. If you can't tell whether the order arrived, press again: the same form never makes two orders.
 
 **No products in Trik?** EasyOrders doesn't send its products. Type the product and its price in the form, or

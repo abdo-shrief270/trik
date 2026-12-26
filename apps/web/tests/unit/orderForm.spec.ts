@@ -110,6 +110,11 @@ describe('the order form in a chat (#112)', () => {
     expect(store.length).toBe(0)
     saveDraft(store, key, withLines())
     store.setItem('trik.theme', 'dark')
+    clearTabDrafts(store, 'u1') // still theirs after a reload; gone when somebody else signs in here
+    expect(readDraft(store, key)).not.toBeNull()
+    clearTabDrafts(store, 'u2')
+    expect(readDraft(store, key)).toBeNull()
+    saveDraft(store, key, withLines())
     clearTabDrafts(store)
     expect(readDraft(store, key)).toBeNull()
     expect(store.getItem('trik.theme')).toBe('dark')
