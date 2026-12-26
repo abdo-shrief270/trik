@@ -3,7 +3,7 @@
  * readable names of permissions, and the scale of the overview charts. No Vue here, so it is unit-tested.
  */
 
-export type NavIcon = 'home' | 'store' | 'users' | 'chat' | 'trash' | 'activity' | 'flag' | 'calendar' | 'settings' | 'check' | 'flask' | 'card' | 'coin' | 'megaphone' | 'shield' | 'lock'
+export type NavIcon = 'home' | 'store' | 'users' | 'chat' | 'trash' | 'activity' | 'flag' | 'calendar' | 'settings' | 'check' | 'flask' | 'card' | 'coin' | 'megaphone' | 'shield' | 'lock' | 'link'
 
 export interface NavItem {
   to: string
@@ -60,6 +60,7 @@ export const NAV: readonly NavGroup[] = [
     id: 'company',
     items: [
       { to: '/announcements', key: 'announcements', icon: 'megaphone', permission: 'platform.maintenance.manage', rail: true },
+      { to: '/reels', key: 'reels', icon: 'link', permission: 'platform.workspaces.view' },
       { to: '/staff', key: 'staff', icon: 'shield', permission: 'platform.staff.view', rail: true },
       { to: '/audit', key: 'audit', icon: 'lock', permission: 'platform.audit.view' },
     ],

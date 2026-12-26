@@ -7,6 +7,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 ## [Unreleased]
 
 ### Added
+- **Which reel or post brings people to WhatsApp** (#177). A link such as `trik.chat/?r=reel1` names its reel; the visitor's WhatsApp message says it ("Hi Trik, I found you through reel1"), and
+  Trik HQ › Reels and posts makes the links and shows visits, pages, WhatsApp presses and their rate for 7 and 30 days. The site counts by itself, as daily totals: no cookie, no address,
+  nothing about a visitor, so no consent banner; bots and people who ask not to be tracked are left out. The privacy page says so (version 1.2). The counts go through the site's own address
+  (`POST /v1/site/events`), so its Content-Security-Policy stays as it is. One migration: a new table on the catalog, safe while the release before serves. No setting and no Ansible run.
 - **Nobody confirms what isn't there** (#199), with the duplicate and fake order checks (`order_checks`): when a customer says yes (the button, the shop's thank-you page, the AI agent, a paid
   deposit) and the store says an item is sold out, the order goes to the team instead of being confirmed, no deposit is asked for, and the customer hears that it is being checked. A person can
   still confirm it on purpose; the timeline keeps it. A store that gives no stock, or an old number, never stops an order, and neither does the last piece when this order has it. A switch in the

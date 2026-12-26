@@ -68,6 +68,29 @@ www.{$LANDING_DOMAIN} {
 	@pages not path /_nuxt/* /_fonts/*
 	header @pages Cache-Control "public, max-age=0, must-revalidate"
 
+	# The site counts its own visits (daily totals, apps/landing/README.md): this one address goes to the API, so the pages
+	# still talk to nobody but themselves (connect-src). No cookie goes through, in or out. While the API is away the count is
+	# lost and nobody waits for it: no retries, unlike the other hosts.
+	@site_events {
+		method POST
+		path /v1/site/events
+	}
+	handle @site_events {
+		request_body {
+			max_size 1KB
+		}
+		request_header -Cookie
+		reverse_proxy api:8080 {
+			header_up X-Forwarded-For {client_ip}
+			header_up X-Forwarded-Proto https
+			header_down -Set-Cookie
+			transport http {
+				dial_timeout 1s
+				response_header_timeout 5s
+			}
+		}
+	}
+
 	try_files {path} {path}/index.html {path}.html
 	file_server
 	handle_errors 404 {

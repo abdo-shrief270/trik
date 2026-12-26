@@ -82,6 +82,26 @@ NUXT_PUBLIC_WHATSAPP_NUMBER=201012345678 pnpm generate   # digits, country code,
 Without a valid number the buttons go to How it works, so they never lead nowhere. When the web app's sign-up
 is live, change `composables/useStart.ts` to point at it; every button follows.
 
+## Which reel or post brought them
+
+A link names its reel: `trik.chat/?r=reel1` (or `/en?r=reel1`); `utm_source` and `utm_campaign` are read too, as
+`instagram-reel1`. Trik HQ › Reels and posts makes the links and shows the counts (#177).
+
+- `plugins/visits.client.ts` keeps the name in memory while the visitor moves between pages (`useSource`): no cookie and no
+  storage of ours, so reloading another page forgets it. (Vue Router keeps scroll positions by address in the tab's
+  sessionStorage, as it always did.)
+- `useStart` puts it in the WhatsApp message: "Hi Trik, I found you through reel1. …".
+- It tells the API `visit`, `page` or `whatsapp` (once a visit) with the name and nothing else, when the browser is idle; no
+  answer is fine. `NUXT_PUBLIC_SITE_EVENTS_URL` is where; the edge image sets `/v1/site/events`, the site's own address, and
+  the Caddyfile passes that one path to the API. Empty (the default): nothing is counted.
+- With Do Not Track or Global Privacy Control nothing is counted and the name isn't used.
+
+`pnpm test:browser` checks all of this on the built site in a real browser (CI too; `CHROME_PATH` if Chrome isn't installed):
+the buttons come as HTML without a name, and only a browser shows whether hydration put it in.
+
+The privacy page says exactly this: change them together. Meta's or TikTok's pixel would need a consent banner, their
+hosts in the edge's CSP and another privacy page.
+
 ## Prices
 
 Every number on `/pricing` (prices, orders, people, WhatsApp numbers, the yearly discount, the trial) comes from
@@ -97,7 +117,7 @@ show the last one, the seller's Billing page does). No feature may read as belon
 ## Placeholders to settle
 
 - No public email address yet: contact goes through WhatsApp.
-- Legal pages (#175), an Open Graph image (#176) and analytics (#177) are not in this app yet.
+- An Open Graph image (#176) is not in this app yet.
 
 The names, orders and numbers in the product pictures are sample data and say so. They show only what the site already
 claims: no courier or payment company, no other channel, no result rates.

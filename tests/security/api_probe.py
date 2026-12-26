@@ -1611,7 +1611,7 @@ ADMIN_ROUTES = [("GET", "/v1/admin/me"), ("GET", "/v1/admin/audit"), ("GET", "/v
                 ("GET", "/v1/admin/lab/loads"), ("POST", "/v1/admin/lab/loads"), ("GET", f"/v1/admin/lab/loads/{uuid.uuid4()}"),
                 ("POST", f"/v1/admin/lab/loads/{uuid.uuid4()}/stop"),
                 # viewing and flags (#419, #420, #422)
-                ("GET", "/v1/admin/overview"), ("GET", "/v1/admin/workspaces"), ("GET", f"/v1/admin/workspaces/{A['ws']}"),
+                ("GET", "/v1/admin/overview"), ("GET", "/v1/admin/site-visits"), ("GET", "/v1/admin/workspaces"), ("GET", f"/v1/admin/workspaces/{A['ws']}"),
                 ("PUT", f"/v1/admin/workspaces/{A['ws']}/features/commerce"), ("GET", "/v1/admin/users"), ("GET", f"/v1/admin/users/{A['id']}"),
                 ("GET", f"/v1/admin/users/{A['id']}/audit"), ("GET", f"/v1/admin/audit?target_type=user&target_id={A['id']}"),
                 ("GET", f"/v1/admin/workspaces/{A['ws']}/timeline"), ("GET", f"/v1/admin/workspaces/{A['ws']}/diagnostics"),
@@ -3552,6 +3552,30 @@ check("the tracking link is the courier's or Trik's, never an address", r.status
 # the devices an account signed in from: hashes only, never a name or an address
 rows = sql(f"select count(*) || '/' || count(*) filter (where device_hash ~ '^[0-9a-f]{{64}}$') from identity_sign_in_devices")
 check("sign-in devices are kept as hashes only", rows.split("/")[0] == rows.split("/")[1] and rows != "0/0", rows)
+
+# the marketing site's count (#177): public, totals only, and nothing a caller sends but the event and a clean name
+SV = {"User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile"}
+SV_NAME = "probe-" + "".join(chr(ord("g") + int(c, 16)) for c in uuid.uuid4().hex[:8])
+
+
+def sv_rows(where):
+    return sql(f"select coalesce(sum(visits), 0) || '/' || coalesce(sum(pages), 0) || '/' || coalesce(sum(whatsapp), 0) from platform_site_visits where {where}")
+
+
+r = call("POST", "/v1/site/events", body={"event": "visit", "source": SV_NAME, "visits": 9999, "whatsapp": 9999, "day": "2020-01-01"}, headers=SV)
+counted, forged = sv_rows(f"source = '{SV_NAME}'"), sv_rows("day = '2020-01-01'")
+check("a site event counts one, whatever else is sent, and sets no cookie", r.status_code == 204 and not r.cookies and counted == "1/1/0" and forged == "0/0/0", f"{r.status_code} {counted} {forged}")
+for bad in ("a' or 1=1 --", "<script>alert(1)</script>", "call-01012345678", "*", "x" * 41, ["a"], {"a": 1}):
+    r = call("POST", "/v1/site/events", body={"event": "visit", "source": bad}, headers=SV)
+    check(f"a site event refuses the name {str(bad)[:24]!r}", r.status_code == 422, r.status_code)
+r = requests.post(BASE + "/v1/site/events", data={"event": "visit", "source": SV_NAME}, headers=SV, timeout=60)
+counted = sv_rows(f"source = '{SV_NAME}'")
+check("a form from another site can't add to the count", r.status_code == 415 and counted == "1/1/0", f"{r.status_code} {counted}")
+r = requests.post(BASE + "/v1/site/events", data=f'{{"event":"visit","source":"{SV_NAME}"}}', headers={**SV, "Content-Type": "text/plain; x=/json"}, timeout=60)
+counted = sv_rows(f"source = '{SV_NAME}'")
+check("nor plain text that calls itself JSON in a parameter (browsers send it without a preflight)", r.status_code == 415 and counted == "1/1/0", f"{r.status_code} {counted}")
+r = requests.options(BASE + "/v1/site/events", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"})
+check("a browser on another site may not send it as JSON", r.headers.get("Access-Control-Allow-Origin") not in ("*", "https://evil.example"), r.headers.get("Access-Control-Allow-Origin"))
 
 # ---------------- transport and browser
 r = requests.options(BASE + "/v1/auth/login", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})

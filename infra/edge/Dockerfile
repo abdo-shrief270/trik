@@ -6,7 +6,9 @@
 
 FROM node:26-alpine AS landing
 ARG WHATSAPP_NUMBER=""
+# The site counts its visits at its own address (daily totals, no cookie): the Caddyfile passes that one path to the API.
 ENV NUXT_PUBLIC_WHATSAPP_NUMBER=$WHATSAPP_NUMBER \
+    NUXT_PUBLIC_SITE_EVENTS_URL=/v1/site/events \
     NUXT_TELEMETRY_DISABLED=1
 RUN npm install -g pnpm@12.23.0
 WORKDIR /repo

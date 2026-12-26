@@ -2,7 +2,7 @@
 title: Trik HQ staff handbook
 description: Everything a new Trik staff member needs to work in Trik HQ, page by page.
 order: 0
-updated: 2026-12-23
+updated: 2026-12-26
 ---
 
 # Trik HQ staff handbook
@@ -35,6 +35,7 @@ pages your role uses. Each page says which role can do what.
 | [Plans and prices](./plans-and-prices.md) | What each plan costs and includes, the daily broadcast limit, hiding a plan (Owner only) |
 | [Audit log](./audit-log.md) | Reading, filtering and exporting the record of every staff request and action |
 | [Staff](./staff.md) | Who has access to Trik HQ, and how access is granted and removed |
+| [Reels and posts](./reels.md) | A link for each reel or post, and how many people it brought to the website and its WhatsApp button |
 | [System Lab](./system-lab.md) | Lab environments, test webhooks, the full-system check and load runs |
 
 ## Related guides

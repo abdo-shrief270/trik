@@ -1,0 +1,26 @@
+{
+  "about": "How the name of a link to trik.chat (?r=reel1) is read. The site, Trik HQ and the API are each tested with this list.",
+  "names": [
+    ["reel1", "reel1"],
+    ["Reel1", "reel1"],
+    [" reel 1 ", "reel-1"],
+    ["Price Reel (2)!", "price-reel-2"],
+    ["cod_tips-3", "cod_tips-3"],
+    ["--reel--", "reel"],
+    ["chatgpt.com", "chatgpt-com"],
+    ["a", "a"],
+    ["abcdefghijklmnopqrstuvwxyzabcdefghijklmn", "abcdefghijklmnopqrstuvwxyzabcdefghijklmn"],
+    ["abcdefghijklmnopqrstuvwxyzabcdefghijklmno", null],
+    ["reel-20261226", "reel-20261226"],
+    ["", null],
+    ["   ", null],
+    ["ريل", null],
+    ["1st-reel", null],
+    ["01012345678", null],
+    ["call-01012345678", null],
+    ["name@example.com", null],
+    ["<script>", "script"],
+    ["reel\n1", "reel-1"]
+  ],
+  "refused": ["Reel1", "reel 1", "-reel", "reel-", "1st-reel", "ريل", "*", "a'b", "call-01012345678", "abcdefghijklmnopqrstuvwxyzabcdefghijklmno"]
+}

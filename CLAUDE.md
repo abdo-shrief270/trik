@@ -253,7 +253,8 @@ Not done: real payment gateways and couriers (#149, #202), an SMS provider (#198
 framing the app), the APP_KEY rotation itself, Meta templates for address requests, shipping and reviews.
 
 Marketing site: `apps/landing` (static Nuxt, Arabic first, `/en`), see its README. Every call to action opens a WhatsApp
-chat (`NUXT_PUBLIC_WHATSAPP_NUMBER`). No public email address yet. Keep the copy in
+chat (`NUXT_PUBLIC_WHATSAPP_NUMBER`). `?r=reel1` names the reel a visitor came through; daily totals only, no cookie (`/v1/site/events`, HQ › Reels and posts):
+keep it free of anything that needs a consent banner. No public email address yet. Keep the copy in
 `apps/landing/i18n/locales/{ar,en}.json` in step, and keep the brand rules (lime only for "confirmed", never on light).
 
 Runbook: `docs/runbooks/deploy.md` (server, Cloudflare, DNS, email, releases, rollback).
