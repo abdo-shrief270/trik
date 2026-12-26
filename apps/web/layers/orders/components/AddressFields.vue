@@ -10,9 +10,10 @@ import { applyParsed, districtName, districtOptions, matchDistrict, type Address
  *   <AddressFields v-model="address" :missing="missing" />
  *
  * `wide`: two columns from tablet width (a page of its own, not a card or a sheet).
+ * `pair`: the governorate and the area side by side also in a narrow panel (the order form in a chat).
  * `missing`: the required fields to mark as empty (after a save attempt).
  */
-const props = withDefaults(defineProps<{ missing?: readonly string[]; required?: boolean; wide?: boolean }>(), { missing: () => [], required: false, wide: false })
+const props = withDefaults(defineProps<{ missing?: readonly string[]; required?: boolean; wide?: boolean; pair?: boolean }>(), { missing: () => [], required: false, wide: false, pair: false })
 const form = defineModel<AddressForm>({ required: true })
 const { t, locale } = useI18n()
 const governorates = useGovernorates()
@@ -130,7 +131,7 @@ function pick(d: DistrictLike) {
       <p v-if="pasteNote" role="status" class="mt-2 text-caption" :class="TONE_TEXT[pasteNote.tone]">{{ pasteNote.text }}</p>
     </div>
 
-    <div class="grid gap-3" :class="wide ? 'md:grid-cols-2' : ''">
+    <div class="grid gap-3" :class="[wide ? 'md:grid-cols-2' : '', pair ? 'grid-cols-2' : '']">
       <UiSelect v-model="governorate" :required="required" :label="t('board.governorate')" :options="[{ value: '', label: t('orders.chooseGovernorate') }, ...governorates.options.value]" :error="requiredError('governorate')" />
       <UiSelect
         v-if="districts.length"
@@ -140,7 +141,7 @@ function pick(d: DistrictLike) {
         :options="[{ value: '', label: t('orders.district.choose') }, ...options]"
         :error="typing ? undefined : requiredError('area')"
       />
-      <div v-if="typing">
+      <div v-if="typing" :class="pair && districts.length ? 'col-span-2' : ''">
         <UiInput v-model="area" dir="auto" :required="required" :label="districts.length ? t('orders.district.type') : t('orders.area')" :hint="form.governorate ? undefined : t('orders.district.pickGovernorate')" :error="requiredError('area')" />
         <p v-if="suggestions.length" class="mt-2 flex flex-wrap items-center gap-1.5 text-caption text-muted">
           {{ t('orders.district.didYouMean') }}

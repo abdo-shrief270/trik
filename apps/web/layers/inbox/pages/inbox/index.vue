@@ -736,7 +736,7 @@ const panelEvents = { orderAction, back: closePanel, createOrder: openCreate, te
           />
           <!-- a phone: the customer, or a new order, is the whole screen -->
           <div v-if="!md && (view === 'customer' || view === 'order')" class="relative min-w-0 flex-1 overflow-y-auto bg-surface-page">
-            <ChatOrderForm v-if="ordering" page :conversation="loadedChat" @created="chat.addOrder($event)" @close="closePanel" />
+            <ChatOrderForm v-if="ordering" :key="loadedChat.id" page :orders="chat.orders.value" :conversation="loadedChat" @created="chat.addOrder($event)" @close="closePanel" />
             <CustomerPanel v-else page heading-tag="h1" v-bind="panelProps" v-on="panelEvents" />
           </div>
         </template>
@@ -755,7 +755,7 @@ const panelEvents = { orderAction, back: closePanel, createOrder: openCreate, te
     </div>
 
     <template v-if="md && loadedChat" #aside>
-      <ChatOrderForm v-if="ordering" :key="loadedChat.id" :conversation="loadedChat" @created="chat.addOrder($event)" @close="closePanel" />
+      <ChatOrderForm v-if="ordering" :key="loadedChat.id" :orders="chat.orders.value" :conversation="loadedChat" @created="chat.addOrder($event)" @close="closePanel" />
       <CustomerPanel v-else :closable="!desk" v-bind="panelProps" v-on="panelEvents" />
     </template>
   </UiFrame>

@@ -1,10 +1,10 @@
 /**
- * Pure helpers for the order-ops screens: orders created from a chat (#112), customers' change requests (#111), the
+ * Pure helpers for the order-ops screens: customers' change requests (#111), the
  * shipping timeline and delivery updates (#113, #114) and the order card's next step (#105). Tested in
  * tests/unit/ops.spec.ts. Money is in minor units.
  */
 import { minorUnitsToInput, parseMinorUnits } from '../../ui/utils/money'
-import { addressForm, validateDraft, type AddressForm, type DraftErrors, type DraftItem } from './orders'
+import { validateDraft, type DraftErrors, type DraftItem } from './orders'
 
 // ---------- errors ----------
 
@@ -275,29 +275,6 @@ export const canResendConfirmation = (o: StepOrder | null | undefined): boolean 
 
 /** Can the order still be cancelled (the API's own rule: until it is on its way)? */
 export const canCancel = (o: { status?: string } | null | undefined): boolean => ['new', 'confirming', 'awaiting_deposit', 'confirmed', 'ready_to_ship'].includes(o?.status ?? '')
-
-// ---------- an order from a chat (#112) ----------
-
-export interface OrderDraftLike { customer_name?: string | null; customer_phone?: string | null; address?: Record<string, unknown> | null; address_source?: string | null }
-
-/** GET …/order-draft → what the form starts with, and where the address came from (said next to it). */
-export function draftPrefill(d: OrderDraftLike | null | undefined): { name: string; phone: string; address: AddressForm; hasAddress: boolean; source: 'fixed' | 'previous_order' | null; confidence: number | null; orderNumber: string | null; line: string | null } {
-  const a = d?.address && typeof d.address === 'object' ? d.address : null
-  const text = (k: string) => (a && typeof a[k] === 'string' ? (a[k] as string) : null)
-  const address = addressForm(a ? { raw: text('raw'), governorate: text('governorate'), area: text('area'), street: text('street'), building: text('building'), floor: text('floor'), apartment: text('apartment'), landmark: text('landmark') } : null)
-  const hasAddress = Object.values(address).some((v) => v.trim() !== '')
-  const source = hasAddress && (d?.address_source === 'fixed' || d?.address_source === 'previous_order') ? d.address_source : null
-  return {
-    name: d?.customer_name ?? '',
-    phone: d?.customer_phone ?? '',
-    address,
-    hasAddress,
-    source,
-    confidence: a && typeof a.confidence === 'number' ? a.confidence : null,
-    orderNumber: text('order_number'),
-    line: text('line'),
-  }
-}
 
 // ---------- shipping updates (settings, #113, #114) ----------
 

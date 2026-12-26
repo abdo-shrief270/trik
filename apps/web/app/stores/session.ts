@@ -120,6 +120,7 @@ export const useSessionStore = defineStore('session', {
       try {
         await call(useApi().POST('/auth/logout'), { quiet401: true })
       } finally {
+        if (import.meta.client) clearTabDrafts(sessionStorage)
         this.reset()
         await navigateTo('/sign-in')
       }

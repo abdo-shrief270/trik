@@ -1529,10 +1529,182 @@
       }
     },
     "orderForm": {
-      "back": "Back to the chat",
-      "riskAbout": "Risk about {n}: {level}",
-      "riskHint": "An estimate before the order exists.",
-      "riskOver": "Above your line ({n})."
+      "back": "Back to chat",
+      "backToOrder": "Back to the order",
+      "title": "New order",
+      "customer": "the customer",
+      "unit": {
+        "EGP": "EGP",
+        "SAR": "SAR",
+        "AED": "AED",
+        "KWD": "KWD",
+        "QAR": "QAR",
+        "BHD": "BHD",
+        "OMR": "OMR",
+        "USD": "USD"
+      },
+      "restored": "We kept the order you were filling in here.",
+      "startAgain": "Start again",
+      "startedAgain": "New order started.",
+      "items": "Products",
+      "pieces": "1 piece | {n} pieces",
+      "newest": "Newest products",
+      "byHand": "Not in the list? Type it yourself",
+      "pickSize": "Tap a colour and size to add it",
+      "found": "1 product matches “{q}” | {n} products match “{q}”",
+      "foundMany": "Products matching “{q}”",
+      "done": "Done, 1 product | Done, {n} products",
+      "stockLow": "Only {n} left",
+      "remove": "Remove {name}",
+      "quantityOf": "Quantity of {name}",
+      "soldOut": "{what} is out of stock",
+      "shortSome": "Only {left} left of {what}, and the order has {n}",
+      "swap": "Send the order anyway, or swap it for one you have:",
+      "swapOnly": "Pick one you have:",
+      "noSwap": "You can still send the order if more is on its way.",
+      "problem": {
+        "unavailable": "This product is no longer for sale: remove it or pick another.",
+        "variant-required": "Pick a size or colour first.",
+        "no-price": "This product has no price: set one in Products, or type it yourself.",
+        "currency-mismatch": "This product is in another currency than your shop's: type it yourself."
+      },
+      "typed": {
+        "title": "A product you type",
+        "name": "Product name",
+        "price": "Price",
+        "add": "Add to the order",
+        "noProducts": "No products in Trik yet: type the product and its price here.",
+        "noCatalogue": "Type the product and its price.",
+        "addProducts": "Or add your products once, and pick from them next time"
+      },
+      "delivery": "Delivery",
+      "edit": "Edit",
+      "doneEditing": "Done",
+      "building": "building {n}",
+      "floor": "floor {n}",
+      "apartment": "flat {n}",
+      "from": "Address from the last order",
+      "lastAddress": "Use the last order's address again",
+      "feeTo": "Delivery to {place}",
+      "fromRates": "From your rates",
+      "free": "Free",
+      "days": {
+        "today": "same day",
+        "one": "1 day",
+        "oneOrTwo": "1 to 2 days",
+        "exact": "1 day | {n} days",
+        "range": "{a} to {b} days | {a} to {b} days"
+      },
+      "noRate": "Your rates have no fee for {place}",
+      "noAddress": "Pick the area and Trik takes the fee from your rates, or type it",
+      "feeOnce": "Fee for this order only",
+      "fee": "Delivery fee",
+      "feeZero": "Enter 0 if it's free.",
+      "addRate": "Or add a fixed rate for {place}",
+      "addRates": "Add your delivery rates once",
+      "pay": {
+        "cod": "On delivery",
+        "deposit": "Deposit",
+        "paid": "Paid"
+      },
+      "risky": "Refusal risk {n} of 100, above your line ({line}).",
+      "riskLow": "Refusal risk: {n} of 100, below your line.",
+      "depositNow": "Deposit now",
+      "rest": "Left to collect",
+      "depositHint": "The customer gets the amount and the transfer details from your settings. When the transfer arrives, mark it on the order.",
+      "depositLink": "The customer gets a link to pay the deposit. Once it's paid, the order confirms itself.",
+      "noInstructions": "Your deposit settings have no transfer details: the message will only say the amount.",
+      "paidHint": "All of it is paid: nothing to collect on delivery.",
+      "summary": "Summary",
+      "unknownFee": "Not set",
+      "totalBefore": "Total before delivery",
+      "addNote": "Add a note for the team",
+      "note": "Note for the team",
+      "noteHint": "The customer doesn't get it.",
+      "action": {
+        "ask": "Send for confirmation",
+        "deposit": "Send, ask for deposit",
+        "save": "Save the order"
+      },
+      "anyway": {
+        "ask": "Send anyway",
+        "deposit": "Send anyway, ask for deposit",
+        "save": "Save anyway"
+      },
+      "after": {
+        "ask": "The order is saved, and {name} gets the confirmation message on WhatsApp.",
+        "deposit": "The order isn't confirmed until the deposit arrives.",
+        "paid": "The order is saved as paid. {name} gets no message.",
+        "short": "Something here is out of stock. The order will say it was sold without stock, and by you.",
+        "noAsk": {
+          "off": "The order is saved without a message: confirmation messages are off in your shop.",
+          "blocked": "The order is saved without a message: this customer is blocked.",
+          "no-number": "The order is saved, and the message waits until your WhatsApp number is connected again.",
+          "plan-limit": "The order is saved without a message: this month's orders are used up."
+        }
+      },
+      "why": {
+        "no-items": "Pick a product first.",
+        "typing": "Add the product you typed, or clear it.",
+        "amounts": "Fix the amount that isn't right.",
+        "line": "Remove or swap the product that can't be sold first.",
+        "needs-fee": "Enter the delivery fee first.",
+        "discount-too-large": "The discount is larger than the order.",
+        "deposit-too-large": "The deposit can't be more than the total.",
+        "deposit-unavailable": "Deposits aren't available: pick another way to pay."
+      },
+      "changed": "A price or the stock changed since you opened this. Check the summary and send again.",
+      "notPriced": "Weak connection: these numbers are a first count, checked again before the order goes out.",
+      "lost": "We can't tell if the order arrived. Press again: it won't be made twice, and what you typed is kept.",
+      "savedHead": "Order #{n}",
+      "saved": {
+        "title": {
+          "asked": "Order #{n} was sent for confirmation",
+          "deposit": "Order #{n} waits for its deposit",
+          "depositUntold": "Order #{n} is saved, but nobody asked for the deposit yet",
+          "depositFailed": "Order #{n} is saved without a deposit",
+          "paid": "Order #{n} is saved as paid",
+          "saved": "Order #{n} is saved"
+        },
+        "body": {
+          "asked": "A message is on its way to {name} with the order number, the amount and 3 buttons: Confirm, Change, Cancel.",
+          "deposit": "One message is on its way to {name}: the {amount} deposit and how to pay it.",
+          "depositUntold": "{name} last wrote more than 24 hours ago, so the message about the {amount} deposit wasn't sent.",
+          "depositFailed": "We couldn't ask for the deposit. The order is saved: ask for it from the order's page.",
+          "paid": "Nothing to collect on delivery, and no message was sent to {name}.",
+          "needsCall": "Before any message goes to {name}, this order needs a call or a look from your team."
+        },
+        "repeated": "This form was sent before: this is the same order, not a second one.",
+        "waiting": "Waiting for {name}",
+        "waitingDeposit": "Waiting for the deposit",
+        "nextTitle": "What happens next",
+        "next": {
+          "asked": "Confirmation message sent",
+          "reminder": "A reminder if there's no answer",
+          "call": "Goes to the call queue if still no answer",
+          "depositAsked": "Deposit asked for",
+          "depositPaid": "Mark the deposit as received",
+          "depositPaidWhen": "On the order's page, when the transfer arrives",
+          "depositLate": "Goes to the call queue if the deposit doesn't arrive",
+          "tellThem": "Send the payment details yourself",
+          "tellThemWhen": "With a template, or on a call",
+          "askAgain": "Ask for the deposit again",
+          "askAgainWhen": "On the order's page",
+          "paidCheck": "Check that the money arrived",
+          "paidCheckWhen": "Before the order ships",
+          "confirmIt": "Confirm the order",
+          "confirmItWhen": "On the order's page or the confirmation board",
+          "callThem": "Call {name}, then confirm it on the order's page"
+        },
+        "collect": "To collect on delivery",
+        "collectAfter": "To collect after the deposit",
+        "paidTotal": "Paid",
+        "includesBoth": "With {fee} delivery, after {off} off",
+        "includesFee": "With {fee} delivery",
+        "includesOff": "After {off} off",
+        "quantity": "Qty {n}",
+        "open": "Open order"
+      }
     },
     "byOrder": {
       "label": "Order",
@@ -1857,7 +2029,10 @@
       "risk_action_hold": "Risk {score}: order held",
       "return_requested": "Return requested",
       "delivery_rescheduled": "New delivery day sent to the courier",
-      "delivery_address_sent": "New address sent to the courier"
+      "delivery_address_sent": "New address sent to the courier",
+      "discount_typed": "{amount} discount given by the team",
+      "shipping_typed": "Delivery fee typed by hand: {amount}",
+      "sold_without_stock": "Sold although out of stock: {items}"
     },
     "rowLabel": "order #{n}",
     "openOrder": "Open order #{n}",
@@ -4513,7 +4688,7 @@
       "body": "Trik sends the customer a WhatsApp message when the delivery status changes, for the statuses you turned on. A message that was not sent shows why."
     },
     "chatOrder": {
-      "body": "Take an order without leaving the chat. Trik fills in the customer's name and their last good address; check them, add the items and create it."
+      "body": "Take the order without leaving the chat: pick the products, and Trik works out the delivery fee and the total and fills in the last good address. A discount or a fee you type is recorded with your name."
     },
     "reviewRequest": {
       "body": "Some hours after delivery Trik asks the customer how it went: Good, Okay or Bad. A Bad answer comes to your team at once. The review link is added to the thanks after every answer."
@@ -5340,15 +5515,8 @@
       }
     },
     "chatOrder": {
-      "title": "New order for this customer",
       "action": "Create order",
-      "sub": "The order is linked to this conversation and joins the confirmation board.",
-      "done": "Order #{n} created.",
-      "mark": "Order #{n} created from this chat",
-      "addressFixed": "Filled in with the address your team last fixed or the customer sent in chat.",
-      "addressPrevious": "Filled in with the address of the customer's last order.",
-      "fromOrder": "From order",
-      "confidence": "Address confidence: {n} of 100."
+      "mark": "Order #{n} created from this chat"
     },
     "next": {
       "resend": "Resend confirmation",
@@ -7907,7 +8075,8 @@
       "duplicate_phone": "Same phone, recent order",
       "duplicate_address": "Same address, recent order",
       "invalid_number": "Invalid number",
-      "not_on_whatsapp": "Not on WhatsApp"
+      "not_on_whatsapp": "Not on WhatsApp",
+      "sold_without_stock": "Sold without stock"
     },
     "hold": {
       "reason": {

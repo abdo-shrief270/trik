@@ -1,198 +1,325 @@
 <script setup lang="ts">
 import type { Conversation, Order } from '../composables/useInbox'
-import { useAttempt, useOpsError } from '../../orders/composables/useOrderOps'
-import { addressBody, addressLooksComplete, draftTotals, emptyAddress, type DraftErrors, type DraftItem } from '../../orders/utils/orders'
-import { riskBands, riskLevel } from '../utils/inbox'
-import { draftPrefill, emptyItem, itemsBody, validateItems } from '../../orders/utils/ops'
+import { useOrderForm } from '../composables/useOrderForm'
+import { useOpsError } from '../../orders/composables/useOrderOps'
+import { addressForm, addressLooksComplete } from '../../orders/utils/orders'
+import { amount, emptyTyped, pieces, swapLine, typedErrors, typedLine, typedStarted, addressKnown, MAX_LINES, MAX_QUANTITY, type CatalogProduct, type FormLine, type Payment, type TypedErrors } from '../utils/orderForm'
+import { useProductPictures } from '../../products/composables/useProductPictures'
 
 /**
- * "New order for this customer" (#112, W19): the end panel beside the chat (a drawer on a tablet, the whole screen
- * on a phone), started from the customer's name and their last good address (GET …/order-draft), with a refusal
- * risk estimate while the numbers are typed. The order is linked to the conversation and shows beside it at once.
+ * "New order" beside the chat (#112): the end panel, a drawer on a tablet, the whole screen on a phone. Real products with
+ * Trik's prices (or typed lines, for a shop without a catalogue), the delivery fee from the shop's rates, a discount, cash on
+ * delivery or a deposit first; one button sends it, and the customer gets one message. What ran out is a warning: the order
+ * can go out knowingly. What is typed stays in this tab until the order is saved.
  *
- *   <ChatOrderForm :conversation="conversation" @created="onCreated" @close="close" />
+ *   <ChatOrderForm :key="conversation.id" :conversation="conversation" @created="onCreated" @close="close" />
  */
-const props = defineProps<{ conversation: Conversation; /** A phone: the form is the page. */ page?: boolean }>()
+const props = defineProps<{ conversation: Conversation; /** A phone: the form is the page. */ page?: boolean; /** The customer's orders as the chat has them: the end screen follows the new one. */ orders?: Order[] | null }>()
 const emit = defineEmits<{ created: [Order]; close: [] }>()
 const { t, locale } = useI18n()
-const toast = useToast()
 const explain = useOpsError()
-const { currency, currencyKnown } = useWorkspaceSettings()
-
-const name = ref('')
-const items = ref<DraftItem[]>([emptyItem()])
-const shipping = ref('')
-const discount = ref('')
-const method = ref<'cod' | 'prepaid'>('cod')
-const note = ref('')
-const address = ref(emptyAddress())
-const prefill = ref<ReturnType<typeof draftPrefill> | null>(null)
-const errors = ref<DraftErrors>({})
-const tried = ref(false)
-const serverError = ref('')
-
-// The draft: asked for each time the sheet opens (the customer may have a newer address by now).
-const loading = ref(false)
-const loadError = ref<ApiError | null>(null)
-async function load() {
-  const cid = props.conversation.id
-  if (!cid) return
-  loading.value = true
-  loadError.value = null
-  try {
-    const res = await call(useApi().GET('/inbox/conversations/{conversation}/order-draft', { params: { ...inWorkspace(), path: { conversation: cid } } }))
-    if (props.conversation.id !== cid) return
-    const p = draftPrefill(res.data)
-    prefill.value = p
-    name.value = p.name
-    address.value = { ...p.address }
-  } catch (e) {
-    loadError.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
-  } finally {
-    loading.value = false
-  }
-}
-name.value = props.conversation.contact?.name ?? ''
+const toast = useToast()
+const f = useOrderForm(props.conversation.id!)
+const { draft, restored, start, loading, loadError, load, currency, quote, fresh, quoteFailed, sums, blocked, short, sending, placed, startAgain } = f
 onMounted(load)
 
-const phone = computed(() => prefill.value?.phone || props.conversation.contact?.phone || '')
-const totals = computed(() => draftTotals(items.value, shipping.value, discount.value, method.value, currency.value))
 const money = (amount: number) => formatMoney({ amount, currency: currency.value }, locale.value)
-const err = (k: keyof DraftErrors) => (errors.value[k] ? t(`create.err.${errors.value[k]}`) : undefined)
-watch([items, shipping, discount], () => {
-  if (tried.value) errors.value = validateItems(items.value, shipping.value, discount.value, currency.value)
-}, { deep: true })
-const addressKept = computed(() => !!prefill.value?.hasAddress && JSON.stringify(address.value) === JSON.stringify(prefill.value.address))
-const methodOptions = computed(() => [{ value: 'cod', label: t('order.cod') }, { value: 'prepaid', label: t('board.prepaid') }])
+const num = (n: number) => formatNumber(n, locale.value)
+const unit = computed(() => t(`inbox.orderForm.unit.${currency.value}`, currency.value))
+const phone = computed(() => start.value?.customer_phone || props.conversation.contact?.phone || '')
+const customer = computed(() => draft.value.name.trim() || start.value?.customer_name || props.conversation.contact?.name || '')
+/** How the customer is called in a sentence: the first name, or "the customer". */
+const who = computed(() => customer.value.trim().split(/\s+/)[0] || t('inbox.orderForm.customer'))
 
-// One Idempotency-Key per attempt: a retry of the same order (a timeout, a second click) can't create it twice.
-const create = useAttempt(async (key: string, body: Record<string, unknown>) => {
-  const res = await call(useApi().POST('/inbox/conversations/{conversation}/orders', {
-    params: { header: { ...inWorkspace().header, 'Idempotency-Key': key }, path: { conversation: props.conversation.id! } },
-    body: body as never,
-  }))
-  return res.data
-})
-
-async function submit() {
-  if (!currencyKnown.value) return
-  tried.value = true
-  serverError.value = ''
-  errors.value = validateItems(items.value, shipping.value, discount.value, currency.value)
-  if (Object.keys(errors.value).length) {
-    await nextTick()
-    focusFirstInvalid(form.value ?? document)
-    return
-  }
-  const a = addressBody(address.value)
-  const hasAddress = Object.values(a).some((v) => v !== null)
+// ---------- products ----------
+const searching = ref(false)
+const root = ref<HTMLElement | null>(null)
+const catalogue = computed(() => !!start.value?.catalogue.available && start.value.catalogue.has_products)
+async function look(on: boolean) {
+  searching.value = on
+  await nextTick()
+  if (on) root.value?.querySelector<HTMLElement>('input[type="search"]')?.focus()
+  else root.value?.querySelector<HTMLElement>('[data-order-title]')?.focus()
+}
+const newest = ref<CatalogProduct[]>([])
+const newestFailed = ref(false)
+async function loadNewest() {
+  newestFailed.value = false
   try {
-    const order = await create.run({
-      customer_name: name.value.trim() || null,
-      items: itemsBody(items.value, currency.value),
-      shipping: totals.value.shipping,
-      discount: totals.value.discount,
-      payment_method: method.value,
-      note: note.value.trim() || null,
-      ...(hasAddress ? { address: a } : {}),
-    })
-    if (!order) return
-    toast.success(t('ops.chatOrder.done', { n: orderNo(order.number) }), { action: { label: t('orders.openPage'), onClick: () => void navigateTo(`/orders/${order.id}`) } })
-    emit('created', order)
-    emit('close')
-  } catch (e) {
-    serverError.value = explain(e)
+    newest.value = (await call(useApi().GET('/catalog/products', { params: { ...inWorkspace(), query: { status: 'active', per_page: 5 } } }))).data ?? []
+  } catch {
+    newestFailed.value = true
   }
 }
-const form = ref<HTMLFormElement | null>(null)
+watch(catalogue, (on) => { if (on && !draft.value.lines.length) void loadNewest() }, { immediate: true })
+const pictures = useProductPictures(() => [...draft.value.lines.map((l) => l.product_id), ...newest.value.map((p) => p.id)])
+function add(line: FormLine) {
+  const there = draft.value.lines.find((l) => l.key === line.key)
+  if (there) there.quantity = Math.min(MAX_QUANTITY, there.quantity + 1)
+  else if (draft.value.lines.length < MAX_LINES) draft.value.lines = [...draft.value.lines, line]
+}
+const remove = (key: string) => {
+  draft.value.lines = draft.value.lines.filter((l) => l.key !== key)
+  if (!draft.value.lines.length && catalogue.value && !newest.value.length) void loadNewest()
+}
+const swap = (key: string, to: { variant_id: string; title: string; price: number | null; stock: number | null }) => (draft.value.lines = swapLine(draft.value.lines, key, to))
+/** The API's word on each line, while it answers what is on the screen. */
+const said = (i: number) => (fresh.value ? quote.value?.lines[i] ?? null : null)
 
-// The refusal risk before the order exists (feature `risk`; needs the whole phone number). Asked once typing pauses.
-const { can } = usePermissions()
-const { optIn } = useFeatures()
-const risk = ref<{ score: number; threshold: number; flagged: boolean } | null>(null)
-const riskOn = computed(() => optIn('risk') && can('contacts.pii.view') && !!phone.value && !isMaskedPhone(phone.value))
-let asked = 0
-let riskTimer: ReturnType<typeof setTimeout> | undefined
-watch(() => (riskOn.value && totals.value.total > 0 ? JSON.stringify([phone.value, totals.value.total, method.value, address.value]) : ''), (key) => {
-  clearTimeout(riskTimer)
-  const mine = ++asked
-  if (!key) return void (risk.value = null)
-  riskTimer = setTimeout(async () => {
-    const kept = { ...lastProblem }
-    try {
-      const a = addressBody(address.value)
-      const res = await call(useApi().POST('/risk/estimate', { params: inWorkspace(), body: { phone: phone.value, total: totals.value.total, payment_method: method.value, ...(Object.values(a).some((v) => v !== null) ? { address: a } : {}) } as never }))
-      if (mine === asked) risk.value = res.data
-    } catch {
-      Object.assign(lastProblem, kept)
-      if (mine === asked) risk.value = null // an estimate is a hint: without it the form works the same
-    }
-  }, 700)
+// ---------- typed by hand ----------
+const typed = ref<TypedErrors>({})
+const typedForm = ref<HTMLElement | null>(null)
+function openTyped() {
+  draft.value.typing = true
+  void nextTick(() => typedForm.value?.querySelector('input')?.focus())
+}
+function addTyped(): boolean {
+  typed.value = typedErrors(draft.value.typed, currency.value)
+  const line = typedLine(draft.value.typed, currency.value)
+  if (!line) {
+    void nextTick(() => typedForm.value && focusFirstInvalid(typedForm.value))
+    return false
+  }
+  add(line)
+  draft.value.typed = emptyTyped()
+  draft.value.typing = false
+  return true
+}
+watch(() => draft.value.typed, () => { if (Object.keys(typed.value).length) typed.value = typedErrors(draft.value.typed, currency.value) }, { deep: true })
+const err = (e?: string) => (e ? t(`create.err.${e}`) : undefined)
+const typing = computed(() => draft.value.typing || (!!start.value && !catalogue.value && !draft.value.lines.length))
+
+// ---------- delivery ----------
+const governorates = useGovernorates()
+const editing = ref(false)
+const showFields = computed(() => editing.value || !addressKnown(draft.value.address))
+const address = computed({
+  get: () => draft.value.address,
+  set: (v) => { draft.value.address = v; draft.value.addressTouched = true },
 })
-onBeforeUnmount(() => clearTimeout(riskTimer))
-const riskWords = computed(() => (risk.value ? t('inbox.orderForm.riskAbout', { n: formatNumber(risk.value.score, locale.value), level: t(`orderRisk.level.${riskLevel(risk.value.score, riskBands(risk.value.threshold))}`) }) : ''))
-const formId = useId() // more than one of these can be in the document
+const place = computed(() => draft.value.address.area.trim() || governorates.nameOf(draft.value.address.governorate) || '')
+const placeLine = computed(() => [draft.value.address.area.trim(), governorates.nameOf(draft.value.address.governorate)].filter(Boolean).join(locale.value === 'ar' ? '، ' : ', '))
+const streetLine = computed(() => {
+  const a = draft.value.address
+  const parts = [a.street.trim(), a.building.trim() && t('inbox.orderForm.building', { n: a.building.trim() }), a.floor.trim() && t('inbox.orderForm.floor', { n: a.floor.trim() }), a.apartment.trim() && t('inbox.orderForm.apartment', { n: a.apartment.trim() }), a.landmark.trim()].filter(Boolean)
+  return parts.join(locale.value === 'ar' ? '، ' : ', ') || a.raw.trim()
+})
+const from = computed(() => (draft.value.addressTouched ? null : start.value?.address?.order_number ?? null))
+const shipping = computed(() => quote.value?.shipping ?? null)
+const days = computed(() => {
+  const s = shipping.value
+  if (!s || s.min_days === null || s.max_days === null) return ''
+  return s.max_days <= 1 ? t(`inbox.orderForm.days.${s.max_days < 1 ? 'today' : 'one'}`) : s.min_days === 1 && s.max_days === 2 ? t('inbox.orderForm.days.oneOrTwo') : s.min_days === s.max_days ? t('inbox.orderForm.days.exact', { n: num(s.max_days) }, s.max_days) : t('inbox.orderForm.days.range', { a: num(s.min_days), b: num(s.max_days) }, s.max_days)
+})
+const wantsFee = computed(() => !!shipping.value && shipping.value.source !== 'rate')
+const feeWhy = computed(() => {
+  const reason = shipping.value?.reason
+  if (reason === 'not-covered') return t('inbox.orderForm.noRate', { place: place.value })
+  if (reason === 'no-address') return t('inbox.orderForm.noAddress')
+  return ''
+})
+
+const fee = computed(() => amount(draft.value.fee, currency.value))
+
+// ---------- payment ----------
+const discount = computed(() => amount(draft.value.discount, currency.value))
+const deposit = computed(() => amount(draft.value.deposit, currency.value))
+const methods = computed(() => (start.value?.payments ?? ['cod', 'paid']).map((value) => ({ value, label: t(`inbox.orderForm.pay.${value}`) })))
+const payment = computed({ get: () => draft.value.payment, set: (v: string) => { draft.value.payment = v as Payment } })
+const risk = computed(() => (payment.value === 'paid' || !draft.value.lines.length ? null : quote.value?.risk ?? null))
+const depositMethod = computed(() => quote.value?.deposit ?? null)
+
+// ---------- sending ----------
+/** Cash on delivery, and the shop asks for confirmation: the customer gets the message. Otherwise the order is only saved. */
+const asks = computed(() => payment.value === 'cod' && !!start.value?.confirmation.asks)
+const action = computed(() => (payment.value === 'deposit' ? 'deposit' : asks.value ? 'ask' : 'save'))
+const actionWords = computed(() => t(`inbox.orderForm.${short.value ? 'anyway' : 'action'}.${action.value}`))
+const actionMoney = computed(() => money(payment.value === 'deposit' ? sums.value.deposit : sums.value.total))
+const why = computed(() => {
+  const b = blocked.value
+  if (!b) return null
+  if (b === 'line') return t('inbox.orderForm.why.line')
+  if (b === 'needs-fee' && !draft.value.lines.length) return t('inbox.orderForm.why.no-items')
+  return t(`inbox.orderForm.why.${b}`)
+})
+const after = computed(() => {
+  if (short.value) return t('inbox.orderForm.after.short')
+  if (payment.value === 'deposit') return t('inbox.orderForm.after.deposit')
+  if (payment.value === 'paid') return t('inbox.orderForm.after.paid', { name: who.value })
+  if (asks.value) return t('inbox.orderForm.after.ask', { name: who.value })
+  return t(`inbox.orderForm.after.noAsk.${start.value?.confirmation.reason ?? 'off'}`)
+})
+const failed = ref('')
+const changed = ref(false)
+watch(draft, () => { failed.value = ''; changed.value = false }, { deep: true })
+async function submit() {
+  failed.value = ''
+  changed.value = false
+  if (typedStarted(draft.value.typed) && !addTyped()) return
+  if (blocked.value) return
+  try {
+    const done = await f.submit()
+    if (done === 'changed') {
+      await nextTick() // after the watcher above
+      changed.value = !blocked.value
+    } else if (done === 'placed' && placed.value) {
+      emit('created', placed.value.order as Order)
+      await nextTick()
+      root.value?.querySelector<HTMLElement>('[data-order-title]')?.focus()
+      root.value?.scrollIntoView?.({ block: 'start' })
+    }
+  } catch (e) {
+    const lost = e instanceof ApiError && (e.status === 0 || e.status >= 500)
+    failed.value = lost ? t('inbox.orderForm.lost') : explain(e)
+  }
+}
+const live = computed(() => props.orders?.find((o) => o.id === placed.value?.order.id) ?? null)
+function again() {
+  startAgain()
+  editing.value = false
+  toast.info(t('inbox.orderForm.startedAgain'))
+}
+const back = () => (searching.value ? void look(false) : emit('close'))
+const useAddressAgain = () => { draft.value.address = addressForm(start.value?.address as never); draft.value.addressTouched = false; editing.value = false }
 </script>
 
 <template>
-  <div class="flex min-h-full flex-col" data-order-form>
-    <header class="sticky top-0 z-sticky flex shrink-0 items-center gap-2 border-b border-line bg-surface-page px-3 py-2.5" :class="page ? 'bg-surface' : ''">
-      <UiButton v-if="page" icon="arrowStart" variant="ghost" data-view-focus="order" :label="t('inbox.orderForm.back')" @click="emit('close')" />
+  <div ref="root" class="flex min-h-full flex-col" data-order-form>
+    <header class="sticky top-0 z-sticky flex shrink-0 items-center gap-2 border-b border-line px-3 py-2.5" :class="page ? 'bg-surface' : 'bg-surface-page'">
+      <UiButton v-if="page || searching" icon="arrowStart" variant="ghost" :size="page ? 'md' : 'sm'" data-view-focus="order" :label="t(searching ? 'inbox.orderForm.backToOrder' : 'inbox.orderForm.back')" @click="back" />
       <div class="min-w-0 flex-1">
-        <component :is="page ? 'h1' : 'h2'" tabindex="-1" data-order-title class="truncate text-title font-semibold outline-none">{{ t('ops.chatOrder.title') }}</component>
-        <p v-if="page" class="truncate text-caption text-muted"><bdi>{{ name || formatPhone(phone) }}</bdi></p>
+        <component :is="page ? 'h1' : 'h2'" tabindex="-1" data-order-title class="truncate text-title font-semibold outline-none">{{ placed ? t('inbox.orderForm.savedHead', { n: orderNo(placed.order.number) }) : t('inbox.orderForm.title') }}</component>
+        <p class="truncate text-caption text-muted"><template v-if="customer"><bdi>{{ customer }}</bdi> · </template><bdi dir="ltr">{{ formatPhone(phone) }}</bdi></p>
       </div>
-      <UiHelp :title="t('ops.chatOrder.title')" :text="t('help.chatOrder.body')" :href="helpUrl('order-from-chat', locale)" />
-      <UiButton v-if="!page" icon="x" variant="ghost" size="sm" data-view-focus="order" :label="t('ui.close')" @click="emit('close')" />
+      <UiHelp v-if="!placed && !searching" :title="t('inbox.orderForm.title')" :text="t('help.chatOrder.body')" :href="helpUrl('order-from-chat', locale)" />
+      <UiButton v-if="!page && !searching" icon="x" variant="ghost" size="sm" data-view-focus="order" :label="t('ui.close')" @click="emit('close')" />
     </header>
 
-    <div v-if="loading" class="flex-1 space-y-3 p-3" aria-busy="true">
-      <UiSkeleton class="h-24 w-full" /><UiSkeleton class="h-40 w-full" /><UiSkeleton class="h-32 w-full" />
+    <div v-if="loading" class="flex-1 space-y-2.5 p-3" aria-busy="true">
+      <UiSkeleton class="h-56 w-full" /><UiSkeleton class="h-32 w-full" /><UiSkeleton class="h-28 w-full" />
     </div>
     <UiErrorState v-else-if="loadError" class="flex-1" compact :message="explain(loadError)" :request-id="loadError.problem.requestId" @retry="load" />
 
-    <form v-else :id="formId" ref="form" class="flex flex-1 flex-col gap-2.5 p-3" novalidate @submit.prevent="submit">
-      <UiEndPanelSection :title="t('inbox.customer')">
-        <UiInput v-model="name" dir="auto" autocomplete="off" :label="t('create.name')" />
-        <p class="mt-2 text-caption text-muted">{{ t('create.phone') }}: <bdi class="font-semibold text-ink" dir="ltr">{{ formatPhone(phone) }}</bdi></p>
-      </UiEndPanelSection>
+    <ChatOrderSaved v-else-if="placed" :placed="placed" :live="live" :name="who" :money="money" :sent="draft.lines" :pictures="pictures" @close="emit('close')" />
 
-      <UiEndPanelSection :title="t('orders.items')">
-        <OrderItemsEditor v-model="items" :errors="errors" narrow />
-      </UiEndPanelSection>
+    <ChatOrderSearch v-else-if="searching" v-model:lines="draft.lines" :money="money" :can-add="!!start?.catalogue.can_add" @done="look(false)" @by-hand="look(false).then(openTyped)" />
 
-      <UiEndPanelSection :title="t('create.payment')">
-        <UiSegmented v-model="method" block :label="t('create.payment')" :options="methodOptions" />
-        <div class="mt-2.5 grid grid-cols-2 gap-2">
-          <UiInput v-model="shipping" dir="ltr" inputmode="decimal" :disabled="!currencyKnown" :label="t('orders.shipping')" :error="err('shipping')" />
-          <UiInput v-model="discount" dir="ltr" inputmode="decimal" :disabled="!currencyKnown" :label="t('orders.discount')" :error="err('discount')" />
-        </div>
-        <dl class="mt-2.5 space-y-1">
-          <div class="flex justify-between"><dt class="text-muted">{{ t('orders.subtotal') }}</dt><dd class="tabular-nums"><bdi>{{ money(totals.subtotal) }}</bdi></dd></div>
-          <div class="flex justify-between font-semibold"><dt>{{ t('order.total') }}<template v-if="method === 'cod'"> · {{ t('order.cod') }}</template></dt><dd class="tabular-nums"><bdi>{{ money(totals.total) }}</bdi></dd></div>
-        </dl>
-      </UiEndPanelSection>
+    <template v-else>
+      <div class="flex flex-1 flex-col gap-2.5 p-3">
+        <UiAlert v-if="restored && draft.lines.length" tone="info">
+          {{ t('inbox.orderForm.restored') }}
+          <template #action><UiButton size="sm" variant="ghost" @click="again">{{ t('inbox.orderForm.startAgain') }}</UiButton></template>
+        </UiAlert>
 
-      <UiEndPanelSection :title="`${t('order.address')} ${t('create.optional')}`">
-        <template v-if="prefill && prefill.confidence !== null && addressKept" #end><UiChip tone="mute">{{ t('inbox.delivery.confidence', { n: formatNumber(prefill.confidence, locale) }) }}</UiChip></template>
-        <p v-if="prefill?.source && addressKept" class="mb-2.5 text-caption text-muted">
-          {{ prefill.source === 'fixed' ? t('ops.chatOrder.addressFixed') : t('ops.chatOrder.addressPrevious') }}
-          <template v-if="prefill.orderNumber"> {{ t('ops.chatOrder.fromOrder') }} <bdi dir="ltr">#{{ orderNo(prefill.orderNumber) }}</bdi>.</template>
-        </p>
-        <AddressFields v-model="address" />
-        <p v-if="tried && !addressLooksComplete(address)" class="mt-2 text-caption text-warning">{{ t('create.addressLater') }}</p>
-      </UiEndPanelSection>
+        <UiEndPanelSection :title="t('inbox.orderForm.items')" data-order-items>
+          <template v-if="draft.lines.length" #end>{{ t('inbox.orderForm.pieces', { n: num(pieces(draft.lines)) }, pieces(draft.lines)) }}</template>
+          <ul v-if="draft.lines.length" class="divide-y divide-line-soft">
+            <ChatOrderLine
+              v-for="(l, i) in draft.lines" :key="l.key" v-model:quantity="l.quantity" :line="l" :said="said(i)" :picture="l.product_id ? pictures[l.product_id] : null" :money="money"
+              @remove="remove(l.key)" @swap="swap(l.key, $event)"
+            />
+          </ul>
 
-      <UiTextarea v-model="note" :label="t('orders.note')" :rows="2" :maxlength="2000" dir="auto" />
+          <template v-if="catalogue && !draft.lines.length && !typing">
+            <button type="button" class="flex h-9 w-full items-center gap-2 rounded-control border border-line-strong bg-surface px-2.5 text-start text-muted hover:border-indigo max-md:h-11" data-order-search @click="look(true)">
+              <UiIcon name="search" :size="16" />{{ t('create.pickSearch') }}
+            </button>
+            <p class="mt-3 text-caption font-medium text-muted">{{ t('inbox.orderForm.newest') }}</p>
+            <UiErrorState v-if="newestFailed" compact :message="t('create.pickFailed')" @retry="loadNewest" />
+            <UiSkeletonRows v-else-if="!newest.length" shape="list" :rows="4" />
+            <ul v-else class="divide-y divide-line-soft">
+              <ChatOrderPick v-for="p in newest" :key="p.id" :product="p" :picture="pictures[p.id]" :money="money" :lines="draft.lines" row @toggle="add" />
+            </ul>
+          </template>
 
-      <UiAlert v-if="serverError" tone="danger" live="assertive">{{ serverError }}</UiAlert>
-      <UiAlert v-else-if="tried && Object.keys(errors).length" tone="danger" live="assertive">{{ t('create.fixErrors') }}</UiAlert>
-    </form>
+          <!-- a product the catalogue doesn't have -->
+          <div v-if="typing" ref="typedForm" class="space-y-2.5" :class="draft.lines.length ? 'mt-1 border-t border-line pt-3' : ''" role="group" :aria-label="t('inbox.orderForm.typed.title')">
+            <p v-if="start && !start.catalogue.has_products" class="text-caption text-muted">
+              {{ t(start.catalogue.available ? 'inbox.orderForm.typed.noProducts' : 'inbox.orderForm.typed.noCatalogue') }}
+              <NuxtLink v-if="start.catalogue.can_add" to="/products" class="font-medium text-indigo hover:underline">{{ t('inbox.orderForm.typed.addProducts') }}</NuxtLink>
+            </p>
+            <UiInput v-model="draft.typed.title" dir="auto" autocomplete="off" maxlength="255" :label="t('inbox.orderForm.typed.name')" :error="err(typed.title)" />
+            <div class="grid grid-cols-2 gap-2">
+              <UiInput v-model="draft.typed.variant" dir="auto" autocomplete="off" maxlength="255" :label="t('create.variant')" :placeholder="t('create.optional')" />
+              <UiInput v-model="draft.typed.price" dir="ltr" inputmode="decimal" autocomplete="off" :label="t('inbox.orderForm.typed.price')" :suffix="unit" :error="err(typed.price)" @keydown.enter.prevent="addTyped" />
+            </div>
+            <div class="flex gap-2">
+              <UiButton variant="secondary" class="max-md:h-11" @click="addTyped"><UiIcon name="plus" :size="16" />{{ t('inbox.orderForm.typed.add') }}</UiButton>
+              <UiButton v-if="draft.lines.length || catalogue" variant="ghost" class="max-md:h-11" @click="draft.typed = emptyTyped(); typed = {}; draft.typing = false">{{ t('ui.cancel') }}</UiButton>
+            </div>
+          </div>
 
-    <footer v-if="!loading && !loadError" class="sticky bottom-0 flex shrink-0 flex-wrap items-center gap-2 border-t border-line bg-surface-page px-3 py-2.5">
-      <p v-if="risk" class="min-w-0 flex-1 text-caption max-md:basis-full" :class="risk.flagged ? 'text-danger' : 'text-muted'" :title="t('inbox.orderForm.riskHint')" data-risk-estimate>{{ riskWords }}<template v-if="risk.flagged"> · {{ t('inbox.orderForm.riskOver', { n: risk.threshold }) }}</template></p>
-      <UiButton variant="secondary" :size="page ? 'lg' : 'sm'" class="ms-auto" :disabled="create.busy.value" @click="emit('close')">{{ t('ui.cancel') }}</UiButton>
-      <UiButton type="submit" :form="formId" :size="page ? 'lg' : 'sm'" class="max-md:flex-1" :disabled="!currencyKnown" :loading="create.busy.value">{{ t('create.submit') }}</UiButton>
-    </footer>
+          <template v-else>
+            <UiButton v-if="draft.lines.length && catalogue" variant="secondary" block class="mt-1 max-md:h-11" data-order-search @click="look(true)"><UiIcon name="search" :size="16" />{{ t('create.addItem') }}</UiButton>
+            <button type="button" class="mt-1 flex min-h-11 items-center gap-2 text-start font-medium text-indigo" data-order-typed @click="openTyped"><UiIcon :name="catalogue ? 'edit' : 'plus'" :size="16" />{{ t(catalogue ? 'inbox.orderForm.byHand' : 'create.addItem') }}</button>
+          </template>
+        </UiEndPanelSection>
+
+        <UiEndPanelSection :title="t('inbox.orderForm.delivery')" data-order-delivery>
+          <template #end>
+            <UiButton v-if="!showFields" size="sm" variant="ghost" @click="editing = true">{{ t('inbox.orderForm.edit') }}</UiButton>
+            <UiButton v-else-if="editing" size="sm" variant="ghost" @click="editing = false">{{ t('inbox.orderForm.doneEditing') }}</UiButton>
+          </template>
+          <template v-if="showFields">
+            <UiInput v-model="draft.name" dir="auto" autocomplete="off" maxlength="255" class="mb-3" :label="t('create.name')" />
+            <AddressFields v-model="address" pair />
+            <p v-if="!addressLooksComplete(draft.address)" class="mt-2 text-caption text-muted">{{ t('create.addressLater') }}</p>
+            <button v-if="draft.addressTouched && start?.address" type="button" class="min-h-11 text-start text-caption font-medium text-indigo" @click="useAddressAgain">{{ t('inbox.orderForm.lastAddress') }}</button>
+          </template>
+          <template v-else>
+            <p class="font-medium"><bdi>{{ placeLine }}</bdi></p>
+            <p v-if="streetLine"><bdi>{{ streetLine }}</bdi></p>
+            <p v-if="from" class="mt-0.5 text-caption text-muted">{{ t('inbox.orderForm.from') }} <bdi dir="ltr">#{{ orderNo(from) }}</bdi></p>
+          </template>
+
+          <div v-if="shipping?.source === 'rate'" class="mt-2.5 flex items-center gap-2.5 rounded-control bg-surface-sunken px-3 py-2">
+            <UiIcon name="truck" :size="16" class="shrink-0 text-muted" />
+            <p class="min-w-0 flex-1"><span class="block">{{ place ? t('inbox.orderForm.feeTo', { place }) : t('orders.shipping') }}</span><span class="block text-caption text-muted">{{ [t('inbox.orderForm.fromRates'), days].filter(Boolean).join(' · ') }}</span></p>
+            <bdi class="font-semibold tabular-nums">{{ shipping.fee ? money(shipping.fee) : t('inbox.orderForm.free') }}</bdi>
+          </div>
+          <div v-else-if="wantsFee" class="mt-2.5" :class="feeWhy ? 'rounded-control border border-warning/25 bg-warning-bg px-3 py-2.5' : ''">
+            <p v-if="feeWhy" class="flex items-start gap-2 font-medium text-warning"><UiIcon name="alert" :size="16" class="mt-0.5" />{{ feeWhy }}</p>
+            <UiInput v-model="draft.fee" :class="feeWhy ? 'mt-2.5' : ''" dir="ltr" inputmode="decimal" autocomplete="off" data-order-fee :label="t(feeWhy ? 'inbox.orderForm.feeOnce' : 'inbox.orderForm.fee')" :hint="t('inbox.orderForm.feeZero')" :suffix="unit" :error="fee.bad ? t('create.err.money') : undefined" />
+            <NuxtLink v-if="start?.rates.can_add" to="/settings/shipping" class="mt-1 flex min-h-11 items-center text-caption font-medium text-indigo hover:underline">{{ place && feeWhy ? t('inbox.orderForm.addRate', { place }) : t('inbox.orderForm.addRates') }}</NuxtLink>
+          </div>
+        </UiEndPanelSection>
+
+        <template v-if="draft.lines.length">
+          <UiEndPanelSection :title="t('create.payment')" data-order-payment>
+            <UiSegmented v-model="payment" :block="page" :label="t('create.payment')" :options="methods" />
+            <p v-if="risk?.flagged" class="mt-2.5 flex items-start gap-2 text-caption text-danger" data-risk-estimate><UiIcon name="alert" :size="14" class="mt-0.5" />{{ t('inbox.orderForm.risky', { n: num(risk.score), line: num(risk.threshold) }) }}</p>
+            <template v-if="payment === 'deposit'">
+              <div class="mt-2.5 grid grid-cols-2 items-end gap-3">
+                <UiInput v-model="draft.deposit" dir="ltr" inputmode="decimal" autocomplete="off" :placeholder="depositMethod ? minorUnitsToInput(depositMethod.suggested, currency) : ''" :label="t('inbox.orderForm.depositNow')" :suffix="unit" :error="deposit.bad ? t('create.err.money') : undefined" />
+                <p class="pb-2 text-end"><span class="block text-caption text-muted">{{ t('inbox.orderForm.rest') }}</span><bdi class="font-semibold tabular-nums">{{ money(sums.rest) }}</bdi></p>
+              </div>
+              <p v-if="depositMethod && !depositMethod.instructions" class="mt-2 flex items-start gap-2 text-caption text-warning"><UiIcon name="alert" :size="14" class="mt-0.5" />{{ t('inbox.orderForm.noInstructions') }}</p>
+              <p v-else class="mt-2 text-caption text-muted">{{ t(depositMethod?.method === 'link' ? 'inbox.orderForm.depositLink' : 'inbox.orderForm.depositHint') }}</p>
+            </template>
+            <p v-else-if="payment === 'paid'" class="mt-2.5 text-caption text-muted">{{ t('inbox.orderForm.paidHint') }}</p>
+          </UiEndPanelSection>
+
+          <UiEndPanelSection :title="t('inbox.orderForm.summary')" data-order-summary>
+            <dl class="space-y-2">
+              <div class="flex justify-between gap-3"><dt class="text-muted">{{ t('inbox.orderForm.items') }}</dt><dd><bdi class="tabular-nums">{{ money(sums.subtotal) }}</bdi></dd></div>
+              <div class="flex justify-between gap-3"><dt class="text-muted">{{ t('orders.shipping') }}</dt><dd><bdi v-if="sums.fee !== null" class="tabular-nums">{{ money(sums.fee) }}</bdi><span v-else class="font-medium text-warning">{{ t('inbox.orderForm.unknownFee') }}</span></dd></div>
+              <div class="flex items-start justify-between gap-3"><dt class="pt-2 text-muted">{{ t('orders.discount') }}</dt><dd class="w-32"><UiInput v-model="draft.discount" dir="ltr" inputmode="decimal" autocomplete="off" hide-label :label="t('orders.discount')" :suffix="unit" :error="discount.bad ? t('create.err.money') : undefined" /></dd></div>
+              <div class="flex justify-between gap-3 border-t border-line pt-2 text-title font-semibold"><dt>{{ t(sums.fee === null ? 'inbox.orderForm.totalBefore' : 'order.total') }}</dt><dd data-order-total><bdi class="tabular-nums">{{ money(sums.total) }}</bdi></dd></div>
+            </dl>
+            <p v-if="risk && !risk.flagged" class="mt-2 text-caption text-muted" data-risk-estimate>{{ t('inbox.orderForm.riskLow', { n: num(risk.score) }) }}</p>
+            <UiTextarea v-if="draft.noteOpen || draft.note" v-model="draft.note" class="mt-2.5" dir="auto" :rows="2" :maxlength="2000" :label="t('inbox.orderForm.note')" :hint="t('inbox.orderForm.noteHint')" />
+            <button v-else type="button" class="mt-1 flex min-h-11 items-center gap-2 text-start font-medium text-indigo" @click="draft.noteOpen = true"><UiIcon name="note" :size="16" />{{ t('inbox.orderForm.addNote') }}</button>
+          </UiEndPanelSection>
+        </template>
+      </div>
+
+      <footer class="sticky bottom-0 flex shrink-0 flex-col gap-1.5 border-t border-line px-3 py-2.5" :class="page ? 'bg-surface' : 'bg-surface-page'">
+        <p v-if="failed" role="alert" class="flex items-start gap-2 text-caption font-medium text-danger"><UiIcon name="alert" :size="14" class="mt-0.5" />{{ failed }}</p>
+        <p v-else-if="changed" role="alert" class="flex items-start gap-2 text-caption font-medium text-warning"><UiIcon name="alert" :size="14" class="mt-0.5" />{{ t('inbox.orderForm.changed') }}</p>
+        <p v-else-if="quoteFailed && draft.lines.length" role="status" class="flex items-start gap-2 text-caption text-warning"><UiIcon name="alert" :size="14" class="mt-0.5" />{{ t('inbox.orderForm.notPriced') }}</p>
+        <UiButton block size="lg" :disabled="!!why && blocked !== 'typing'" :loading="sending" data-order-send @click="submit"><UiIcon :name="action === 'save' ? 'check' : 'send'" :size="16" />{{ actionWords }}<template v-if="!why"> · <bdi>{{ actionMoney }}</bdi></template></UiButton>
+        <p class="text-center text-caption text-balance" :class="why && blocked !== 'no-items' ? 'font-medium text-ink' : short ? 'font-medium text-warning' : 'text-muted'" data-order-why>{{ why ?? after }}</p>
+      </footer>
+    </template>
   </div>
 </template>
