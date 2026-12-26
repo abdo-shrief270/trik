@@ -2,10 +2,10 @@ name: Landing
 
 on:
   pull_request:
-    paths: ["apps/landing/**", "packages/design-tokens/**", "docs/guides/**", "apps/web/app/utils/help.ts", ".github/workflows/landing.yml"]
+    paths: ["apps/landing/**", "packages/design-tokens/**", "docs/guides/**", "apps/web/app/utils/help.ts", "apps/api/modules/Billing/database/migrations/**", "apps/api/config/billing.php", ".github/workflows/landing.yml"]
   push:
     branches: [main]
-    paths: ["apps/landing/**", "packages/design-tokens/**", "docs/guides/**", "apps/web/app/utils/help.ts"]
+    paths: ["apps/landing/**", "packages/design-tokens/**", "docs/guides/**", "apps/web/app/utils/help.ts", "apps/api/modules/Billing/database/migrations/**", "apps/api/config/billing.php"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

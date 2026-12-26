@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { PLAN_BUNDLES, planFor } from '../../app/utils/plans'
+import { planFor, PLANS } from '../../app/utils/plans'
 import { FEATURE_SLUGS, isFeatureSlug } from '../../app/utils/features'
 import { nextStep, riskLevel } from '../../app/utils/sample'
 
 describe('planFor', () => {
   it('picks the smallest plan whose bundle covers the orders', () => {
     expect(planFor(50)).toBe(0)
-    expect(planFor(PLAN_BUNDLES[0])).toBe(0)
-    expect(planFor(PLAN_BUNDLES[0] + 1)).toBe(1)
-    expect(planFor(PLAN_BUNDLES[1])).toBe(1)
-    expect(planFor(PLAN_BUNDLES[2])).toBe(2)
+    expect(planFor(PLANS[0]!.includedOrders)).toBe(0)
+    expect(planFor(PLANS[0]!.includedOrders + 1)).toBe(1)
+    expect(planFor(PLANS[1]!.includedOrders)).toBe(1)
+    expect(planFor(PLANS[2]!.includedOrders)).toBe(2)
   })
 
   it('stays on the largest plan above every bundle', () => {
-    expect(planFor(1_000_000)).toBe(PLAN_BUNDLES.length - 1)
+    expect(planFor(1_000_000)).toBe(PLANS.length - 1)
   })
 })
 

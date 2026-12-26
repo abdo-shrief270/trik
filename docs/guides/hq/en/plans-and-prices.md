@@ -2,7 +2,7 @@
 title: Plans and prices
 description: Change what each plan costs and includes (orders, people, WhatsApp numbers, the daily broadcast limit), hide a plan, and what happens to sellers already on it.
 order: 14
-updated: 2026-12-23
+updated: 2026-12-26
 ---
 
 # Plans and prices
@@ -70,6 +70,8 @@ starts its trial on it.
 ## Good to know
 
 - Prices are kept in piastres: EGP 1.50 is 150. The page converts for you.
+- The public pricing page (trik.chat/pricing) doesn't read this page: a change here shows there only after the developer
+  changes it on the site too and a release goes out.
 - A workspace is billed in its country's currency, unless an owner overrides it on its **Billing** tab.
 - The four limits (orders, people, numbers, campaign messages) can also be changed on **Plans and features**.
 - If someone else saved the plan while you were writing, the page says so and shows the new values. Check them and save
