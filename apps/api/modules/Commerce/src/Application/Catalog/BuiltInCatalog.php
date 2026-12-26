@@ -197,6 +197,45 @@ final class BuiltInCatalog
     }
 
     /**
+     * Locks the built-in products of these lines until the caller's transaction ends, so the stock read next is the stock
+     * taken (the order form, #112). Always in id order.
+     *
+     * @param  list<array{product_id: string, variant_id: string|null, quantity: int}>  $lines
+     */
+    public function lock(array $lines): void
+    {
+        $this->lockLines($lines);
+    }
+
+    /**
+     * Takes what is there of each line, never below zero (#112: an agent may sell what ran out, knowingly). A store's
+     * product or one without tracked stock gives nothing to take. Must run inside the caller's transaction.
+     *
+     * @param  list<array{product_id: string, variant_id: string|null, quantity: int}>  $lines
+     * @return list<int> how many were taken, line by line (what a cancelled order gives back)
+     */
+    public function takeWhatIsThere(array $lines): array
+    {
+        $byProduct = $this->lockLines($lines);
+        $left = [];
+        $taken = [];
+        $take = [];
+        foreach ($lines as $i => $l) {
+            $product = $byProduct[$l['product_id']] ?? null;
+            $key = $l['product_id'].'|'.($l['variant_id'] ?? '');
+            $left[$key] ??= $product === null ? null : self::stockIn($product, $l['variant_id']);
+            $taken[$i] = $left[$key] === null ? 0 : min($l['quantity'], max(0, $left[$key]));
+            if ($taken[$i] > 0) {
+                $left[$key] -= $taken[$i];
+                $take[] = [...$l, 'quantity' => $taken[$i]];
+            }
+        }
+        $this->move($byProduct, $take, -1);
+
+        return array_values($taken);
+    }
+
+    /**
      * Puts these quantities back (an order from a chat checkout was cancelled). Tracked stock only; untracked stays
      * untracked. Must run inside the caller's transaction.
      *

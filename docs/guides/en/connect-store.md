@@ -207,7 +207,12 @@ For Shopify:
 
 - **Tag confirmed and cancelled orders**: adds trik-confirmed or trik-cancelled to the order in Shopify.
 - **Send fixed addresses**: replaces the order's shipping address when your team or the customer fixes it in Trik,
-  keeping the customer's name and phone.
+  keeping the customer's name and phone. An address that was changed in Shopify meanwhile isn't touched.
+- **Send changed items**: when items, quantities or the delivery fee change with the customer, Trik edits the order and
+  puts removed items back in stock. Shopify doesn't email the customer. An order that was changed there meanwhile isn't
+  touched: its timeline in Trik says so. Stores connected before this switch existed choose **Connect again** first.
+- **Send what the customer paid**: a deposit or an online payment is recorded on the order. Shopify takes part payments on
+  Shopify Plus only: elsewhere the order's note says what is left to collect.
 - **Cancel in Shopify too**: cancels the order there and puts the items back in stock. No refund, no email to the
   customer.
 - **Mark shipped orders as fulfilled** (off until you turn it on): when an order ships with a tracking number, Trik
@@ -218,17 +223,26 @@ For EasyOrders:
 
 - **Update the order status**: sets the order to confirmed or canceled in EasyOrders.
 - **Add fixed addresses as a note**: EasyOrders can't edit addresses, so Trik adds a private note.
+- **Add changed items as a note**: EasyOrders can't change an order's items either. Edit the order there.
+- **Add what the customer paid as a note**: the note says what is left to collect.
 
 For WooCommerce:
 
 - **Update the order status**: sets confirmed orders to Processing and cancelled ones to Cancelled, with a private
   note.
-- **Add fixed addresses as a note**: adds the fixed address as a private order note.
+- **Send fixed addresses**: replaces the order's delivery address, and adds a private note. An address that was changed
+  there meanwhile isn't touched.
+- **Send changed items**: changes the order's items, and WooCommerce adjusts the stock. An order that was changed there
+  meanwhile, or that has fees or taxes, isn't touched: its timeline in Trik says so.
+- **Add what the customer paid as a note**: a private note and the custom field trik_amount_to_collect say what is left to
+  collect.
 
 For Google Sheets:
 
 - **Add new orders to the sheet**: every new order gets a row.
 - **Follow status changes made in the sheet**: when someone changes a status cell, Trik moves the order too.
+
+When the items, the address or the amount to collect change in Trik, their cells follow, except a cell somebody edited.
 
 Shopify, WooCommerce and custom stores also send Trik their products, customers and abandoned carts (Shopify and
 custom stores directly; WooCommerce through the plugin). The store's panel shows how many under **From the store**.

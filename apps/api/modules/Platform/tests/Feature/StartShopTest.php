@@ -255,6 +255,7 @@ it('asks WhatsApp with the shop\'s credentials only when somebody presses for it
 });
 
 it('asks the databases the same few questions however much is on', function (): void {
+    $this->freezeTime(); // a new second between two requests, and Sanctum writes when the token was last used: one more query
     $queries = 0;
     DB::listen(function () use (&$queries): void {
         $queries++;

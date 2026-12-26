@@ -11,6 +11,7 @@ use Modules\Confirmation\Infrastructure\Models\ConfirmationRun;
 use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Application\OrderSnapshot;
+use Modules\Orders\Application\OrderTimeline;
 use Modules\Orders\Domain\OrderStatus;
 
 /**
@@ -32,6 +33,7 @@ final class ConfirmOrder
         private readonly ManageOrder $manage,
         private readonly RiskActions $risk,
         private readonly DepositFlow $deposits,
+        private readonly StockCheck $stock,
     ) {}
 
     /**
@@ -39,7 +41,7 @@ final class ConfirmOrder
      *
      * @param  string|null  $note  on the timeline (`ai_agent`)
      * @param  bool  $addressChanged  the address was fixed a moment ago: the order is scored again first
-     * @return 'confirmed'|'deposit'|'hold'|'call'|'settled' `settled`: it no longer waits for a yes, nothing was done
+     * @return 'confirmed'|'deposit'|'hold'|'call'|'stock'|'settled' `stock`: something it needs isn't there; `settled`: it no longer waits for a yes, nothing was done
      */
     public function byCustomer(string $orderId, ?string $note = null, bool $addressChanged = false): string
     {
@@ -67,6 +69,9 @@ final class ConfirmOrder
                 return $stopped;
             }
             $order = $this->orders->find($order->id) ?? $order; // with the risk action it may just have got
+            if ($this->stockStops($run, $order, tell: $note !== 'ai_agent')) { // before any deposit: nobody pays for what isn't there
+                return 'stock';
+            }
             if ($order->depositStatus === 'requested') {
                 if ($run?->status->isOpen() === true) {
                     $this->closeRun($run, 'deposit_requested'); // the team asked for it already: no more reminders to confirm
@@ -126,7 +131,7 @@ final class ConfirmOrder
             if ($order === null || $order->status !== OrderStatus::AwaitingDeposit || $order->held || $order->addressNeedsFix) {
                 return false;
             }
-            if ($this->riskStops($run, $order, false) !== null) {
+            if ($this->riskStops($run, $order, false) !== null || $this->stockStops($run, $order, tell: true)) {
                 return false;
             }
             $this->manage->moveById($order->id, OrderStatus::Confirmed, $actorId, $channel);
@@ -168,6 +173,30 @@ final class ConfirmOrder
         app(ConfirmationEngine::class)->handOver($run, $order, 'risk_'.$action); // app(): the engine holds this class
 
         return $action;
+    }
+
+    /**
+     * Something in the order isn't there (#199): a person decides, and the customer hears honestly that it is being checked,
+     * once (the AI agent tells them itself). True when it stopped the order.
+     */
+    private function stockStops(?ConfirmationRun $run, OrderSnapshot $order, bool $tell): bool
+    {
+        $missing = $this->stock->missing($order);
+        if ($missing === []) {
+            return false;
+        }
+        $first = ! OrderTimeline::has($order->id, 'stock_short');
+        if ($first) {
+            OrderTimeline::add($order->id, 'stock_short', null, ['items' => $missing]);
+        }
+        if ($order->needsCallReason !== 'out_of_stock' && $run?->outcome !== 'out_of_stock') {
+            app(ConfirmationEngine::class)->handOver($run, $order, 'out_of_stock'); // app(): the engine holds this class
+        }
+        if ($first && $tell) {
+            app(ConfirmationEngine::class)->checkingStock($order, $missing);
+        }
+
+        return true;
     }
 
     private function closeRun(?ConfirmationRun $run, string $outcome): void

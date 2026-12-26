@@ -259,3 +259,46 @@ it("keeps Google's access token encrypted in the cache, reads the approving acco
     expect(fn () => inWs($this->ws, fn () => $client->spreadsheet($store, SHEET_ID)))
         ->toThrow(fn (StoreCallFailed $e) => expect($e->reason)->toBe('response-too-large'));
 });
+
+it('shows what was agreed later in the rows it wrote, and never over a cell a person edited', function (): void {
+    $store = sheetsConnected($this->owner);
+    inboxAs($this->owner['headers'])->putJson("/v1/commerce/stores/{$store->id}/sheet", ['spreadsheet' => SHEET_ID, 'sheet' => 'Orders', 'language' => 'en',
+        'columns' => ['order_number' => 'A', 'status' => 'B', 'items' => 'C', 'total' => 'D', 'payment' => 'E', 'address' => 'F']])->assertOk();
+    $this->travel(2)->seconds();
+    $a = sheetOrder($this->ws, '#3001');
+    $b = sheetOrder($this->ws, '#3002');
+    syncSheet($store);
+    $rows = fn (): array => array_slice(FakeSheetsClient::sheets(SHEET_ID)['Orders'], 1);
+    expect($rows()[0])->toBe(['#3001', 'New', '2 × Linen dress', '950.00 EGP', 'Cash on delivery', '12 شارع التحرير']);
+
+    expect(inWs($this->ws, fn () => (string) DB::table('commerce_sheet_rows')->where('order_id', $a->id)->value('written_cells')))->not->toContain('التحرير')->not->toContain('u06'); // no copy of the address
+
+    $sheets = FakeSheetsClient::sheets(SHEET_ID);
+    $sheets['Orders'][2][2] = '2 x dress, gift wrap'; // the team's own words on the second row
+    FakeSheetsClient::seed(SHEET_ID, 'Laila orders', $sheets);
+    foreach ([$a, $b] as $o) {
+        inWs($this->ws, fn () => app(ManageOrder::class)->depositPaid($o->id, 20000, null));
+        inWs($this->ws, fn () => app(ManageOrder::class)->editItems($o->id, [new OrderItemInput('Linen dress', 1, 47500)], null, null, null));
+    }
+    syncSheet($store);
+    expect(array_slice($rows()[0], 2, 3))->toBe(['1 × Linen dress', '475.00 EGP', 'Collect 275.00 EGP (paid 200.00 EGP)'])
+        ->and(array_slice($rows()[1], 2, 3))->toBe(['2 x dress, gift wrap', '475.00 EGP', 'Collect 275.00 EGP (paid 200.00 EGP)']);
+    $told = fn (Order $o, string $type): int => inWs($this->ws, fn () => DB::table('orders_events')->where('order_id', $o->id)->where('type', $type)->whereRaw("data->>'store' = 'sheets'")->count());
+    expect([$told($a, 'store_updated'), $told($a, 'store_update_failed'), $told($b, 'store_update_failed')])->toBe([1, 0, 1]);
+
+    syncSheet($store); // said once
+    expect([$told($a, 'store_updated'), $told($b, 'store_update_failed')])->toBe([1, 1]);
+});
+
+it('starts from what the sheet says for rows written before it kept those cells', function (): void {
+    $store = sheetsConnected($this->owner);
+    inboxAs($this->owner['headers'])->putJson("/v1/commerce/stores/{$store->id}/sheet", ['spreadsheet' => SHEET_ID, 'sheet' => 'Orders', 'language' => 'en', 'columns' => ['order_number' => 'A', 'status' => 'B', 'total' => 'C']])->assertOk();
+    $this->travel(2)->seconds();
+    $order = sheetOrder($this->ws, '#3003');
+    syncSheet($store);
+    inWs($this->ws, fn () => DB::table('commerce_sheet_rows')->update(['written_cells' => null])); // as v1.12.0 left it
+    syncSheet($store);
+    inWs($this->ws, fn () => app(ManageOrder::class)->editItems($order->id, [new OrderItemInput('Linen dress', 1, 47500)], null, null, null));
+    syncSheet($store);
+    expect(FakeSheetsClient::sheets(SHEET_ID)['Orders'][1][2])->toBe('475.00 EGP');
+});

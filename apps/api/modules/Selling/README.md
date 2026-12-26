@@ -15,7 +15,7 @@ production, `all` elsewhere). Off: the endpoints answer 404, customers' taps on 
 | `selling_shipping_rates` | The seller's delivery rates: everywhere (no governorate), a governorate, or a district of it (unique per place); with `gulf` (#296), a Gulf region (`SA-01`, `KW-HA`…) or one of its places (`SA-01.olaya`) in the same columns. Base fee for `included_grams`, `per_kg_fee` per started kilogram above, free from `free_over`, `min_days`–`max_days`. |
 | `selling_discounts` | Coupons (`code`, stored upper case, unique per workspace among live ones) and automatic discounts (no code): `percent` (capped by `max_discount`), `fixed`, `free_shipping`; `min_subtotal`, `usage_limit` / `used_count`, `per_customer_limit`, `starts_at` / `ends_at`, `active`, `archived_at`. |
 | `selling_discount_redemptions` | One row per order that used a discount (the per-customer limit counts them; a cancelled order's row is removed and its use given back). |
-| `selling_carts` | The cart of a conversation: at most one `open` per conversation (partial unique index). `items` keep the product, variant and quantity only; `address` (null: the customer's last good address), `discount_code`, `payment_method`, `note`; after checkout `order_id`, `stock_taken`, `stock_returned_at`. |
+| `selling_carts` | (`form_id`, `deposit_asked_at`: the order form's own row, #112, whose `items` are what was taken from the stock.) The cart of a conversation: at most one `open` per conversation (partial unique index). `items` keep the product, variant and quantity only; `address` (null: the customer's last good address), `discount_code`, `payment_method`, `note`; after checkout `order_id`, `stock_taken`, `stock_returned_at`. |
 | `selling_shopper_taps` | The "Add to cart" taps already applied: workspace and inbound message id (primary key), the action, when. Ids only; a week's worth is kept (older rows are deleted as new taps come). |
 | `selling_stock_alerts` | Back-in-stock requests: product (and variant), contact, `consent_source` (`customer_tap` or `agent` with `recorded_by`), `consented_at`, `expires_at`, `status` waiting → notified / cancelled / expired, `outcome`. One waiting alert per customer and product or variant. |
 
@@ -37,6 +37,27 @@ production, `all` elsewhere). Off: the endpoints answer 404, customers' taps on 
   order number, contact, board rules, risk score, confirmation engine; each line keeps `<product>[/<variant>]` as its
   `external_id`), the discount locked, checked again and its use counted (409 `discount-unavailable`), the cart closed,
   `chat_checkout` on the order's timeline. The receipt is queued after commit.
+- **The order form in a chat** (#112, `OrderForm`, the app's "New order"): lines go straight from the agent to an order, no
+  open cart. `GET …/order-form` says what the shop can do, `POST …/order-form/quote` prices (nothing stored, no idempotent
+  answer kept: `Idempotency` is off on that route), `POST …/order-form` places. **Behind `inbox` and `orders`, not `chat_commerce`**:
+  without it the catalogue and the rates stay out and lines and the fee are typed; `deposits` and `risk` add their parts.
+  - *Prices are the server's.* A product's line has no price in the request (422). What was shown has a `version` (lines, prices,
+    what is short, fee, discount, total, payment, deposit); placing recomputes it with the products locked and answers 409
+    `order-form-changed` with the new `quote` when it differs.
+  - *Fee:* the rate where one covers the place, whatever was typed; else the typed fee is required (`needs-fee`; 0 is a fee).
+  - *Sold out is a warning* (`short`, with the variants that are there): `sell_without_stock` sends it. `takeWhatIsThere` takes what
+    there is, never below zero, and the form's row keeps what was *taken*, so a cancelled order gives back that and no more.
+    The order gets `stock_accepted_at` (the stock check at confirmation leaves it alone, #199), the check `sold_without_stock`
+    (a chip on the board) and a timeline entry.
+  - *One form is one order:* `form_id` is unique per workspace (`selling_carts.form_id`; the form's row is a checked-out cart, so
+    cancelling, merges and privacy requests work as for a checkout). Sent again, with any key or content: the same order, `repeated`.
+  - *One message:* cash on delivery goes to the confirmation engine; with a deposit the order is created in `awaiting_deposit`, so the
+    engine never starts, and `DepositFlow` asks after the commit (once per form, `deposit_asked_at`; a gateway that fails falls
+    back to a transfer; if that fails too, `deposit_failed`, and the order stays). `AskFormDeposit` is queued before the order is
+    committed and looks three minutes later: a server that died in between leaves no order that waits for a deposit nobody asked for.
+    Paid: nothing. No receipt is sent by itself.
+  - *Who decided what* is on the timeline with the member: `discount_typed`, `shipping_typed`, `sold_without_stock`.
+  - Automatic discounts and coupons (`selling_discounts`) are the cart's: the form takes a typed discount only.
 - **Cancelled orders** (`OrderChanged` to `cancelled`): the built-in stock of what the order still holds goes back once
   (`stock_returned_at`): the order's current lines, mapped by the checkout's reference or else by SKU (an agent's edit
   keeps the SKU), each capped by what the checkout took (#587 follow-up); the discount's use is released.
@@ -88,7 +109,7 @@ production, `all` elsewhere). Off: the endpoints answer 404, customers' taps on 
   else by SKU (`ProductCatalog::bySkus`), at today's prices; what can't be sold is listed in `skipped`. `send` offers the
   cart with "Confirm order": one tap places it.
 - **Stock check at confirmation** (#199): `GET /orders/{order}/stock` maps each line the same way and says whether that
-  quantity is in stock now.
+  quantity is there: the same answer the customer's yes gets (`App\Support\Commerce\OrderStock`, Confirmation).
 
 ### Gulf regions (#296, `gulf`)
 
@@ -102,6 +123,8 @@ unchanged. Without `gulf`, Gulf codes are 422.
 
 | Method | Path | Permission |
 |---|---|---|
+| GET, POST (idempotency) | `/inbox/conversations/{conversation}/order-form` (`inbox` + `orders`, not `chat_commerce`) | `orders.orders.create` (a deposit: also `payments.deposits.record`) |
+| POST | `/inbox/conversations/{conversation}/order-form/quote` (the same flags; 120 a minute) | `orders.orders.create` |
 | GET, PATCH, DELETE | `/inbox/conversations/{conversation}/cart` | `selling.carts.manage` |
 | POST | `/inbox/conversations/{conversation}/cart/items` (idempotency) | `selling.carts.manage` |
 | PATCH | `/inbox/conversations/{conversation}/cart/items/{line}` | `selling.carts.manage` |
@@ -136,6 +159,7 @@ Every write refuses fields it doesn't take (422, e.g. a forged `workspace_id`, `
 |---|---|
 | `Carts` | Open, fill and price a conversation's cart |
 | `Checkout` | The cart into an order; stock and discount given back when that order is cancelled |
+| `OrderForm` | The order form in a chat: start, quote, place (#112) |
 | `Discounts` | Evaluate, redeem and release discounts |
 | `ShippingRates` | Rates and `quote()` (district code from the area's name) |
 | `StockReplies` | Availability, the stock answer, product cards and lists with "Add to cart" (used by WhatsApp's `MessageComposer`) |

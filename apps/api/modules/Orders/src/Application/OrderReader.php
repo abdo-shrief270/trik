@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Orders\Application;
 
+use DateTimeInterface;
+use Illuminate\Database\Eloquent\Collection;
 use Modules\Addresses\Application\Places;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
@@ -77,6 +79,58 @@ final class OrderReader
     }
 
     /**
+     * The order's lines with their prices and the store's own ids.
+     *
+     * @return list<array{title: string, variant: string|null, sku: string|null, quantity: int, unit_price: int, external_id: string|null}>
+     */
+    public function lines(string $orderId): array
+    {
+        return OrderItems::lines($orderId);
+    }
+
+    /** Items changed in Trik that the order's store doesn't have yet (#111, #116), or null. */
+    public function itemsEdit(string $orderId): ?ItemsEdit
+    {
+        /** @var Order|null $o */
+        $o = Order::query()->find($orderId);
+        if ($o === null || ! $o->itemsAwaitStore() || $o->status === OrderStatus::Cancelled) {
+            return null; // the store has them, or nobody needs them
+        }
+        $lines = OrderItems::lines($o->id);
+
+        return new ItemsEdit($lines, $o->items_base['lines'] ?? null, $o->shipping, $o->items_base['shipping'] ?? null,
+            $o->total + (int) $o->paid_discount, $o->currency, self::itemsVersion($o, $lines));
+    }
+
+    /** @param list<array<string, mixed>> $lines */
+    public static function itemsVersion(Order $o, array $lines): string
+    {
+        return hash('sha256', (string) json_encode([$lines, $o->shipping, $o->discount]));
+    }
+
+    /**
+     * The lines with these SKUs of the orders from the same source that came after this one, until a moment, and still wait
+     * for their customer's yes (#199: who gets the pieces that are left).
+     *
+     * @param  list<string>  $skus  in lower case
+     * @return list<array{order: string, title: string, variant: string|null, quantity: int, sku: string|null}> `order`: its external id
+     */
+    public function waitingAfter(OrderSnapshot $order, array $skus, DateTimeInterface $until): array
+    {
+        if ($order->placedAt === null || $skus === []) {
+            return [];
+        }
+        $later = Order::query()->where('source', $order->source)->whereIn('status', [OrderStatus::New, OrderStatus::Confirming, OrderStatus::AwaitingDeposit])
+            ->where('placed_at', '<=', $until)
+            ->where(fn ($q) => $q->where('placed_at', '>', $order->placedAt)->orWhere(fn ($same) => $same->where('placed_at', $order->placedAt)->where('id', '>', $order->id)))
+            ->orderByDesc('placed_at')->limit(1000)->pluck('external_id', 'id');
+
+        return $later->isEmpty() ? [] : array_values(OrderItem::query()->whereIn('order_id', $later->keys()->all())
+            ->whereRaw('lower(sku) in ('.implode(', ', array_fill(0, count($skus), '?')).')', $skus)->get()
+            ->map(fn (OrderItem $i): array => ['order' => (string) $later[$i->order_id], 'title' => $i->title, 'variant' => $i->variant, 'quantity' => $i->quantity, 'sku' => $i->sku])->all());
+    }
+
+    /**
      * What a receipt shows (#217) and what a re-order repeats (#218): the order's money and its lines with prices and the
      * catalogue reference a chat checkout stored (`external_id`). Null when the workspace has no such order.
      *
@@ -136,6 +190,8 @@ final class OrderReader
             $o->courier, $o->tracking_number, $o->tracking_url, $o->delivery_status,
             $o->risk_score, $o->held_at !== null, $o->deposit_status, $o->cod_amount, array_values($o->checks ?? []), $o->risk_action,
             $o->owner_id, $o->deliveryAddress()->regionCode(), $o->delivered_at, $o->needs_call_at === null ? null : $o->needs_call_reason,
+            amountPaid: $o->paidSoFar(), paidDiscount: (int) $o->paid_discount,
+            itemsEdited: $o->items_edited_at !== null, stockAccepted: $o->stock_accepted_at !== null,
         );
     }
 
@@ -146,7 +202,7 @@ final class OrderReader
      *
      * @return list<string> contact ids
      */
-    public function contactsLastOrderedBetween(\DateTimeInterface $from, \DateTimeInterface $to, int $limit = 500, ?string $after = null): array
+    public function contactsLastOrderedBetween(DateTimeInterface $from, DateTimeInterface $to, int $limit = 500, ?string $after = null): array
     {
         return array_values(Order::query()->select('contact_id')->when($after !== null, fn ($q) => $q->where('contact_id', '>', $after))->groupBy('contact_id')
             ->havingRaw('max(placed_at) >= ? and max(placed_at) < ?', [$from, $to])
@@ -188,7 +244,7 @@ final class OrderReader
      * Orders created after a point, oldest first, flattened for a spreadsheet row (Google Sheets sync, #120).
      *
      * @param  array{created_at: string, id: string}|null  $after  where the previous page ended
-     * @return list<array{id: string, created_at: string, number: string, placed_at: string, customer_name: string|null, customer_phone: string, address: string|null, governorate: string|null, items: string, total: int, currency: string, payment_method: string, status: OrderStatus, tracking_number: string|null}>
+     * @return list<array{id: string, created_at: string, number: string, placed_at: string, customer_name: string|null, customer_phone: string, address: string|null, governorate: string|null, items: string, total: int, currency: string, payment_method: string, status: OrderStatus, tracking_number: string|null, amount_paid: int, cod_amount: int}>
      */
     public function createdAfter(?array $after, int $limit): array
     {
@@ -198,6 +254,37 @@ final class OrderReader
         if ($orders->isEmpty()) {
             return [];
         }
+
+        return self::sheetRows($orders);
+    }
+
+    /**
+     * Those of these orders whose items, address or payment changed in Trik, as the sheet's rows: what a seller who works
+     * from the sheet has to know (#120).
+     *
+     * @param  list<string>  $orderIds
+     * @return array<string, array{id: string, created_at: string, number: string, placed_at: string, customer_name: string|null, customer_phone: string, address: string|null, governorate: string|null, items: string, total: int, currency: string, payment_method: string, status: OrderStatus, tracking_number: string|null, amount_paid: int, cod_amount: int}> by order id
+     */
+    public function changedInTrik(array $orderIds): array
+    {
+        $out = [];
+        foreach (array_chunk($orderIds, 1000) as $chunk) {
+            $orders = Order::query()->whereIn('id', $chunk)
+                ->where(fn ($q) => $q->whereNotNull('items_edited_at')->orWhereNotNull('address_fixed_at')->orWhereNotNull('amount_paid'))->get();
+            foreach (self::sheetRows($orders) as $row) {
+                $out[$row['id']] = $row;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  Collection<int, Order>  $orders
+     * @return list<array{id: string, created_at: string, number: string, placed_at: string, customer_name: string|null, customer_phone: string, address: string|null, governorate: string|null, items: string, total: int, currency: string, payment_method: string, status: OrderStatus, tracking_number: string|null, amount_paid: int, cod_amount: int}>
+     */
+    private static function sheetRows(Collection $orders): array
+    {
         $items = [];
         foreach (OrderItem::query()->whereIn('order_id', $orders->pluck('id'))->orderBy('position')->get() as $i) {
             $items[(string) $i->order_id][] = $i->quantity.' × '.$i->title.($i->variant === null ? '' : ' ('.$i->variant.')');
@@ -212,6 +299,7 @@ final class OrderReader
                 'address' => $address->line(), 'governorate' => $address->governorate?->nameAr() ?? Places::nameOf($address->region),
                 'items' => implode('، ', $items[$o->id] ?? []), 'total' => $o->total, 'currency' => $o->currency,
                 'payment_method' => $o->payment_method, 'status' => $o->status, 'tracking_number' => $o->tracking_number,
+                'amount_paid' => $o->paidSoFar(), 'cod_amount' => $o->cod_amount,
             ];
         })->all());
     }

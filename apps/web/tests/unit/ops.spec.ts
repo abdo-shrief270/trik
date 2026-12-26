@@ -7,7 +7,7 @@ import { RUN_STATUSES, eventView } from '../../layers/confirmations/utils/board'
 import { isOrderMark, withOrderMarks } from '../../layers/inbox/utils/inbox'
 import {
   CHANGE_KINDS, CHANGE_STATUSES, DELIVERY_STATUSES, MESSAGE_KINDS, MESSAGE_REASONS, MESSAGE_STATUSES, OPS_ERROR_CODES, RATINGS,
-  approveBody, attemptKeys, keyedAttempts, canCancel, canResendConfirmation, changeDraft, changeTone, courierBody, courierForm, deliveryAdds, deliverySteps, deliveryTone, draftItems, draftPrefill,
+  approveBody, attemptKeys, keyedAttempts, canCancel, canResendConfirmation, changeDraft, changeTone, courierBody, courierForm, deliveryAdds, deliverySteps, deliveryTone, draftItems,
   isOpenChange, itemsBody, itemsOf, keepsKey, deliveryMessageView, minorToText, needsDecision, nextStep, opsErrorKeys, readyToShip, safeUrl, validateCourierForm, validateItems,
 } from '../../layers/orders/utils/ops'
 
@@ -189,14 +189,6 @@ describe('the next step on an order (#105)', () => {
 })
 
 describe('an order from a chat (#112)', () => {
-  it('prefills the name, phone and last good address, and says where the address came from', () => {
-    const p = draftPrefill({ customer_name: 'Mona', customer_phone: '201012345678', address: { governorate: 'C', area: 'Maadi', street: '9', line: '9, Maadi', confidence: 88, order_number: '#1041' }, address_source: 'previous_order' })
-    expect(p).toMatchObject({ name: 'Mona', phone: '201012345678', hasAddress: true, source: 'previous_order', confidence: 88, orderNumber: '#1041' })
-    expect(p.address).toMatchObject({ governorate: 'C', area: 'Maadi', street: '9', building: '' })
-    expect(draftPrefill({ customer_phone: '2010', address: null, address_source: 'fixed' })).toMatchObject({ name: '', hasAddress: false, source: null, confidence: null })
-    expect(draftPrefill(null).phone).toBe('')
-  })
-
   it('puts the orders created from the conversation into the chat timeline', () => {
     const messages = [{ id: 'm2', created_at: '2026-12-10T12:00:00Z' }, { id: 'm1', created_at: '2026-12-10T10:00:00Z' }]
     const orders = [

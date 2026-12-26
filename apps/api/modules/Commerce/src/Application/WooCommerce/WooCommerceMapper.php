@@ -141,10 +141,22 @@ final class WooCommerceMapper
             sku: F::str($p['sku'] ?? null, 100),
             price: F::money($p['price'] ?? null, $currency),
             currency: $currency,
-            stock: ($p['manage_stock'] ?? false) === true ? F::int($p['stock_quantity'] ?? null) : null,
+            stock: self::stock($p),
             imageUrl: F::url(F::list($p['images'] ?? null)[0]['src'] ?? null),
             url: F::url($p['permalink'] ?? null),
         );
+    }
+
+    /**
+     * Null: not tracked, or sold without stock on purpose (backorders), so never out of stock.
+     *
+     * @param  array<string, mixed>  $p
+     */
+    private static function stock(array $p): ?int
+    {
+        $stock = ($p['manage_stock'] ?? false) === true ? F::int($p['stock_quantity'] ?? null) : null;
+
+        return $stock !== null && $stock <= 0 && ($p['backorders_allowed'] ?? false) === true ? null : $stock;
     }
 
     /** @param array<string, mixed> $c */

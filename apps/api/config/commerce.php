@@ -10,6 +10,18 @@ return [
     // Base URL Shopify calls (OAuth callback, app URL, webhooks). Defaults to APP_URL.
     'public_url' => env('COMMERCE_PUBLIC_URL'),
 
+    // Small pictures of products (#112): fetched once from where the store keeps them, kept as a thumbnail.
+    'pictures' => [
+        'max_bytes' => 10 * 1024 * 1024,
+        'timeout' => 8, // for each of the address and its two redirects
+        // new pictures a workspace may have fetched in a minute; the rest wait for the next time they are looked at
+        'per_minute' => (int) env('COMMERCE_PICTURES_PER_MINUTE', 120),
+        // a picture that couldn't be read isn't asked for again before this (an hour when the site didn't answer)
+        'retry_hours' => 6,
+        // the same address may show another picture one day
+        'refresh_days' => 30,
+    ],
+
     // Processed webhook deliveries are kept this long (debugging, support), then deleted.
     'webhook_retention_days' => (int) env('COMMERCE_WEBHOOK_RETENTION_DAYS', 30),
 
@@ -38,7 +50,8 @@ return [
         // every seller a second approval screen). read_all_orders (needs Shopify's approval) lets the
         // backfill reach 90 days; without it Shopify only serves the last 60.
         // #116 adds products, and the fulfilment orders Trik fulfils when an order ships in Trik (write_fulfillment).
-        'scopes' => env('SHOPIFY_SCOPES', 'read_orders,write_orders,read_fulfillments,read_customers,read_products,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders'),
+        // write_order_edits: items changed with the customer (write_items). A store that approved Trik before it connects again.
+        'scopes' => env('SHOPIFY_SCOPES', 'read_orders,write_orders,write_order_edits,read_fulfillments,read_customers,read_products,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders'),
 
         // Quarterly Admin API version; supported for 12 months after release.
         'api_version' => env('SHOPIFY_API_VERSION', '2026-10'),
@@ -54,6 +67,10 @@ return [
         // HTTP timeouts for Shopify calls, in seconds.
         'timeout' => (int) env('SHOPIFY_TIMEOUT', 15),
     ],
+
+    // How long a store's stock number speaks for an order that isn't the store's own (one an agent made, #199); an older one
+    // is not used. A store's own order goes by whether the number is from after it was placed.
+    'stock_fresh_hours' => (int) env('COMMERCE_STOCK_FRESH_HOURS', 24),
 
     'easyorders' => [
         'base_url' => env('EASYORDERS_BASE_URL', 'https://api.easy-orders.net/api/v1/external-apps'),

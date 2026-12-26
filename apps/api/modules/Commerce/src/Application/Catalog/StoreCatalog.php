@@ -37,6 +37,24 @@ final class StoreCatalog
     }
 
     /**
+     * What the last delivery said of a product's variants: Shopify's webhook gives a number, not whether it is counted.
+     *
+     * @return array<string, array{stock: int|null, tracked: bool|null}> by variant id
+     */
+    public function variantStock(Store $store, string $externalId): array
+    {
+        $variants = json_decode((string) DB::table('commerce_products')->where('store_id', $store->id)->where('external_id', $externalId)->value('variants'), true);
+        $out = [];
+        foreach (is_array($variants) ? $variants : [] as $v) {
+            if (is_array($v) && is_scalar($v['external_id'] ?? null)) {
+                $out[(string) $v['external_id']] = ['stock' => is_int($v['stock'] ?? null) ? $v['stock'] : null, 'tracked' => is_bool($v['tracked'] ?? null) ? $v['tracked'] : null];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * @param  list<CustomerInput>  $customers
      * @return array{applied: int, stale: int}
      */

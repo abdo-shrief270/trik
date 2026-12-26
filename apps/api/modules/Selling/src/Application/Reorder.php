@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Selling\Application;
 
+use App\Support\Commerce\OrderStock;
 use App\Support\Http\Problem;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -24,6 +25,7 @@ final class Reorder
         private readonly ProductCatalog $catalog,
         private readonly Carts $carts,
         private readonly CartMessages $messages,
+        private readonly OrderStock $stock,
     ) {}
 
     /**
@@ -84,7 +86,8 @@ final class Reorder
 
     /**
      * The stock check at confirmation (#199): each line of an order, the catalogue product it maps to (the chat
-     * checkout's reference, else the SKU) and whether that quantity is in stock now. Lines with no product in the
+     * checkout's reference, else the SKU) and whether that quantity is there: the same answer the customer's yes gets
+     * (OrderStock: a store's number counts the order already, a checkout took its own). Lines with no product in the
      * catalogue are `matched: false` (nothing to check).
      *
      * @return array{order_id: string, all_in_stock: bool, lines: list<array<string, mixed>>}
@@ -92,10 +95,15 @@ final class Reorder
     public function stockCheck(string $orderId): array
     {
         $r = $this->orders->receipt($orderId) ?? throw Problem::notFound();
-        $lines = array_map(fn (array $l): array => [
-            'title' => $l['title'], 'variant' => $l['variant'], 'quantity' => $l['quantity'], 'matched' => $l['product_id'] !== null,
-            'product_id' => $l['product_id'], 'variant_id' => $l['variant_id'], 'available' => $l['available'], 'in_stock' => $l['in_stock'], 'stock' => $l['stock'],
-        ], $this->lines($r['items']));
+        $there = $this->stock->lines($orderId);
+        $lines = [];
+        foreach ($this->lines($r['items']) as $i => $l) {
+            $lines[] = [
+                'title' => $l['title'], 'variant' => $l['variant'], 'quantity' => $l['quantity'], 'matched' => $l['product_id'] !== null,
+                'product_id' => $l['product_id'], 'variant_id' => $l['variant_id'], 'available' => $l['available'],
+                'in_stock' => $l['available'] && ! ($there[$i]['short'] ?? false), 'stock' => $l['stock'],
+            ];
+        }
 
         return ['order_id' => $r['id'], 'all_in_stock' => array_filter($lines, fn (array $l): bool => $l['matched'] && ! $l['in_stock']) === [], 'lines' => $lines];
     }

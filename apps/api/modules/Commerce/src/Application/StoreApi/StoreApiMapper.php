@@ -100,13 +100,19 @@ final class StoreApiMapper
         );
     }
 
-    /** @return array<string, mixed> StoreApiOrder */
-    public static function present(OrderSnapshot $o): array
+    /**
+     * @param  list<array{title: string, variant: string|null, sku: string|null, quantity: int, unit_price: int, external_id: string|null}>  $lines  OrderReader::lines()
+     * @return array<string, mixed> StoreApiOrder
+     */
+    public static function present(OrderSnapshot $o, array $lines): array
     {
         return [
             'id' => $o->id, 'number' => $o->number, 'external_id' => Store::storeOrderId((string) $o->externalId), 'status' => $o->status->value,
             'delivery_status' => $o->deliveryStatus?->value, 'courier' => $o->courier, 'tracking_number' => $o->trackingNumber, 'tracking_url' => $o->trackingUrl,
             'address' => (object) array_filter($o->address, fn (?string $v): bool => $v !== null), 'total' => $o->total, 'currency' => $o->currency,
+            // what the customer agreed to: the items as they are now, what they paid, and what the courier still collects
+            'payment_method' => $o->paymentMethod, 'amount_paid' => $o->amountPaid, 'amount_to_collect' => $o->isCod() ? $o->codAmount : 0,
+            'items' => array_map(fn (array $l): array => ['title' => $l['title'], 'variant' => $l['variant'], 'sku' => $l['sku'], 'quantity' => $l['quantity'], 'unit_price' => $l['unit_price'], 'product_id' => $l['external_id']], $lines),
         ];
     }
 }
