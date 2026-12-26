@@ -22,7 +22,7 @@ on:
       sends: { description: "Campaign messages a second, each brings three receipts (empty: 760, Laravel 45)" }
       customers: { description: "Messages customers write, a second (empty: 750, Laravel 80)" }
       seconds: { description: "How long, in seconds", default: "300" }
-      kills: { description: "Kill the services on the way (usual: yes, Laravel no)", type: choice, options: ["usual", "yes", "no"], default: "usual" }
+      kills: { description: "Kill the services on the way (usual: yes)", type: choice, options: ["usual", "yes", "no"], default: "usual" }
       workers: { description: "Queue workers (empty: 3, Laravel 12)" }
       patience: { description: "How long after that it may take to finish, in seconds", default: "1500" }
 
@@ -51,14 +51,15 @@ jobs:
       SENDS: ${{ inputs.sends || (matrix.way == 'go' && (inputs.way && '760' || '152') || (inputs.way && '45' || '6')) }}
       CUSTOMERS: ${{ inputs.customers || (matrix.way == 'go' && (inputs.way && '750' || '150') || '80') }}
       SECONDS_LONG: ${{ inputs.seconds || '70' }}
-      # Laravel's way isn't killed here: the last messages a killed worker had wait for their lease and for the campaigns' tick, up to 10 minutes
-      KILLS: ${{ (inputs.kills == 'yes' || inputs.kills == 'no') && inputs.kills || (matrix.way == 'go' && 'yes' || 'no') }}
+      # Laravel's way is killed when it is started by hand; not for a pull request: what a dead worker had taken waits 5 minutes, twice the time of the check
+      KILLS: ${{ (inputs.kills == 'yes' || inputs.kills == 'no') && inputs.kills || ((matrix.way == 'go' || inputs.way) && 'yes' || 'no') }}
       WORKERS: ${{ inputs.workers || (inputs.way == 'go' && '3' || inputs.way && '12' || '2') }}
       GOALS: "no" # a shared runner can't promise a speed: the table says it, it doesn't fail
       INTAKE_IMAGE: trik-webhook-intake:check
       WRITER_IMAGE: trik-message-writer:check
       DISPATCHER_IMAGE: trik-dispatcher:check
-      PATIENCE: ${{ inputs.patience || '240' }}
+      # what a dead worker of Laravel's had taken stands still for 5 minutes, until the campaigns' tick finds it
+      PATIENCE: ${{ inputs.patience || (matrix.way == 'go' && '240' || '420') }}
       API_IMAGE: trik-api:check
       EDGE_PORT: 10443 # something has 443 on some of GitHub's machines
     steps:

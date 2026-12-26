@@ -112,6 +112,34 @@ it('gives sellers turns, whatever the number of their jobs and campaigns', funct
     expect(campaignRun(campaignWorker(), 99))->toHaveCount(12); // and nothing is left behind
 });
 
+it('gives sellers the same share of two workers, whoever has more campaigns or jobs, and none waits long', function (): void {
+    $sellers = ['a' => $this->a, 'b' => $this->b, 'c' => (string) Str::uuid7()];
+    foreach (['a1' => 8, 'a2' => 8, 'a3' => 8, 'b1' => 8, 'c1' => 1] as $campaign => $jobs) {
+        campaignJobs($sellers[$campaign[0]], $campaign, $jobs);
+    }
+    $workers = [campaignWorker(), campaignWorker()];
+    $running = [];
+    $slices = [];
+    foreach (range(0, 119) as $i) {
+        // both always have one; a run that ends has queued the campaign's next one before, as a drain does
+        if (($job = $running[$i % 2] ?? null) !== null) {
+            campaignJobs($sellers[$slices[$i - 2][0]], $slices[$i - 2], 1);
+            queueRun($job);
+        }
+        $running[$i % 2] = campaignTake($workers[$i % 2]);
+        $slices[$i] = unserialize($running[$i % 2]->payload()['data']['command'])->name;
+    }
+
+    $of = array_count_values(array_map(fn (string $c): string => $c[0], $slices));
+    $own = array_count_values($slices);
+    foreach (['a', 'b', 'c'] as $seller) {
+        expect($of[$seller])->toBeGreaterThanOrEqual(37)->toBeLessThanOrEqual(43);
+        $turns = array_keys(array_filter($slices, fn (string $c): bool => $c[0] === $seller));
+        expect(max(array_map(fn (int $x, int $y): int => $y - $x, array_slice($turns, 0, -1), array_slice($turns, 1))))->toBeLessThanOrEqual(5);
+    }
+    expect(min($own['a1'], $own['a2'], $own['a3']))->toBeGreaterThanOrEqual(11);
+});
+
 it('ends a run after a slice when somebody waits, and not before its time when nobody does', function (): void {
     campaignJobs($this->a, 'sale', 2);
     $worker = campaignWorker();

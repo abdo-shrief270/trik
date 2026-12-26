@@ -18,7 +18,7 @@ not in the queue's depth; they come back by themselves, a reply after 10 minutes
 
 | Oldest job | Effect |
 |---|---|
-| under 1 minute | normal under a broadcast or a backfill |
+| under 1 minute | normal under a backfill |
 | 1 to 10 minutes | replies and confirmations late; S2 if it keeps growing |
 | over 10 minutes | customers see silence; WhatsApp's 24-hour window can close on late replies; S1 |
 
@@ -26,8 +26,9 @@ not in the queue's depth; they come back by themselves, a reply after 10 minutes
 
 1. **Are workers running?** `docker compose ps worker` (2 healthy), `docker compose logs --since 10m worker | tail -100`.
    A worker restarting in a loop (memory, a fatal error) shows here. Restart: `docker compose up -d worker`.
-2. **Is it a burst?** A big broadcast or a store backfill adds thousands of jobs that drain at the send rate (80
-   messages per second per number by default, `SendRate`). Watch the oldest age for 5 minutes: if it falls, wait.
+2. **Is it a burst?** A store backfill adds thousands of jobs. Watch the oldest age for 5 minutes: if it falls, wait. Campaigns are not
+   the cause: they have queues of their own (`campaigns:*`, one row in HQ), which the same workers serve when `default` is empty, and make
+   way within a second (`App\Support\Queue\CampaignQueue`).
 3. **Is one job type failing and retrying?** HQ → Health → Failed jobs, by class. A job that throws on every attempt
    keeps its retries in the queue: fix or roll back the release ([`rollback.md`](rollback.md)), and see
    [`failed-jobs-alert.md`](failed-jobs-alert.md). Remember #478: a job queued without its workspace fails forever.

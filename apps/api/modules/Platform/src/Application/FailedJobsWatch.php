@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Application;
 
+use App\Support\Queue\CampaignQueue;
 use App\Support\Sharding\Catalog;
 use Modules\Platform\Application\Alerts\AlertSource;
 use Modules\Platform\Domain\AlertLevel;
@@ -144,8 +145,8 @@ final class FailedJobsWatch implements AlertSource
         $from = now()->utc()->subMinutes(self::WINDOW_MINUTES)->format('Y-m-d H:i:s');
         $limit = max(1, (int) config('trik.alerts.failed_jobs.sample', 1000));
 
-        $byQueue = [];
-        foreach (Catalog::select('select queue, count(*) as n from failed_jobs where failed_at >= ? group by queue', [$from]) as $r) {
+        $byQueue = []; // one line for the queues of all campaigns, as HQ › Health has it
+        foreach (Catalog::select("select case when starts_with(queue, ?) then 'campaigns' else queue end as queue, count(*) as n from failed_jobs where failed_at >= ? group by 1", [CampaignQueue::PREFIX, $from]) as $r) {
             /** @var stdClass $r */
             $byQueue[(string) $r->queue] = (int) $r->n;
         }

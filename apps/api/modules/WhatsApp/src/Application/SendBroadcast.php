@@ -18,12 +18,12 @@ use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 
 /**
  * Queues one template to many contacts from one number (the Campaigns module calls this).
- * Rows are inserted in bulk, then drain jobs claim them 200 at a time and send within the number's rate
+ * Rows are inserted in bulk, then drain jobs claim them a few at a time and send within the number's rate
  * (DrainBroadcast), or, where `go_dispatcher` is on, hand them to the Go dispatcher (ADR 0017); the table is the same.
  */
 final class SendBroadcast
 {
-    /** Sends a drain job claims and sends at a time. */
+    /** Sends a drain job sends at most before the next one goes on. */
     public const CHUNK = 200;
 
     /** Rows per insert statement. */

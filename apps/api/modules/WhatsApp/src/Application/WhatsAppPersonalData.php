@@ -62,6 +62,15 @@ final class WhatsAppPersonalData implements PersonalDataSource
 
         // the (workspace_id, contact_phone, created_at) indexes on both tables: one person's history, every partition
         return DB::table('whatsapp_messages')->whereIn('contact_phone', $subject->phones)->delete()
-            + DB::table('whatsapp_broadcast_sends')->whereIn('contact_phone', $subject->phones)->delete();
+            + BroadcastCounters::together(function (BroadcastCounters $counters) use ($subject): int {
+                $gone = DB::select('delete from whatsapp_broadcast_sends where contact_phone in ('.implode(', ', array_fill(0, count($subject->phones), '?')).') returning broadcast_id, status', $subject->phones);
+                foreach ($gone as $send) {
+                    if ($send->status === 'queued') {
+                        $counters->move((string) $send->broadcast_id, 'queued', 'cancelled'); // it never goes out: its campaign must not wait for it
+                    }
+                }
+
+                return count($gone);
+            });
     }
 }
