@@ -14,7 +14,7 @@ const governorates = useGovernorates()
 const set = (patch: Partial<AddressForm>) => (form.value = { ...form.value, ...patch })
 const requiredError = (k: string) => (props.missing.includes(k) ? t('create.err.required') : undefined)
 
-const districts = useDistricts(() => form.value.governorate)
+const { districts, waiting } = useDistricts(() => form.value.governorate)
 const governorate = computed({
   get: () => form.value.governorate,
   // A district belongs to its governorate: changing the governorate clears a district picked from the old list.
@@ -23,7 +23,9 @@ const governorate = computed({
 const OTHER = '__other'
 const other = ref(false)
 const known = computed(() => matchDistrict(form.value.area, districts.value))
-const typing = computed(() => !districts.value.length || other.value || (!!form.value.area.trim() && !known.value))
+/** Nothing to pick from yet: the empty list stands there for a moment, rather than a text field that goes away again. */
+const listing = computed(() => waiting.value && !form.value.area.trim() && !other.value)
+const typing = computed(() => (!districts.value.length && !listing.value) || other.value || (!!form.value.area.trim() && !known.value))
 const district = computed({
   get: () => (typing.value ? OTHER : known.value?.name_ar ?? ''),
   set: (v: string) => {
@@ -68,8 +70,9 @@ defineExpose({ reset: () => (other.value = false) })
   <div class="grid gap-3" :class="[wide ? 'md:grid-cols-2' : '', pair ? 'grid-cols-2' : '']">
     <UiSelect v-model="governorate" :required="required" :label="t('board.governorate')" :options="[{ value: '', label: t('orders.chooseGovernorate') }, ...governorates.options.value]" :error="requiredError('governorate')" />
     <UiSelect
-      v-if="districts.length"
+      v-if="districts.length || listing"
       v-model="district"
+      :disabled="listing"
       :required="required"
       :label="t('orders.district.label')"
       :options="[{ value: '', label: t('orders.district.choose') }, ...options]"

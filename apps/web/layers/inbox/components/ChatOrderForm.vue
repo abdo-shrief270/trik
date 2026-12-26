@@ -100,7 +100,7 @@ const address = computed({
   get: () => draft.value.address,
   set: (v) => { draft.value.address = v; draft.value.addressTouched = true },
 })
-const districts = useDistricts(() => (areaMayTranslate(draft.value.address.area, locale.value) ? draft.value.address.governorate : ''))
+const { districts } = useDistricts(() => (areaMayTranslate(draft.value.address.area, locale.value) ? draft.value.address.governorate : ''))
 const area = computed(() => areaName(draft.value.address.area, districts.value, locale.value))
 const place = computed(() => area.value || governorates.nameOf(draft.value.address.governorate) || '')
 const placeLine = computed(() => [area.value, governorates.nameOf(draft.value.address.governorate)].filter((p): p is string => !!p).map(isolate).join(locale.value === 'ar' ? '، ' : ', '))
