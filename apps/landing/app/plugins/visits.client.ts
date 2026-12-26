@@ -10,7 +10,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   const source = useSource()
   const found = sourceIn(location.search) // before any navigation drops the query
   const [entry] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
-  const first = firstEvent(entry?.type, document.referrer, location.origin)
+  let first = firstEvent(entry?.type, document.referrer, location.origin)
 
   function send(event: SiteEvent) {
     if (!endpoint || navigator.webdriver) return
@@ -29,9 +29,11 @@ export default defineNuxtPlugin((nuxtApp) => {
   nuxtApp.hook('app:suspense:resolve', () => {
     source.value = found
   })
-  onNuxtReady(() => {
+  function arrive() {
     if (first) send(first)
-  })
+    first = null
+  }
+  onNuxtReady(arrive)
   useRouter().afterEach((to, from, failure) => {
     if (!failure && to.path !== from.path && from.matched.length) send('page')
   })
@@ -41,6 +43,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   const press = (event: MouseEvent) => {
     if (pressed || event.button > 1 || !(event.target as Element).closest?.('a[href^="https://wa.me/"]')) return
     pressed = true
+    arrive() // pressed before the browser was idle: a press always has its visit
     send('whatsapp')
   }
   document.addEventListener('click', press, true)
