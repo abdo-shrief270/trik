@@ -3,7 +3,7 @@ name: Load
 # The load test of the Go services (docs/runbooks/load-test.md), small: production's own compose.yml with Redpanda and the three
 # services, Meta played on the same machine, and SIGKILL to each service, Redpanda and PostgreSQL on the way. It fails when an acknowledged
 # message is lost, stored twice or out of order, or when somebody gets a campaign message twice; then what the run left is broken on
-# purpose, one thing at a time, and the check must see each. Only for changes of what it runs: the services, the drain, the server's files. The numbers are in the run's summary: one
+# purpose, one thing at a time, and the check must see each. The same beside it without the Go services, smaller and without the kills. Only for changes of what it runs: the services, the drain, the server's files. The numbers are in the run's summary: one
 # shared runner, so they say how far the code is from falling over, not what a server can do.
 on:
   pull_request:
@@ -94,7 +94,6 @@ jobs:
         if: always()
         run: cat /tmp/trik-load/results/*/result.md >> "$GITHUB_STEP_SUMMARY" || true
       - name: The check sees what is lost, doubled, out of order or wrong
-        if: matrix.way == 'go'
         run: tests/load/peak/trik.sh mutate
       - name: It refuses beside anything else, and removes only its own
         if: matrix.way == 'go'

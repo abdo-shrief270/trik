@@ -10,11 +10,15 @@ folder, here = os.path.abspath(sys.argv[1]), os.path.dirname(os.path.abspath(__f
 compose = ["docker", "compose", "--profile", "go"]
 load = lambda name, at=folder: json.load(open(f"{at}/{name}"))
 plan, state = load("plan.json"), load("state.json")
+laravel = load("times.json").get("way") == "laravel"
 run = plan["run"]
 truth = gzip.open(f"{folder}/truth.gz", "rt").read().splitlines()
 who = next(l.split()[1] for l in truth if l[0] == "c" and int(l.split()[2]) >= 4)
 first, second = (f"wamid.load.{run}.{who}.{n}" for n in (1, 2))
-read = next(l.split() for l in truth if l[0] == "s" and l.split()[4:] == ["1", "111", "0"] and l.split()[2] == "1")  # it went as it should
+read = next((l.split() for l in truth if l[0] == "s" and l.split()[4:] == ["1", "111", "0"] and l.split()[2] == "1"), None)  # it went as it should
+if plan["campaign_messages"] and not read:
+    sys.exit("no campaign message was read: nothing to break")
+read = read or ["s", "-", "0", "-"]
 refused = next((l for l in truth if l[0] == "s" and l.split()[2] == "0"), None)
 kills = sum('"killed"' in l for l in open(f"{folder}/watch.jsonl"))
 
@@ -69,7 +73,7 @@ many = 2 * plan["sends_per_second"] * kills + state["faults"].get("gateway", 0) 
 
 LOST, TWICE, ORDER = "Every message a customer got a 200 for is in the inbox", "None is there twice", "Each customer's messages are in the order they were written"
 PLACE, LIST, RIGHT = "Each is in the right seller's inbox, under the right customer, with its own text", "The list of conversations says the same", "Trik's outcome is what happened"
-THROUGH = "All of it went through Redpanda and the Go services"
+THROUGH = "All of it went through Laravel" if laravel else "All of it went through Redpanda and the Go services"
 COST = "The cost meter counts each delivered message once"
 stored = [  # what is broken, the line that must fail, how, and back
     ("a customer's message is gone", LOST, f"update {msg} set provider_message_id = 'x' || provider_message_id where {one}", f"update {msg} set provider_message_id = '{first}' where provider_message_id = 'x{first}'"),
@@ -107,13 +111,21 @@ def halve(s):
 remembered = [
     ("Meta's list lacks a customer", "Meta's list is complete", lines("truth.gz", lambda t: [l for l in t if not l.startswith(f"c {who} ")])),
     ("there was no load at all", "Meta's list is complete", lambda at: (lines("truth.gz", lambda t: [])(at), edit("state.json", lambda s: s["customers"].update(acked=0))(at))),
-    ("a record was put aside", "Nothing was put aside (.dead)", lines("watch.jsonl", lambda t: [*t, '{"at": 0, "dead": 1}'])),
-    ("some deliveries went past Redpanda", THROUGH, lines("watch.jsonl", lambda t: [re.sub(r'"taken": \d+', '"taken": 9', l) for l in t])),
-    ("Laravel sent a campaign message itself", THROUGH, edit("state.json", lambda s: s.update(calls_by_laravel=1))),
     ("a service crashed by itself", "Nothing else crashed", edit("times.json", lambda t: t["restarts"].update(edge=1))),
     ("Trik took half of what was asked for", "Customers' messages: the rate asked for", edit("state.json", halve)),
     ("slow answers", "The ack p99 is under 50 ms", edit("state.json", lambda s: s["customers"].update(p99_ms=51))),
 ]
+if laravel:
+    remembered += [
+        ("a Go service sent a campaign message", THROUGH, edit("state.json", lambda s: s.update(calls=s["calls"] + 1))),
+        ("a Go service was left from a run before", THROUGH, edit("times.json", lambda t: t["restarts"].update({"message-writer": 0}))),
+    ]
+else:
+    remembered += [
+        ("a record was put aside", "Nothing was put aside (.dead)", lines("watch.jsonl", lambda t: [*t, '{"at": 0, "dead": 1}'])),
+        ("some deliveries went past Redpanda", THROUGH, lines("watch.jsonl", lambda t: [re.sub(r'"taken": \d+', '"taken": 9', l) for l in t])),
+        ("Laravel sent a campaign message itself", THROUGH, edit("state.json", lambda s: s.update(calls_by_laravel=1))),
+    ]
 if kills:
     remembered.append(("a kill that never happened", "Everything that was to be killed was, and came back", lines("watch.jsonl", lambda t: [l for l in t if '"killed": "postgres"' not in l])))
 if plan["campaign_messages"]:
