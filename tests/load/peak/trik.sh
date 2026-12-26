@@ -122,7 +122,13 @@ rm -f "$live"/switches/*
     (cd "$live" && ./go-services.sh roles)
     (cd "$live" && ./go-services.sh start) && (cd "$live" && ./go-services.sh receive go)
   else
-    (cd "$live" && COMPOSE_PROFILES='' docker compose up -d --wait --wait-timeout 180)
+    # not --wait: Ubuntu 24.04's Compose gives up on a container that has no health check, as the workers
+    (cd "$live" && COMPOSE_PROFILES='' docker compose up -d)
+    for _ in $(seq 90); do
+      ! compose ps --format '{{.Service}} {{.Health}}' | grep -qx 'api healthy' || break
+      sleep 2
+    done
+    compose ps --format '{{.Service}} {{.Health}}' | grep -qx 'api healthy'
   fi
 } > "$results/start.log" 2>&1 || { tail -40 "$results/start.log"; die "Trik doesn't start: $results/start.log"; }
 
