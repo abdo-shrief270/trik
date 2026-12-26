@@ -2,7 +2,7 @@
 title: Deals
 description: Follow a big or wholesale sale stage by stage until you win it or lose it.
 order: 10.7
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Deals
@@ -12,7 +12,7 @@ updated: 2026-12-24
 A deal is a sale that takes a few steps: a wholesale order, uniforms for a clinic, a big event. **Deals** shows each one
 in its stage, who owns it, what it is worth and when it should close.
 
-Deals are there if your plan has them. Until then, **Customers** has no **Deals** in its side panel, or shows it locked.
+Deals are there if they are on for your workspace. Until then, **Customers** has no **Deals** in its side panel, or shows it locked.
 Owners, admins, supervisors and agents add and move deals. Marketers and read-only members can see them. Owners and
 admins change the stages.
 

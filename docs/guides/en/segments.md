@@ -2,7 +2,7 @@
 title: Customer segments
 description: Group customers by rules, such as VIPs or people who haven't ordered in 90 days, and send a campaign to the group.
 order: 10.6
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Customer segments
@@ -14,7 +14,7 @@ keeps itself up to date: a customer joins or leaves as they match.
 
 Use a segment as the audience of a [campaign](./campaigns.md) or as a condition in an [automation](./automations.md).
 
-Segments are there if your plan has them. Until then, **Customers** has no **Segments** in its side panel, or shows it
+Segments are there if they are on for your workspace. Until then, **Customers** has no **Segments** in its side panel, or shows it
 locked. Owners, admins and marketers build segments. Supervisors and read-only members can look at them.
 
 ## Create a segment

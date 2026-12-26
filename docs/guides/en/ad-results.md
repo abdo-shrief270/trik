@@ -2,7 +2,7 @@
 title: What your ads bring
 description: Bring in what you spend on ads, and see which ad started chats, which chats became orders, and what was delivered.
 order: 12.45
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # What your ads bring
@@ -14,7 +14,7 @@ was delivered, and puts what it cost beside what it sold.
 
 Only owners and admins see it. An owner can also give it to a custom role.
 
-The report is there if your plan has profit and ad spend. Until then the **Ads** tab is missing from the reports, or
+The report is there if profit and ad spend are on for your workspace. Until then the **Ads** tab is missing from the reports, or
 its page says why it is off.
 
 ## Bring in what you spend

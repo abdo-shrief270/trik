@@ -2,7 +2,7 @@
 title: Follow-up tasks
 description: Write down who to call back or what to send, with a time and an owner, so no customer is forgotten.
 order: 10.8
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Follow-up tasks
@@ -12,7 +12,7 @@ updated: 2026-12-24
 A task is something you promised to do: call a customer back, send a price, check a payment. **Tasks** keeps them in one
 list, the late ones first.
 
-Tasks are there if your plan has them. Until then, **Customers** has no **Tasks** in its side panel, or shows it locked.
+Tasks are there if they are on for your workspace. Until then, **Customers** has no **Tasks** in its side panel, or shows it locked.
 Owners, admins, supervisors, agents and confirmation agents add tasks and change their own. Owners, admins and
 supervisors can also give a task to someone else and change anyone's. Read-only members can look.
 

@@ -2,7 +2,7 @@
 title: See the team live
 description: See who is online now, how busy each person is and who is waiting, take a chat over or give it to someone else, and write coaching notes.
 order: 11.7
-updated: 2026-12-23
+updated: 2026-12-26
 ---
 
 # See the team live
@@ -14,7 +14,7 @@ step in before a customer gives up.
 
 Supervisors, admins and owners use it. Read-only members can look, but not move chats or write notes.
 
-The live view is there if your plan has it. Until then **Live now** is missing from the **Team** report, or the page says
+The live view is there if it is on for your workspace. Until then **Live now** is missing from the **Team** report, or the page says
 why it is off.
 
 ## Read the live view

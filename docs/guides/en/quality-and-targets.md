@@ -2,7 +2,7 @@
 title: Quality reviews, targets and commission
 description: Review conversations with a checklist, give each person a monthly target, and see the commission they earned from delivered orders.
 order: 11.8
-updated: 2026-12-23
+updated: 2026-12-26
 ---
 
 # Quality reviews, targets and commission
@@ -19,7 +19,7 @@ month, and see the commission they earned.
 | Read-only | Look at reviews |
 | Agents and confirmation agents | Their own page only: target, commission, reviews and notes |
 
-This is there if your plan has it. Until then **Quality and targets** is missing from the **Team** report, or the page
+This is there if it is on for your workspace. Until then **Quality and targets** is missing from the **Team** report, or the page
 says why it is off.
 
 ## Make a checklist

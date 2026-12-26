@@ -2,7 +2,7 @@
 title: Products, stock and selling in chat
 description: Keep your products and their stock in Trik, see who waits for a product to come back, and set up discounts and receipts.
 order: 10.9
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Products, stock and selling in chat
@@ -12,7 +12,7 @@ updated: 2026-12-24
 **Products** lists what you sell: the products of your connected store, which arrive by themselves, and the ones you add
 in Trik. The list is used when your team makes an order by hand, and to tell customers when something is back in stock.
 
-It is there if your plan has it. Until then, **Orders** has no **Products** in its side panel. Agents, supervisors and
+It is there if it is on for your workspace. Until then, **Orders** has no **Products** in its side panel. Agents, supervisors and
 read-only members can see products. Owners and admins add and change them.
 
 ## Add a product
@@ -54,7 +54,7 @@ filled in.
 
 One product goes as a card. Several, or a collection, go as a list the customer picks from. A list leaves out products
 without a price or out of stock, and holds the first 10 of a bigger collection: Trik says so before you send, and how many
-went after. Only active products in stock are offered. The button shows if your plan has selling in chat and lists in messages.
+went after. Only active products in stock are offered. The button shows if selling in chat and lists in messages are on for your workspace.
 
 <a id="stock-alerts"></a>
 

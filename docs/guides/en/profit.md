@@ -2,7 +2,7 @@
 title: Real profit per order
 description: Enter what your products and deliveries cost, and see what each order, each product and each day really leaves you.
 order: 12.4
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Real profit per order
@@ -14,7 +14,7 @@ order, and shows what is left.
 
 Only owners and admins see profit. An owner can also give it to a custom role.
 
-Profit is there if your plan has it. Until then there is no **Products and profit** tab in the settings, and the
+Profit is there if it is on for your workspace. Until then there is no **Products and profit** tab in the settings, and the
 **Profit** report is missing or says why it is off.
 
 <a id="product-costs"></a>

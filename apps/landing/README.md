@@ -17,7 +17,7 @@ pnpm generate     # static site in .output/public
 | `/` | Home: live chat hero with the 3D mark, the road (Chat → Profit), live confirmation board, refusal calculator, the problem, features, call-to-action band |
 | `/features`, `/features/<slug>` | Overview and one page per feature (`confirmation`, `risk`, `inbox`, `stores`): a product screen drawn in HTML from 1024 px (`FeatureScreen`, `components/mock`), a compact card on a phone (`FeatureVisual`), with pins that match the three points |
 | `/how-it-works` | Four steps, each with its own small card |
-| `/pricing` | Plan finder (orders a month → plan), plans, FAQ |
+| `/pricing` | Plan finder (orders a month → the cheapest plan with its extra orders), plans with their prices, the features every plan has, FAQ |
 | `/help`, `/help/<slug>` | The Help Center: search, guides by topic, and one page per guide in `docs/guides` |
 
 Every route exists in both languages (`/en/...`). Copy lives only in `i18n/locales/{ar,en}.json`; keep the two
@@ -82,10 +82,20 @@ NUXT_PUBLIC_WHATSAPP_NUMBER=201012345678 pnpm generate   # digits, country code,
 Without a valid number the buttons go to How it works, so they never lead nowhere. When the web app's sign-up
 is live, change `composables/useStart.ts` to point at it; every button follows.
 
+## Prices
+
+Every number on `/pricing` (prices, orders, people, WhatsApp numbers, the yearly discount, the trial) comes from
+`utils/plans.ts`, never from the locale files. They are constants, in EGP: the build doesn't ask the live API, so a
+request that fails can't leave a price empty or wrong. `tests/unit/plans.spec.ts` compares them with the API's launch
+prices (the `billing_plans` migration) and trial (`config/billing.php`). It can't see a price changed in Trik HQ › Plans:
+change `utils/plans.ts` too, and the page follows with the next release. Online payment isn't connected yet: the FAQ says
+so, change it when it is.
+
+Every plan has every feature; they differ in orders, people, WhatsApp numbers and campaign messages a day (the page doesn't
+show the last one, the seller's Billing page does). No feature may read as belonging to a bigger plan, here or in `docs/guides`.
+
 ## Placeholders to settle
 
-- Plan bundles in `utils/plans.ts` (300 / 1,500 / 5,000) and the team sizes in the plan copy are drafts until
-  pricing is set (#147, #148). Prices show "Ask on WhatsApp".
 - No public email address yet: contact goes through WhatsApp.
 - Legal pages (#175), an Open Graph image (#176) and analytics (#177) are not in this app yet.
 

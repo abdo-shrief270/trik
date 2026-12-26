@@ -2,7 +2,7 @@
 title: Privacy requests
 description: What Trik does when Shopify asks to share or erase a customer's data, and what you still have to do yourself.
 order: 13
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Privacy requests
@@ -17,7 +17,7 @@ Owners and admins see this page and download the files. Read-only members can re
 unless a custom role allows it.
 
 The same page also holds **Support access** (who at Trik may look: see
-[Team and roles](./team-and-roles.md)) and, if your plan has it, **Retention**: how long Trik keeps conversations, files
+[Team and roles](./team-and-roles.md)) and, if it is on for your workspace, **Retention**: how long Trik keeps conversations, files
 and logs before erasing them. Everything is kept until you set a period.
 
 ## The three kinds of request

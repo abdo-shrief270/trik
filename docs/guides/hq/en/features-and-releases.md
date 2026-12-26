@@ -2,7 +2,7 @@
 title: Features and releases
 description: Decide who has each feature and when, by plan, by customer, in steps or on a date, see why a workspace has it, and stop a feature that causes harm.
 order: 15
-updated: 2026-12-23
+updated: 2026-12-26
 ---
 
 # Features and releases
@@ -65,6 +65,9 @@ The **Running** switch on the line is the emergency off. It is not how you turn 
    | **By plan** | The plans you tick, and picked customers |
    | **Everyone** | Every workspace |
    | **The server's setting** | Nothing is decided here: the setting on the server is used |
+
+   The website and the sellers' guides say that every plan has every feature. **By plan** makes that untrue for the feature: ask the
+   Owner first, and have both texts changed.
 
 2. Under **When the change above starts**, choose **Now**, **On a date** or **In steps**. Steps are for **By plan** and
    **Everyone**: each one has a higher percent and a later time. A workspace that is in a step stays in.
