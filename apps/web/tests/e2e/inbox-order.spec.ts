@@ -142,3 +142,41 @@ test('a place without a rate is changed where it is, and is named in English', a
   await expect(form.locator('[data-order-delivery]')).toContainText(/Delivery to .?Maadi/)
   await expect(form.locator('[data-order-send]')).toBeEnabled()
 })
+
+test('a slow list never shows another governorate\'s areas', async ({ page }) => {
+  const { form } = await openForm(page, 'ordernorate')
+  await pickDress(page)
+  const place = form.locator('[data-order-place]')
+  await expect(place.locator('select')).toHaveCount(2)
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => { answer = resolve })
+  await page.route((u) => u.pathname.endsWith('/addresses/districts') && u.searchParams.get('governorate') === 'C', async (r) => { await held; await r.fallback() })
+  await place.locator('select').first().selectOption({ label: 'Cairo' })
+  await expect(place.locator('select').nth(1)).toBeDisabled()
+  await expect(place.locator('select').nth(1).locator('option', { hasText: 'Siwa' })).toHaveCount(0)
+  answer()
+  await place.locator('select').nth(1).selectOption({ label: 'Maadi' })
+  await expect(form.locator('[data-order-delivery]')).toContainText(/Delivery to .?Maadi/)
+})
+
+test('permissions that didn\'t arrive are asked for again: the form comes, never an empty screen', async ({ page }) => {
+  let asked = 0
+  let failing = 1
+  await mockApi(page, 'web', 'orderchosen', 'en')
+  await page.route((u) => u.pathname.endsWith('/workspace/permissions'), (r) => (++asked <= failing ? r.abort('connectionfailed') : r.fallback()))
+  await page.addInitScript((ws) => {
+    localStorage.setItem('trik.workspace', ws)
+    document.cookie = 'trik_locale=en; path=/'
+  }, WORKSPACES[0] as string)
+  await page.goto(`/inbox?c=${FIRST_ID}&p=order`)
+  await expect(page.locator('[data-order-form] [data-order-items]')).toBeVisible({ timeout: 15_000 })
+  // and when it goes on failing, it says so, with a way to ask again
+  asked = 0
+  failing = Number.POSITIVE_INFINITY
+  await page.reload()
+  const card = page.locator('[data-chat-permissions]')
+  await expect(card).toBeVisible({ timeout: 20_000 })
+  failing = 0
+  await card.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.locator('[data-order-form] [data-order-items]')).toBeVisible({ timeout: 15_000 })
+})

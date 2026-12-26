@@ -215,7 +215,8 @@ export function readDraft(store: DraftStore | null, key: string, now: number = D
     const kept = JSON.parse(store?.getItem(key) ?? 'null') as { at?: number; draft?: Partial<OrderDraft> } | null
     if (!kept?.draft || typeof kept.at !== 'number' || now - kept.at > DRAFT_HOURS * 3_600_000 || typeof kept.draft.formId !== 'string' || !Array.isArray(kept.draft.lines)) return null
     const base = emptyDraft(kept.draft.formId)
-    return { ...base, ...kept.draft, address: { ...base.address, ...kept.draft.address }, typed: { ...base.typed, ...kept.draft.typed } }
+    // an emptied deposit was nobody's amount: the shop's suggestion again
+    return { ...base, ...kept.draft, deposit: kept.draft.deposit?.trim() ? kept.draft.deposit : null, address: { ...base.address, ...kept.draft.address }, typed: { ...base.typed, ...kept.draft.typed } }
   } catch {
     return null
   }

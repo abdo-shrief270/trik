@@ -154,6 +154,16 @@ describe('the order form in a chat (#112)', () => {
     expect(isTouched({ ...emptyDraft('f'), deposit: null })).toBe(false)
   })
 
+  it('a kept form whose deposit was emptied follows the suggestion again; a typed one stays', () => {
+    const kept: Record<string, string> = {}
+    const store = { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => { kept[k] = v }, removeItem: (k: string) => { Reflect.deleteProperty(kept, k) }, key: () => null, length: 0 }
+    saveDraft(store, 'k', withLines({ payment: 'deposit', deposit: '' }))
+    expect(readDraft(store, 'k')?.deposit).toBeNull()
+    saveDraft(store, 'k', withLines({ payment: 'deposit', deposit: '٣٠٠' }))
+    expect(readDraft(store, 'k')?.deposit).toBe('٣٠٠')
+    expect(quoteBody(readDraft(store, 'k')!, 'EGP').deposit).toBe(30000)
+  })
+
   it('names an area in the reader\'s language when Trik has it, and as it was written when not', () => {
     const list = [{ code: 'C-MAADI', governorate: 'C', name_ar: 'المعادي', name_en: 'Maadi' }]
     expect([areaName('المعادي', list, 'en'), areaName('maadi', list, 'ar'), areaName(' عزبة النخل ', list, 'en'), areaName('المعادي', [], 'en')]).toEqual(['Maadi', 'المعادي', 'عزبة النخل', 'المعادي'])
