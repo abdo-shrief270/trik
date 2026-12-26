@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Support\Events\EventPublisher;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -14,6 +13,7 @@ use Modules\WhatsApp\Application\Events\MessageReceived;
 use Modules\WhatsApp\Application\Events\MessageStatusChanged;
 use Modules\WhatsApp\Application\Jobs\FetchInboundMedia;
 use Modules\WhatsApp\Application\Jobs\ProcessWebhookEvents;
+use Modules\WhatsApp\Application\Reactions;
 use Modules\WhatsApp\Application\SendBroadcast;
 use Modules\WhatsApp\Application\SendMessage;
 use Modules\WhatsApp\Application\WebhookBatchProcessor;
@@ -78,7 +78,7 @@ it('processes a backlog of deliveries with a fixed number of queries', function 
         $queries++;
     });
 
-    (new ProcessWebhookEvents($this->owner['workspace']))->handle(app(WebhookBatchProcessor::class), app(EventPublisher::class), $this->ctx);
+    (new ProcessWebhookEvents($this->owner['workspace']))->handle(app(WebhookBatchProcessor::class), app(Reactions::class), $this->ctx);
 
     // not 120 × n: a fixed set per batch (the inbox, address replies #108, change-request replies #111, Team's routing
     // check #58: cached per workspace, so a statement only on a miss, plus the shard's tenant settings with two shards, and
@@ -111,7 +111,7 @@ it('keeps the batch within its query budget with files: downloads are queued, ne
         $queries++;
     });
     $started = hrtime(true);
-    (new ProcessWebhookEvents($this->owner['workspace']))->handle(app(WebhookBatchProcessor::class), app(EventPublisher::class), $this->ctx);
+    (new ProcessWebhookEvents($this->owner['workspace']))->handle(app(WebhookBatchProcessor::class), app(Reactions::class), $this->ctx);
     $ms = (hrtime(true) - $started) / 1e6;
 
     expect($queries)->toBeLessThan(22) // with the one that asks what still waits, and the number's lock (message order)

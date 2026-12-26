@@ -49,7 +49,10 @@ final class SweepCommand extends Command
                 ->where('created_at', '<', now()->subMinute())
                 ->where('created_at', '>', now()->subDays(7))
                 ->distinct()
-                ->pluck('workspace_id');
+                ->pluck('workspace_id')
+                // and what a killed worker left between its commit and the queue (Reactions)
+                ->merge($owner->table('whatsapp_reactions')->where('created_at', '<', now()->subMinute())->distinct()->pluck('workspace_id'))
+                ->unique();
             $woken += count($workspaces);
 
             foreach ($workspaces as $workspaceId) {

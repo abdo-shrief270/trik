@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Queue\BatchJobs;
 use App\Support\Queue\InOrder;
 use App\Support\Queue\Turn;
 use App\Support\Queue\TurnLapsing;
@@ -15,6 +16,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 
 /** Writes its name down; `$does` runs first (a failure, a job of its own). */
 class LineJob implements InOrder, ShouldQueue
@@ -153,37 +155,22 @@ it('puts what a job queues for its own line right behind it, before the next mes
     expect(LineJob::$ran)->toContain('loose');
 });
 
-it('keeps a batch\'s jobs back until all of them are queued, then runs them in order', function (): void {
-    $turns = app(Turns::class);
-    $place = new Turn(LineJob::$shop.'mona', '1');
-    expect($turns->reserve($place, 'batch'))->toBeTrue();
-    LineJob::dispatch('2');
-    queueWork(); // another worker is faster than the batch
-    LineJob::dispatch('1');
-    queueWork();
-    expect(LineJob::$ran)->toBe([]);
+it('runs jobs that a transaction wrote down in order, whatever the order they were queued in, and queues them once', function (): void {
+    $jobs = app(BatchJobs::class)->record(function (): void {
+        LineJob::dispatch('2');
+        LineJob::dispatch('1')->afterCommit();
+        LineJob::dispatch('later', null)->delay(60);
+    });
+    expect(queueWork())->toBe(0)->and($jobs)->toHaveCount(3);
 
-    $turns->release($place, 'batch');
+    $queue = Queue::connection('redis');
+    $queue->pushTogether($id = (string) Str::uuid7(), $jobs);
+    $queue->pushTogether($id, $jobs); // found left behind although it wasn't
     queueWork();
     expect(LineJob::$ran)->toBe(['1', '2']);
-});
-
-it('lets a line go on at once when the next worker gives up the places a killed one kept', function (): void {
-    $turns = app(Turns::class);
-    $turns->reserve(new Turn(LineJob::$shop.'mona', '1'), 'batch');
-    $turns->reserve(new Turn(LineJob::$shop.'omar', '1'), 'another batch');
-    LineJob::dispatch('2');
-    LineJob::dispatch('3', 'omar');
+    $this->travel(61)->seconds();
     queueWork();
-    expect(LineJob::$ran)->toBe([]);
-
-    $turns->releaseGroup('batch');
-    queueWork();
-    expect(LineJob::$ran)->toBe(['2']);
-    $turns->releaseGroup('batch'); // nothing left
-    $turns->release(new Turn(LineJob::$shop.'omar', '1'), 'another batch');
-    queueWork();
-    expect(LineJob::$ran)->toBe(['2', '3']);
+    expect(LineJob::$ran)->toBe(['1', '2', 'later']);
 });
 
 it('keeps the order of encrypted jobs, and runs a job whose place is not known', function (): void {

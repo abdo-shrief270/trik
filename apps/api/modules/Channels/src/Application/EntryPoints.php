@@ -24,7 +24,7 @@ final class EntryPoints
 {
     public function __construct(private readonly ContactDirectory $contacts, private readonly TenantContext $tenant, private readonly Handoffs $handoffs) {}
 
-    /** MessageReceived (after the drain commits): a regex on the text, a job only when something matches. */
+    /** MessageReceived (at the end of the drain's batch): a regex on the text, a job only when something matches. */
     public static function messageReceived(MessageReceived $event): void
     {
         $code = RefToken::find($event->message->text);
