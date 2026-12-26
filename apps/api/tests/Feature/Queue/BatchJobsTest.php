@@ -100,6 +100,30 @@ it('survives a listener that catches PostgreSQL\'s error and says nothing', func
     Exceptions::assertReportedCount(1);
 });
 
+it('fails as a whole, and reports nothing by itself, when the connection is gone', function (): void {
+    Exceptions::fake();
+    config(['database.connections.batch' => config('database.connections.'.DB::getDefaultConnection())]);
+    $default = DB::getDefaultConnection();
+    DB::setDefaultConnection('batch'); // not the test's own transaction
+    Event::listen(Happened::class, function (): void {
+        $pid = DB::scalar('select pg_backend_pid()');
+        DB::connection('owner')->select('select pg_terminate_backend(?)', [$pid]);
+        usleep(200_000);
+        DB::select('select 1');
+    });
+    try {
+        expect(fn () => DB::transaction(fn (): array => $this->batch->record(function (): void {
+            foreach (range(1, 3) as $_) {
+                $this->batch->afterwards(new Happened('x'));
+            }
+        })))->toThrow(Exception::class);
+        Exceptions::assertNothingReported();
+    } finally {
+        DB::setDefaultConnection($default);
+        DB::purge('batch');
+    }
+});
+
 it('keeps nothing of work that fails', function (): void {
     expect(fn () => DB::transaction(fn () => $this->batch->record(function (): void {
         Wanted::dispatch('undone');

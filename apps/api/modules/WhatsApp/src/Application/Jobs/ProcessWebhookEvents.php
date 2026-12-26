@@ -221,10 +221,16 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
                     return false;
                 }
 
-                $apply = fn (): array => DB::transaction(fn (): array => $this->apply($processor, $reactions, $numberId, $events));
+                $apply = function () use ($processor, $reactions, $numberId, $events, $lock): array {
+                    $lock?->reading(); // the first try may have lost the connection, and the number with it
+
+                    return DB::transaction(fn (): array => $this->apply($processor, $reactions, $numberId, $events));
+                };
                 try {
                     // twice at once: what a passing fault stopped (a deadlock) keeps its place before the next delivery
                     $made = rescue($apply, $apply, report: false);
+                } catch (NumberTaken $e) {
+                    throw $e;
                 } catch (Throwable $e) {
                     $failed = $e;
                     $this->failed[] = $events[0]->id;

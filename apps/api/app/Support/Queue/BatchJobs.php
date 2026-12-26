@@ -89,6 +89,7 @@ final class BatchJobs
         if ($steps === []) {
             return;
         }
+        $level = DB::transactionLevel();
         try {
             DB::transaction(function (): void {
                 for ($i = 0; isset($this->steps[$i]); $i++) { // a step may add others
@@ -96,7 +97,8 @@ final class BatchJobs
                 }
                 self::stillGood();
             });
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            self::stillIn($level, $e);
             // which one was it? Once more, each listener by itself
             [$this->jobs, $this->steps] = [$jobs, $steps];
             for ($i = 0; isset($this->steps[$i]); $i++) {
@@ -109,6 +111,7 @@ final class BatchJobs
                         });
                     } catch (Throwable $e) {
                         [$this->jobs, $this->steps] = [$jobs, $steps];
+                        self::stillIn($level, $e);
                         report($e);
                     }
                 }
@@ -120,6 +123,17 @@ final class BatchJobs
     private static function stillGood(): void
     {
         DB::unprepared('select 1');
+    }
+
+    /**
+     * When the connection is lost inside a savepoint, Laravel forgets the whole transaction, and the next statement would run
+     * on a new connection, outside any: the batch is gone, and must fail.
+     */
+    private static function stillIn(int $level, Throwable $e): void
+    {
+        if (DB::transactionLevel() !== $level) {
+            throw $e;
+        }
     }
 
     private function take(object $step): void
