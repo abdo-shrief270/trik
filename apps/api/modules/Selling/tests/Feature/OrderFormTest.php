@@ -31,6 +31,7 @@ beforeEach(function (): void {
     $this->ws = $s['workspace'];
     $this->headers = $s['headers'];
     $this->conversation = $s['conversation'];
+    $this->number = $s['number'];
     $this->base = "/v1/inbox/conversations/{$this->conversation}/order-form";
 });
 
@@ -342,3 +343,31 @@ it('asks for it by itself when the server died and nobody sends the form again',
     $run();
     expect(inWs($this->ws, fn () => DB::table('payments_deposits')->pluck('amount')->all()))->toBe([25000])->and(count($this->fake->sent))->toBe($sent + 1);
 });
+
+it('lets the customer\'s yes count for the last piece and for what was sold knowingly, not for what ran out since (#199)', function (string $source, bool $knowingly, string $status): void {
+    config(['trik.features.order_checks' => 'all']);
+    askConfirmations($this->headers);
+    inboxAs($this->headers)->putJson('/v1/confirmation/settings', ['checks' => ['enabled' => true]])->assertOk();
+    $id = $source === 'builtin' ? formProduct($this->headers, ['title' => 'طرحة', 'price' => 18000, 'stock' => $knowingly ? 0 : 1])['id'] : (string) Str::uuid7();
+    if ($source === 'store') {
+        inWs($this->ws, function () use ($id, $knowingly): void {
+            $store = (string) Str::uuid7();
+            DB::table('commerce_stores')->insert(['id' => $store, 'workspace_id' => $this->ws, 'platform' => 'custom', 'shop_domain' => 'shop-'.Str::random(8), 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('commerce_products')->insert(['id' => $id, 'workspace_id' => $this->ws, 'store_id' => $store, 'source' => 'store', 'external_id' => '9', 'title' => 'طرحة', 'status' => 'active', 'price' => 18000, 'currency' => 'EGP',
+                'stock' => $knowingly ? 0 : 1, 'variants' => '[]', 'source_updated_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        });
+    }
+    $order = sendForm($this->headers, $this->base, ['items' => [['product_id' => $id, 'quantity' => 1]], 'shipping' => 0], ['sell_without_stock' => $knowingly])->assertCreated()->json('data.order.id');
+    if ($source === 'store' && ! $knowingly) {
+        inWs($this->ws, fn () => DB::table('commerce_products')->where('id', $id)->update(['stock' => 0])); // sold in the store meanwhile, which holds nothing for a chat
+    }
+    $run = inWs($this->ws, fn () => DB::table('confirmation_runs')->where('order_id', $order)->value('id'));
+    tapButton($this->number, "trik:c1:confirm:{$run}");
+    $after = inWs($this->ws, fn () => Order::query()->findOrFail($order));
+    expect($after->status->value)->toBe($status)->and($after->needs_call_reason)->toBe($status === 'confirmed' ? null : 'out_of_stock');
+})->with([
+    'our last piece' => ['builtin', false, 'confirmed'],
+    'ours, sold out, knowingly' => ['builtin', true, 'confirmed'],
+    'the store\'s, sold out, knowingly' => ['store', true, 'confirmed'],
+    'the store\'s, gone since' => ['store', false, 'confirming'],
+]);
