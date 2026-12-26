@@ -314,9 +314,11 @@ describe('what the customer paid', function (): void {
         agreeItems([new OrderItemInput('حزام جلد', 1, 60000)]);
         onAgreedOrder(fn (ManageOrder $m, string $id) => $m->paidOnline($id, 66000, 0, 'link'));
         runWriteBack('payment'); // a second worker was faster: Shopify still wants the old total, and takes no part of it
-        expect($this->shop->received)->toBe(0);
+        expect($this->shop->received)->toBe(0)->and($this->shop->tags)->toBe(['trik-deposit-paid']);
+        Cache::flush(); // the fake queue never lets go of its unique jobs
+        Queue::fake([SendOutgoingMessage::class, WriteBackShopifyOrder::class]);
         runWriteBack('items');
-        Queue::assertPushed(WriteBackShopifyOrder::class, 5); // items twice (the second is still to run), its money, the link's money, and the money again
+        Queue::assertPushed(fn (WriteBackShopifyOrder $job): bool => $job->what === 'payment'); // once more, on the new total
         runWriteBack('payment');
         expect($this->shop->total())->toBe(66000)->and($this->shop->received)->toBe(66000)->and($this->shop->note)->toBe('اتصل قبل ما تيجي')->and($this->shop->tags)->toBe([]);
     });
