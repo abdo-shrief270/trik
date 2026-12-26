@@ -203,6 +203,14 @@ const OVERVIEW = (days) => ({
   workspaces: TOTAL, active_7d: 97, active_30d: 118, numbers_active: 166, stores_active: 131, messages_24h: { sent: 18_420, received: 9312, failed: 214 }, failure_codes_24h: [{ code: '131049', count: 141 }, { code: '131026', count: 52 }, { code: '131047', count: 21 }], webhook_backlog: 15, failed_jobs_24h: 7, generated_at: ago(0),
 })
 
+/** Visits to trik.chat by link, busier over a month. */
+const SITE_VISITS = (days, empty) => {
+  const rows = empty ? [] : [['cod-tips', 412, 655, 61], [null, 268, 590, 19], ['fb-post-prices', 143, 301, 27], ['reel1', 96, 118, 4], ['tiktok-unboxing', 58, 63, 1], ['bio', 21, 47, 5]]
+  const sources = rows.map(([source, ...n]) => { const [visits, pages, whatsapp] = n.map((x) => (days === 30 ? Math.round(x * 3.4) : x)); return { source, kind: source ? 'link' : 'direct', visits, pages, whatsapp } })
+  const sum = (key) => sources.reduce((s, r) => s + r[key], 0)
+  return { days, from: day(1 - days).slice(0, 10), to: day(0).slice(0, 10), totals: { sources: sources.filter((s) => s.source).length, visits: sum('visits'), pages: sum('pages'), whatsapp: sum('whatsapp') }, sources }
+}
+
 const LISTS = {
   '/admin/workspaces': WORKSPACES, '/admin/users': USERS, '/admin/deletions': DELETIONS, '/admin/audit': AUDIT, '/admin/staff': STAFF_LIST, '/admin/desk/tickets': TICKETS, '/admin/desk/saved-replies': SAVED, '/admin/desk/agents': STAFF_LIST.slice(0, 3).map((s) => ({ id: s.user_id, name: s.name })),
   '/admin/announcements': ANNOUNCEMENTS, '/admin/status/incidents': INCIDENTS, '/admin/lab/scenarios': SCENARIOS, '/admin/lab/environments': [ENVIRONMENT], '/admin/lab/runs': RUNS, '/admin/lab/journeys': JOURNEYS, '/admin/lab/checks': [CHECK], '/admin/lab/loads': [],
@@ -229,6 +237,7 @@ export function hqPack(pathname, method, state, url, staffPermissions) {
   let m = /^\/admin\/features\/([^/]+)$/.exec(pathname)
   if (m) return ok(FEATURE(m[1], state))
   if (pathname === '/admin/overview') return empty ? null : ok(OVERVIEW(Number(q.get('days') ?? 14)))
+  if (pathname === '/admin/site-visits') return ok(SITE_VISITS(Number(q.get('days') ?? 7), empty))
   if (pathname === '/admin/health') return ok(HEALTH)
   if (pathname === '/admin/notes') return ok(empty ? [] : NOTES)
   if (pathname === '/admin/failed-jobs') return ok(empty ? [] : FAILED.map(([job, queue, error, hours], i) => ({ id: id(130 + i), job: `Modules\\Demo\\${job}`, queue, connection: 'redis', workspace_id: id(1 + i), attempts: 3, error, failed_at: ago(hours) })), { per_page: 50, next_cursor: null, prev_cursor: null, searched_back_to: null, partial: false })

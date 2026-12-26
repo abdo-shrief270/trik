@@ -6,6 +6,12 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Added
+- **Which reel or post brings people to WhatsApp** (#177). A link such as `trik.chat/?r=reel1` names its reel; the visitor's WhatsApp message says it ("Hi Trik, I found you through reel1"), and
+  Trik HQ › Reels and posts makes the links and shows visits, pages, WhatsApp presses and their rate for 7 and 30 days. The site counts by itself, as daily totals: no cookie, no address,
+  nothing about a visitor, so no consent banner; bots and people who ask not to be tracked are left out. The privacy page says so (version 1.2). The counts go through the site's own address
+  (`POST /v1/site/events`), so its Content-Security-Policy stays as it is. One migration: a new table on the catalog, safe while the release before serves. No setting and no Ansible run.
+
 ## [1.12.0] - not published yet
 
 The notes: `docs/releases/v1.12.0.md`.

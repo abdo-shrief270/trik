@@ -53,6 +53,7 @@ More HQ terms (settled with the staff handbook, `docs/guides/hq/`):
 | Deletion request | طلب حذف | |
 | Webhook | Webhook (Latin letters) | Not "ويب هوك" |
 | Webhook delivery | وصلة | Not "رسالة" |
+| Reel / post / link | ريل (الريلز) / بوست (البوستات) / لينك | |
 
 ## Seller app (`apps/web`) and the user guides (`docs/guides/`)
 
