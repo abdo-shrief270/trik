@@ -23,6 +23,7 @@ on:
       customers: { description: "Messages customers write, a second (empty: 750, Laravel 80)" }
       seconds: { description: "How long, in seconds", default: "300" }
       kills: { description: "Kill the services on the way (usual: yes)", type: choice, options: ["usual", "yes", "no"], default: "usual" }
+      victims: { description: "What to kill, in turn, at most six, e.g. worker,worker,worker (empty: each service once)" }
       workers: { description: "Queue workers (empty: 3, Laravel 12)" }
       patience: { description: "How long after that it may take to finish, in seconds", default: "1500" }
 
@@ -53,6 +54,7 @@ jobs:
       SECONDS_LONG: ${{ inputs.seconds || '70' }}
       # Laravel's way is killed when it is started by hand; not for a pull request: what a dead worker had taken waits 5 minutes, twice the time of the check
       KILLS: ${{ (inputs.kills == 'yes' || inputs.kills == 'no') && inputs.kills || ((matrix.way == 'go' || inputs.way) && 'yes' || 'no') }}
+      VICTIMS: ${{ inputs.victims }}
       WORKERS: ${{ inputs.workers || (inputs.way == 'go' && '3' || inputs.way && '12' || '2') }}
       GOALS: "no" # a shared runner can't promise a speed: the table says it, it doesn't fail
       INTAKE_IMAGE: trik-webhook-intake:check

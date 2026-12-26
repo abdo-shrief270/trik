@@ -21,6 +21,7 @@ use Modules\WhatsApp\Application\Events\MessageReceived;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Jobs\ProcessWebhookEvents;
+use Modules\WhatsApp\Application\NumberLock;
 use Modules\WhatsApp\Application\SendMessage;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
@@ -95,7 +96,7 @@ describe('the drain', function (): void {
             $status = storeUnprocessed($inbox['number'], CloudApi::status('wamid.X', 'read', $inbox['number']->external_id));
             $theirs = storeUnprocessed($other, writtenAt('PNID-other', time(), 'x', '201099999999'));
 
-            $lock = Cache::lock(ProcessWebhookEvents::lockName($inbox['number']->id), 60);
+            $lock = Cache::lock(NumberLock::name($inbox['number']->id), 60);
             expect($lock->get())->toBeTrue();
             ProcessWebhookEvents::dispatchSync($ws);
             expect($two->fresh()->processed_at)->toBeNull()
@@ -163,7 +164,7 @@ describe('the drain', function (): void {
         Event::listen(MessageReceived::class, function (MessageReceived $e): void {
             if ($e->message->text === '1') {
                 queueWork(); // another worker is faster than the batch
-                expect(Cache::lock(ProcessWebhookEvents::lockName($e->numberId), 5)->get())->toBeFalse(); // and can't take the next one yet
+                expect(Cache::lock(NumberLock::name($e->numberId), 5)->get())->toBeFalse(); // and can't take the next one yet
                 SetOff::dispatch($e->message->from, $e->messageId, '1');
             }
         });

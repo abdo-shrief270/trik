@@ -19,7 +19,7 @@ final class ReplayWebhookEvents
         $count = DB::table('whatsapp_webhook_events')->where('workspace_id', $workspaceId)->whereNull('processed_at')
             ->where('attempts', '>=', ProcessWebhookEvents::MAX_ATTEMPTS)->update(['attempts' => 0, 'last_error' => null]);
         if ($count > 0) {
-            ProcessWebhookEvents::dispatch($workspaceId);
+            ProcessWebhookEvents::wake($workspaceId);
         }
 
         return $count;

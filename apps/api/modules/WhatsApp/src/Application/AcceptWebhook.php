@@ -25,11 +25,12 @@ final class AcceptWebhook
             'only_statuses' => DeliveryKind::statusesOnly($payload),
         ]);
 
-        // At most one pending drain job per workspace; it picks this delivery up with any others.
+        // At most one pending drain job per workspace; it picks this delivery up with any others (and a second look
+        // some seconds later, in case that job's worker is killed).
         // The delivery is already stored: if the queue is down, answer 200 anyway and let
         // `whatsapp:sweep` (every minute) wake the drain job later. Nothing is lost.
         try {
-            ProcessWebhookEvents::dispatch($event->workspace_id);
+            ProcessWebhookEvents::wake($event->workspace_id);
         } catch (Throwable $e) {
             report($e);
         }
