@@ -103,7 +103,7 @@ const placeLine = computed(() => [draft.value.address.area.trim(), governorates.
 const streetLine = computed(() => {
   const a = draft.value.address
   const parts = [a.street.trim(), a.building.trim() && t('inbox.orderForm.building', { n: a.building.trim() }), a.floor.trim() && t('inbox.orderForm.floor', { n: a.floor.trim() }), a.apartment.trim() && t('inbox.orderForm.apartment', { n: a.apartment.trim() }), a.landmark.trim()].filter((p): p is string => !!p).map(isolate)
-  return parts.join(locale.value === 'ar' ? '، ' : ', ') || a.raw.trim()
+  return parts.join(locale.value === 'ar' ? '، ' : ', ') || isolate(a.raw.trim())
 })
 const from = computed(() => (draft.value.addressTouched ? null : start.value?.address?.order_number ?? null))
 const shipping = computed(() => quote.value?.shipping ?? null)
@@ -267,8 +267,8 @@ const useAddressAgain = () => { draft.value.address = addressForm(start.value?.a
             <button v-if="draft.addressTouched && start?.address" type="button" class="min-h-11 text-start text-caption font-medium text-indigo" @click="useAddressAgain">{{ t('inbox.orderForm.lastAddress') }}</button>
           </template>
           <template v-else>
-            <p class="font-medium"><bdi>{{ placeLine }}</bdi></p>
-            <p v-if="streetLine"><bdi>{{ streetLine }}</bdi></p>
+            <p class="font-medium">{{ placeLine }}</p>
+            <p v-if="streetLine">{{ streetLine }}</p>
             <p v-if="from" class="mt-0.5 text-caption text-muted">{{ t('inbox.orderForm.from') }} <bdi dir="ltr">#{{ orderNo(from) }}</bdi></p>
           </template>
 
@@ -280,7 +280,7 @@ const useAddressAgain = () => { draft.value.address = addressForm(start.value?.a
           <div v-else-if="wantsFee" class="mt-2.5" :class="feeWhy ? 'rounded-control border border-warning/25 bg-warning-bg px-3 py-2.5' : ''">
             <p v-if="feeWhy" class="flex items-start gap-2 font-medium text-warning"><UiIcon name="alert" :size="16" class="mt-0.5" />{{ feeWhy }}</p>
             <UiInput v-model="draft.fee" :class="feeWhy ? 'mt-2.5' : ''" dir="ltr" inputmode="decimal" autocomplete="off" data-order-fee :label="t(feeWhy ? 'inbox.orderForm.feeOnce' : 'inbox.orderForm.fee')" :hint="t(shipping?.reason === 'no-address' ? 'inbox.orderForm.noAddress' : 'inbox.orderForm.feeZero')" :suffix="unit" :error="fee.bad ? t('create.err.money') : undefined" />
-            <NuxtLink v-if="start?.rates.can_add" to="/settings/shipping" class="mt-1 flex min-h-11 items-center text-caption font-medium text-indigo hover:underline">{{ place && feeWhy ? t('inbox.orderForm.addRate', { to: to(place) }) : t('inbox.orderForm.addRates') }}</NuxtLink>
+            <NuxtLink v-if="start?.rates.can_add && shipping?.reason !== 'no-address'" to="/settings/shipping" class="mt-1 flex min-h-11 items-center text-caption font-medium text-indigo hover:underline">{{ place && feeWhy ? t('inbox.orderForm.addRate', { to: to(place) }) : t('inbox.orderForm.addRates') }}</NuxtLink>
           </div>
         </UiEndPanelSection>
 

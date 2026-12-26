@@ -85,6 +85,7 @@ Some orders carry chips in the **Step** column and on the order page:
 | **Deposit paid** | The deposit arrived; it is taken off the cash-on-delivery amount. |
 | **Call first** | The refusal risk is high: a person calls instead of WhatsApp. |
 | **Same phone, recent order** / **Same address, recent order** | Possibly a duplicate of an order placed shortly before. |
+| **Sold without stock** | A teammate sold it from a chat knowing that something ran out. The order's history says what and who. |
 | **Invalid number** / **Not on WhatsApp** | The number can't be reached on WhatsApp: call it. |
 
 How each one is set up: [Confirmation rules](./confirmation-rules.md#risk-actions).

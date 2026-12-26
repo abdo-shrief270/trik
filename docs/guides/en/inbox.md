@@ -229,10 +229,11 @@ customer, their tier and risk flags, their numbers (**Orders**, **Delivered**, *
 2. Under **Products**, pick one of the newest or search by name or SKU, then tap the size and colour. Trik takes the price
    from your products and shows how many are left. For something that isn't in the list, choose **Type it yourself**.
 3. Under **Delivery**, check the address: Trik fills in the customer's last good one and says which order it came from.
-   **Edit** changes it, and the customer's name. The fee comes from your [delivery rates](./workspace-settings.md); where they have no fee for the place,
-   type one for this order (0 if it's free).
+   **Edit** changes it, and the customer's name. The fee comes from your shipping rates (**Settings** ›
+   **Shipping**); where they have no fee for the place, type one for this order (0 if it's free).
 4. Choose the **Payment**: **On delivery**, **Deposit** (part of it now, where you have [deposits](./payments.md)) or **Paid**.
-5. In the **Summary** you can type a **Discount** and add a note for your team. The customer never sees the note.
+5. In the **Summary** you can type a **Discount** and add a note for your team. The customer never sees the note. The discounts of
+   your selling settings aren't taken off here by themselves.
 6. Press the button at the bottom. It says what happens:
    - **Send for confirmation**: the customer gets the confirmation message on WhatsApp;
    - **Send, ask for deposit**: the customer gets one message, with the deposit and how to pay it;

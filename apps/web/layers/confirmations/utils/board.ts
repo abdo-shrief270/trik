@@ -329,6 +329,8 @@ export function eventLook(type: string | undefined, data?: Record<string, unknow
     return { icon: 'clock', tone: 'info' }
   }
   if (/failed$/.test(kind) || ['deposit_expired', 'payment_on_closed_link', 'payment_mismatch'].includes(kind)) return { icon: 'alert', tone: 'danger' }
+  if (kind === 'discount_typed' || kind === 'shipping_typed') return { icon: 'card', tone: 'neutral' }
+  if (kind === 'sold_without_stock') return { icon: 'alert', tone: 'warning' }
   if (kind.startsWith('deposit_')) return { icon: 'card', tone: kind === 'deposit_paid' ? 'success' : 'warning' }
   if (kind === 'delivery_status') {
     const s = data?.status ?? data?.to
@@ -338,8 +340,6 @@ export function eventLook(type: string | undefined, data?: Record<string, unknow
   if (kind.startsWith('return_')) return { icon: 'undo', tone: 'warning' }
   if (kind.startsWith('review_')) return { icon: 'star', tone: 'neutral' }
   if (kind === 'needs_call' || kind === 'needs_call_cleared' || kind === 'confirmation_escalated') return { icon: 'call', tone: kind === 'needs_call_cleared' ? 'success' : 'warning' }
-  if (kind === 'discount_typed' || kind === 'shipping_typed') return { icon: 'card', tone: 'neutral' }
-  if (kind === 'sold_without_stock') return { icon: 'alert', tone: 'warning' }
   if (/^(risk_|order_held|order_checks|address_flagged)/.test(kind)) return { icon: 'alert', tone: 'warning' }
   if (kind === 'address_captured' || kind === 'address_fixed' || kind === 'hold_released' || kind === 'change_approved') return { icon: 'check', tone: 'success' }
   if (kind === 'owner_changed') return { icon: 'user', tone: 'neutral' }

@@ -141,5 +141,6 @@ it('never calls outside from the System Lab, and one workspace can\'t fill the q
     pictures($this->owner['headers'], ...$ids)->assertOk();
     Queue::assertPushed(FetchProductPicture::class, 1);
     Catalog::table('workspaces')->where('id', $this->ws)->update(['sandbox' => true]);
+    shardOf($this->ws)->table('workspaces')->where('id', $this->ws)->update(['sandbox' => true]); // its shard's copy (ShardMirror's work)
     pictures($this->owner['headers'], ...$ids)->assertJsonPath("data.{$ids[0]}.state", 'none');
 });
