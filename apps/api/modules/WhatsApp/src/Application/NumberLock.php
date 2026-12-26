@@ -122,7 +122,8 @@ final class NumberLock
             unset(self::$held[$this->numberId]);
             if ($this->db->getRawPdo() === $this->session) { // another one never had it, or lost it with the old
                 try {
-                    $this->db->scalar('select pg_advisory_unlock(hashtextextended(?, 0))', [self::name($this->numberId)]);
+                    // one round trip, not a prepared statement's three
+                    $this->db->unprepared('select pg_advisory_unlock(hashtextextended('.$this->db->escape(self::name($this->numberId)).', 0))');
                 } catch (Throwable) {
                     $this->db->disconnect(); // the session may live on, and the lock with it: end it
                 }

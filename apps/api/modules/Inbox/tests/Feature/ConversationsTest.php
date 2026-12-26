@@ -213,8 +213,9 @@ it('updates conversations for a backlog of customers with a fixed number of quer
 
     // a fixed set per batch (see BatchProcessingTest): the developer webhooks' index (#285) and Couriers' rescue address
     // check (#196) and the AI agent's on/off (WP22) each add one statement on a cache miss, never one per customer;
-    // what waits in the workspace is asked before the first batch and after the last (message order)
-    expect($queries)->toBeLessThan(25);
+    // what waits in the workspace is asked before the first batch and after the last, and the number is
+    // locked and unlocked around each (message order)
+    expect($queries)->toBeLessThan(27);
     $this->ctx->run($this->ws, function (): void {
         expect(Conversation::query()->count())->toBe(40)
             ->and((int) Conversation::query()->sum('unread_count'))->toBe(120);
