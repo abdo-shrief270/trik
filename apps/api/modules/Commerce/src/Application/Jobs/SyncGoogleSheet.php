@@ -200,7 +200,7 @@ final class SyncGoogleSheet implements ShouldBeUnique, ShouldQueue
                 $values = SheetColumns::values($o, $language);
                 $rows[] = SheetColumns::row($columns, [...$values, 'status' => SheetStatus::label($o['status'], $language)]);
                 $insert[] = ['workspace_id' => $store->workspace_id, 'store_id' => $store->id, 'order_id' => $o['id'], 'order_number' => mb_substr($o['number'], 0, 64), 'written_status' => $o['status']->value, 'written_at' => now(),
-                    'written_cells' => json_encode(array_intersect_key($values, array_flip(SheetColumns::AGREED)), JSON_THROW_ON_ERROR)];
+                    'written_cells' => json_encode(self::remembered($o['id'], array_intersect_key($values, array_flip(SheetColumns::AGREED))), JSON_THROW_ON_ERROR)];
             }
             if ($rows !== []) {
                 $client->append($store, $id, $sheet, $rows);
@@ -246,15 +246,17 @@ final class SyncGoogleSheet implements ShouldBeUnique, ShouldQueue
             if ($written === null) {
                 // a row from before Trik kept these cells: what is there now is where they start; one whose order had
                 // already changed may have been corrected by hand, and stays as it is
-                $new = $agreed ?? $in;
+                $new = self::remembered($orderId, $agreed ?? $in);
             } else {
                 $new = $written;
-                foreach ($agreed ?? [] as $field => $value) {
-                    if ($value === ($written[$field] ?? null)) {
+                $seen = self::remembered($orderId, $in);
+                foreach (self::remembered($orderId, $agreed ?? []) as $field => $cell) {
+                    if ($cell === ($written[$field] ?? null)) {
                         continue;
                     }
-                    $new[$field] = $value;
-                    if ($in[$field] === trim((string) ($written[$field] ?? ''))) {
+                    $new[$field] = $cell;
+                    $value = $agreed[$field] ?? '';
+                    if ($seen[$field] === ($written[$field] ?? self::remembered($orderId, [$field => ''])[$field])) {
                         $cells[A1::cell($sheet, $columns[$field], $row)] = $value;
                         $told[$orderId] = $orderId;
                     } elseif ($in[$field] !== trim($value)) {
@@ -270,5 +272,17 @@ final class SyncGoogleSheet implements ShouldBeUnique, ShouldQueue
         }
 
         return [$cells, $remember, array_values($told), array_values($kept)];
+    }
+
+    /**
+     * What `written_cells` keeps: fingerprints, salted with the order. They tell whether a cell is as Trik left it, and hold
+     * no copy of the customer's address that a deletion request would have to find.
+     *
+     * @param  array<string, string>  $cells
+     * @return array<string, string>
+     */
+    private static function remembered(string $orderId, array $cells): array
+    {
+        return array_map(fn (string $text): string => substr(hash('sha256', $orderId.'|'.trim($text)), 0, 32), $cells);
     }
 }

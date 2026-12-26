@@ -271,6 +271,8 @@ it('shows what was agreed later in the rows it wrote, and never over a cell a pe
     $rows = fn (): array => array_slice(FakeSheetsClient::sheets(SHEET_ID)['Orders'], 1);
     expect($rows()[0])->toBe(['#3001', 'New', '2 × Linen dress', '950.00 EGP', 'Cash on delivery', '12 شارع التحرير']);
 
+    expect(inWs($this->ws, fn () => (string) DB::table('commerce_sheet_rows')->where('order_id', $a->id)->value('written_cells')))->not->toContain('التحرير')->not->toContain('u06'); // no copy of the address
+
     $sheets = FakeSheetsClient::sheets(SHEET_ID);
     $sheets['Orders'][2][2] = '2 x dress, gift wrap'; // the team's own words on the second row
     FakeSheetsClient::seed(SHEET_ID, 'Laila orders', $sheets);

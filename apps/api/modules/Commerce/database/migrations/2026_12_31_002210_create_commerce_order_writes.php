@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
 /**
  * What Trik last told a store about an order, per kind (address, items, payment), as a fingerprint only: a retry or a
  * second worker doesn't repeat a note, and an address the store changed since is not overwritten (#116, #191).
- * And the cells Trik last wrote in a seller's sheet, besides the status: a cell a person edited is left alone.
+ * And the cells Trik last wrote in a seller's sheet, besides the status (fingerprints too): a cell a person edited is left alone.
  */
 return new class extends Migration
 {
