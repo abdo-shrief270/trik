@@ -46,6 +46,22 @@ final class NumberDirectory
         return $phones;
     }
 
+    /**
+     * The workspace's first connected number for the setup checklist: a real one before the test number. Null: none yet.
+     *
+     * @return array{phone: string|null, test: bool, connected_at: string|null}|null
+     */
+    public function first(): ?array
+    {
+        $number = WhatsAppNumber::query()->where('status', 'active')->orderBy('is_test')->orderBy('created_at')->first(['id', 'display_phone_number', 'is_test', 'created_at']);
+
+        return $number === null ? null : [
+            'phone' => $number->display_phone_number,
+            'test' => (bool) $number->is_test,
+            'connected_at' => $number->created_at?->toIso8601String(),
+        ];
+    }
+
     /** The workspace's first connected number, when nothing more specific is set (never the test number, #268). */
     public function defaultNumberId(): ?string
     {

@@ -18,7 +18,7 @@ const failed = ref(false)
 const loading = ref(false)
 const toast = useToast()
 
-const TABS = ['summary', 'members', 'channels', 'billing', 'features', 'support', 'audit', 'timeline'] as const
+const TABS = ['summary', 'start', 'members', 'channels', 'billing', 'features', 'support', 'audit', 'timeline'] as const
 type Tab = typeof TABS[number]
 // `?tab=billing` opens a tab directly (links from Codes, Features and the desk); the old "diagnostics" is part of Channels now
 const tab = computed<string>({
@@ -160,6 +160,7 @@ onMounted(() => nextTick(() => document.getElementById(tabDomId('workspace', tab
 
       <div :id="tabPanelId('workspace', tab)" role="tabpanel" :aria-labelledby="tabDomId('workspace', tab)" class="flex min-h-0 flex-1 flex-col">
         <WsSummary v-if="tab === 'summary'" :ws="ws" @go="go" />
+        <WsStart v-else-if="tab === 'start'" :key="ws.id" :ws="ws" @go="go" @changed="refresh" />
         <WsMembers v-else-if="tab === 'members'" :ws="ws" />
         <WsChannels v-else-if="tab === 'channels'" :ws="ws" @disconnect="disconnect" @replay="replay" @go="go" />
         <WorkspaceBilling v-else-if="tab === 'billing'" :workspace-id="ws.id" :workspace-name="ws.name" />
