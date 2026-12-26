@@ -2,7 +2,7 @@
 title: Overview and staff roles
 description: How to sign in to Trik HQ, find your way around, and what each staff role may do.
 order: 1
-updated: 2026-12-23
+updated: 2026-12-26
 ---
 
 # Overview and staff roles
@@ -51,7 +51,7 @@ tablet or a phone: **Open the menu**). You only see the items your role allows.
 | **Customers** | **Overview**, **Workspaces**, **Users**, **Support desk**, **Deletions** |
 | **System** | **Health**, **Features**, **Releases**, **Operations**, **Status page**, **Message lab** |
 | **Money** | **Plans**, **Coupons** |
-| **Company** | **Announcements**, **Staff**, **Audit log** |
+| **Company** | **Announcements**, **Reels and posts**, **Staff**, **Audit log** |
 
 The red **Staff** badge at the top reminds you that you are in the staff area. The numbers in the menu count
 workspaces, open tickets, open alerts, features and scheduled releases.

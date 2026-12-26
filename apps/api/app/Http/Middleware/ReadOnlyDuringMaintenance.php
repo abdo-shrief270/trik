@@ -13,8 +13,8 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * While Trik staff have maintenance mode on (#434), app writes answer 503 `maintenance` with the message in both
  * languages. Reads keep working. So do Trik HQ (`/v1/admin`), signing in and out (sellers can still look), the
- * real-time token, and webhooks (they only store raw deliveries; refusing them would delay customers' messages). For
- * a full freeze, the runbook stops the workers too.
+ * real-time token, the marketing site's count of its visits, and webhooks (they only store raw deliveries; refusing
+ * them would delay customers' messages). For a full freeze, the runbook stops the workers too.
  */
 final class ReadOnlyDuringMaintenance
 {
@@ -22,6 +22,7 @@ final class ReadOnlyDuringMaintenance
         'v1/admin', 'v1/admin/*',
         'v1/auth/login', 'v1/auth/logout', 'v1/auth/two-factor/challenge',
         'v1/realtime/token',
+        'v1/site/events', // the marketing site's count: one row's totals; refusing it would only log an error per visitor
     ];
 
     public function handle(Request $request, Closure $next): Response
