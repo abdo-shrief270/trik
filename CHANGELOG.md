@@ -6,6 +6,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+## [1.12.0] - not published yet
+
+The notes: `docs/releases/v1.12.0.md`.
+
 ### Changed
 - **The pricing page of trik.chat shows the prices** instead of "Ask on WhatsApp": each plan's price a month in EGP, its orders, what an order over them costs, people and numbers, 15% off paid
   yearly and the 14-day trial. The plan finder recommends the cheapest plan for a month's orders, extra orders included. Every plan has every feature, and the site and the seller guides no
