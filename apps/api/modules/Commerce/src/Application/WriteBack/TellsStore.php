@@ -8,7 +8,9 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Modules\Commerce\Application\StoreCallFailed;
+use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Orders\Application\OrderReader;
+use Modules\Orders\Application\OrderSnapshot;
 use Modules\Orders\Application\OrderTimeline;
 use Throwable;
 
@@ -41,6 +43,14 @@ trait TellsStore
     private function refused(string $orderId, string $store, WriteRefused $e): void
     {
         OrderTimeline::add($orderId, 'store_update_failed', null, ['store' => $store, 'what' => $this->what, 'reason' => $e->reason, 'error' => mb_substr($e->getMessage(), 0, 300)]);
+    }
+
+    /** A store that isn't connected any more still ships from its own screen: other goods or money than agreed is said. */
+    private function disconnected(?Store $store, OrderSnapshot $order): void
+    {
+        if ($store !== null && $store->setting('write_'.$this->what) && ($this->what === 'payment' ? $order->amountPaid > 0 : $this->what === 'items')) {
+            $this->refused($order->id, (string) $order->source, new WriteRefused(WriteRefused::DISCONNECTED, 'The store is not connected.'));
+        }
     }
 
     /** The queue gave up: every retry was refused, throttled or unanswered. Nobody else would tell the seller. */

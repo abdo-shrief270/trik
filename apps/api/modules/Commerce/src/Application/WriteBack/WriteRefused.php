@@ -30,6 +30,9 @@ final class WriteRefused extends RuntimeException
     /** The store never answered, after every retry. */
     public const string NO_ANSWER = 'no-answer';
 
+    /** The store is no longer connected to Trik. */
+    public const string DISCONNECTED = 'disconnected';
+
     /** The seller's own store has no webhook endpoint for this event. */
     public const string NO_WEBHOOK = 'no-webhook';
 

@@ -209,6 +209,20 @@ describe('items changed with the customer', function (): void {
         expect(orderTold('store_update_failed')[2]['reason'])->toBe('no-answer');
     });
 
+    it('keeps the same goods sold twice, one of them as a gift, on their own lines', function (): void {
+        $this->shop->lines['14003'] = ['title' => 'حزام جلد', 'variant' => null, 'sku' => null, 'quantity' => 1, 'price' => 0];
+        $this->shop->updatedAt = now()->addSecond()->toIso8601String();
+        shopifyHook('orders/updated', $this->shop->webhook())->assertOk();
+        agreeItems([new OrderItemInput('فستان صيفي', 1, 45000, 'DRS-01-M', 'M / أزرق'), new OrderItemInput('حزام جلد', 1, 60000), new OrderItemInput('حزام جلد', 1, 0)]);
+        expect($this->shop->ops())->toBe(['orderEditBegin', 'orderEditSetQuantity', 'orderEditCommit'])->and(array_column($this->shop->lines, 'quantity'))->toBe([1, 1, 1]);
+    });
+
+    it('says that a store no longer connected does not have the change', function (): void {
+        inWs($this->ws, fn () => Store::query()->update(['status' => 'uninstalled', 'access_token' => null]));
+        agreeItems([new OrderItemInput('حزام جلد', 1, 60000)]);
+        expect($this->shop->calls)->toBe([])->and(orderTold('store_update_failed'))->toHaveCount(1)->and(orderTold('store_update_failed')[0]['reason'])->toBe('disconnected');
+    });
+
     it('respects the switch, and waits its turn while another write about the order runs', function (): void {
         $lock = Cache::lock('commerce-writes:'.$this->order->id, 70);
         $lock->get();
@@ -283,6 +297,28 @@ describe('what the customer paid', function (): void {
         shopifyHook('orders/updated', $this->shop->webhook())->assertOk();
         expect(agreedOrder()->total)->toBe(146000)->and(agreedOrder()->cod_amount)->toBe(0)
             ->and($this->shop->note)->toContain('المطلوب تحصيله عند الاستلام: 0 ج.م');
+    });
+
+    it('is never a second payment beside a card the seller has yet to capture', function (): void {
+        $this->shop->plus = true;
+        $this->shop->financial = 'AUTHORIZED';
+        shopifyHook('orders/create', [...$this->shop->webhook(), 'id' => 5820117940011, 'name' => '#1101'])->assertOk();
+        $this->order = inWs($this->ws, fn () => Order::query()->where('number', '#1101')->sole());
+        expect($this->order->payment_method)->toBe('prepaid');
+        agreeItems([new OrderItemInput('فستان صيفي', 2, 45000, 'DRS-01-L', 'L / أزرق'), new OrderItemInput('حزام جلد', 1, 60000)]); // another size, the same total
+        expect(array_column($this->shop->lines, 'variant'))->toBe([null, 'L / أزرق'])->and($this->shop->received)->toBe(0)->and($this->shop->ops())->not->toContain('orderCreateManualPayment');
+    });
+
+    it('is a payment on the items Shopify has by then, also when the money was looked at first', function (): void {
+        Queue::fake([SendOutgoingMessage::class, WriteBackShopifyOrder::class]);
+        agreeItems([new OrderItemInput('حزام جلد', 1, 60000)]);
+        onAgreedOrder(fn (ManageOrder $m, string $id) => $m->paidOnline($id, 66000, 0, 'link'));
+        runWriteBack('payment'); // a second worker was faster: Shopify still wants the old total, and takes no part of it
+        expect($this->shop->received)->toBe(0);
+        runWriteBack('items');
+        Queue::assertPushed(WriteBackShopifyOrder::class, 5); // items twice (the second is still to run), its money, the link's money, and the money again
+        runWriteBack('payment');
+        expect($this->shop->total())->toBe(66000)->and($this->shop->received)->toBe(66000)->and($this->shop->note)->toBe('اتصل قبل ما تيجي')->and($this->shop->tags)->toBe([]);
     });
 
     it('counts a deposit the store took itself', function (): void {

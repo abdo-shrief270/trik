@@ -106,7 +106,8 @@ For an order from your store, Trik changes the items there too, and the order's 
 your store. In these cases it says what to do instead, and you change the order in the store by hand:
 
 - the items were changed in the store too, meanwhile: Trik never writes over them;
-- Trik can't tell which product of the store it is. Give the new line the exact SKU and size;
+- Trik can't tell which product of the store it is. Write the item and the size exactly as the store does. In
+  **WooCommerce** Trik changes quantities and removes items; another item or size may still have to be changed there;
 - the store would come to another total than the one the customer agreed to;
 - **EasyOrders** doesn't let Trik change items: a private note there says what changed;
 - **Shopify** hasn't given Trik the permission yet: connect the store again.

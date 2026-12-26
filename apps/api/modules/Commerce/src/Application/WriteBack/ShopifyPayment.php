@@ -39,7 +39,9 @@ final class ShopifyPayment
         $missing = $order->amountPaid - $this->minor($now, 'totalReceivedSet', $order->currency);
         $owed = $this->minor($now, 'totalOutstandingSet', $order->currency);
         $sameCurrency = ($now['currencyCode'] ?? null) === $order->currency && ($now['presentmentCurrencyCode'] ?? null) === $order->currency;
-        if ($missing > 0 && $sameCurrency && $missing <= $owed) {
+        // a card the seller still has to capture (AUTHORIZED) pays the order itself: a payment beside it would be a second one
+        $unpaid = in_array($now['displayFinancialStatus'] ?? null, ['PENDING', 'PARTIALLY_PAID', 'EXPIRED'], true);
+        if ($missing > 0 && $sameCurrency && $unpaid && $missing <= $owed) {
             $answer = null;
             if ($missing === $owed) {
                 $answer = ($this->call)(ShopifyOrderEdits::PAY_REST, ['id' => $gid], 'orderCreateManualPayment');

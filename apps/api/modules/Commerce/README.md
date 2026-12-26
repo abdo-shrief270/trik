@@ -226,7 +226,7 @@ The rules are the same for every store (`Application\WriteBack`):
 - **Exactly the agreed total.** Shopify's calculated order is compared before the commit; what it counts over the agreed
   total comes off as one line discount with its reason, anything else is `total-differs` and is not committed. WooCommerce
   gets each line's share of the total; orders with fees or taxes are left to a person.
-- **Visible.** `changed-in-store`, `total-differs`, `not-editable`, `product-not-found`, `missing-scope`, `no-webhook`, and
+- **Visible.** `changed-in-store`, `total-differs`, `not-editable`, `product-not-found`, `missing-scope`, `disconnected`, `no-webhook`, and
   `no-answer` once the queue gave up (`failed()`), each with its own words on the order's timeline.
 - **Followed again after.** `ManageOrder::itemsSynced` ends "Trik's items win", and older webhooks still on their way are
   refused (`supersede`). A store order that comes to match the agreed items by hand ends it too (`RecordOrder`).
@@ -240,7 +240,9 @@ The rules are the same for every store (`Application\WriteBack`):
 | Custom store | webhook `order.items_changed` | webhook `order.address_fixed` | webhook `order.payment_changed`, with `amount_to_collect` |
 
 A store whose copy keeps the full amount doesn't put it back in Trik: `RecordOrder` takes what was paid off again on every
-update, and a deposit Shopify itself knows of (`partially_paid`) counts too.
+update, and a deposit Shopify itself knows of (`partially_paid`) counts too. "Paid" from a store that says no amount means
+all of it, except on an order that was paid before something was added in Trik (`store_paid`): the rest is still collected.
+An order whose card the seller has yet to capture (`AUTHORIZED`) gets no payment from Trik beside it.
 Written from the platforms' public docs and tested against fakes only: not tried on a live shop.
 
 ## EasyOrders (#117)
@@ -330,7 +332,7 @@ counts). Shopify's behaviour is unchanged apart from what #116 adds:
   shard's owner connection, then `SyncGoogleSheet` per store in its workspace. It appends orders created since the
   set-up (200 per run), writes changed statuses in one batch, and reads the status column back.
 - **Changed later:** the items, total, payment and address cells of a row follow what was changed in Trik; a cell a person
-  edited is left alone and the order's timeline says so (`commerce_sheet_rows.written_cells`).
+  edited is left alone and the order's timeline says so (`commerce_sheet_rows.written_cells`: fingerprints only).
 - **Conflict rule:** Trik remembers the status it last wrote in each row (`commerce_sheet_rows.written`). A cell that
   differs from it was edited by a person: that edit wins if the move is allowed (`OrderReader::statuses` and the order's
   own transitions) and Trik then moves the order; otherwise Trik keeps its status, leaves the cell, and reports

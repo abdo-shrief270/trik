@@ -134,7 +134,7 @@ const DELIVERY_EVENT = ['picked_up', 'in_transit', 'out_for_delivery', 'failed_a
 
 /** What Trik told a store beyond the status (`store_updated.what`), and why a change stayed out of it (`store_update_failed.reason`). */
 const STORE_WRITES = ['items', 'items-note', 'payment', 'payment-note']
-const STORE_REFUSALS = ['changed-in-store', 'total-differs', 'not-editable', 'product-not-found', 'missing-scope', 'no-answer', 'no-webhook']
+const STORE_REFUSALS = ['changed-in-store', 'total-differs', 'not-editable', 'product-not-found', 'missing-scope', 'disconnected', 'no-answer', 'no-webhook']
 
 /** i18n key and params for a timeline event. */
 export function eventView(e: { type?: string; data?: Record<string, unknown> | null }): { key: string; params: Record<string, string> } {

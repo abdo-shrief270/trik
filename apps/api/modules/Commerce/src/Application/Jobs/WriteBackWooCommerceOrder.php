@@ -83,6 +83,8 @@ final class WriteBackWooCommerceOrder implements ShouldBeUniqueUntilProcessing, 
             $storeId = DB::table('commerce_order_versions')->where('external_id', $order->externalId)->value('store_id');
             $store = is_string($storeId) ? Store::query()->find($storeId) : null;
             if ($store === null || $store->status !== StoreStatus::Active || $store->access_token === null) {
+                $this->disconnected($store, $order);
+
                 return;
             }
             $id = (int) Store::storeOrderId($order->externalId);

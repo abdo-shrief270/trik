@@ -26,6 +26,9 @@ final class ShopifyOrderFake
 
     public bool $plus = false;
 
+    /** What displayFinancialStatus says instead of what was received (AUTHORIZED: a card the seller has yet to capture). */
+    public ?string $financial = null;
+
     public bool $editable = true;
 
     public string $note = 'اتصل قبل ما تيجي';
@@ -72,7 +75,7 @@ final class ShopifyOrderFake
 
         return webhookOrder([
             'updated_at' => $this->updatedAt, 'line_items' => $lines, 'note' => $this->note,
-            'financial_status' => $this->received === 0 ? 'pending' : ($this->received >= $this->total() ? 'paid' : 'partially_paid'),
+            'financial_status' => $this->financial !== null ? strtolower($this->financial) : ($this->received === 0 ? 'pending' : ($this->received >= $this->total() ? 'paid' : 'partially_paid')),
             'current_total_price' => self::amount($this->total()), 'total_price' => self::amount($this->total()),
             'total_outstanding' => self::amount($this->total() - $this->received), 'current_total_discounts' => self::amount($this->discount), 'total_discounts' => self::amount($this->discount),
             'total_shipping_price_set' => ['shop_money' => ['amount' => self::amount($this->shipping), 'currency_code' => 'EGP']],
@@ -203,7 +206,7 @@ final class ShopifyOrderFake
 
     private function paid(): array
     {
-        return ['note' => $this->note, 'displayFinancialStatus' => 'PENDING', 'totalReceivedSet' => self::money($this->received), 'totalOutstandingSet' => self::money($this->total() - $this->received)];
+        return ['note' => $this->note, 'displayFinancialStatus' => $this->financial ?? ($this->received === 0 ? 'PENDING' : ($this->received >= $this->total() ? 'PAID' : 'PARTIALLY_PAID')), 'totalReceivedSet' => self::money($this->received), 'totalOutstandingSet' => self::money($this->total() - $this->received)];
     }
 
     /** @param array<string, array{quantity: int, price: int}> $lines */

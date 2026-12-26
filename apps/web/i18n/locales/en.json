@@ -1821,6 +1821,7 @@
         "not-editable": "{store} doesn't let this order be changed any more. Check what is being shipped",
         "product-not-found": "Trik couldn't tell which product in {store} it is. Change the items there by hand",
         "missing-scope": "{store} needs your approval before Trik can change items: connect the store again in Settings. Change this order there by hand",
+        "disconnected": "{store} isn't connected to Trik, so it doesn't have the last change. Change the order there by hand",
         "no-answer": "{store} didn't answer, so it doesn't have the last change. Change the order there by hand",
         "no-webhook": "{store} wasn't told: no webhook there asks for this event"
       },

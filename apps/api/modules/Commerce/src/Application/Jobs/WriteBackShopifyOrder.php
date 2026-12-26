@@ -88,7 +88,8 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
 
     public function handle(TenantContext $context, OrderReader $orders, ShopifyAdminClient $client, ShopifyTokens $tokens, ManageOrder $manage): void
     {
-        $context->run($this->workspaceId, fn () => $this->inTurn(function () use ($orders, $client, $tokens, $manage): void {
+        $itemsWritten = false;
+        $context->run($this->workspaceId, fn () => $this->inTurn(function () use ($orders, $client, $tokens, $manage, &$itemsWritten): void {
             $order = $orders->find($this->orderId);
             if ($order === null || $order->source !== 'shopify' || $order->externalId === null) {
                 return;
@@ -97,7 +98,9 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
             $storeId = DB::table('commerce_order_versions')->where('external_id', $order->externalId)->value('store_id');
             $store = is_string($storeId) ? Store::query()->find($storeId) : null;
             if ($store === null || $store->status !== StoreStatus::Active || $store->access_token === null) {
-                return; // disconnected: nothing to tell
+                $this->disconnected($store, $order);
+
+                return;
             }
 
             $shop = ShopDomain::fromShopify($store->shop_domain);
@@ -134,7 +137,12 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
             if ($done !== []) {
                 OrderTimeline::add($order->id, 'store_updated', null, ['store' => 'shopify', 'what' => $done]);
             }
+            $itemsWritten = $done === ['items'] && $order->amountPaid > 0;
         }));
+        if ($itemsWritten) {
+            // another worker may have looked at the money while Shopify still had the old total: once more, on the new one
+            self::dispatch($this->workspaceId, $this->orderId, 'payment');
+        }
     }
 
     /** @return list<string> what was written */
