@@ -104,7 +104,8 @@ final class CatalogController
     /** The pictures of these products as small data URIs; `pending` ones are being fetched (ask again in a moment). */
     public function pictures(Request $request, ProductPictures $pictures): JsonResponse
     {
-        $data = $request->validate(['ids' => ['required', 'string', 'max:800', 'regex:/^[0-9a-fA-F-]{36}(,[0-9a-fA-F-]{36}){0,'.(ProductPictures::MAX_IDS - 1).'}$/']]);
+        $id = '[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}';
+        $data = $request->validate(['ids' => ['required', 'string', 'max:800', "regex:/^{$id}(?:,{$id}){0,".(ProductPictures::MAX_IDS - 1).'}$/D']]);
 
         return response()->json(['data' => $pictures->of(explode(',', strtolower((string) $data['ids'])))])->header('Cache-Control', 'no-store');
     }

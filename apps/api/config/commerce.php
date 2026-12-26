@@ -13,10 +13,10 @@ return [
     // Small pictures of products (#112): fetched once from where the store keeps them, kept as a thumbnail.
     'pictures' => [
         'max_bytes' => 10 * 1024 * 1024,
-        'timeout' => 10,
+        'timeout' => 8, // for each of the address and its two redirects
         // new pictures a workspace may have fetched in a minute; the rest wait for the next time they are looked at
         'per_minute' => (int) env('COMMERCE_PICTURES_PER_MINUTE', 120),
-        // a picture that couldn't be read isn't asked for again before this
+        // a picture that couldn't be read isn't asked for again before this (an hour when the site didn't answer)
         'retry_hours' => 6,
         // the same address may show another picture one day
         'refresh_days' => 30,

@@ -6,7 +6,9 @@ use App\Support\Http\HostResolver;
 use App\Support\Http\StaticHostResolver;
 use App\Support\Sharding\Catalog;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -14,8 +16,9 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Commerce\Application\Catalog\PictureThumbnail;
+use Modules\Commerce\Application\Catalog\ProductPictures;
 use Modules\Commerce\Application\Catalog\UnreadablePicture;
-use Modules\Commerce\Application\Jobs\FetchProductPicture;
+use Modules\Commerce\Application\Jobs\FetchProductPictures;
 
 /* Products' pictures through Trik (#112): only what the store gave, checked, small, kept, and never another shop's. */
 
@@ -110,6 +113,75 @@ it('stops at a size, in bytes and in pixels', function (): void {
     expect(fn () => PictureThumbnail::of($bomb))->toThrow(UnreadablePicture::class, 'too-many-pixels');
 });
 
+it('doesn\'t spend an hour or gigabytes on a small file made for it', function (): void {
+    // a progressive JPEG whose last pass is there again and again: 10 MB of them take most of an hour, and nothing can stop it
+    $im = imagecreatetruecolor(400, 400);
+    imageinterlace($im, true);
+    ob_start();
+    imagejpeg($im);
+    $jpeg = (string) ob_get_clean();
+    expect(PictureThumbnail::of($jpeg)['bytes'])->not->toBe('');
+    $last = substr($jpeg, (int) strrpos($jpeg, "\xFF\xDA"), -2);
+    expect(fn () => PictureThumbnail::of(substr($jpeg, 0, -2).str_repeat($last, 200)."\xFF\xD9"))->toThrow(UnreadablePicture::class, 'too-many-passes');
+
+    // text packed into a PNG (libpng unpacks 8 MB of every 8 KB, up to a thousand of them): left out before it is decoded
+    $text = "k\0\0".gzcompress(str_repeat('a', 7_900_000), 9);
+    $part = pack('N', strlen($text)).'zTXt'.$text.pack('N', crc32('zTXt'.$text));
+    $png = picture();
+    $most = fn (): int => (int) preg_replace('/\D+/', '', (string) collect(file('/proc/self/status') ?: [])->first(fn (string $l): bool => str_starts_with($l, 'VmHWM'))); // KB, the C library's too
+    $before = $most();
+    expect(PictureThumbnail::of(substr($png, 0, 33).str_repeat($part, 40).substr($png, 33)))->toEqual(PictureThumbnail::of($png))->and($most() - $before)->toBeLessThan(100_000);
+});
+
+it('doesn\'t wait for a silent site picture by picture, and one job at a time fetches', function (): void {
+    $asked = 0;
+    Http::fake(['*' => function () use (&$asked): void {
+        $asked++;
+        throw new ConnectionException('timed out');
+    }]);
+    $ids = array_map(fn (int $n): string => storeProduct($this->ws, "https://shop.example/{$n}.png"), range(1, 5));
+    pictures($this->owner['headers'], ...$ids)->assertOk();
+    expect($asked)->toBe(1)->and(inWs($this->ws, fn () => DB::table('commerce_product_pictures')->pluck('reason')->unique()->all()))->toBe(['not-reached']);
+    $this->travel(61)->minutes(); // a site that was down for a moment isn't without pictures for the day
+    pictures($this->owner['headers'], ...$ids)->assertJsonPath("data.{$ids[0]}.state", 'pending');
+    expect($asked)->toBe(2);
+
+    Http::swap(new Factory);
+    Http::fake(['*' => Http::response(picture())]);
+    $id = storeProduct($this->ws, 'https://other.example/a.png');
+    $turn = Cache::lock('product-pictures:turn', 10);
+    $turn->get();
+    pictures($this->owner['headers'], $id)->assertJsonPath("data.{$id}.state", 'pending');
+    Http::assertNothingSent();
+    $turn->release();
+    $this->travel(2)->minutes();
+    pictures($this->owner['headers'], $id);
+    pictures($this->owner['headers'], $id)->assertJsonPath("data.{$id}.state", 'ready');
+});
+
+it('doesn\'t go back to a picture that took the worker down, and keeps an old one whose refresh fails', function (): void {
+    $asked = 0;
+    Http::fake(['*' => function () use (&$asked): void {
+        $asked++;
+        throw new Error('killed');
+    }]);
+    $id = storeProduct($this->ws, 'https://shop.example/a.png');
+    expect(fn () => inWs($this->ws, fn () => app(ProductPictures::class)->fetch($id)))->toThrow(Error::class);
+    pictures($this->owner['headers'], $id)->assertJsonPath("data.{$id}.state", 'pending');
+    $this->travel(2)->minutes();
+    pictures($this->owner['headers'], $id)->assertJsonPath("data.{$id}.state", 'none');
+    expect($asked)->toBe(1);
+
+    $this->travel(7)->hours();
+    Http::swap(new Factory);
+    Http::fakeSequence()->push(picture())->push('gone', 404);
+    pictures($this->owner['headers'], $id);
+    $this->travel(31)->days();
+    pictures($this->owner['headers'], $id)->assertJsonPath("data.{$id}.state", 'ready');
+    pictures($this->owner['headers'], $id)->assertJsonPath("data.{$id}.state", 'ready');
+    Http::assertSentCount(2); // the failed refresh isn't tried at every look
+});
+
 it('shows a built-in product\'s own file, never an address somebody typed', function (): void {
     Storage::fake('media');
     Http::fake();
@@ -130,6 +202,7 @@ it('says nothing of another workspace\'s products and takes only ids', function 
     Queue::assertNothingPushed();
     inboxAs($this->owner['headers'])->getJson('/v1/catalog/pictures?ids=https://evil.example/a.png')->assertStatus(422);
     inboxAs($this->owner['headers'])->getJson('/v1/catalog/pictures?ids='.implode(',', array_map(fn (): string => (string) Str::uuid7(), range(1, 21))))->assertStatus(422);
+    inboxAs($this->owner['headers'])->getJson('/v1/catalog/pictures?ids='.str_repeat('-', 36))->assertStatus(422); // not an id, and not a database error
     config(['trik.features.chat_commerce' => 'none']);
     pictures($this->owner['headers'], $id)->assertNotFound();
 });
@@ -139,7 +212,9 @@ it('never calls outside from the System Lab, and one workspace can\'t fill the q
     config(['commerce.pictures.per_minute' => 1]);
     $ids = [storeProduct($this->ws, 'https://shop.example/a.png'), storeProduct($this->ws, 'https://shop.example/b.png')];
     pictures($this->owner['headers'], ...$ids)->assertOk();
-    Queue::assertPushed(FetchProductPicture::class, 1);
+    Queue::assertPushed(FetchProductPictures::class, fn (FetchProductPictures $job): bool => $job->productIds === [$ids[0]]);
+    pictures($this->owner['headers'], ...$ids)->assertOk(); // asked again while it waits: nothing more is queued
+    Queue::assertPushed(FetchProductPictures::class, 1);
     Catalog::table('workspaces')->where('id', $this->ws)->update(['sandbox' => true]);
     shardOf($this->ws)->table('workspaces')->where('id', $this->ws)->update(['sandbox' => true]); // its shard's copy (ShardMirror's work)
     pictures($this->owner['headers'], ...$ids)->assertJsonPath("data.{$ids[0]}.state", 'none');

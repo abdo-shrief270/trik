@@ -178,11 +178,14 @@ and their (store, external id) versioning, and stay read-only in Trik (409 `prod
   `POST /catalog/products/{product}/stock`, `GET/POST /catalog/collections`, `PATCH/DELETE /catalog/collections/{collection}`,
   `GET /catalog/pictures?ids=`.
 - **Pictures** (#112, `Catalog\ProductPictures`): the app's pages load nothing from a shop's site (its Content-Security-Policy), so
-  Trik fetches a product's picture once, on the queue (`FetchProductPicture`), draws a 168 pixel thumbnail of it and answers with
+  Trik fetches a product's picture once, on the queue (`FetchProductPictures`), draws a 168 pixel thumbnail of it and answers with
   data URIs, 20 products a request. **No address is ever taken from a request**: only what a store gave with its product, or a
   built-in product's own clean file (a link typed for a built-in product isn't fetched). `SafeUrl` checks and pins every hop (two
   redirects at most), `ResponseLimit` cuts at 10 MB, the bytes say what it is (JPEG, PNG, WebP, GIF; never SVG), the size in pixels is
-  read before decoding (16 million at most). Kept in `commerce_product_pictures` (RLS, gone with the product), again when
+  read before decoding (16 million at most), a JPEG's passes are counted (100 at most) and only a PNG's own picture is decoded: decoding
+  can't be interrupted, and a small file can be made to take an hour or gigabytes. The queue is the one of customers' messages, so one job
+  at a time fetches pictures in the whole system, for 15 seconds; a site that doesn't answer isn't asked again for 10 minutes (its pictures
+  for an hour), and a picture that took its worker down counts as failed. Kept in `commerce_product_pictures` (RLS, gone with the product), again when
   the store's address changes or after 30 days; a failure is remembered for 6 hours; 120 new ones a minute per workspace
   (`commerce.pictures`). Lab workspaces never fetch. Needs PHP's `gd` (in the image); without it every picture is a parcel.
   Writes refuse fields they don't take (422). Behind `chat_commerce` (404 where off), not `commerce`: a seller with no store
