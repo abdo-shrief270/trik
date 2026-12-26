@@ -199,6 +199,21 @@ it('still gives campaigns a slice now and then where the other queues are never 
     expect(campaignRun($worker, 2))->toBe(['sale', 'customer 2']);
 });
 
+it('fits many short campaign jobs in that slice, and none after it', function (): void {
+    campaignJobs($this->a, 'plan a', 2);
+    campaignJobs($this->b, 'plan b', 2);
+    foreach (range(1, 3) as $i) {
+        NamedJob::dispatch("customer {$i}");
+    }
+    $worker = campaignWorker();
+    expect(campaignRun($worker, 1))->toBe(['customer 1']);
+    (new ReflectionProperty($worker, 'looked'))->setValue($worker, hrtime(true) / 1e9 - CampaignQueue::STARVED_SECONDS);
+    expect(campaignRun($worker, 3))->toEqualCanonicalizing(['plan a', 'plan a', 'plan b']);
+
+    (new ReflectionProperty($worker, 'slice'))->setValue($worker, hrtime(true) / 1e9);
+    expect(campaignRun($worker, 3))->toBe(['customer 2', 'customer 3', 'plan b']);
+});
+
 it('keeps all workers but one free for the rest while WhatsApp answers slowly', function (): void {
     campaignJobs($this->a, 'sale', 4);
     [$a, $b] = [campaignWorker(), campaignWorker()];

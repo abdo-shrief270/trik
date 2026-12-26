@@ -26,7 +26,8 @@ use RuntimeException;
  *  - **Sellers share.** The next slice is for the seller who was served least recently, and of theirs the campaign that
  *    was, whatever the number of jobs, messages or campaigns.
  *  - **Campaigns never stop.** Where the workers' own queues are never empty, each worker still gives campaigns a slice every
- *    STARVED_SECONDS.
+ *    STARVED_SECONDS: one run of a second, or as many short ones as fit in it (the Go dispatcher needs each campaign's plan every
+ *    20 seconds, and a plan takes a tenth of one).
  *  - **A slow WhatsApp doesn't take every worker.** While it takes SLOW_SECONDS or more to answer (slow()), one worker at a time serves campaigns.
  *
  * Nothing on the server has to know: the workers' command stays `--queue=default`, and more workers serve both. With another
@@ -58,6 +59,9 @@ final class CampaignQueue
 
     /** When this worker last looked at the campaigns (hrtime, seconds). */
     private ?float $looked = null;
+
+    /** Until then (hrtime, seconds) campaigns come first on this worker: the slice they get where the rest never ends. */
+    private float $slice = 0.0;
 
     /** WhatsApp was slow, and the other workers don't know yet. */
     private bool $slow = false;
@@ -107,7 +111,10 @@ final class CampaignQueue
         $now = hrtime(true) / 1e9;
         $this->looked ??= $now;
 
-        if ($campaigns && $now - $this->looked >= self::STARVED_SECONDS && ($job = $this->campaign($pop)) !== null) {
+        if ($campaigns && $now - $this->looked >= self::STARVED_SECONDS) {
+            $this->slice = $now + self::SLICE_SECONDS;
+        }
+        if ($campaigns && $now < $this->slice && ($job = $this->campaign($pop)) !== null) {
             return $job;
         }
         foreach ($this->serves as $index => $name) {
