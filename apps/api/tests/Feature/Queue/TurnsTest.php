@@ -156,16 +156,34 @@ it('puts what a job queues for its own line right behind it, before the next mes
 it('keeps a batch\'s jobs back until all of them are queued, then runs them in order', function (): void {
     $turns = app(Turns::class);
     $place = new Turn(LineJob::$shop.'mona', '1');
-    expect($turns->reserve($place))->toBeTrue();
+    expect($turns->reserve($place, 'batch'))->toBeTrue();
     LineJob::dispatch('2');
     queueWork(); // another worker is faster than the batch
     LineJob::dispatch('1');
     queueWork();
     expect(LineJob::$ran)->toBe([]);
 
-    $turns->release($place);
+    $turns->release($place, 'batch');
     queueWork();
     expect(LineJob::$ran)->toBe(['1', '2']);
+});
+
+it('lets a line go on at once when the next worker gives up the places a killed one kept', function (): void {
+    $turns = app(Turns::class);
+    $turns->reserve(new Turn(LineJob::$shop.'mona', '1'), 'batch');
+    $turns->reserve(new Turn(LineJob::$shop.'omar', '1'), 'another batch');
+    LineJob::dispatch('2');
+    LineJob::dispatch('3', 'omar');
+    queueWork();
+    expect(LineJob::$ran)->toBe([]);
+
+    $turns->releaseGroup('batch');
+    queueWork();
+    expect(LineJob::$ran)->toBe(['2']);
+    $turns->releaseGroup('batch'); // nothing left
+    $turns->release(new Turn(LineJob::$shop.'omar', '1'), 'another batch');
+    queueWork();
+    expect(LineJob::$ran)->toBe(['2', '3']);
 });
 
 it('keeps the order of encrypted jobs, and runs a job whose place is not known', function (): void {

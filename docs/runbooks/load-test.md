@@ -112,10 +112,10 @@ WAY=laravel SECONDS_LONG=300 SENDS=0 CUSTOMERS=300 tests/load/peak/trik.sh <addr
 WAY=laravel SECONDS_LONG=300 SENDS=45 CUSTOMERS=100 WORKERS=16 tests/load/peak/trik.sh <address of B> <token> first   # with a campaign
 ```
 
-It kills the API, a worker and PostgreSQL on the way. Two things are slower after that, and are meant to be:
+It kills the API, a worker and PostgreSQL on the way (`VICTIMS=worker,worker,worker` chooses others, up to six). The table says for each kill how long customers' messages waited after it.
 
-- **The campaign's last messages come 5 minutes later.** The few that a dead worker had taken belong to it for that long, so that nobody gets one twice; then the campaigns' tick finds them.
-- **Customers' messages of one number can wait up to 75 seconds**, when the worker died while it was storing them: "Customers' messages don't wait behind receipts" may then say **NO**. For the speed, run it with `KILLS=no`.
+- **The campaign's last messages come 5 minutes later.** The few that a dead worker had taken belong to it for that long, so that nobody gets one twice; then the campaigns' tick finds them. That is meant to be.
+- **Customers' messages of one number wait up to about 10 seconds**, when the worker died while it had them (v1.12.0 and before: 75 seconds and more). For the speed, run it with `KILLS=no`.
 
 Meta answers some calls with a 502 or not at all here too. Such a message is given up and never sent again, as the dispatcher does (ADR 0017): the customer may have it.
 

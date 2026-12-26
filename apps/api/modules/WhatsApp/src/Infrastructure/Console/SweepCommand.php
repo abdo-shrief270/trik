@@ -55,7 +55,7 @@ final class SweepCommand extends Command
             foreach ($workspaces as $workspaceId) {
                 // A statement: PendingDispatch queues on destruction, which must happen inside the workspace.
                 $context->run((string) $workspaceId, function () use ($workspaceId): void {
-                    ProcessWebhookEvents::dispatch((string) $workspaceId);
+                    ProcessWebhookEvents::wake((string) $workspaceId);
                 });
             }
 

@@ -35,6 +35,8 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - **The setup steps have one source.** The seller's home page and guided setup read them in one request (`GET /v1/workspace/setup`) instead of up to eight, and Trik HQ shows the same ones. The step
   "confirmation message approved" now needs a message that can ask for a confirmation: Meta's own `hello_world`, approved on every account, ticked it before. An invited team shows as waiting.
   One migration: a nullable column (`confirmation_settings.enabled_at`), safe while the release before serves. No setting and no Ansible run.
+- PostgreSQL ends the session of a killed client also in the middle of a long statement (it looks every 2 seconds) and when the client's machine is gone (a minute).
+- The load test's table says how long customers' messages waited after each kill, and a run started by hand can choose what is killed.
 
 ### Fixed
 - **A store's update no longer puts money already paid back on the cash to collect**: an order paid online, or with a discount for it, went back to the full amount, and the courier would have asked
@@ -43,6 +45,11 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - A fixed address no longer overwrites one that was changed in the store meanwhile.
 - The order page called an order short of stock when it held the last piece itself.
 - A Shopify variant whose stock isn't tracked, or that is sold without stock on purpose, no longer counts as out of stock; WooCommerce products with backorders neither.
+- **When a worker is killed, the customers of its number no longer wait for a minute or two.** The lock that keeps a number's messages in order stood for up to 75 seconds, and nobody came back before
+  the next message or the minute's sweep. The lock now ends with the worker's database session, and a second look follows each delivery until it is processed: the messages go on within about
+  4 seconds (10 when the batch was just stored). A slow worker still never loses its number, and order, nothing lost and nothing doubled hold as before. Deploys and rollbacks need nothing: the lock of the
+  release before is respected both ways. The reactions of a customer with several messages in the dead worker's batch no longer wait a minute either.
+- `whatsapp:sweep` runs again after 5 minutes, not after a day, when the scheduler was killed in the middle of it.
 
 ## [1.12.0] - not published yet
 
