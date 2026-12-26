@@ -8,6 +8,7 @@ use App\Support\Contacts\ContactMergeSteps;
 use App\Support\Messaging\PersonalLinks;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
+use App\Support\Scheduling\Overlap;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
@@ -68,7 +69,7 @@ final class ChannelsServiceProvider extends ModuleServiceProvider
         app(PersonalDataRegistry::class)->register(ChannelsPersonalData::class); // privacy requests (#293)
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('channels:prune-meta-events')->dailyAt('04:10')->onOneServer()->withoutOverlapping();
+            $schedule->command('channels:prune-meta-events')->dailyAt('04:10')->onOneServer()->withoutOverlapping(Overlap::minutes('channels:prune-meta-events'));
         });
         if ($this->app->runningInConsole()) {
             $this->commands([PruneMetaEventsCommand::class]);

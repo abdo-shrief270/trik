@@ -25,7 +25,7 @@ use RuntimeException;
  *    goes on with other work. The job ahead brings it back when it is done, at the head of the queue: no polling, no
  *    worker waiting for a lock, no attempt spent.
  *  - **Nobody waits for ever.** A job that is released or fails keeps its place for its next try, but only for the
- *    line's hold; one whose worker was killed (it would come back in an hour) for RUNNING_SECONDS. Then the line goes on
+ *    line's hold; one whose worker was killed for RUNNING_SECONDS (it is back before that: RecoveringRedisQueue). Then the line goes on
  *    without it (WatchTurns, TurnLapsing). It leaves the line when it fails for good.
  *
  * It lives beside the queue, on its Redis connection, and each step is one script, so a payload is always in the queue or

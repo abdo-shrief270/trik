@@ -218,8 +218,8 @@ services:
     command: ["php", "-d", "memory_limit=384M", "artisan", "queue:work", "redis", "--queue=default", "--sleep=1", "--tries=3", "--max-time=3600", "--memory=256"]
     volumes: ["app_private:/app/storage/app/private"]
     healthcheck: { disable: true }
-    # SIGTERM: the worker finishes the job in hand and exits. Docker's default (10 s, then SIGKILL) would leave a longer
-    # job reserved until REDIS_QUEUE_RETRY_AFTER (about an hour); an idle worker still stops within a second.
+    # SIGTERM: the worker finishes the job in hand and exits. Docker's default (10 s, then SIGKILL) would cut a longer
+    # job, which starts again when its time is over (a minute, an export half an hour); an idle worker still stops within a second.
     stop_grace_period: 2m
     deploy:
       replicas: ${WORKER_REPLICAS:-2}

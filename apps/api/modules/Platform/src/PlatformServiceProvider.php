@@ -6,6 +6,7 @@ namespace Modules\Platform;
 
 use App\Support\Limits\AccountLimits;
 use App\Support\Modules\ModuleServiceProvider;
+use App\Support\Scheduling\Overlap;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
@@ -90,13 +91,13 @@ final class PlatformServiceProvider extends ModuleServiceProvider
         Event::listen(ScheduledBackgroundTaskFinished::class, [ScheduleRecorder::class, 'backgroundFinished']);
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('platform:maintain')->dailyAt('02:20')->onOneServer()->withoutOverlapping();
-            $schedule->command('platform:run-deletions')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+            $schedule->command('platform:maintain')->dailyAt('02:20')->onOneServer()->withoutOverlapping(Overlap::minutes('platform:maintain'));
+            $schedule->command('platform:run-deletions')->everyFiveMinutes()->onOneServer()->withoutOverlapping(Overlap::minutes('platform:run-deletions'));
             // feature flags v2: releases happen when read; this records them, ends overrides and sends the notices
-            $schedule->command('platform:features-tick')->everyMinute()->onOneServer()->withoutOverlapping(5);
+            $schedule->command('platform:features-tick')->everyMinute()->onOneServer()->withoutOverlapping(Overlap::minutes('platform:features-tick'));
             // operational alerts: in the background (its HTTP and SMTP calls never hold up the other tasks), its output
             // to the container's log (PID 1 is `schedule:work`, the same user; elsewhere, nowhere)
-            $schedule->command('platform:watch')->everyMinute()->onOneServer()->withoutOverlapping(5)->runInBackground()
+            $schedule->command('platform:watch')->everyMinute()->onOneServer()->withoutOverlapping(Overlap::minutes('platform:watch'))->runInBackground()
                 ->appendOutputTo(is_writable(self::CONTAINER_LOG) ? self::CONTAINER_LOG : '/dev/null');
         });
     }

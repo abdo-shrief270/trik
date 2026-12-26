@@ -7,6 +7,7 @@ namespace Modules\Selling;
 use App\Support\Contacts\ContactMergeSteps;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
+use App\Support\Scheduling\Overlap;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Orders\Application\Events\OrderChanged;
@@ -44,7 +45,7 @@ final class SellingServiceProvider extends ModuleServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('selling:stock-alerts')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+            $schedule->command('selling:stock-alerts')->everyFiveMinutes()->onOneServer()->withoutOverlapping(Overlap::minutes('selling:stock-alerts'));
         });
     }
 }

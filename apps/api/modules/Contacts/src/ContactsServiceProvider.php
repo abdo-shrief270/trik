@@ -8,6 +8,7 @@ use App\Support\Contacts\BlockedNumbers;
 use App\Support\Contacts\ContactMergeSteps;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
+use App\Support\Scheduling\Overlap;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Contacts\Application\ContactBlockList;
@@ -65,11 +66,11 @@ final class ContactsServiceProvider extends ModuleServiceProvider
             $this->commands([ExpireExportsCommand::class, ContactsTickCommand::class, RekeyTombstonesCommand::class, ScanDuplicatesCommand::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('contacts:expire-exports')->hourly()->onOneServer()->withoutOverlapping();
+            $schedule->command('contacts:expire-exports')->hourly()->onOneServer()->withoutOverlapping(Overlap::minutes('contacts:expire-exports'));
             // task reminders (#272)
-            $schedule->command('contacts:tick')->everyMinute()->onOneServer()->withoutOverlapping();
+            $schedule->command('contacts:tick')->everyMinute()->onOneServer()->withoutOverlapping(Overlap::minutes('contacts:tick'));
             // possible duplicate customers (#273), at night
-            $schedule->command('contacts:scan-duplicates')->dailyAt('02:10')->onOneServer()->withoutOverlapping();
+            $schedule->command('contacts:scan-duplicates')->dailyAt('02:10')->onOneServer()->withoutOverlapping(Overlap::minutes('contacts:scan-duplicates'));
         });
 
         // Synchronous, inside the transaction that logs the messages (see MessagesLogged).

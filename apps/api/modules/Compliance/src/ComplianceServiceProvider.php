@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Compliance;
 
 use App\Support\Modules\ModuleServiceProvider;
+use App\Support\Scheduling\Overlap;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Compliance\Infrastructure\Console\PruneCommand;
 use Modules\Compliance\Infrastructure\Console\RetentionCommand;
@@ -30,8 +31,8 @@ final class ComplianceServiceProvider extends ModuleServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('compliance:prune')->dailyAt('03:40')->onOneServer()->withoutOverlapping();
-            $schedule->command('compliance:retention')->dailyAt('05:10')->onOneServer()->withoutOverlapping();
+            $schedule->command('compliance:prune')->dailyAt('03:40')->onOneServer()->withoutOverlapping(Overlap::minutes('compliance:prune'));
+            $schedule->command('compliance:retention')->dailyAt('05:10')->onOneServer()->withoutOverlapping(Overlap::minutes('compliance:retention'));
         });
     }
 }

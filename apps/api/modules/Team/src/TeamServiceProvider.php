@@ -8,6 +8,7 @@ use App\Support\Contacts\ContactMergeSteps;
 use App\Support\Inbox\TeamDirectory as TeamDirectoryContract;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Routing\BranchRouter;
+use App\Support\Scheduling\Overlap;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Inbox\Application\Events\ConversationAssigned;
@@ -58,8 +59,8 @@ final class TeamServiceProvider extends ModuleServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('team:tick')->everyMinute()->onOneServer()->withoutOverlapping();
-            $schedule->command('team:tick --prune')->dailyAt('04:20')->onOneServer()->withoutOverlapping();
+            $schedule->command('team:tick')->everyMinute()->onOneServer()->withoutOverlapping(Overlap::minutes('team:tick'));
+            $schedule->command('team:tick --prune')->dailyAt('04:20')->onOneServer()->withoutOverlapping(Overlap::minutes('team:tick --prune'));
         });
 
         Event::listen(CustomersWrote::class, [Listeners::class, 'customersWrote']);
