@@ -335,6 +335,21 @@ it('makes way for a customer\'s message within about a second, and carries on af
     expect(drainCounts())->toBe(['sent' => 12]); // nobody waits any more: all the rest in one run
 });
 
+it('comes back for a message WhatsApp put off once it may be sent again, never in the second before', function (ProviderRequestFailed $later): void {
+    $queue = useRedisQueue();
+    drainQueue(1);
+    app(FakeWhatsApp::class)->failNext($later);
+    app('queue.worker')->setName('default')->runNextJob('redis', $queue, new WorkerOptions(sleep: 0));
+
+    // the campaign's last message: a job that finds it still leased ends, and nobody looks for it before the tick does, 5 minutes later
+    $lease = (float) inWs($this->ws, fn () => DB::table('whatsapp_broadcast_sends')->where('status', 'queued')->value(DB::raw('extract(epoch from lease_until)')));
+    $back = Queue::connection('redis')->getConnection()->zrange('queues:'.CampaignQueue::PREFIX.$this->ws.':'.$this->broadcast.':delayed', 0, -1, ['withscores' => true]);
+    expect($back)->toHaveCount(1)->and((float) array_values($back)[0])->toBeGreaterThan($lease)->toBeLessThan($lease + 2);
+})->with([
+    'a 502' => fn (): ProviderRequestFailed => new ProviderRequestFailed('Bad gateway', true, 502),
+    'a throttle' => fn (): ProviderRequestFailed => new ProviderRequestFailed('Throttled', true, 429, '130429', retryAfter: 2),
+]);
+
 it('carries on with a drain that the release before queued, in the campaign\'s own queue', function (): void {
     $queue = useRedisQueue();
     config(['whatsapp.broadcast_run_seconds' => 0]); // one send a run

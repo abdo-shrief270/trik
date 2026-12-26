@@ -208,7 +208,7 @@ trait DrainsBroadcastSends
                 'update whatsapp_broadcast_sends set error = ?::jsonb, lease_until = now() + make_interval(secs => ?), updated_at = now() where id = ? and created_at = ?',
                 [json_encode($e->toArray()), $wait, $send->id, $send->created_at],
             );
-            $this->release($wait);
+            $this->release($wait + 1); // delays count in whole seconds: back after the lease, or this job finds nothing and ends
 
             return false;
         } finally {
