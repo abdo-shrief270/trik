@@ -3571,6 +3571,9 @@ for bad in ("a' or 1=1 --", "<script>alert(1)</script>", "call-01012345678", "*"
 r = requests.post(BASE + "/v1/site/events", data={"event": "visit", "source": SV_NAME}, headers=SV, timeout=60)
 counted = sv_rows(f"source = '{SV_NAME}'")
 check("a form from another site can't add to the count", r.status_code == 415 and counted == "1/1/0", f"{r.status_code} {counted}")
+r = requests.post(BASE + "/v1/site/events", data=f'{{"event":"visit","source":"{SV_NAME}"}}', headers={**SV, "Content-Type": "text/plain; x=/json"}, timeout=60)
+counted = sv_rows(f"source = '{SV_NAME}'")
+check("nor plain text that calls itself JSON in a parameter (browsers send it without a preflight)", r.status_code == 415 and counted == "1/1/0", f"{r.status_code} {counted}")
 r = requests.options(BASE + "/v1/site/events", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"})
 check("a browser on another site may not send it as JSON", r.headers.get("Access-Control-Allow-Origin") not in ("*", "https://evil.example"), r.headers.get("Access-Control-Allow-Origin"))
 

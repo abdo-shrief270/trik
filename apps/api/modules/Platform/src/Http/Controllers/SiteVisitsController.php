@@ -23,8 +23,9 @@ final class SiteVisitsController
     /** Public, no sign-in. Always 204 for a well-formed event, counted or not: a visitor's page has nothing to do about it. */
     public function store(Request $request, SiteVisits $visits): Response
     {
-        // a form or a plain-text post needs no preflight: any other site could add to the count from its visitors' browsers
-        if (! $request->isJson()) {
+        // a form or a plain-text post needs no preflight: any other site could add to the count from its visitors' browsers.
+        // The type itself and not isJson(), which also takes `text/plain; x=/json`: browsers send that without a preflight
+        if (strtolower(trim(explode(';', (string) $request->header('Content-Type'))[0])) !== 'application/json') {
             throw Problem::make(415, 'json-required', 'Send the event as application/json.');
         }
         /** @var array{event: key-of<SiteVisits::EVENTS>, source?: string|null} $in */
