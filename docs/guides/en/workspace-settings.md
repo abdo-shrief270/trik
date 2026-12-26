@@ -2,7 +2,7 @@
 title: Workspace settings
 description: Set your workspace's time zone and currency, choose your own language, manage your organisation, add and switch workspaces, and find a customer by phone.
 order: 17
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Workspace settings
