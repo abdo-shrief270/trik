@@ -35,6 +35,9 @@ final readonly class LinePlan
             $left = $line['quantity'];
             $first = null;
             foreach ($store as $s) {
+                if ($left === 0) {
+                    break; // the next one of the same goods is another agreed line's (a second one as a gift)
+                }
                 if (isset($agreed[$s['id']]) || ! OrderLines::match($line, $s)) {
                     continue;
                 }

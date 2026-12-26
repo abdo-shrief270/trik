@@ -59,17 +59,19 @@ final class OrderLines
     }
 
     /**
-     * Two texts of one variant under the same SKU: all the words of the shorter are in the longer ("L" and "Size: L"; never
-     * "L" and "XL"). One with a variant and one without are not the same.
+     * Two texts of one variant under the same SKU: the same words in any order, whether or not the attributes are named
+     * ("L / Blue" and "Color: Blue, Size: L"). Never "M" and "M-L", nor "L" and "L / Blue": that may be another parcel.
      */
     public static function sameVariant(?string $a, ?string $b): bool
     {
-        [$a, $b] = [self::words($a), self::words($b)];
-        if (count($a) > count($b)) {
-            [$a, $b] = [$b, $a];
-        }
+        $values = function (?string $s): array {
+            $words = self::words(preg_replace('/(^|[,،·\/|])[^,،·\/|:]*:/u', '$1', (string) $s));
+            sort($words);
 
-        return $a === [] ? $b === [] : array_diff($a, $b) === [];
+            return $words;
+        };
+
+        return $values($a) === $values($b);
     }
 
     /** @return list<string> */
