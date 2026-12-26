@@ -2810,6 +2810,8 @@ r = pcall("POST", FORM, A["token"], A["ws"], {**LINE, "form_id": str(uuid.uuid4(
 check("the order form refuses a forged status", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 r = pcall("GET", "/v1/catalog/pictures?ids=http://169.254.169.254/latest/meta-data", A["token"], A["ws"])
 check("product pictures take ids, never an address", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+r = pcall("GET", f"/v1/catalog/pictures?ids={'-' * 36}", A["token"], A["ws"])
+check("product pictures refuse what only looks like an id", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
 r = pcall("GET", f"/v1/catalog/pictures?ids={PROD}", SELL_OUT["token"], SELL_OUT["ws"])
 check("another workspace learns nothing of a product's picture", r.status_code == 200 and r.json()["data"][PROD]["state"] == "none", f"{r.status_code} {r.text[:120]}")
 r = pcall("PATCH", f"/v1/inbox/conversations/{CON}/cart", A["token"], A["ws"], {"status": "checked_out", "order_id": str(uuid.uuid4())})
