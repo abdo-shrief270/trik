@@ -29,6 +29,12 @@ final class PaymentGateways
         return $gateways;
     }
 
+    /** Whether a shop can connect a real gateway here. */
+    public function ready(): bool
+    {
+        return array_diff(array_keys($this->enabled()), ['fake']) !== [];
+    }
+
     public function get(string $key): ?PaymentGateway
     {
         return $this->enabled()[$key] ?? null;

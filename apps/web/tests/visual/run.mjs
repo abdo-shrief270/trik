@@ -217,6 +217,14 @@ async function act(page, job) {
   if (job.name === 'releases-panel') await click(job.viewport.width >= 1200 ? 'main table li button[draggable=true]' : 'main section li button')
   if (job.name === 'releases-schedule') await click('main [data-schedule-release]')
   if (job.name === 'workspace-features-override') await click('main [data-row-key=campaigns] button')
+  if (/^workspace-start-(ask|failed)$/.test(job.name)) {
+    await click('main [data-start-turn-on]')
+    await page.locator('dialog[open] input:not([inputmode=numeric])').first().fill(job.locale === 'ar' ? 'محل جديد، اتفقنا معاهم في مكالمة النهارده' : 'New shop, agreed on today’s call')
+    const code = page.locator('dialog[open] input[inputmode=numeric]').first()
+    if (await code.count()) { await code.click(); await page.keyboard.type(job.name.endsWith('ask') ? '482' : '482013') }
+    if (job.name.endsWith('failed')) await click('dialog[open] button[type=submit]')
+    await page.waitForTimeout(600)
+  }
   if (job.name === 'workspace-suspend') {
     if (job.viewport.phone) await click('main [aria-haspopup=menu]')
     await click('[data-suspend]:visible')
