@@ -281,9 +281,8 @@ final class NumberTemplates
      */
     public function recentOrAsk(WhatsAppNumber $number, CarbonInterface $deadline): ?array
     {
-        $unanswered = self::key($number->id).':unanswered';
         $list = $this->recent($number->id);
-        if ($list !== null || $this->cache->has($unanswered) || now()->gte($deadline)) {
+        if ($list !== null || ! $this->mayAsk($number->id, $deadline)) {
             return $list;
         }
         $store = $this->cache->getStore();
@@ -295,19 +294,29 @@ final class NumberTemplates
         }
         try {
             $list = $this->recent($number->id);
-            if ($list !== null || $this->cache->has($unanswered) || now()->gte($deadline)) {
+            if ($list !== null || ! $this->mayAsk($number->id, $deadline)) {
                 return $list; // whoever had the lock asked
             }
             $this->fresh($number, $deadline);
 
             return $this->recent($number->id);
         } catch (ProviderRequestFailed) {
-            $this->cache->put($unanswered, true, self::UNANSWERED_SECONDS);
+            $this->cache->put(self::key($number->id).':unanswered', true, self::UNANSWERED_SECONDS);
 
             return null;
         } finally {
             $lock?->release();
         }
+    }
+
+    /**
+     * There is time left, and the provider didn't fail to answer the checklist in the last minute.
+     *
+     * @phpstan-impure another request may have asked meanwhile
+     */
+    private function mayAsk(string $numberId, CarbonInterface $deadline): bool
+    {
+        return now()->lt($deadline) && ! $this->cache->has(self::key($numberId).':unanswered');
     }
 
     /**
