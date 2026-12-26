@@ -47,11 +47,12 @@ final class NumberLock
     /** @var array<string, true> held by this process: PostgreSQL gives a session the same lock twice */
     private static array $held = [];
 
-    private float $signed;
+    /** hrtime(true): a clock that is set back must not keep alive() quiet */
+    private int $signed;
 
     private function __construct(private readonly string $numberId, private readonly string $token, private readonly Connection $db, private PDO $session)
     {
-        $this->signed = microtime(true);
+        $this->signed = hrtime(true);
     }
 
     public static function name(string $numberId): string
@@ -94,10 +95,23 @@ final class NumberLock
         return $lock;
     }
 
+    /**
+     * First in each transaction that takes deliveries. Laravel opens a new session by itself when the old one is gone, and
+     * the lock went with it: who takes the number now would skip the rows this worker locks (SKIP LOCKED) and store the
+     * later ones first. So it is taken again from the start, or left to who has it.
+     */
+    public function reading(): void
+    {
+        if ($this->db->getPdo() !== $this->session) {
+            throw new NumberTaken;
+        }
+    }
+
     /** Before the commit of a batch: from now on others respect this worker also without its session. */
     public function publishing(): void
     {
-        if (! $this->hasSession() || ! $this->sign()) {
+        $this->reading();
+        if (! $this->sign()) {
             throw new NumberTaken;
         }
     }
@@ -105,12 +119,14 @@ final class NumberLock
     /** While the events are published, after each: this worker lives. Never fails: what is stored must be published. */
     public function alive(): void
     {
-        if (microtime(true) - $this->signed < 1) {
+        if (hrtime(true) - $this->signed < 1_000_000_000) {
             return;
         }
         rescue(function (): void {
             $this->sign();
-            $this->hasSession(); // a listener may have opened a new one
+            if ($this->db->getPdo() !== $this->session && self::lockSession($this->db, $this->numberId)) {
+                $this->session = $this->db->getPdo(); // a listener opened a new one: the lock belongs in it
+            }
         });
     }
 
@@ -129,20 +145,6 @@ final class NumberLock
                 }
             }
         }
-    }
-
-    /** Is the lock in the session that commits? Laravel opens a new one by itself, outside a transaction. */
-    private function hasSession(): bool
-    {
-        if ($this->db->getPdo() === $this->session) {
-            return true;
-        }
-        if (! self::lockSession($this->db, $this->numberId)) {
-            return false;
-        }
-        $this->session = $this->db->getPdo();
-
-        return true;
     }
 
     private static function lockSession(Connection $db, string $numberId): bool
@@ -172,7 +174,7 @@ final class NumberLock
 
     private function sign(): bool
     {
-        $this->signed = microtime(true);
+        $this->signed = hrtime(true);
         if (! self::redis() instanceof RedisStore) {
             return true; // nobody takes a plain lock over
         }
