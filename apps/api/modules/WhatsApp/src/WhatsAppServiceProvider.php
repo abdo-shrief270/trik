@@ -58,7 +58,8 @@ final class WhatsAppServiceProvider extends ModuleServiceProvider
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('whatsapp:maintain')->dailyAt('02:15')->onOneServer()->withoutOverlapping();
-            $schedule->command('whatsapp:sweep')->everyMinute()->onOneServer()->withoutOverlapping();
+            // 5 minutes, not a day: a scheduler killed during a sweep must not keep the next ones away
+            $schedule->command('whatsapp:sweep')->everyMinute()->onOneServer()->withoutOverlapping(5);
             $schedule->command('whatsapp:health')->hourlyAt(23)->onOneServer()->withoutOverlapping();
         });
     }

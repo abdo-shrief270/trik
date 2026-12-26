@@ -115,7 +115,7 @@ final class WakeCommand extends Command
         try {
             // a statement: PendingDispatch queues on destruction, which must happen inside the workspace
             $context->run($workspaceId, function () use ($workspaceId): void {
-                ProcessWebhookEvents::dispatch($workspaceId);
+                ProcessWebhookEvents::wake($workspaceId);
             });
         } catch (Throwable $e) {
             report($e); // the queue is down: the deliveries are stored, the sweep wakes them

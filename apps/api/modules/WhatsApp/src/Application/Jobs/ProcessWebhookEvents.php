@@ -5,15 +5,17 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Application\Jobs;
 
 use App\Support\Events\EventPublisher;
+use App\Support\Queue\UniqueWhenQueued;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\WhatsApp\Application\Exceptions\NumberTaken;
+use Modules\WhatsApp\Application\NumberLock;
 use Modules\WhatsApp\Application\WebhookBatchProcessor;
 use Modules\WhatsApp\Infrastructure\Models\WebhookEvent;
 use Throwable;
@@ -25,21 +27,26 @@ use Throwable;
  * processed 500 at a time; at low load a batch is just one delivery. Several jobs may run beside each other:
  *
  *  - **Customers' messages, in order per number.** Two batches of one number must not overlap, or the later one could be
- *    stored and answered first. So a number's deliveries are taken under its lock, one batch at a time, and the batch's
- *    events are published before the lock goes. A job that finds the lock taken goes on to another number and never
- *    waits. No wake-up is lost: a delivery is stored before its job tries the lock, and the holder looks for more *after*
- *    it let go of the lock (the loop below), so one of the two always sees it.
+ *    stored and answered first. So a number's deliveries are taken under its lock (NumberLock), one batch at a time, and
+ *    the batch's events are published before the lock goes. A job that finds the lock taken goes on to another number and
+ *    never waits. No wake-up is lost: a delivery is stored before its job tries the lock, and the holder looks for more
+ *    *after* it let go of the lock (the loop below), so one of the two always sees it.
  *  - **Statuses, in any order.** Deliveries with nothing else (`only_statuses`) take no lock: they are claimed with SKIP
  *    LOCKED, one batch for every round of messages, so they never hold up a customer's message by more than a batch.
  *
  * A delivery that fails is tried twice at once, then again later on its own, and parked after MAX_ATTEMPTS; the ones
  * after it don't wait for it.
+ *
+ * **A killed worker** says nothing, and its job comes back after an hour. So whoever stores a delivery also queues a
+ * second look some seconds later (wake()): this same job with a delay, and one more after it for as long as something waits. It
+ * takes only what nobody has tried yet: what failed has its own time.
  */
 final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Dispatchable;
     use InteractsWithQueue;
     use Queueable;
+    use UniqueWhenQueued;
 
     public const BATCH = 500;
 
@@ -48,8 +55,8 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
     /** Takes no new batch after this and leaves the rest to a fresh job: workers stop a job after 60 seconds. */
     private const int RUN_SECONDS = 30;
 
-    /** Longer than any job lives, so it only runs out by itself when its worker was killed. */
-    private const int LOCK_SECONDS = 75;
+    /** The second look, after a delivery was stored and then for as long as one waits. */
+    private const int LOOK_AGAIN_SECONDS = 3;
 
     public int $tries = 5;
 
@@ -66,27 +73,45 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
         $this->onQueue((string) config('whatsapp.queue', 'default'));
     }
 
-    public function uniqueId(): string
+    /** Deliveries of this workspace were stored: a job now, and a second look in case its worker dies. Inside the workspace. */
+    public static function wake(string $workspaceId): void
     {
-        return 'whatsapp-webhooks:'.$this->workspaceId;
+        self::dispatch($workspaceId);
+        self::lookAgain($workspaceId);
     }
 
-    public static function lockName(string $numberId): string
+    /** The delay alone tells the two apart: the release before knows this job, and would fail one of another class. */
+    private static function lookAgain(string $workspaceId): void
     {
-        return 'whatsapp-drain:'.$numberId;
+        if (self::queueRunsInline(null)) {
+            return; // it would run now, not later
+        }
+        $look = new self($workspaceId);
+        $look->uniqueFor = 10 * self::LOOK_AGAIN_SECONDS;
+        dispatch($look->delay(self::LOOK_AGAIN_SECONDS));
+    }
+
+    public function uniqueId(): string
+    {
+        return 'whatsapp-webhooks:'.$this->workspaceId.($this->delay === null ? '' : ':again');
     }
 
     public function handle(WebhookBatchProcessor $processor, EventPublisher $publisher, TenantContext $context): void
     {
         $context->run($this->workspaceId, function () use ($processor, $publisher): void {
             $until = hrtime(true) + self::RUN_SECONDS * 1_000_000_000;
+            $waiting = $this->waiting();
+            if ($waiting !== [] && $this->isLook()) {
+                self::lookAgain($this->workspaceId); // before the work: this worker can die, too
+            }
             do {
                 $worked = false;
-                foreach ($this->waiting() as $numberId) {
+                foreach ($waiting ?? $this->waiting() as $numberId) {
                     $worked = ($numberId === null
                         ? $this->drainOnce($processor, $publisher, null) === self::BATCH
                         : $this->messages($numberId, $processor, $publisher)) || $worked;
                 }
+                $waiting = null;
             } while ($worked && hrtime(true) < $until);
 
             if ($worked) {
@@ -99,15 +124,29 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
         });
     }
 
+    /** A second look, not yet tried again after a failure. */
+    private function isLook(): bool
+    {
+        return $this->delay !== null && $this->attempts() === 1;
+    }
+
+    /** Takes the deliveries that were tried fewer times than this. */
+    private function triedLessThan(): int
+    {
+        return $this->isLook() ? 1 : self::MAX_ATTEMPTS;
+    }
+
     /** One batch of a number's messages. False when another job has the number: it will see what we came for. */
     private function messages(string $numberId, WebhookBatchProcessor $processor, EventPublisher $publisher): bool
     {
-        $lock = Cache::lock(self::lockName($numberId), self::LOCK_SECONDS);
-        if (! $lock->get()) {
+        $lock = NumberLock::take($numberId);
+        if ($lock === null) {
             return false;
         }
         try {
-            $this->drainOnce($processor, $publisher, $numberId);
+            $this->drainOnce($processor, $publisher, $numberId, $lock);
+        } catch (NumberTaken) {
+            return true; // our connection broke, nothing of it is stored: take the number again, if nobody else did
         } finally {
             $lock->release();
         }
@@ -116,14 +155,15 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
     }
 
     /** @param string|null $numberId the number whose messages to take; null: a batch of statuses, of any number */
-    private function drainOnce(WebhookBatchProcessor $processor, EventPublisher $publisher, ?string $numberId): int
+    private function drainOnce(WebhookBatchProcessor $processor, EventPublisher $publisher, ?string $numberId, ?NumberLock $lock = null): int
     {
         $claimed = 0;
         $published = [];
 
         try {
             try {
-                DB::transaction(function () use ($processor, $numberId, &$claimed, &$published): void {
+                DB::transaction(function () use ($processor, $numberId, $lock, &$claimed, &$published): void {
+                    $lock?->reading();
                     $events = $this->claim(self::BATCH, $numberId);
                     $claimed = count($events);
 
@@ -133,16 +173,20 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
 
                     $published = $processor->process($events, $this->workspaceId);
                     $this->markProcessed($events);
+                    $lock?->publishing();
                 }, attempts: 3); // batches lock in a fixed order, but the sweep and deletions in theirs: after a deadlock, once more
+            } catch (NumberTaken $e) {
+                throw $e;
             } catch (Throwable $e) {
                 report($e);
                 $processor->settle();
                 $published = [];
-                $claimed = $this->oneByOne($processor, $publisher, $numberId);
+                $claimed = $this->oneByOne($processor, $publisher, $numberId, $lock);
             }
 
             foreach ($published as $event) {
                 $publisher->publish($event);
+                $lock?->alive();
             }
         } finally {
             $processor->settle();
@@ -155,7 +199,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
      * Fallback when a batch fails: isolate the bad delivery so the others still go through. Each one's events are
      * published before the next is taken: what a customer's second message sets off never comes before the first one's.
      */
-    private function oneByOne(WebhookBatchProcessor $processor, EventPublisher $publisher, ?string $numberId): int
+    private function oneByOne(WebhookBatchProcessor $processor, EventPublisher $publisher, ?string $numberId, ?NumberLock $lock): int
     {
         $count = 0;
 
@@ -163,7 +207,8 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
             $failed = null;
             $published = [];
 
-            $done = DB::transaction(function () use ($processor, $numberId, &$published, &$failed): bool {
+            $done = DB::transaction(function () use ($processor, $numberId, $lock, &$published, &$failed): bool {
+                $lock?->reading();
                 $events = $this->claim(1, $numberId);
 
                 if ($events === []) {
@@ -181,6 +226,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
                         'last_error' => Str::limit($e->getMessage(), 1000),
                     ]);
                 }
+                $lock?->publishing();
 
                 return true;
             });
@@ -193,6 +239,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
 
             foreach ($published as $event) {
                 $publisher->publish($event);
+                $lock?->alive();
             }
             $processor->settle();
 
@@ -239,7 +286,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
                 select 1 from whatsapp_webhook_events e
                 where e.processed_at is null and e.only_statuses and e.attempts < ? and e.id <> all(?::uuid[])
             )
-            SQL, [self::MAX_ATTEMPTS, $failed, self::MAX_ATTEMPTS, $failed]);
+            SQL, [$this->triedLessThan(), $failed, $this->triedLessThan(), $failed]);
 
         return array_map(fn (\stdClass $r): ?string => $r->id === null ? null : (string) $r->id, array_values($rows));
     }
@@ -251,7 +298,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
             ->whereNull('processed_at')
             ->when($numberId !== null, fn ($q) => $q->where('number_id', $numberId)->whereRaw('not only_statuses'), fn ($q) => $q->whereRaw('only_statuses'))
             ->when($this->failed !== [], fn ($q) => $q->whereNotIn('id', $this->failed))
-            ->where('attempts', '<', self::MAX_ATTEMPTS)
+            ->where('attempts', '<', $this->triedLessThan())
             ->orderBy('created_at')->orderBy('id')
             ->limit($limit)
             ->lock('for update skip locked')

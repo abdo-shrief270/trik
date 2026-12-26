@@ -53,7 +53,7 @@ final class WebhookBatchProcessor
     /** A time further back (or ahead by minutes) is not believed: the message is stored as arriving now. WhatsApp retries for 7 days. */
     private const int OLDEST_DAYS = 30;
 
-    /** @var list<Turn> places kept for the batch's reactions (settle()) */
+    /** @var list<array{0: Turn, 1: string}> places kept for the batch's reactions (settle()), and for which number */
     private array $reserved = [];
 
     public function __construct(private readonly ProviderRegistry $providers, private readonly Dispatcher $dispatcher) {}
@@ -208,12 +208,13 @@ final class WebhookBatchProcessor
         $first = [];
         $several = [];
         foreach ($logged as $m) {
-            isset($first[$m->contactPhone]) ? $several[$m->contactPhone] = true : $first[$m->contactPhone] = $m->messageId;
+            isset($first[$m->contactPhone]) ? $several[$m->contactPhone] = true : $first[$m->contactPhone] = $m;
         }
         foreach (array_keys($several) as $phone) {
-            $turn = Turn::customer((string) $phone, $first[$phone]);
-            if ($turn !== null && app(Turns::class)->reserve($turn)) {
-                $this->reserved[] = $turn;
+            $turn = Turn::customer((string) $phone, $first[$phone]->messageId);
+            $group = NumberLock::name($first[$phone]->numberId); // killed, the number's next worker gives them up
+            if ($turn !== null && app(Turns::class)->reserve($turn, $group)) {
+                $this->reserved[] = [$turn, $group];
             }
         }
     }
@@ -223,8 +224,8 @@ final class WebhookBatchProcessor
     {
         $turns = $this->reserved;
         $this->reserved = [];
-        foreach ($turns as $turn) {
-            app(Turns::class)->release($turn);
+        foreach ($turns as [$turn, $group]) {
+            app(Turns::class)->release($turn, $group);
         }
     }
 
