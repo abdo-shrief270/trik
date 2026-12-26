@@ -27,7 +27,7 @@ const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 const toast = useToast()
-const { can, loaded: permsLoaded } = usePermissions()
+const { can, loaded: permsLoaded, problem: permsProblem, refresh: askPerms } = usePermissions()
 useHead({ title: () => `${t('nav.inbox')} · ${t('brand.name')}` })
 
 const { enabled, optIn, loaded: featuresLoaded } = useFeatures()
@@ -672,7 +672,7 @@ const panelEvents = { orderAction, back: closePanel, createOrder: openCreate, te
       <!-- Chat -->
       <template v-if="selected">
         <!-- Loading: a chat's outline (header, a few bubbles, the reply box) -->
-        <div v-if="chat.loading.value && !chat.conversation.value" class="flex min-w-0 flex-1 flex-col" aria-busy="true">
+        <div v-if="chat.conversation.value ? !loadedChat && !permsProblem : chat.loading.value" class="flex min-w-0 flex-1 flex-col" aria-busy="true">
           <div class="flex min-h-topbar items-center gap-2.5 border-b border-line px-2.5 md:px-3.5">
             <UiButton class="md:hidden" data-view-focus="chat" icon="arrowStart" :label="t('inbox.backToList')" variant="ghost" @click="close" />
             <component :is="md ? 'h2' : 'h1'" class="sr-only">{{ t('inbox.loadingChat') }}</component>
@@ -684,6 +684,12 @@ const panelEvents = { orderAction, back: closePanel, createOrder: openCreate, te
         <div v-else-if="chat.error.value" class="flex min-w-0 flex-1 items-center justify-center">
           <UiErrorState :message="explain(chat.error.value)" :request-id="chat.error.value.problem.requestId" no-retry>
             <UiButton variant="secondary" @click="close"><UiIcon name="arrowStart" :size="16" />{{ t('inbox.backToList') }}</UiButton>
+          </UiErrorState>
+        </div>
+        <!-- the chat is here, but not what this person may do in it: never an empty screen (it is asked again by itself too) -->
+        <div v-else-if="permsProblem && !loadedChat" class="flex min-w-0 flex-1 items-center justify-center" data-chat-permissions>
+          <UiErrorState :message="explain(new ApiError(permsProblem))" :request-id="permsProblem.requestId" @retry="askPerms()">
+            <UiButton class="md:hidden" variant="secondary" @click="close"><UiIcon name="arrowStart" :size="16" />{{ t('inbox.backToList') }}</UiButton>
           </UiErrorState>
         </div>
         <template v-else-if="loadedChat">
