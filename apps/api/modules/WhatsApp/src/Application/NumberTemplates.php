@@ -48,6 +48,14 @@ final class NumberTemplates
     /** The most the listing (inbox picker, Settings) waits for the provider. */
     public const int LIST_BUDGET_SECONDS = 20;
 
+    /** How long a provider that didn't answer the setup checklist is not asked again for it (sends and listings still ask). */
+    public const int UNANSWERED_SECONDS = 60;
+
+    /** How long the approved ones of the last list are kept for Trik HQ, which never asks by itself. */
+    public const int LAST_APPROVED_DAYS = 30;
+
+    private const int MOST_LAST_APPROVED = 200;
+
     /** Categories the inbox sends: never AUTHENTICATION (one-time codes are a login flow, not a conversation). */
     public const array INBOX_CATEGORIES = ['marketing', 'utility'];
 
@@ -65,10 +73,11 @@ final class NumberTemplates
     {
         $templates = $this->providers->for($number->toConnected())->templates($deadline ?? now()->addSeconds(self::LIST_BUDGET_SECONDS));
         // only what the send check reads (a WABA can have 6,000 templates; their components stay out of every send)
-        $this->cache->put(self::key($number->id), [
-            'at' => now()->getTimestamp(),
-            'index' => array_map(fn (Template $t): array => [$t->name, $t->language, $t->status, $t->category], $templates),
-        ], self::TTL_SECONDS);
+        $index = array_map(fn (Template $t): array => [$t->name, $t->language, $t->status, $t->category, self::asksToConfirm($t->category, $t->components)], $templates);
+        $this->cache->put(self::key($number->id), ['at' => now()->getTimestamp(), 'index' => $index], self::TTL_SECONDS);
+        $approved = array_filter($index, static fn (array $t): bool => strtolower($t[2]) === 'approved');
+        usort($approved, static fn (array $a, array $b): int => $b[4] <=> $a[4]); // the ones that can ask for a confirmation first
+        $this->cache->put(self::key($number->id).':approved', array_map(static fn (array $t): array => [$t[0], $t[4]], array_slice($approved, 0, self::MOST_LAST_APPROVED)), now()->addDays(self::LAST_APPROVED_DAYS));
 
         return $templates;
     }
@@ -95,6 +104,7 @@ final class NumberTemplates
 
         foreach ($ids as $id) {
             $this->cache->forget(self::key((string) $id));
+            $this->cache->forget(self::key((string) $id).':approved');
         }
     }
 
@@ -218,23 +228,140 @@ final class NumberTemplates
         }
         $choices = [];
         foreach ($all as $t) {
-            $parts = [];
-            foreach ($t->components as $c) {
-                $parts[strtolower(is_string($c['type'] ?? null) ? $c['type'] : '')] = $c;
-            }
-            $buttons = [];
-            foreach (is_array($parts['buttons']['buttons'] ?? null) ? $parts['buttons']['buttons'] : [] as $b) {
-                if (is_array($b) && strtolower((string) ($b['type'] ?? '')) === 'quick_reply') {
-                    $buttons[] = (string) ($b['text'] ?? '');
-                }
-            }
-            if (self::approved($t) && in_array(strtolower($t->category), self::INBOX_CATEGORIES, true) && count($buttons) === 3) {
-                $choices[] = ['name' => $t->name, 'language' => $t->language, 'body' => is_string($parts['body']['text'] ?? null) ? $parts['body']['text'] : '', 'buttons' => $buttons];
+            if (self::approved($t) && self::asksToConfirm($t->category, $t->components)) {
+                $body = self::parts($t->components)['body']['text'] ?? null;
+                $choices[] = ['name' => $t->name, 'language' => $t->language, 'body' => is_string($body) ? $body : '', 'buttons' => self::quickReplies($t->components)];
             }
         }
         $this->cache->put($key, $choices, 60);
 
         return $choices;
+    }
+
+    /**
+     * Whether a template can ask a customer to confirm an order: a category that may be sent, and three quick-reply buttons
+     * (Confirm, Change, Cancel). Not the `hello_world` every WhatsApp account starts with.
+     *
+     * @param  array<mixed>  $components
+     */
+    public static function asksToConfirm(string $category, array $components): bool
+    {
+        return in_array(strtolower($category), self::INBOX_CATEGORIES, true) && count(self::quickReplies($components)) === 3;
+    }
+
+    /**
+     * The number's templates as the last list had them (at most TTL_SECONDS old): never a provider call. Null when there is
+     * no recent list, or one kept by a release that didn't note which can ask for a confirmation.
+     *
+     * @return list<array{name: string, language: string, status: string, asks: bool}>|null
+     */
+    public function recent(string $numberId): ?array
+    {
+        $entry = $this->cache->get(self::key($numberId));
+        if (! is_array($entry) || ! is_array($entry['index'] ?? null)) {
+            return null;
+        }
+        $out = [];
+        foreach ($entry['index'] as $t) {
+            if (! is_array($t) || ! is_bool($t[4] ?? null)) {
+                return null;
+            }
+            $out[] = ['name' => (string) $t[0], 'language' => (string) $t[1], 'status' => strtolower((string) $t[2]), 'asks' => $t[4]];
+        }
+
+        return $out;
+    }
+
+    /**
+     * recent(), or the provider's list now: for the setup checklist, which is opened often and never fails over it. One lookup per
+     * number at a time (a send's too: they share it), and a provider that didn't answer is left alone for UNANSWERED_SECONDS,
+     * however often the page is opened. Null: not known.
+     *
+     * @return list<array{name: string, language: string, status: string, asks: bool}>|null
+     */
+    public function recentOrAsk(WhatsAppNumber $number, CarbonInterface $deadline): ?array
+    {
+        $list = $this->recent($number->id);
+        if ($list !== null || ! $this->mayAsk($number->id, $deadline)) {
+            return $list;
+        }
+        $store = $this->cache->getStore();
+        $lock = $store instanceof LockProvider ? $store->lock(self::key($number->id).':refresh', self::SEND_BUDGET_SECONDS + 5) : null;
+        try {
+            $lock?->block(max(0, (int) floor(now()->diffInSeconds($deadline, false))));
+        } catch (LockTimeoutException) {
+            return $this->recent($number->id);
+        }
+        try {
+            $list = $this->recent($number->id);
+            if ($list !== null || ! $this->mayAsk($number->id, $deadline)) {
+                return $list; // whoever had the lock asked
+            }
+            $this->fresh($number, $deadline);
+
+            return $this->recent($number->id);
+        } catch (ProviderRequestFailed) {
+            $this->cache->put(self::key($number->id).':unanswered', true, self::UNANSWERED_SECONDS);
+
+            return null;
+        } finally {
+            $lock?->release();
+        }
+    }
+
+    /**
+     * There is time left, and the provider didn't fail to answer the checklist in the last minute.
+     *
+     * @phpstan-impure another request may have asked meanwhile
+     */
+    private function mayAsk(string $numberId, CarbonInterface $deadline): bool
+    {
+        return now()->lt($deadline) && ! $this->cache->has(self::key($numberId).':unanswered');
+    }
+
+    /**
+     * The approved templates of the last list anyone in the shop read, up to LAST_APPROVED_DAYS ago: never a provider call.
+     *
+     * @return list<array{name: string, status: string, asks: bool}>
+     */
+    public function lastApproved(string $numberId): array
+    {
+        $kept = $this->cache->get(self::key($numberId).':approved');
+
+        return array_map(static fn (array $t): array => ['name' => (string) $t[0], 'status' => 'approved', 'asks' => (bool) $t[1]], is_array($kept) ? array_values($kept) : []);
+    }
+
+    /**
+     * @param  array<mixed>  $components
+     * @return array<string, array<mixed>> by type, lowercase
+     */
+    private static function parts(array $components): array
+    {
+        $parts = [];
+        foreach ($components as $c) {
+            if (is_array($c)) {
+                $parts[strtolower(is_string($c['type'] ?? null) ? $c['type'] : '')] = $c;
+            }
+        }
+
+        return $parts;
+    }
+
+    /**
+     * @param  array<mixed>  $components
+     * @return list<string>
+     */
+    private static function quickReplies(array $components): array
+    {
+        $all = self::parts($components)['buttons']['buttons'] ?? null;
+        $buttons = [];
+        foreach (is_array($all) ? $all : [] as $b) {
+            if (is_array($b) && strtolower((string) ($b['type'] ?? '')) === 'quick_reply') {
+                $buttons[] = (string) ($b['text'] ?? '');
+            }
+        }
+
+        return $buttons;
     }
 
     public static function unavailable(): Problem

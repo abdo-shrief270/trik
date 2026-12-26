@@ -878,7 +878,7 @@ function sellerHandlers(state, locale = 'ar') {
 }
 
 const staffHandlers = () => ({
-  '/admin/me': () => ({ data: { id: uuid('staff', 1), name: 'Abdo Sherif', email: 'staff@example.test', role: 'owner', permissions: STAFF_PERMS } }),
+  '/admin/me': () => ({ data: { id: uuid('staff', 1), name: 'كريم حسن', email: 'staff@example.test', role: 'owner', permissions: STAFF_PERMS } }),
 })
 
 function walk(o, f) {
@@ -1748,6 +1748,15 @@ function roundTwo(pathname, method, state, url) {
   return null
 }
 
+/** The setup checklist (GET /workspace/setup): a shop that finished it, one with nothing yet, one whose email isn't confirmed, one without the stores feature. */
+function setupAnswer(state) {
+  const of = (states) => ['email', 'whatsapp', 'template', 'store', 'confirmation', 'first_order', 'team', 'two_factor'].map((id) => ({ id, optional: ['team', 'two_factor'].includes(id), state: states[id] ?? states.rest }))
+  if (state === 'firstrun') return of({ email: 'todo', team: 'todo', two_factor: 'todo', rest: 'needs_email' })
+  if (state === 'empty') return of({ email: 'done', rest: 'todo' })
+  if (state === 'nostores') return of({ store: 'off', confirmation: 'todo', first_order: 'todo', team: 'pending', two_factor: 'todo', rest: 'done' })
+  return of({ two_factor: 'todo', rest: 'done' })
+}
+
 /**
  * Answer every API request of a page from the contract.
  *
@@ -1771,6 +1780,7 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     if (app === 'web' && state === 'updating') return json(503, { code: 'unavailable', status: 503, title: 'Unavailable', request_id: 'req_demo_123' })
     const growthFeatures = app === 'web' ? featureStates(pathname, state, hand) : null
     if (growthFeatures) return json(200, growthFeatures)
+    if (app === 'web' && pathname === '/workspace/setup' && !['loading', 'error'].includes(state)) return json(200, { data: setupAnswer(state) })
     if (state === 'nostores' && pathname === '/commerce/stores') return json(404, { code: 'not-found', status: 404, title: 'Not found' })
     if (state === 'nostores' && pathname === '/confirmation/settings') return json(200, { data: { enabled: false } })
     if (hand[pathname]) {
@@ -1797,7 +1807,7 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     }
     const access = app === 'web' ? accessPack(pathname, req.method(), state, new URL(page.url()).origin) : null
     if (access) return json(access.status, access.body)
-    const hq = app === 'admin' ? hqPack(pathname, req.method(), state, req.url(), STAFF_PERMS) : null
+    const hq = app === 'admin' ? hqPack(pathname, req.method(), state, req.url(), STAFF_PERMS, page.url()) : null
     if (hq) return json(hq.status, hq.body)
     const tools = app === 'web' ? (chatLinksPack(pathname, req.method(), state) ?? teamPack(pathname, req.method(), state) ?? inboxTools(pathname, req.method(), state) ?? inboxScreens(pathname, req.method(), state, req.url())) : null
     if (tools) return json(tools.status, tools.body)

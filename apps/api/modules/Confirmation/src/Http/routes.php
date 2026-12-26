@@ -8,7 +8,11 @@ use Modules\Confirmation\Http\Controllers\BulkController;
 use Modules\Confirmation\Http\Controllers\CallController;
 use Modules\Confirmation\Http\Controllers\ConfirmationController;
 use Modules\Confirmation\Http\Controllers\PowerupController;
+use Modules\Confirmation\Http\Controllers\SetupController;
 use Modules\Confirmation\Http\Controllers\SummaryController;
+
+// what the shop still has to do (the home page): every member, before their email is confirmed too
+Route::middleware(['auth:sanctum', 'workspace'])->get('workspace/setup', SetupController::class)->name('workspace.setup');
 
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:orders'])->group(function (): void {
     Route::get('confirmation/settings', [ConfirmationController::class, 'settings'])->middleware('can:confirmation.settings.view')->name('confirmation.settings');
