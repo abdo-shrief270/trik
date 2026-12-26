@@ -6,6 +6,16 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Added
+- **Nobody confirms what isn't there** (#199), with the duplicate and fake order checks (`order_checks`): when a customer says yes (the button, the shop's thank-you page, the AI agent, a paid
+  deposit) and the store says an item is sold out, the order goes to the team instead of being confirmed, no deposit is asked for, and the customer hears that it is being checked. A person can
+  still confirm it on purpose; the timeline keeps it. A store that gives no stock, or an old number, never stops an order, and neither does the last piece when this order has it. A switch in the
+  confirmation rules, on by default. `orders_orders.stock_accepted_at` marks an order sold knowingly without stock.
+
+### Fixed
+- The order page called an order short of stock when it held the last piece itself.
+- A Shopify variant whose stock isn't tracked, or that is sold without stock on purpose, no longer counts as out of stock; WooCommerce products with backorders neither.
+
 ## [1.12.0] - not published yet
 
 The notes: `docs/releases/v1.12.0.md`.

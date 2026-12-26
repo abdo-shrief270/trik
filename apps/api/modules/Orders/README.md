@@ -131,7 +131,8 @@ Set by Confirmation's power-ups, through `ManageOrder` (each on the timeline): `
 `hold_reason`; a held order can't be confirmed: 409 `order-on-hold`), `requireDeposit` / `depositPaid` /
 `depositWaived` (`deposit_status`, `deposit_due`, `deposit_paid` in piastres; confirming with a deposit still requested
 is 409 `deposit-required`), `addChecks` (`checks`: `duplicate`, `invalid_number`, `not_on_whatsapp`), `setRiskAction`
-(`risk_action`) and `addItem` (an accepted add-on). `DuplicateOrders::find` lists the same phone's other open orders
+(`risk_action`) and `addItem` (an accepted add-on). `acceptStock` / `stock_accepted_at`: a person
+sold it knowing its stock is short (#199). `DuplicateOrders::find` lists the same phone's other open orders
 within a window. The order's API shape carries `hold`, `deposit`, `checks` and `risk_action` for the board's chips.
 
 ## Segments and merges (WP27)

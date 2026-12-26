@@ -52,7 +52,7 @@ Confirmation engine, ladder (WhatsApp, reminder, call, SMS), call queue, auto-ca
 `ConfirmOrder` takes every yes of a customer: a button, the address sent after Confirm, the AI agent, a call
 (`byCall`), a paid deposit (`afterDeposit`). On the locked run and order, in this order: the address and a hold (409, a
 person; nothing is asked of the customer), the risk line (hold or call: a person), the deposit (asked for), then
-confirmed. Two answers at once wait for each other; the second changes nothing. An order the risk line sent to a call stays
+confirmed. Between the risk line and the deposit comes the stock (`StockCheck`, below). Two answers at once wait for each other; the second changes nothing. An order the risk line sent to a call stays
 with a person until the call, or until the team sends a reminder instead. After an address, the order is scored
 again first, so the old address no longer counts.
 
@@ -156,6 +156,14 @@ never set comes from `ConfirmationSettings::DEFAULTS`, all off or empty).
 - **Checks (`order_checks`, #198):** `OrderChecks::atStart` on the first send: the same phone with another open order
   within `checks.duplicate_window_hours` (Orders' `DuplicateOrders`), an impossible number (`PhoneRules`), then
   `duplicate_action` flag / call / hold. The checks are kept on the order (`orders_orders.checks`) and the timeline.
+- **Stock when the customer says yes (`order_checks`, `checks.stock`, on; #199):** `StockCheck` asks `App\Support\Commerce\OrderStock`
+  (Commerce's `OrderStockCheck`) whether the order's goods are there. If not, the order goes to a person (`out_of_stock`), before
+  any deposit is asked for, also when a deposit was just paid; the customer hears once that it is being checked
+  (`lang/*/stock.php`; the AI agent says it itself). Every yes passes here: the button, the thank-you page, an address sent
+  after Confirm, the AI agent, a paid deposit. A person who confirms on purpose (a call, the order page, the board, their
+  sheet) is never stopped: the timeline keeps `confirmed_short`. `orders_orders.stock_accepted_at` marks an order sold
+  knowingly without stock (the order form: `OrderInput::$stockAccepted`, `stock_accepted` in `ChatOrders::create`; or a
+  reminder the team sends after the check stopped it, `ManageOrder::acceptStock`): it is never held for stock again.
 - **Add-on (`upsell`, #188):** after a WhatsApp Confirm, `Upsell::offer` sends one offer (the first configured one not
   already in the order) with Add / No buttons (`trik:c1:upsell_add|upsell_no:<run>`); Add puts the item on the order
   through `ManageOrder::addItem` (store orders: `store_synced = false`, no write-back yet). `UpsellStats` counts
