@@ -23,11 +23,18 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   deposit) and the store says an item is sold out, the order goes to the team instead of being confirmed, no deposit is asked for, and the customer hears that it is being checked. A person can
   still confirm it on purpose; the timeline keeps it. A store that gives no stock, or an old number, never stops an order, and neither does the last piece when this order has it. A switch in the
   confirmation rules, on by default. `orders_orders.stock_accepted_at` marks an order sold knowingly without stock.
+- **Start a shop from Trik HQ.** A workspace has a new tab, **Start**: one button turns on the 13 features a new shop needs (12 without a store, 14 with WooCommerce or their own website), with one
+  reason and one code; the ones that can't be turned on say why, and pressing again does only what is left. Beside it, what the shop still has to do, with dates and a guide link to send, and what is
+  not possible yet, read from the server's settings. Opening it calls nothing outside Trik: whether a message made in Meta's own pages is approved is asked when staff press **Ask WhatsApp**. The rules of "who wins" stay: an emergency off, a feature turned off for that shop and one its plan doesn't have are respected
+  (`docs/runbooks/feature-rollout.md`, "Start a shop"). API: `GET` and `POST /v1/admin/workspaces/{ws}/start`.
 
 ### Changed
 - WooCommerce: a fixed address is written to the order itself, not only in a note.
 - The store API's orders carry `items`, `payment_method`, `amount_paid` and `amount_to_collect`.
 - Confirmation and change messages ask for what is left to pay, not the full total, once a part is paid.
+- **The setup steps have one source.** The seller's home page and guided setup read them in one request (`GET /v1/workspace/setup`) instead of up to eight, and Trik HQ shows the same ones. The step
+  "confirmation message approved" now needs a message that can ask for a confirmation: Meta's own `hello_world`, approved on every account, ticked it before. An invited team shows as waiting.
+  One migration: a nullable column (`confirmation_settings.enabled_at`), safe while the release before serves. No setting and no Ansible run.
 
 ### Fixed
 - **A store's update no longer puts money already paid back on the cash to collect**: an order paid online, or with a discount for it, went back to the full amount, and the courier would have asked

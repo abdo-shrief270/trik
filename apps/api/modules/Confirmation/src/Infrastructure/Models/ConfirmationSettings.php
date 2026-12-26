@@ -6,10 +6,12 @@ namespace Modules\Confirmation\Infrastructure\Models;
 
 use App\Support\Tenancy\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 /**
  * @property string $workspace_id
  * @property bool $enabled
+ * @property Carbon|null $enabled_at since when it is on; null while off, and for one turned on before the column
  * @property string|null $number_id
  * @property string|null $template_name
  * @property string $template_language
@@ -76,11 +78,20 @@ final class ConfirmationSettings extends Model
         ...self::DEFAULT_REPLIES,
     ];
 
+    protected static function booted(): void
+    {
+        self::saving(static function (self $settings): void {
+            if ($settings->isDirty('enabled') || (! $settings->exists && $settings->enabled)) {
+                $settings->enabled_at = $settings->enabled ? now() : null;
+            }
+        });
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {
         return ['ladder' => 'array', 'risk_actions' => 'array', 'deposits' => 'array', 'checks' => 'array', 'upsell' => 'array', 'calls' => 'array',
-            'enabled' => 'boolean', 'address_capture' => 'boolean', 'change_options' => 'boolean', 'reminder_after_minutes' => 'integer', 'max_reminders' => 'integer', 'escalate_after_minutes' => 'integer'];
+            'enabled' => 'boolean', 'enabled_at' => 'datetime', 'address_capture' => 'boolean', 'change_options' => 'boolean', 'reminder_after_minutes' => 'integer', 'max_reminders' => 'integer', 'escalate_after_minutes' => 'integer'];
     }
 
     /** The workspace's settings, or the defaults (not saved) when none were set. */

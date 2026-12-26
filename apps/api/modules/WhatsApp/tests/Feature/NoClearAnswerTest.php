@@ -178,6 +178,7 @@ it('tells the two apart on a real connection', function (): void {
 });
 
 it('holds the campaign after eight failures in a row, so an outage does not use up its customers', function (): void {
+    $this->freezeSecond(); // the hold ends on a whole second: a real one passing between two lines is not what this is about
     unclearCampaign(40);
     $down = true;
     Http::fake(['graph.facebook.com/*/messages' => function () use (&$down) {
@@ -200,6 +201,7 @@ it('holds the campaign after eight failures in a row, so an outage does not use 
 });
 
 it('holds all campaigns of the number and no other\'s, for all workers at once, and a cancel ends one meanwhile', function (): void {
+    $this->freezeSecond();
     unclearCampaign(12);
     $first = $this->broadcast;
     Http::fake(['graph.facebook.com/*/messages' => Http::response('', 504)]);

@@ -174,6 +174,25 @@ Permissions: `confirmation.calls.work` (agent, confirmation agent; owners and ad
 `confirmation.settings.manage` (owner, admin, supervisor) configures; `confirmation.holds.release` (supervisor, owner,
 admin) releases a held order (audited as `orders.hold_released`).
 
+## The setup checklist
+
+`SetupSteps` says what a workspace still has to do before it confirms orders, and where each step (`Domain\SetupStep`) stands. It is
+the one source of the seller's home page and guided setup (`GET /v1/workspace/setup`, `forMember`) and of "Start a shop" in Trik HQ
+(`forStaff`, Platform module): the same steps in the same states. Everything is read from what the shop has; nothing is ticked.
+
+- A member is told each step's state only. `no_access` and `needs_email` stand for what the step's own endpoint would refuse; `off`
+  is a step whose feature is off, which the seller's app leaves out. Staff also get dates and counts, and `waits_for`: the step (or
+  the features) that comes first. Never a customer or an order.
+- **The message step** is done when a template that can ask for a confirmation is approved (`WhatsApp\ConfirmationTemplate`): three
+  quick-reply buttons and a category that may be sent, or the one the settings send. Not any approved template: Meta gives every
+  account an approved `hello_world`. Templates tracked in Trik answer first (with their date), then the list read in the last five
+  minutes, then the provider, 5 seconds at most; no answer is `unknown`, never "not approved", and a provider that didn't answer is
+  left alone for a minute. The question carries the shop's credentials, so only the shop's own page asks by itself: Trik HQ asks when
+  somebody presses for it (`forStaff(…, askWhatsApp: true)`), and until then knows what Trik tracks and the approved ones of the last
+  list the shop read (30 days), else `unknown` with `not_asked`.
+- **Since when** the confirmation is on is `confirmation_settings.enabled_at` (set by the model when `enabled` changes; null for a
+  shop that turned it on before the column).
+
 ## Public API (Application layer)
 
 | Contract | Purpose |
@@ -209,6 +228,7 @@ deposit, done…) in one query for the page.
 | Method | Path | Permission |
 |---|---|---|
 | GET / PUT | `/v1/confirmation/settings` | `confirmation.settings.view` / `confirmation.settings.manage` |
+| GET | `/v1/workspace/setup`: the setup checklist of the seller's home page | any member; before their email is confirmed too |
 | GET | `/v1/orders/{id}/confirmation` | `orders.orders.view` |
 | GET / POST | `/v1/orders/{id}/address-request` | `orders.orders.view` / `orders.orders.update` |
 | GET | `/v1/confirmation/summary` (open orders by risk band and city, deposits collected today; cached 10 s, W3) | `orders.orders.view` |

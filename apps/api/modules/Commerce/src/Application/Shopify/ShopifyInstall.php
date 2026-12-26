@@ -309,9 +309,15 @@ final class ShopifyInstall
         return rtrim((string) (config('commerce.public_url') ?: config('app.url')), '/');
     }
 
+    /** Whether the Shopify app's credentials are on the server. */
+    public static function ready(): bool
+    {
+        return (string) config('commerce.shopify.client_id') !== '' && self::secrets() !== [];
+    }
+
     public static function assertConfigured(): void
     {
-        if ((string) config('commerce.shopify.client_id') === '' || self::secrets() === []) {
+        if (! self::ready()) {
             throw Problem::make(503, 'shopify-not-configured', 'The Shopify app is not configured on this server.');
         }
     }
