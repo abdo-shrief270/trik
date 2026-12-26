@@ -138,11 +138,11 @@ GitHub's machines are not all equally fast (380 did worse than 608 here), so the
 - Receipts that came before their message's id: 110 to 2,600 of up to 440,000 receipts, never more than about 210 in the table (0.6 MB).
 
 **What one rented server with 8 CPUs carries** (2026-12-26, Hetzner CCX33: 8 dedicated CPUs, 32 GB, the fake Meta on the same machine; v1.11.0, five workers, 300 seconds a run). Not the
-proof of the peak: a new account there may rent no more than 10 dedicated CPUs. In every run no message was lost, doubled or out of order.
+proof of the peak: that takes much bigger servers. In every run no message was lost, doubled or out of order.
 
 | Asked for, a second | All events: average (best seconds) | Campaign messages reached | Ack p99 | Customers' messages from the 200 to the inbox, p95 | CPUs of 8 |
 |---|---|---|---|---|---|
-| 1,500, five kills | 1,232 (1,497), kills included | 281 of 304 | 21 ms | 0.4 s | 5.8 |
+| 1,500, five kills | 1,232 (1,497), kills included | 281 of 304 (without the minute after a kill) | 21 ms | 0.4 s | 5.8 |
 | 2,300 | 2,218 (2,290) | 443 of 456 | 35 ms | 0.3 s | 7.1 |
 | 3,000 | 2,850 (2,976) | 580 of 608 | 54 ms | 0.9 s | 7.3 |
 | 3,800 | 3,603 (3,760) | 723 of 760 | 84 ms | 2.5 s | 7.4 |
@@ -150,7 +150,7 @@ proof of the peak: a new account there may rent no more than 10 dedicated CPUs. 
 | 6,000 | 5,023 (5,825) | 983 of 1,216 | 363 ms | 13.8 s | 7.6 |
 
 - **All goals held at 2,300 a second; to about 3,800 it is slower but good; above, chats are late.** Overloaded, it gets slower and loses nothing.
-- PostgreSQL takes 2.4 to 2.9 CPUs in every run, the edge 0.5 to 1.4, the workers 1.0 to 1.4. The more waits, the bigger the batches and the cheaper an event: 2.3 CPUs for each 1,000 a second at 3,000, 1.4 at 5,000 (without
+- PostgreSQL takes 2.4 to 2.9 CPUs in every run, the edge 0.9 to 1.4 (from 3,000 asked for), the workers 1.0 to 1.4. The more waits, the bigger the batches and the cheaper an event: 2.3 CPUs for each 1,000 a second at 3,000, 1.4 at 5,000 (without
   the fake Meta). 15,000 may need 20 to 35 CPUs, if one PostgreSQL can take them.
 - After PostgreSQL was killed, campaigns stood still for 40 seconds.
 
@@ -162,9 +162,12 @@ proof of the peak: a new account there may rent no more than 10 dedicated CPUs. 
 | 600 | 583 | 97 ms | 0.3 s | 7.3 |
 | 1,000 | 827 | 32 s | 1.6 s | 7.6 |
 | 1,500 | 856 | over 2 minutes | 1.6 s | 7.6 |
+| 2,000 | 836 | over 4 minutes | 1.4 s | 7.6 |
 
-Laravel's end is at about 850 messages a second; what comes on top waits at Meta. A worker sends about six campaign messages a second. Two workers, as in production, with 10 campaign messages and 50
-customers' messages a second: the messages waited 20 seconds (p50) and a minute (p95), with 2 of 8 CPUs busy. v1.12.0 ended that (queues of their own for campaigns).
+Laravel's end is at about 850 messages a second; what comes on top waits at Meta. Nothing was lost. A worker sends about six campaign messages a second. Two workers, as in production, with 10 campaign messages and 50
+customers' messages a second: the messages waited 20 seconds (p50) and a minute (p95), with 2 of 8 CPUs busy, and 2 of 1,794 people got
+the campaign's message twice (the fake Meta fails some answers on purpose). This run's script woke more campaign jobs than production does, so it may overstate the wait. v1.12.0 ended both: campaigns have queues
+of their own (in CI, p95 from 105 seconds to 0.8), and a send without a clear answer isn't tried again. Not measured again on this server.
 
 A number sends 80 messages a second, or 1,000 after Meta raises it: 3,750 a second needs at least 47 ordinary numbers, or 4 raised ones.
 
