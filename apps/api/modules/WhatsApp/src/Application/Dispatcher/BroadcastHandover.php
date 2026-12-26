@@ -8,6 +8,7 @@ use App\Support\Contacts\BlockedNumbers;
 use App\Support\Events\Outbox\RedpandaProxy;
 use App\Support\Features\Features;
 use App\Support\Messaging\PersonalLinks;
+use App\Support\Queue\CampaignQueue;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -56,6 +57,15 @@ final class BroadcastHandover
     {
         return in_array($number->provider, self::PROVIDERS, true) && ! $number->is_test
             && RedpandaProxy::configured() && Features::enabled(self::FEATURE, (string) $number->workspace_id);
+    }
+
+    /**
+     * Where a broadcast's job waits. A plan takes a moment and the dispatcher needs the next one within its window, so it goes with
+     * everything else; sending keeps a worker for long, and waits behind the rest (CampaignQueue).
+     */
+    public static function queue(bool $plans, string $broadcastId): string
+    {
+        return $plans ? (string) config('whatsapp.queue', 'default') : CampaignQueue::of($broadcastId);
     }
 
     /**
