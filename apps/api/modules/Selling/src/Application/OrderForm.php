@@ -10,6 +10,7 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Modules\Addresses\Application\AddressRules;
 use Modules\Addresses\Domain\Address;
@@ -23,9 +24,11 @@ use Modules\Orders\Application\ChatOrders;
 use Modules\Orders\Application\ChatOrderTerms;
 use Modules\Orders\Application\OrderPresenter;
 use Modules\Orders\Application\OrderReader;
+use Modules\Orders\Application\OrderTimeline;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Payments\Application\Deposits;
 use Modules\Risk\Application\ScoreOrder;
+use Modules\Selling\Application\Jobs\AskFormDeposit;
 use Modules\Selling\Infrastructure\Models\Cart;
 use Modules\Selling\Infrastructure\Models\SellingSettings;
 use Modules\Workspaces\Application\WorkspaceLocale;
@@ -45,7 +48,8 @@ use Throwable;
  *  - **One form is one order.** `form_id` is unique per workspace: a double tap, a retry after a lost answer or the same form
  *    sent again with something changed gets the order that was made, never a second one.
  *  - **One message.** A cash-on-delivery order goes to the confirmation engine. With a deposit the order starts out waiting for
- *    it, so the only message is the deposit's. A paid order gets none.
+ *    it, so the only message is the deposit's. A paid order gets none. A server that dies between the order and its deposit
+ *    leaves AskFormDeposit on the queue, put there before the order was committed.
  *
  * Works with `orders` alone. `chat_commerce` adds the catalogue and the delivery rates, `deposits` the deposit, `risk` the score.
  *
@@ -71,7 +75,7 @@ final class OrderForm
         private readonly OrderReader $orders,
         private readonly OrderPresenter $presenter,
         private readonly DepositFlow $deposits,
-        private readonly Deposits $asked,
+        private readonly Deposits $made,
         private readonly ConfirmationOutlook $outlook,
         private readonly ScoreOrder $risk,
         private readonly WorkspaceLocale $locale,
@@ -123,7 +127,7 @@ final class OrderForm
     public function start(string $contactId): array
     {
         $draft = $this->chatOrders->draft($contactId);
-        $catalogue = $this->selling() && Gate::allows('commerce.catalog.view');
+        $catalogue = $this->mayPick();
 
         return [
             ...$draft,
@@ -219,7 +223,7 @@ final class OrderForm
             }
         }
         $orderId = (string) $cart->order_id;
-        [$deposit, $failed] = $this->askDeposit($cart, $orderId, $data, $actorId);
+        [$deposit, $failed] = $this->askDeposit($cart, $orderId, isset($data['deposit']) ? (int) $data['deposit'] : null, $actorId);
         $order = $this->presenter->byId($orderId) ?? throw Problem::notFound();
         $phone = $this->orders->find($orderId)->customerPhone ?? '';
 
@@ -288,6 +292,9 @@ final class OrderForm
             $items[] = ['id' => (string) Str::uuid7(), 'product_id' => (string) $l['product_id'], 'variant_id' => $l['variant_id'], 'quantity' => $taken[$i]];
         }
         $cart->fill(['items' => $items, 'order_id' => $order->id, 'stock_taken' => true])->save();
+        if ($quote['deposit'] !== null) {
+            AskFormDeposit::dispatch($cart->id, $quote['deposit']['amount'], $actorId)->beforeCommit()->delay(self::DEPOSIT_RETRY_SECONDS + 60);
+        }
 
         return $cart;
     }
@@ -296,14 +303,13 @@ final class OrderForm
      * Asks for the deposit once per form. The order is saved by now: a gateway that doesn't answer falls back to a transfer,
      * and if that fails too the order stays and says so (the team asks from the order).
      *
-     * @param  array<string, mixed>  $data
      * @return array{0: array<string, mixed>|null, 1: bool} the deposit, and whether asking failed
      */
-    private function askDeposit(Cart $cart, string $orderId, array $data, ?string $actorId): array
+    private function askDeposit(Cart $cart, string $orderId, ?int $wanted, ?string $actorId): array
     {
         // the order says whether it waits for one, not this request: the form may come back changed
         $order = $this->orders->find($orderId);
-        $open = $order === null ? null : $this->asked->latest($orderId);
+        $open = $order === null ? null : $this->asked($orderId);
         if ($order === null || $open !== null || $order->status !== OrderStatus::AwaitingDeposit) {
             return [$open, false];
         }
@@ -311,22 +317,53 @@ final class OrderForm
         $mine = Cart::query()->whereKey($cart->id)->where(fn ($q) => $q->whereNull('deposit_asked_at')->orWhere('deposit_asked_at', '<', now()->subSeconds(self::DEPOSIT_RETRY_SECONDS)))
             ->update(['deposit_asked_at' => now()]);
         if ($mine === 0) {
-            return [$this->asked->latest($orderId), false];
+            // the first send is at it this moment, as a rule: its deposit is a better answer than none
+            for ($i = 0; $open === null && $i < 10; $i++) {
+                Sleep::for(300)->milliseconds();
+                $open = $this->asked($orderId);
+            }
+
+            return [$open, false];
         }
-        $amount = isset($data['deposit']) ? min((int) $data['deposit'], $order->codAmount) : $this->deposits->suggest($order->codAmount)['amount'];
+        $amount = $wanted !== null ? min($wanted, $order->codAmount) : $this->deposits->suggest($order->codAmount)['amount'];
         foreach ([[], ['method' => 'manual']] as $how) {
             try {
                 return [$this->deposits->request($order, 'agent', $actorId, [...$how, 'mode' => 'fixed', 'value' => $amount])[0], false];
             } catch (Throwable $e) {
                 report($e);
-                $open = $this->asked->latest($orderId);
+                $open = $this->asked($orderId);
                 if ($open !== null) {
                     return [$open, false]; // it was made: only what came after it failed
                 }
             }
         }
+        // the agent is told, and asks from the order: nothing asks behind their back any more
+        Cart::query()->whereKey($cart->id)->update(['deposit_asked_at' => now()->addDay()]);
 
         return [null, true];
+    }
+
+    /**
+     * The order's deposit, with what became of its message: a form sent again must not say that a skipped one went out.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function asked(string $orderId): ?array
+    {
+        $deposit = $this->made->latest($orderId);
+        $told = $deposit === null ? null : OrderTimeline::latest($orderId, 'deposit_message');
+
+        return $told === null || ($told['deposit_id'] ?? null) !== $deposit['id'] ? $deposit : [...$deposit, 'message' => $told['result'] ?? null];
+    }
+
+    /** The deposit of a form whose request never got to it (AskFormDeposit, minutes later): nothing to do when it did. */
+    public function askLeftDeposit(string $cartId, int $amount, ?string $actorId): void
+    {
+        /** @var Cart|null $cart */
+        $cart = Cart::query()->whereKey($cartId)->whereNotNull('order_id')->where('checked_out_at', '<=', now()->subSeconds(self::DEPOSIT_RETRY_SECONDS))->first();
+        if ($cart !== null) {
+            $this->askDeposit($cart, (string) $cart->order_id, $amount, $actorId);
+        }
     }
 
     /**
@@ -364,7 +401,7 @@ final class OrderForm
     {
         $ids = array_values(array_filter(array_map(fn (array $i): ?string => is_string($i['product_id'] ?? null) ? strtolower($i['product_id']) : null, $items)));
         $products = [];
-        foreach ($ids === [] || ! $this->selling() ? [] : $this->catalog->find($ids) as $p) {
+        foreach ($ids === [] || ! $this->mayPick() ? [] : $this->catalog->find($ids) as $p) {
             $products[$p['id']] = $p;
         }
         $default = SellingSettings::current()->default_weight_grams;
@@ -538,6 +575,12 @@ final class OrderForm
     private function selling(): bool
     {
         return EnsureFeatureEnabled::enabled('chat_commerce', $this->tenant->require());
+    }
+
+    /** Products of the catalogue, for who may see them; others type their lines. */
+    private function mayPick(): bool
+    {
+        return $this->selling() && Gate::allows('commerce.catalog.view');
     }
 
     private function depositsAllowed(): bool

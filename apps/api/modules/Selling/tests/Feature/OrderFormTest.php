@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Support\Realtime\Realtime;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Commerce\Application\Catalog\ProductCatalog;
@@ -12,6 +14,8 @@ use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\Payments\Application\DepositGateways;
 use Modules\Payments\Infrastructure\Gateways\FakeDepositGateway;
+use Modules\Selling\Application\Jobs\AskFormDeposit;
+use Modules\Selling\Application\OrderForm;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
 use Modules\WhatsApp\Infrastructure\Providers\FakeWhatsApp;
@@ -204,7 +208,8 @@ it('asks for the deposit with the order, in one message, and never twice', funct
     expect($messages)->toHaveCount(1)->and($messages[0]['message'])->toBeInstanceOf(TextMessage::class)->and($messages[0]['message']->body)->toContain('300')->toContain('shop@instapay')->toContain($done['order']['number']);
     expect(inWs($this->ws, fn () => DB::table('confirmation_runs')->count()))->toBe(0);
 
-    sendForm($this->headers, $this->base, [...$form, 'deposit' => 30000], ['form_id' => $id])->assertCreated()->assertJsonPath('data.repeated', true)->assertJsonPath('data.deposit.id', $done['deposit']['id']);
+    sendForm($this->headers, $this->base, [...$form, 'deposit' => 30000], ['form_id' => $id])->assertCreated()->assertJsonPath('data.repeated', true)->assertJsonPath('data.deposit.id', $done['deposit']['id'])
+        ->assertJsonPath('data.deposit.message', 'sent');
     expect(array_slice($this->fake->sent, $sent))->toHaveCount(1);
 
     // more than the order costs
@@ -277,6 +282,12 @@ it('refuses forged prices and fields, other shops\' products, and people who may
     formPost($other['headers'], "{$this->base}/quote", ['items' => []])->assertNotFound();
     formPost($other['headers'], $this->base, ['items' => [['title' => 'x', 'unit_price' => 100, 'quantity' => 1]], 'form_id' => (string) Str::uuid7(), 'version' => 'x'])->assertNotFound();
 
+    // a role of the shop's own that takes orders but doesn't see the catalogue learns no price from it
+    $seller = teammate($this->ws, WorkspaceRole::Agent);
+    $role = inboxAs($this->headers)->postJson('/v1/workspace/roles', ['name' => 'Order takers', 'permissions' => ['inbox.conversations.view', 'orders.orders.create']])->assertCreated()->json('data.id');
+    inboxAs($this->headers)->patchJson("/v1/workspace/members/{$seller['user']->id}", ['role' => 'custom', 'custom_role_id' => $role])->assertOk();
+    formPost($seller['headers'], "{$this->base}/quote", ['items' => [['product_id' => $scarf['id'], 'quantity' => 1]], 'shipping' => 0])->assertOk()->assertJsonPath('data.problems', ['unavailable'])->assertJsonPath('data.lines.0.title', null);
+
     $reader = teammate($this->ws, WorkspaceRole::ReadOnly);
     inboxAs($reader['headers'])->getJson($this->base)->assertForbidden();
     formPost($reader['headers'], $this->base, ['items' => [], 'form_id' => (string) Str::uuid7(), 'version' => 'x'])->assertForbidden();
@@ -299,9 +310,35 @@ it('asks for a deposit that never got asked, when the form comes back', function
         DB::table('payments_deposits')->delete();
         DB::table('orders_orders')->where('id', $first['order']['id'])->update(['deposit_status' => null, 'deposit_due' => null]);
     });
+    Sleep::fake();
     $soon = sendForm($this->headers, $this->base, $form, ['form_id' => $id])->assertCreated()->json('data');
     expect($soon['deposit'])->toBeNull()->and($soon['deposit_failed'])->toBeFalse(); // perhaps the first try is still at it
     $this->travel(3)->minutes();
     $again = sendForm($this->headers, $this->base, [...$form, 'payment' => 'cod'], ['form_id' => $id])->assertCreated()->json('data');
     expect($again['repeated'])->toBeTrue()->and($again['deposit']['amount']['amount'])->toBe(18000)->and($again['order']['deposit']['status'])->toBe('requested');
+});
+
+it('asks for it by itself when the server died and nobody sends the form again', function (): void {
+    $jobs = [];
+    Queue::fake([AskFormDeposit::class]);
+    $form = ['items' => [['title' => 'فستان', 'unit_price' => 90000, 'quantity' => 1]], 'shipping' => 0, 'payment' => 'deposit', 'deposit' => 25000];
+    $first = sendForm($this->headers, $this->base, $form)->assertCreated()->json('data');
+    Queue::assertPushed(AskFormDeposit::class, function (AskFormDeposit $job) use (&$jobs): bool {
+        $jobs[] = $job;
+
+        return $job->amount === 25000 && $job->delay > 120;
+    });
+    $sent = count($this->fake->sent);
+    $run = fn () => inWs($this->ws, fn () => $jobs[0]->handle(app(OrderForm::class)));
+    $this->travel(3)->minutes();
+    $run(); // it was asked for: nothing to do
+    expect(inWs($this->ws, fn () => DB::table('payments_deposits')->count()))->toBe(1)->and(count($this->fake->sent))->toBe($sent);
+
+    inWs($this->ws, function () use ($first): void {
+        DB::table('payments_deposits')->delete();
+        DB::table('orders_orders')->where('id', $first['order']['id'])->update(['deposit_status' => null, 'deposit_due' => null]);
+    });
+    $run();
+    $run();
+    expect(inWs($this->ws, fn () => DB::table('payments_deposits')->pluck('amount')->all()))->toBe([25000])->and(count($this->fake->sent))->toBe($sent + 1);
 });

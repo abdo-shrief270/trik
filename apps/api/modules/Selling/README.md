@@ -53,7 +53,9 @@ production, `all` elsewhere). Off: the endpoints answer 404, customers' taps on 
     cancelling, merges and privacy requests work as for a checkout). Sent again, with any key or content: the same order, `repeated`.
   - *One message:* cash on delivery goes to the confirmation engine; with a deposit the order is created in `awaiting_deposit`, so the
     engine never starts, and `DepositFlow` asks after the commit (once per form, `deposit_asked_at`; a gateway that fails falls
-    back to a transfer; if that fails too, `deposit_failed`, and the order stays). Paid: nothing. No receipt is sent by itself.
+    back to a transfer; if that fails too, `deposit_failed`, and the order stays). `AskFormDeposit` is queued before the order is
+    committed and looks three minutes later: a server that died in between leaves no order that waits for a deposit nobody asked for.
+    Paid: nothing. No receipt is sent by itself.
   - *Who decided what* is on the timeline with the member: `discount_typed`, `shipping_typed`, `sold_without_stock`.
   - Automatic discounts and coupons (`selling_discounts`) are the cart's: the form takes a typed discount only.
 - **Cancelled orders** (`OrderChanged` to `cancelled`): the built-in stock of what the order still holds goes back once
