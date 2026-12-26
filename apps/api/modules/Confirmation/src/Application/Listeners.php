@@ -12,6 +12,9 @@ use Modules\Confirmation\Infrastructure\Models\ConfirmationRun;
 use Modules\Contacts\Domain\StopWords;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\Events\OrderChangeDecided;
+use Modules\Orders\Application\OrderReader;
+use Modules\Orders\Application\OrderTimeline;
+use Modules\Orders\Domain\OrderStatus;
 use Modules\Payments\Application\Events\DepositConfirmedOrder;
 use Modules\Payments\Application\Events\DepositExpired;
 use Modules\WhatsApp\Application\Events\MessageReceived;
@@ -41,6 +44,19 @@ final class Listeners
             $this->engine->addressFixedByPerson($event->orderId);
         } elseif ($event->change === 'status_changed' && $event->to !== null && ! $event->to->isPendingConfirmation()) {
             $this->engine->settled($event->orderId);
+            if ($event->to === OrderStatus::Confirmed && $event->origin === null) {
+                $this->confirmedShort($event);
+            }
+        }
+    }
+
+    /** A person confirmed it on purpose (the order page, the board, a call): never stopped, but not silent either (#199). */
+    private function confirmedShort(OrderChanged $event): void
+    {
+        $order = app(OrderReader::class)->find($event->orderId);
+        $missing = $order === null ? [] : app(StockCheck::class)->missing($order);
+        if ($missing !== []) {
+            OrderTimeline::add($event->orderId, 'confirmed_short', $event->actorId, ['items' => $missing]);
         }
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Commerce;
 
 use App\Support\Commerce\InStockProducts;
+use App\Support\Commerce\OrderStock;
 use App\Support\Commerce\StoreCallerResolver;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
@@ -12,6 +13,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
+use Modules\Commerce\Application\Catalog\OrderStockCheck;
 use Modules\Commerce\Application\Catalog\ProductStock;
 use Modules\Commerce\Application\CommercePersonalData;
 use Modules\Commerce\Application\Consent\BrowserBinding;
@@ -61,6 +63,7 @@ final class CommerceServiceProvider extends ModuleServiceProvider
 
         // which products are in stock, for other modules (Selling's back-in-stock alerts) that never read the table
         $this->app->bind(InStockProducts::class, ProductStock::class);
+        $this->app->bind(OrderStock::class, OrderStockCheck::class);
 
         // Google Sheets (#120): Google, or sheets kept by Trik (tests, local); resolved per use. Production always talks to
         // Google whatever GOOGLE_SHEETS_DRIVER says (the fake would let anyone "connect" a sheet that isn't theirs); the

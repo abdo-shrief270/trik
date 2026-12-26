@@ -101,7 +101,12 @@ $config = [
             // The app always runs as this restricted role, so row-level security applies.
             // Sent as a startup option (-c role=…), so it holds from the first query.
             'role' => env('DB_ROLE', 'trik_app'),
-            'server_options' => array_filter(['role' => env('DB_ROLE', 'trik_app')]),
+            // The rest: PostgreSQL ends a dead client's session, and frees what it held (WhatsApp's NumberLock), also in the
+            // middle of a long statement (it looks every 2 s) and when the client's whole machine is gone (a minute).
+            'server_options' => array_filter(['role' => env('DB_ROLE', 'trik_app')]) + [
+                'client_connection_check_interval' => 2000,
+                'tcp_keepalives_idle' => 30, 'tcp_keepalives_interval' => 10, 'tcp_keepalives_count' => 3,
+            ],
             // Laravel writes timestamps without an offset: the session must be in the app's zone (UTC),
             // whatever the server's default, or every naive timestamp is shifted on the way in.
             'timezone' => 'UTC',

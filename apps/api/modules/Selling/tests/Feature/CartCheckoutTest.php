@@ -203,7 +203,8 @@ it('shows and sends an order\'s receipt, and checks its items against the stock'
     sellPost($this->headers, "/v1/orders/{$order}/receipt")->assertStatus(202)->assertJsonPath('data.result', 'sent');
 
     inboxAs($this->headers)->getJson("/v1/orders/{$order}/stock")->assertOk()
-        ->assertJsonPath('data.lines.0.matched', true)->assertJsonPath('data.lines.0.stock', 0)->assertJsonPath('data.all_in_stock', false);
+        // none left, because this order took the last one: it is there
+        ->assertJsonPath('data.lines.0.matched', true)->assertJsonPath('data.lines.0.stock', 0)->assertJsonPath('data.all_in_stock', true);
 });
 
 it('keeps carts, discounts, rates, receipts and alerts inside the workspace and behind permissions', function (): void {

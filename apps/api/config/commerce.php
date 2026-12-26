@@ -50,7 +50,8 @@ return [
         // every seller a second approval screen). read_all_orders (needs Shopify's approval) lets the
         // backfill reach 90 days; without it Shopify only serves the last 60.
         // #116 adds products, and the fulfilment orders Trik fulfils when an order ships in Trik (write_fulfillment).
-        'scopes' => env('SHOPIFY_SCOPES', 'read_orders,write_orders,read_fulfillments,read_customers,read_products,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders'),
+        // write_order_edits: items changed with the customer (write_items). A store that approved Trik before it connects again.
+        'scopes' => env('SHOPIFY_SCOPES', 'read_orders,write_orders,write_order_edits,read_fulfillments,read_customers,read_products,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders'),
 
         // Quarterly Admin API version; supported for 12 months after release.
         'api_version' => env('SHOPIFY_API_VERSION', '2026-10'),
@@ -66,6 +67,10 @@ return [
         // HTTP timeouts for Shopify calls, in seconds.
         'timeout' => (int) env('SHOPIFY_TIMEOUT', 15),
     ],
+
+    // How long a store's stock number speaks for an order that isn't the store's own (one an agent made, #199); an older one
+    // is not used. A store's own order goes by whether the number is from after it was placed.
+    'stock_fresh_hours' => (int) env('COMMERCE_STOCK_FRESH_HOURS', 24),
 
     'easyorders' => [
         'base_url' => env('EASYORDERS_BASE_URL', 'https://api.easy-orders.net/api/v1/external-apps'),

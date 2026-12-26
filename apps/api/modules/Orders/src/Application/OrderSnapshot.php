@@ -50,12 +50,26 @@ final readonly class OrderSnapshot
         public ?DateTimeInterface $deliveredAt = null,
         /** why it is in "needs a call", while it is */
         public ?string $needsCallReason = null,
+        /** what the customer has paid so far through Trik: `codAmount` is the rest */
+        public int $amountPaid = 0,
+        /** given for paying online; the store's own total doesn't have it */
+        public int $paidDiscount = 0,
+        /** a person changed its items (#111) */
+        public bool $itemsEdited = false,
+        /** a person sold it knowing its stock is short (#199) */
+        public bool $stockAccepted = false,
     ) {}
 
     /** The address must be fixed before the order can go out: flagged, missing, or a low confidence. */
     public function needsAddress(): bool
     {
         return $this->nextAction === 'fix_address';
+    }
+
+    /** What the courier asks the customer for; of an order paid already, its total. */
+    public function amountDue(): int
+    {
+        return $this->isCod() ? max(0, $this->total - $this->amountPaid) : $this->total;
     }
 
     public function isCod(): bool

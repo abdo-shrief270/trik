@@ -422,7 +422,7 @@ final class AddressCapture
         return trans('confirmation::address.ask', [
             'name' => $name === 'عميلنا' && $language === 'en' ? 'there' : $name,
             'number' => $order->number,
-            'amount' => WorkspaceLocale::money($order->total, $order->currency, $language),
+            'amount' => WorkspaceLocale::money($order->amountDue(), $order->currency, $language),
         ], $language);
     }
 

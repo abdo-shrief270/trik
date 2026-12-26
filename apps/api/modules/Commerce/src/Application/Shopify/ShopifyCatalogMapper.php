@@ -16,8 +16,10 @@ final class ShopifyCatalogMapper
     /**
      * @param  array<string, mixed>  $p  products/create|update; null when it has no id
      * @param  string  $currency  the workspace's: Shopify's product carries a price without its currency
+     * @param  array<string, array{stock: int|null, tracked: bool|null}>  $known  what the last delivery said, by variant id: a webhook
+     *                                                                            doesn't say whether Shopify counts the stock
      */
-    public function product(array $p, string $currency, bool $deleted = false): ?ProductInput
+    public function product(array $p, string $currency, bool $deleted = false, array $known = []): ?ProductInput
     {
         $id = F::str($p['id'] ?? null, 64);
         if ($id === null) {
@@ -25,10 +27,19 @@ final class ShopifyCatalogMapper
         }
         $variants = [];
         $stock = null;
+        $unlimited = false;
         foreach (F::list($p['variants'] ?? null) as $v) {
+            $variantId = (string) F::str($v['id'] ?? '', 64);
             $qty = F::int($v['inventory_quantity'] ?? null);
+            // a number that moves is counted; only the full sync (GraphQL) says that one isn't
+            $moved = $qty !== null && (($known[$variantId]['stock'] ?? $qty) !== $qty || (F::int($v['old_inventory_quantity'] ?? null) ?? $qty) !== $qty);
+            $tracked = is_bool($v['tracked'] ?? null) ? $v['tracked'] : ($moved ? true : ($known[$variantId]['tracked'] ?? null));
+            if ($tracked === false || (($v['inventory_policy'] ?? null) === 'continue' && $qty !== null && $qty <= 0)) {
+                $qty = null; // no number to go by, or sold without stock on purpose: never out of stock
+                $unlimited = true;
+            }
             $stock = $qty === null ? $stock : (int) $stock + max(0, $qty);
-            $variants[] = ['external_id' => (string) F::str($v['id'] ?? '', 64), 'title' => F::str($v['title'] ?? null) ?? '', 'sku' => F::str($v['sku'] ?? null, 100), 'price' => F::money($v['price'] ?? null, $currency), 'stock' => $qty];
+            $variants[] = ['external_id' => $variantId, 'title' => F::str($v['title'] ?? null) ?? '', 'sku' => F::str($v['sku'] ?? null, 100), 'price' => F::money($v['price'] ?? null, $currency), 'stock' => $qty, 'tracked' => $tracked];
         }
         $image = F::arr($p['image'] ?? null)['src'] ?? (F::list($p['images'] ?? null)[0]['src'] ?? null);
 
@@ -40,7 +51,7 @@ final class ShopifyCatalogMapper
             sku: $variants[0]['sku'] ?? null,
             price: $variants[0]['price'] ?? null,
             currency: $currency,
-            stock: $stock,
+            stock: $unlimited ? null : $stock,
             imageUrl: F::url($image),
             variants: $variants,
         );
@@ -53,7 +64,8 @@ final class ShopifyCatalogMapper
             'id' => $node['legacyResourceId'] ?? null, 'title' => $node['title'] ?? null, 'updated_at' => $node['updatedAt'] ?? null,
             'status' => is_string($node['status'] ?? null) ? strtolower($node['status']) : null,
             'image' => ['src' => data_get($node, 'featuredMedia.preview.image.url')],
-            'variants' => array_map(fn (array $v): array => ['id' => $v['legacyResourceId'] ?? null, 'title' => $v['title'] ?? null, 'sku' => $v['sku'] ?? null, 'price' => $v['price'] ?? null, 'inventory_quantity' => $v['inventoryQuantity'] ?? null], F::list(data_get($node, 'variants.nodes'))),
+            'variants' => array_map(fn (array $v): array => ['id' => $v['legacyResourceId'] ?? null, 'title' => $v['title'] ?? null, 'sku' => $v['sku'] ?? null, 'price' => $v['price'] ?? null, 'inventory_quantity' => $v['inventoryQuantity'] ?? null,
+                'inventory_policy' => is_string($v['inventoryPolicy'] ?? null) ? strtolower($v['inventoryPolicy']) : null, 'tracked' => data_get($v, 'inventoryItem.tracked')], F::list(data_get($node, 'variants.nodes'))),
         ];
         $product = $this->product($rest, $currency);
         if ($product === null) {

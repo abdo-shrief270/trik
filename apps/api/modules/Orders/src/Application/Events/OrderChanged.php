@@ -22,5 +22,8 @@ final readonly class OrderChanged
         // where the change came from: a store ("shopify"…) when RecordOrder applied the store's update,
         // null when it was made in Trik (an agent, the confirmation engine). Write-back listens to null only.
         public ?string $origin = null,
+        // what an `updated` made in Trik touched, when a store or a courier must hear of it: "items" (lines, delivery fee,
+        // discount) or "payment" (a deposit or an online payment took the cash to collect down)
+        public ?string $part = null,
     ) {}
 }

@@ -34,7 +34,7 @@ interface StoreConnector
     /**
      * Queues telling the store about a change made in Trik, from the order's state when the job runs.
      *
-     * @param  'status'|'address'|'fulfillment'  $what
+     * @param  'status'|'address'|'fulfillment'|'items'|'payment'  $what
      */
     public function writeBack(string $workspaceId, string $orderId, string $what): void;
 

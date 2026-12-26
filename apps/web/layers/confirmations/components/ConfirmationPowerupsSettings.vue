@@ -99,6 +99,9 @@ const RISK = [['deposit_at', 'depositAt'], ['call_at', 'callAt'], ['hold_at', 'h
       <SettingsRow :label="t('powerups.settings.checks.sms')" :hint="t('powerups.settings.checks.smsHint')" inline>
         <UiSwitch v-model="form.checks.sms_fallback" :label="t('powerups.settings.checks.sms')" hide-label :disabled="readOnly" />
       </SettingsRow>
+      <SettingsRow :label="t('powerups.settings.checks.stock')" :hint="t('powerups.settings.checks.stockHint')" inline>
+        <UiSwitch v-model="form.checks.stock" :label="t('powerups.settings.checks.stock')" hide-label :disabled="readOnly" />
+      </SettingsRow>
     </SettingsCard>
 
     <SettingsCard v-if="on('upsell')" id="after" :title="t('powerups.settings.upsell.title')">

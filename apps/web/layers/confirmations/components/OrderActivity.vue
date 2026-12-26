@@ -31,7 +31,7 @@ const when = (iso?: string | null) => whenAt(iso, true)
 const runStatus = (s?: string | null) => ((RUN_STATUSES as readonly string[]).includes(s ?? '') ? t(`board.run.statusName.${s}`) : t('board.run.other'))
 const runOutcome = (s?: string | null) => ((RUN_OUTCOMES as readonly string[]).includes(s ?? '') ? t(`board.run.outcomeName.${s}`) : t('board.run.other'))
 const statusName = (s: string) => (s ? t(`order.status.${s}`, s) : '')
-const storeName = (s?: string) => ({ shopify: 'Shopify', easyorders: 'EasyOrders', woocommerce: 'WooCommerce' } as Record<string, string>)[s ?? ''] ?? s ?? ''
+const storeName = (s?: string) => ({ shopify: 'Shopify', easyorders: 'EasyOrders', woocommerce: 'WooCommerce', sheets: 'Google Sheets', custom: t('board.source.custom') } as Record<string, string>)[s ?? ''] ?? s ?? ''
 const actor = (id?: string | null) => (!id ? '' : id === session.user?.id ? t('inbox.youName') : props.names[id] ?? '')
 
 const all = ref(false)

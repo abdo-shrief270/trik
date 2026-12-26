@@ -131,6 +131,14 @@ for only, n, unprocessed, p50, p95, p99 in rows("select only_statuses, count(*),
     waits["receipts" if only == "t" else "messages"] = (int(n), p50, p95, p99)
     pending += int(unprocessed)
 check("Nothing accepted is left undone", pending, f"{sum(w[0] for w in waits.values()):,} deliveries processed")
+# after a kill: what customers wrote from two seconds before it on, for a minute and a half or until the next one
+stalls = []
+for i, (what, at) in enumerate(kills):
+    until = min([at + 90] + [later - 2 for _, later in kills[i + 1:i + 2]])
+    n, late, longest = next(rows("select count(*), count(*) filter (where processed_at - e.created_at > interval '5 seconds'), round(max(extract(epoch from processed_at - e.created_at))::numeric, 1)"
+                                 f" from whatsapp_webhook_events e join workspaces w on w.id = e.workspace_id where w.name like 'Load test {run} %' and not e.only_statuses"
+                                 f" and e.created_at between to_timestamp({began + at - 2}) and to_timestamp({began + until})"))
+    stalls.append((what, f"{at:.0f} s", f"{longest or 0} s", f"{int(late):,} of {int(n):,}"))
 # the old way would pass every other line too
 acked, taken = state["customers"]["acked"] + state["receipts"]["acked"], max((l.get("taken", 0) for l in look), default=0)
 if laravel:
@@ -141,7 +149,7 @@ else:
     dead = max((l.get("dead", 0) for l in look), default=0)
     check("Nothing was put aside (.dead)", dead, "0 records")
 to_kill = [v for v in times["victims"].split(",") if v]
-check("Everything that was to be killed was, and came back", sum(v not in [k for k, _ in kills] or not times["restarts"].get(v) for v in to_kill), ", ".join(k for k, _ in kills) or "nothing was killed")
+check("Everything that was to be killed was, and came back", sum(max(0, to_kill.count(v) - min([k for k, _ in kills].count(v), times["restarts"].get(v, 0))) for v in set(to_kill)), ", ".join(k for k, _ in kills) or "nothing was killed")
 # PHP's workers end by themselves now and then, and when the database goes; a Go service may end with what it needs
 alone = {"worker", "wake", "lab-worker"} | set(to_kill) | ({"webhook-intake", "message-writer", "dispatcher"} if to_kill else set())
 crashed = {s: n for s, n in times["restarts"].items() if n and s not in alone}
@@ -177,6 +185,8 @@ print(f"The average includes the slow start of {ramp:.0f} s; \"best seconds\": o
 print(f"Meta's machine: at most {state['calls_at_once']:,} calls at once (it makes no more than {state['calls_at_most']:,}), {state['cpus_most']:.1f} of its {state['cpus']} CPUs in the busiest seconds; one call in a hundred began more than"
       f" {state['late_p99_ms']:.0f} ms late" + (", those after a kill left out" if kills else "") + ".\n")
 table(["From the 200 to the inbox", "p50", "p95", "p99"], [(k, *(f"{x} s" for x in w[1:])) for k, w in sorted(waits.items())])
+if stalls:
+    table(["Killed", "at", "the longest a customer's message waited for the inbox after it", "waited over 5 s"], stalls)
 print(f"Everything was processed {max(0, times['drained'] - began - seconds):.0f} s after the last message was written.\n")
 steps = [window[i * (len(window) - 1) // 7] for i in range(8)] if len(window) >= 8 else window
 thousands = lambda n: f"{n:,}" + ("+" if n >= 200_000 else "")

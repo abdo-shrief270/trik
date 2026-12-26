@@ -1889,6 +1889,7 @@
       "invalid_number": "Invalid number",
       "duplicate": "Possible duplicate",
       "deposit_expired": "Deposit unpaid: call",
+      "out_of_stock": "Item may be sold out: call",
       "team_request": "Your team asked: call"
     },
     "bulk": {
@@ -1959,7 +1960,8 @@
         "invalid_number": "Invalid number",
         "duplicate": "Possible duplicate",
         "risk_hold": "Held for risk",
-        "risk_call": "Sent to a call for risk"
+        "risk_call": "Sent to a call for risk",
+        "out_of_stock": "An item may be sold out"
       },
       "other": "Other"
     },
@@ -1983,6 +1985,23 @@
       "needs_call_cleared": "Call done",
       "store_updated": "Updated in {store}",
       "store_update_failed": "{store} didn't take the update",
+      "store_wrote": {
+        "items": "Items changed in {store} too",
+        "items-note": "{store} doesn't let Trik change items. A note there says what changed: edit the order there",
+        "payment": "Payment recorded in {store}",
+        "payment-note": "{store} still shows the full amount. A note there says what is left to collect"
+      },
+      "store_refused": {
+        "changed-in-store": "Changed in {store} too, so Trik didn't overwrite it. Check that both match",
+        "total-differs": "{store} would ask for another total than the customer agreed to. Change the order there by hand",
+        "not-editable": "{store} doesn't let this order be changed any more. Check what is being shipped",
+        "product-not-found": "Trik couldn't tell which product in {store} it is. Change the items there by hand",
+        "missing-scope": "{store} needs your approval before Trik can change items: connect the store again in Settings. Change this order there by hand",
+        "disconnected": "{store} isn't connected to Trik, so it doesn't have the last change. Change the order there by hand",
+        "no-answer": "{store} didn't answer, so it doesn't have the last change. Change the order there by hand",
+        "no-webhook": "{store} wasn't told: no webhook there asks for this event"
+      },
+      "courier_amount_differs": "The courier was booked to collect another amount. Tell them the new one",
       "risk_flagged": "Flagged: refusal risk {score}",
       "address_requested": "Customer asked for the address on WhatsApp",
       "address_reply": "Customer replied about the address",
@@ -2022,6 +2041,9 @@
       "deposit_failed": "Deposit payment failed",
       "deposit_reminder": "Deposit reminder sent",
       "order_checks": "Order checks flagged something",
+      "stock_short": "The customer confirmed, but an item may be sold out: your team decides",
+      "stock_accepted": "Goes on although an item may be sold out",
+      "confirmed_short": "Confirmed although an item may be sold out",
       "upsell_offered": "Add-on offered on WhatsApp",
       "upsell_accepted": "Customer added the add-on",
       "upsell_declined": "Customer declined the add-on",
@@ -2521,6 +2543,14 @@
           "label": "Send fixed addresses",
           "hint": "Replaces the order's shipping address, keeping the customer's name and phone."
         },
+        "write_items": {
+          "label": "Send changed items",
+          "hint": "When items, quantities or the delivery fee change with the customer, Trik edits the order in Shopify and puts removed items back in stock. An order changed there meanwhile isn't touched."
+        },
+        "write_payment": {
+          "label": "Send what the customer paid",
+          "hint": "A deposit or online payment is recorded on the order. Shopify takes part payments on Shopify Plus only: elsewhere Trik writes what is left to collect in the order's note and adds a tag."
+        },
         "cancel_in_store": {
           "label": "Cancel in Shopify too",
           "hint": "Cancels the order there and puts the items back in stock. No refund, no email to the customer."
@@ -2538,6 +2568,14 @@
         "write_address": {
           "label": "Add fixed addresses as a note",
           "hint": "EasyOrders can't edit addresses, so Trik adds a private note."
+        },
+        "write_items": {
+          "label": "Add changed items as a note",
+          "hint": "EasyOrders can't change an order's items, so Trik adds a private note: edit the order there."
+        },
+        "write_payment": {
+          "label": "Add what the customer paid as a note",
+          "hint": "EasyOrders has no place for a deposit: a private note says what is left to collect."
         }
       },
       "woocommerce": {
@@ -2546,8 +2584,16 @@
           "hint": "Sets confirmed orders to Processing and cancelled ones to Cancelled, with a private note."
         },
         "write_address": {
-          "label": "Add fixed addresses as a note",
-          "hint": "Adds the fixed address as a private order note."
+          "label": "Send fixed addresses",
+          "hint": "Replaces the order's delivery address, and adds a private note."
+        },
+        "write_items": {
+          "label": "Send changed items",
+          "hint": "Changes the items of the order in WooCommerce, which adjusts the stock. An order changed there meanwhile isn't touched."
+        },
+        "write_payment": {
+          "label": "Add what the customer paid as a note",
+          "hint": "WooCommerce has no place for a deposit: a private note and the custom field trik_amount_to_collect say what is left to collect."
         }
       },
       "sheets": {
@@ -2776,6 +2822,8 @@
         "order_created": "An order arrived in Trik",
         "order_status_changed": "Trik confirmed, cancelled or moved an order",
         "order_address_fixed": "The address was fixed in Trik",
+        "order_items_changed": "Items were changed in Trik",
+        "order_payment_changed": "The customer paid a deposit or online: less to collect",
         "order_delivery_changed": "Where the parcel is"
       },
       "hookCreated": "Your signing secret",
@@ -8204,7 +8252,9 @@
           "hold": "Hold it"
         },
         "sms": "Send an SMS when the number isn't on WhatsApp",
-        "smsHint": "No SMS provider is connected yet: nothing is sent for now."
+        "smsHint": "No SMS provider is connected yet: nothing is sent for now.",
+        "stock": "Check the stock when the customer confirms",
+        "stockHint": "When the store's stock says an item isn't there, the order goes to your team instead of being confirmed, and the customer hears that you are checking. A store that gives no stock, or an old number, never stops an order."
       },
       "upsell": {
         "title": "Add-on offer",

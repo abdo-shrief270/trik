@@ -207,7 +207,7 @@ onMounted(() => window.addEventListener('keydown', onDigit))
 onBeforeUnmount(() => window.removeEventListener('keydown', onDigit))
 
 const reasonText = (c: Call) => (isCallReason(c.reason) ? t(`board.callReason.${c.reason}`) : t('board.stage.needs_call'))
-const reasonTone = (c: Call) => (c.reason === 'risk_hold' || c.reason === 'invalid_number' ? 'bad' : c.reason === 'duplicate' || c.reason === 'deposit_expired' || c.reason === 'risk_call' ? 'warn' : c.reason === 'change_requested' ? 'info' : 'mute')
+const reasonTone = (c: Call) => (c.reason === 'risk_hold' || c.reason === 'invalid_number' ? 'bad' : c.reason === 'duplicate' || c.reason === 'deposit_expired' || c.reason === 'out_of_stock' || c.reason === 'risk_call' ? 'warn' : c.reason === 'change_requested' ? 'info' : 'mute')
 const money = (m?: { amount: number; currency: string }) => formatMoney(m, locale.value)
 const name = (c: Call) => c.order?.customer_name || formatPhone(c.order?.phone)
 // the time is typed on the shop's clock, like every time on the page

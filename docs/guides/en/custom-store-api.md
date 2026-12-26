@@ -111,7 +111,16 @@ the events, then **Create**. A store can have up to 5 endpoints.
 | order.created | An order arrived in Trik (also the ones you sent: it carries Trik's id) |
 | order.status_changed | Trik confirmed, cancelled or moved an order (with `previous_status`) |
 | order.address_fixed | The address was fixed in Trik |
+| order.items_changed | Items, quantities, the delivery fee or the discount changed in Trik with the customer |
+| order.payment_changed | The customer paid a deposit or online through Trik: less to collect |
 | order.delivery_changed | Where the parcel is |
+
+`data.order` is the order as it is now, the same as `GET /v1/store-api/orders/{external_id}`: with its `items`, the
+`total`, `amount_paid`, and `amount_to_collect`, which is what your courier asks for on delivery. If no endpoint takes the
+two events about items and payments, the order's timeline in Trik says that your store wasn't told.
+
+Trik keeps the changed items until your store sends the order with the same items and total: an update with the old ones
+doesn't put them back.
 
 Copy the signing secret (whsec_…): it is shown once. Each delivery is a POST with a JSON body and three headers:
 
