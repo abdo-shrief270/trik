@@ -326,13 +326,13 @@ describe('a worker that is killed', function (): void {
     ]);
 
     it('is nobody\'s loss when it only lost its connection to the database: the next one queues what it hadn\'t yet, and it queues nothing twice', function (): void {
-        [, $says] = nlWorker(TransactionCommitted::class, '1', 3);
+        [, $says] = nlWorker(TransactionCommitted::class, '1', 10);
         nlWrites('1', '2');
         expect(fgets($says))->toBe("in the middle\n");
         nlWorker();
         (($this->owner)())->select('select pg_terminate_backend(pid) from pg_stat_activity where application_name = ? order by backend_start limit 1', ['killed-'.$this->ws]);
         nlWrites('3');
-        expect(nlDone())->toBeLessThan(2.5)
+        expect(nlDone())->toBeLessThan(8) // the first one is still in the middle
             ->and(nlSetOff(3))->toBe(['1', '2', '3'])
             ->and(fgets($says))->toStartWith('went on'); // and lives
         usleep(500_000);
