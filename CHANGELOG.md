@@ -17,7 +17,8 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - The last message of a campaign no longer waits five minutes when WhatsApp asked to send it a moment later: its job came back up to a second too soon, found nothing and ended.
 
 ### Security
-- nesbot/carbon 3.17.0: long localized dates and durations could take quadratic time to parse (GHSA-5cvh-686p-h46c, GHSA-3hfg-7jjg-93f8, published 2026-12-26).
+- nesbot/carbon 3.17.0: long localized dates and durations could take quadratic time to parse (GHSA-5cvh-686p-h46c, GHSA-3hfg-7jjg-93f8, published 2026-12-26);
+  it also stops a crafted serialized `CarbonPeriod` from running code (GHSA-wmq3-qcp5-6wrg), which Trik never unserializes.
 
 ## [1.11.0] - 2026-12-25
 

@@ -3,7 +3,7 @@ name: Load
 # The load test of the Go services (docs/runbooks/load-test.md), small: production's own compose.yml with Redpanda and the three
 # services, Meta played on the same machine, and SIGKILL to each service, Redpanda and PostgreSQL on the way. It fails when an acknowledged
 # message is lost, stored twice or out of order, or when somebody gets a campaign message twice; then what the run left is broken on
-# purpose, one thing at a time, and the check must see each. Only for changes of what it runs: the services, the drain, the server's files. The numbers are in the run's summary: one
+# purpose, one thing at a time, and the check must see each. The same beside it without the Go services, smaller and without the kills. Only for changes of what it runs: the services, the drain, the server's files. The numbers are in the run's summary: one
 # shared runner, so they say how far the code is from falling over, not what a server can do.
 on:
   pull_request:
@@ -18,37 +18,48 @@ on:
       - ".github/workflows/load.yml"
   workflow_dispatch:
     inputs:
-      sends: { description: "Campaign messages a second (each brings three receipts)", default: "760" }
-      customers: { description: "Messages customers write, a second", default: "750" }
+      way: { description: "go: the Go services; laravel: the same without them", type: choice, options: ["go", "laravel"], default: "go" }
+      sends: { description: "Campaign messages a second, each brings three receipts (empty: 760, Laravel 45)" }
+      customers: { description: "Messages customers write, a second (empty: 750, Laravel 80)" }
       seconds: { description: "How long, in seconds", default: "300" }
-      kills: { description: "Kill the services on the way", type: choice, options: ["yes", "no"], default: "yes" }
-      workers: { description: "Queue workers", default: "3" }
+      kills: { description: "Kill the services on the way (usual: yes, Laravel no)", type: choice, options: ["usual", "yes", "no"], default: "usual" }
+      workers: { description: "Queue workers (empty: 3, Laravel 12)" }
+      patience: { description: "How long after that it may take to finish, in seconds", default: "1500" }
 
 permissions:
   contents: read
 
 concurrency:
-  group: load-${{ github.ref }}
+  group: load-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }} # two started by hand don't end each other
   cancel-in-progress: true
 
 jobs:
   load:
-    name: Under load, killed on the way
+    # one started by hand on a pull request's branch isn't its check
+    name: ${{ format(inputs.way && '{0} (by hand)' || '{0}', matrix.way == 'go' && 'Under load, killed on the way' || 'Under load, Laravel alone') }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        way: ${{ fromJSON(inputs.way && format('["{0}"]', inputs.way) || '["go", "laravel"]') }}
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 60 || 15 }}
     env:
       LOAD_TOKEN: ci-load-test-token
       LOAD_DIR: /tmp/trik-load
-      SENDS: ${{ inputs.sends || '152' }}
-      CUSTOMERS: ${{ inputs.customers || '150' }}
+      WAY: ${{ matrix.way }}
+      # a Laravel worker sends one campaign message after the other, about six a second
+      SENDS: ${{ inputs.sends || (matrix.way == 'go' && (inputs.way && '760' || '152') || (inputs.way && '45' || '6')) }}
+      CUSTOMERS: ${{ inputs.customers || (matrix.way == 'go' && (inputs.way && '750' || '150') || '80') }}
       SECONDS_LONG: ${{ inputs.seconds || '70' }}
-      KILLS: ${{ inputs.kills || 'yes' }}
-      WORKERS: ${{ inputs.workers || '2' }}
+      # Laravel's way isn't killed yet: a worker that dies takes up to 30 seconds of its campaign's counters with it, and nothing counts again
+      KILLS: ${{ (inputs.kills == 'yes' || inputs.kills == 'no') && inputs.kills || (matrix.way == 'go' && 'yes' || 'no') }}
+      WORKERS: ${{ inputs.workers || (inputs.way == 'go' && '3' || inputs.way && '12' || '2') }}
       GOALS: "no" # a shared runner can't promise a speed: the table says it, it doesn't fail
       INTAKE_IMAGE: trik-webhook-intake:check
       WRITER_IMAGE: trik-message-writer:check
       DISPATCHER_IMAGE: trik-dispatcher:check
-      PATIENCE: ${{ github.event_name == 'workflow_dispatch' && '1500' || '240' }}
+      # Laravel's last message can stand still for 5 minutes, until the campaigns' tick finds it
+      PATIENCE: ${{ inputs.patience || (matrix.way == 'go' && '240' || '420') }}
       API_IMAGE: trik-api:check
       EDGE_PORT: 10443 # something has 443 on some of GitHub's machines
     steps:
@@ -87,6 +98,7 @@ jobs:
       - name: The check sees what is lost, doubled, out of order or wrong
         run: tests/load/peak/trik.sh mutate
       - name: It refuses beside anything else, and removes only its own
+        if: matrix.way == 'go'
         run: |
           refuses() { if "$@" > /tmp/refused 2>&1; then echo "::error::not refused: $*"; exit 1; fi; grep -m1 STOPPED /tmp/refused; }
           docker create --name shop-db --label com.docker.compose.project=shop trik-postgres:19 > /dev/null

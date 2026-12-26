@@ -1,6 +1,6 @@
 """Watches Trik's containers during the load test, and kills them when it is told to (docs/runbooks/load-test.md).
 
-    watch.py <out.jsonl> [--kill webhook-intake,message-writer,… --every 60 --first 60]
+    watch.py <out.jsonl> [--way laravel] [--kill webhook-intake,message-writer,… --every 60 --first 60]
 
 One line per look (about every 5 seconds): CPU, memory and disk writes per service, what waits in Redpanda and in PostgreSQL. A kill
 is SIGKILL to the container's first process from outside, so Docker sees a crash and starts it again, as on a real server.
@@ -10,6 +10,7 @@ import argparse, json, os, re, subprocess, sys, time
 
 a = argparse.ArgumentParser()
 a.add_argument("out")
+a.add_argument("--way", choices=("go", "laravel"), default="go")
 a.add_argument("--kill", default="")
 a.add_argument("--every", type=float, default=60)
 a.add_argument("--first", type=float, default=60)
@@ -53,7 +54,9 @@ def look(line):
             service["cpu"] += float(cpu.rstrip("%") or 0) / 100  # several workers are one line
             service["memory"] += size(memory.split("/")[0])
             service["written"] += size(disk.split("/")[1])
-    page = out(*compose, "exec", "-T", "redpanda", "curl", "-fsS", "-m", "3", "http://127.0.0.1:9644/public_metrics")
+    if a.way == "laravel":  # no Redpanda: nothing can wait in it
+        line["waiting"] = dict.fromkeys(LANES, 0)
+    page = "" if a.way == "laravel" else out(*compose, "exec", "-T", "redpanda", "curl", "-fsS", "-m", "3", "http://127.0.0.1:9644/public_metrics")
     end, done, dead = {}, {}, 0
     for m in re.finditer(r"^redpanda_kafka_(max_offset|consumer_group_committed_offset)\{(.*)\} (\S+)$", page, re.M):
         label = dict(re.findall(r'redpanda_(\w+)="([^"]*)"', m[2]))
