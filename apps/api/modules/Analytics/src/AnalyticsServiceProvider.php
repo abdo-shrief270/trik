@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Analytics;
 
 use App\Support\Modules\ModuleServiceProvider;
+use App\Support\Scheduling\Overlap;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Analytics\Infrastructure\Console\PilotReportCommand;
 use Modules\Analytics\Infrastructure\Console\ReportsTickCommand;
@@ -29,7 +30,7 @@ final class AnalyticsServiceProvider extends ModuleServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('analytics:tick')->everyFifteenMinutes()->onOneServer()->withoutOverlapping();
+            $schedule->command('analytics:tick')->everyFifteenMinutes()->onOneServer()->withoutOverlapping(Overlap::minutes('analytics:tick'));
         });
     }
 }

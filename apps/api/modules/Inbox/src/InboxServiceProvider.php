@@ -7,6 +7,7 @@ namespace Modules\Inbox;
 use App\Support\Inbox\WorkspaceBadges;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
+use App\Support\Scheduling\Overlap;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Inbox\Application\BadgeCounts;
@@ -46,8 +47,8 @@ final class InboxServiceProvider extends ModuleServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('inbox:recount-badges')->dailyAt('03:40')->onOneServer()->withoutOverlapping();
-            $schedule->command('inbox:wake-snoozed')->everyMinute()->onOneServer()->withoutOverlapping();
+            $schedule->command('inbox:recount-badges')->dailyAt('03:40')->onOneServer()->withoutOverlapping(Overlap::minutes('inbox:recount-badges'));
+            $schedule->command('inbox:wake-snoozed')->everyMinute()->onOneServer()->withoutOverlapping(Overlap::minutes('inbox:wake-snoozed'));
         });
 
         // Synchronous, inside the transaction that logs the messages (see MessagesLogged).

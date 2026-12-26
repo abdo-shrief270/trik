@@ -6,6 +6,7 @@ namespace Modules\Media;
 
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
+use App\Support\Scheduling\Overlap;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Media\Application\Contracts\VirusScanner;
 use Modules\Media\Application\MediaPersonalData;
@@ -40,7 +41,7 @@ final class MediaServiceProvider extends ModuleServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('media:prune')->dailyAt('04:55')->onOneServer()->withoutOverlapping();
+            $schedule->command('media:prune')->dailyAt('04:55')->onOneServer()->withoutOverlapping(Overlap::minutes('media:prune'));
         });
     }
 }

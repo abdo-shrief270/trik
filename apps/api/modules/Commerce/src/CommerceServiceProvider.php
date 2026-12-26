@@ -8,6 +8,7 @@ use App\Support\Commerce\InStockProducts;
 use App\Support\Commerce\StoreCallerResolver;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
+use App\Support\Scheduling\Overlap;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Support\Facades\Event;
@@ -73,8 +74,8 @@ final class CommerceServiceProvider extends ModuleServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('commerce:sweep')->everyMinute()->onOneServer()->withoutOverlapping();
-            $schedule->command('commerce:sheets-sync')->everyMinute()->onOneServer()->withoutOverlapping();
+            $schedule->command('commerce:sweep')->everyMinute()->onOneServer()->withoutOverlapping(Overlap::minutes('commerce:sweep'));
+            $schedule->command('commerce:sheets-sync')->everyMinute()->onOneServer()->withoutOverlapping(Overlap::minutes('commerce:sheets-sync'));
         });
     }
 }

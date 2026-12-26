@@ -9,6 +9,7 @@ use App\Support\Features\Features;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
 use App\Support\Profit\CourierFees;
+use App\Support\Scheduling\Overlap;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Contacts\Domain\StopWords;
@@ -95,7 +96,7 @@ final class CouriersServiceProvider extends ModuleServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('couriers:tick')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+            $schedule->command('couriers:tick')->everyFiveMinutes()->onOneServer()->withoutOverlapping(Overlap::minutes('couriers:tick'));
         });
     }
 }

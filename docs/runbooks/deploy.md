@@ -183,15 +183,28 @@ not stored (a retry with that key runs again) and one warning per scope and wind
 Routes that require the key (WhatsApp and inbox sends, orders, bulk confirmation, invitations…) answer 429
 `idempotency-budget-exceeded` (with `Retry-After`) instead, before the write runs, so a retry never sends twice.
 
-**Queue `retry_after` (`REDIS_QUEUE_RETRY_AFTER`, default 3,660 s).** A job a worker has reserved is handed to another
+**A deploy during a scheduled command.** `docker compose up` sends SIGTERM to `schedule:work` and SIGKILL after 10 seconds. It starts no new minute and
+waits for the running one, but it doesn't pass the signal on, and a minute's commands run one after the other for some seconds: when they
+aren't done after 10 s, the command that was running is cut in the middle, and the rest of that minute is skipped. All of them read what is due from the
+database, so the next minute does it. What was cut leaves its `withoutOverlapping` mark standing: until v1.12.0 for 24 hours, in which that command
+didn't run at all (campaigns, confirmations, payments…); now for the minutes in `App\Support\Scheduling\Overlap` (5 for the every-minute ones). A mark that is standing already keeps its day: look
+at Trik HQ › Health for a late command after the deploy that brings this. A `stop_grace_period` of a minute for `scheduler` would let the minute end; it needs `--tags app`, and isn't set yet.
+
+**A job whose worker was killed** (out of memory, SIGKILL, the server's restart) comes back when the time it may run is over, and
+5 seconds: after 65 seconds for nearly all (a "confirm", a reply), after half an hour for an export, an hour for a backfill
+(`App\Support\Queue\RecoveringRedisQueue`). By then its worker would have stopped it. If that worker still lives all the same
+(frozen, or stuck in one call), it keeps the job: each worker holds a lock in its PostgreSQL session, and the job is handed on only when
+that is gone. Nothing to set.
+
+**Queue `retry_after` (`REDIS_QUEUE_RETRY_AFTER`, default 3,660 s)** is what is left for a job that no `queue:work` with a time limit
+took, and for the workers of v1.12.0 and before: they hand a job to another
 worker after this many seconds, whether or not the first one is still running it. It must stay above the longest job
 `$timeout` (today 3,600 s for the Shopify backfill import, 1,800 s for the data and contact exports, 900 s for imports and
 rescoring): below it, a long job is started a second time beside itself (the exports twice, a backfill twice, a media
-download stored twice). The old default (90 s) did exactly that for every job over a minute and a half. The price of a
-long value: a job whose worker was killed (out of memory, or longer than the stop's grace) is retried only after it. A
+download stored twice). The old default (90 s) did exactly that for every job over a minute and a half. A
 release gives `worker` and `lab-worker` two minutes to finish the job in hand (`stop_grace_period` in `compose.yml`;
 Docker's default is 10 s), so a deploy can wait up to that long; a job longer than that (an export, a backfill) is cut
-and retried after `retry_after`. Set it with the Ansible var `redis_queue_retry_after` (rendered into `app.env`);
+and starts again when its time is over. Set it with the Ansible var `redis_queue_retry_after` (rendered into `app.env`);
 `QueueRetryAfterTest` fails CI when a job's timeout reaches the default, the example or the Ansible default. Raising a
 job's timeout above it means raising this first (or giving that job its own queue connection).
 

@@ -7,6 +7,7 @@ namespace Modules\WhatsApp;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
 use App\Support\Queue\TurnLapsing;
+use App\Support\Scheduling\Overlap;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
@@ -57,10 +58,9 @@ final class WhatsAppServiceProvider extends ModuleServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('whatsapp:maintain')->dailyAt('02:15')->onOneServer()->withoutOverlapping();
-            // 5 minutes, not a day: a scheduler killed during a sweep must not keep the next ones away
-            $schedule->command('whatsapp:sweep')->everyMinute()->onOneServer()->withoutOverlapping(5);
-            $schedule->command('whatsapp:health')->hourlyAt(23)->onOneServer()->withoutOverlapping();
+            $schedule->command('whatsapp:maintain')->dailyAt('02:15')->onOneServer()->withoutOverlapping(Overlap::minutes('whatsapp:maintain'));
+            $schedule->command('whatsapp:sweep')->everyMinute()->onOneServer()->withoutOverlapping(Overlap::minutes('whatsapp:sweep'));
+            $schedule->command('whatsapp:health')->hourlyAt(23)->onOneServer()->withoutOverlapping(Overlap::minutes('whatsapp:health'));
         });
     }
 }

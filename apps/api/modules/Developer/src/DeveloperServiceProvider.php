@@ -8,6 +8,7 @@ use App\Support\Events\IntegrationEvent;
 use App\Support\Features\Features;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
+use App\Support\Scheduling\Overlap;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Routing\Router;
@@ -50,8 +51,8 @@ final class DeveloperServiceProvider extends ModuleServiceProvider
             $this->commands([SweepCommand::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('developer:sweep')->everyMinute()->onOneServer()->withoutOverlapping();
-            $schedule->command('developer:sweep --prune')->dailyAt('04:50')->onOneServer()->withoutOverlapping();
+            $schedule->command('developer:sweep')->everyMinute()->onOneServer()->withoutOverlapping(Overlap::minutes('developer:sweep'));
+            $schedule->command('developer:sweep --prune')->dailyAt('04:50')->onOneServer()->withoutOverlapping(Overlap::minutes('developer:sweep --prune'));
         });
 
         Event::listen(OrderChanged::class, [Listeners::class, 'orderChanged']);

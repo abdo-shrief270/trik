@@ -6,6 +6,7 @@ namespace Modules\Notifications;
 
 use App\Support\Events\IntegrationEvent;
 use App\Support\Modules\ModuleServiceProvider;
+use App\Support\Scheduling\Overlap;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Contacts\Application\Events\TaskReminded;
@@ -37,7 +38,7 @@ final class NotificationsServiceProvider extends ModuleServiceProvider
             $this->commands([PruneCommand::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('notifications:prune')->dailyAt('04:50')->onOneServer()->withoutOverlapping();
+            $schedule->command('notifications:prune')->dailyAt('04:50')->onOneServer()->withoutOverlapping(Overlap::minutes('notifications:prune'));
         });
 
         Event::listen(MentionsCreated::class, [Listeners::class, 'mentionsCreated']);

@@ -44,7 +44,8 @@ final class RespondToCustomer implements InOrder, ShouldQueue
     /** @return list<object> */
     public function middleware(): array
     {
-        return [new TakeTurn, (new WithoutOverlapping($this->wrote->conversationId))->releaseAfter(15)->expireAfter(600)];
+        // longer than a turn may take (60 s): only what a killed worker leaves runs out, and the customer waits for it
+        return [new TakeTurn, (new WithoutOverlapping($this->wrote->conversationId))->releaseAfter(15)->expireAfter(75)];
     }
 
     public function turn(): ?Turn
