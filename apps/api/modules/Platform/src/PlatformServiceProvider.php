@@ -66,6 +66,8 @@ final class PlatformServiceProvider extends ModuleServiceProvider
 
         Gate::before(fn (?Authenticatable $user, string $ability) => app(PlatformGate::class)->before($ability));
         RateLimiter::for('status', fn (Request $request) => Limit::perMinute(60)->by('status:'.$request->ip()));
+        // per address, then for everyone together (what one busy evening may write)
+        RateLimiter::for('site-events', fn (Request $request) => [Limit::perMinute(120)->by('site-events:'.$request->ip()), Limit::perMinute(3000)->by('site-events')]);
         RateLimiter::for('platform-sign-in', fn (Request $request) => Limit::perMinute(10)->by('platform-sign-in:'.$request->ip()));
 
         // An admin token works only on /v1/admin; anywhere else it doesn't authenticate at all.

@@ -296,7 +296,8 @@
     "coupons": "Coupons",
     "plans": "Plans",
     "features": "Features",
-    "releases": "Releases"
+    "releases": "Releases",
+    "reels": "Reels and posts"
   },
   "roles": {
     "owner": "Owner",
@@ -2872,6 +2873,42 @@
       "few": "{n} reminders",
       "many": "{n} reminders",
       "other": "{n} reminders"
+    }
+  },
+  "reels": {
+    "sub": "Which link brings people to trik.chat, and to its WhatsApp button",
+    "link": "Link",
+    "visits": "Visits",
+    "pages": "Pages seen",
+    "whatsapp": "WhatsApp presses",
+    "rate": "Press rate",
+    "pagesHint": "Every page opened",
+    "whatsappHint": "Once a visit at most",
+    "rateHint": "Of all visits",
+    "table": "Where they came from",
+    "count": "{n} named link | {n} named links",
+    "kinds": {
+      "direct": "No named link",
+      "other": "Other names"
+    },
+    "kindHints": {
+      "direct": "Typed the address, searched, or used a link without a name",
+      "other": "What came after the first 100 names of a day"
+    },
+    "empty": "No visits counted in this period",
+    "emptyBody": "Make a link here and put it in a reel or a post. Its visits show from the first one.",
+    "how": "Daily totals only, in Cairo days. Bots, and people whose browser asks not to be tracked, are not counted.",
+    "make": {
+      "title": "A link for a new reel or post",
+      "short": "New link",
+      "name": "Name of the reel or post",
+      "nameHint": "In English letters and numbers, starting with a letter: reel1",
+      "invalid": "Use English letters and numbers, starting with a letter: 40 at most, and no phone number.",
+      "page": "The page opens in",
+      "ar": "Arabic",
+      "en": "English",
+      "after": "Visits through it are counted by this name, and the visitor’s WhatsApp message says it too.",
+      "used": "This name already has visits. They will be counted together: pick another name to tell them apart."
     }
   }
 }
