@@ -22,8 +22,8 @@ describe('navigation', () => {
     const all = navGroups(() => true)
     expect(all.map((g) => g.id)).toEqual(['customers', 'system', 'money', 'company'])
     const paths = all.flatMap((g) => g.items.map((i) => i.to))
-    expect(paths.length).toBe(16)
-    expect(new Set(paths).size).toBe(16)
+    expect(paths.length).toBe(17)
+    expect(new Set(paths).size).toBe(17)
   })
 
   it('knows what a page needs before it is drawn, a detail page and Plans and features included', () => {

@@ -392,7 +392,7 @@ deny-list) are A4, after the penetration test.
 that subject. Notes are staff only and never reach sellers. They are append-only: a correction is a new note. Each one
 is audited with its subject, never its text.
 
-**The privacy policy and terms (1.1, #430)** describe this:
+**The privacy policy (1.2) and terms (1.1, #430)** describe this:
 - support sees account details without permission, and content only with the seller's grant;
 - a legal or security emergency (break-glass, A4) is recorded, and the seller is told unless the law forbids it.
 
@@ -426,6 +426,24 @@ audited): `GET/POST admin/status/incidents` and `POST admin/status/incidents/{id
 - Running maintenance (in progress, or scheduled and inside its window) shows its components as `maintenance`.
 - Who wrote an update stays in Trik HQ: it is never public.
 
+## The marketing site's visits (#177)
+
+Which reel or post brings people from trik.chat to its WhatsApp button, without a cookie, an id or another company's
+script, so the site needs no consent banner. **Keep it so:** `platform_site_visits` holds three totals per Cairo day and
+source and no other column (a test checks); the site's privacy page says exactly this.
+
+- **`POST /v1/site/events`** (public): `{event: visit | page | whatsapp, source: "reel1" | null}`. The site sends it to its own
+  address and the edge passes that one path here (`infra/edge/Caddyfile`), so its CSP and our CORS stay as they are.
+  - JSON only (415 otherwise): a form post needs no preflight, and any site could send one from its visitors' browsers.
+  - 204 whether it counted or not. Not counted: programs by their user agent, and `DNT: 1` or `Sec-GPC: 1`.
+  - Its own limits, 120 a minute per address and 3,000 for everybody, not the app-wide one that signing in shares:
+    mobile networks put many people behind one address. The limiter's key is a hash that lives a minute in Redis.
+  - `SiteVisits::SOURCE` is the form of a name; `packages/contracts/site-source-names.json` holds the site, HQ and the API to
+    the same one. After `SOURCES_A_DAY` (100) names in a day, new ones are counted together as `*`.
+- **`GET /v1/admin/site-visits?days=7|30`** (`platform.workspaces.view`): per source, most visits first. HQ › Reels and posts.
+- **What it can't promise:** anybody can post events, so a stranger can add to the numbers or use up a day's names. They are
+  for choosing between reels, not for paying anyone.
+
 ## Announcements and maintenance mode (#434, ADR 0013 §8)
 
 `platform.maintenance.manage`. Writes need a reason and a fresh code, and are audited.
@@ -441,7 +459,7 @@ audited): `GET/POST admin/status/incidents` and `POST admin/status/incidents/{id
 - **Maintenance mode** (`GET/PUT maintenance`, one row in `platform_maintenance`, read through
   `App\Support\Maintenance\Maintenance` with a 10 s cache): while it's on, `ReadOnlyDuringMaintenance` (first in the
   `api` group) answers **503 `maintenance`** to app writes. The problem carries `message: {ar, en}`, and the web app
-  shows the banner at once. These keep working: reads, `/v1/admin`, signing in and out and the two-step challenge, the
+  shows the banner at once. These keep working: reads, `/v1/admin`, signing in and out and the two-step challenge, the marketing site's count, the
   real-time token, and **webhooks**. Webhooks only store raw deliveries, and refusing them would delay customers'
   messages. For a full freeze (a restore), stop the workers as the runbook says. If the flag can't be read, the app
   stays writable (it fails open).

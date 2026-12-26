@@ -55,6 +55,8 @@ export default defineNuxtConfig({
       appUrl: 'https://app.trik.chat',
       // Where "Was this guide helpful?" posts its answer (NUXT_PUBLIC_HELP_FEEDBACK_URL). Empty: the question is not shown.
       helpFeedbackUrl: '',
+      // Where visits are counted (NUXT_PUBLIC_SITE_EVENTS_URL; the edge image sets it). Empty: nothing is counted.
+      siteEventsUrl: '',
     },
   },
 

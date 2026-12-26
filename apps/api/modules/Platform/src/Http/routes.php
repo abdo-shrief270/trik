@@ -12,6 +12,7 @@ use Modules\Platform\Http\Controllers\HealthController;
 use Modules\Platform\Http\Controllers\LabController;
 use Modules\Platform\Http\Controllers\LimitsController;
 use Modules\Platform\Http\Controllers\SessionController;
+use Modules\Platform\Http\Controllers\SiteVisitsController;
 use Modules\Platform\Http\Controllers\StatusController;
 use Modules\Platform\Http\Controllers\SupportAccessController;
 use Modules\Platform\Http\Controllers\WhatsNewController;
@@ -35,6 +36,8 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
 
         // viewing (A1: #419, #420) and feature flags (#422): metadata only
         Route::get('overview', [AccountsController::class, 'overview'])->middleware('can:platform.workspaces.view')->name('overview');
+        // which reel or post brings people from the marketing site to its WhatsApp button (#177): totals only
+        Route::get('site-visits', [SiteVisitsController::class, 'index'])->middleware('can:platform.workspaces.view')->name('site-visits');
         Route::get('workspaces', [AccountsController::class, 'workspaces'])->middleware('can:platform.workspaces.view')->name('workspaces.index');
         Route::get('workspaces/{workspace}', [AccountsController::class, 'workspace'])->middleware('can:platform.workspaces.view')->name('workspaces.show');
         Route::get('workspaces/{workspace}/timeline', [AccountsController::class, 'timeline'])->middleware('can:platform.workspaces.view')->name('workspaces.timeline');
@@ -187,6 +190,10 @@ Route::get('status', [StatusController::class, 'show'])->middleware('throttle:st
 // its history and one incident (ui-refresh C10, C11): the same rules, cached 60 s
 Route::get('status/incidents', [StatusController::class, 'history'])->middleware('throttle:status')->name('platform.status.history');
 Route::get('status/incidents/{incident}', [StatusController::class, 'incident'])->middleware('throttle:status')->name('platform.status.incident');
+
+// The marketing site counts its own visits (#177). Its own limit instead of the app-wide one per address, which signing in
+// shares: a mobile network puts many visitors behind one address.
+Route::post('site/events', [SiteVisitsController::class, 'store'])->withoutMiddleware('throttle:api')->middleware('throttle:site-events')->name('platform.site-events');
 
 // The seller lets Trik support see their workspace (A3, #428, ADR 0013 §6.1): Settings → Team
 Route::middleware(['auth:sanctum', 'workspace', 'can:workspace.members.manage'])->prefix('workspace/support-access')->name('platform.support-access.')->group(function (): void {

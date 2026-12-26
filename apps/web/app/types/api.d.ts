@@ -2078,6 +2078,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/site-visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The marketing site's visits by link
+         * @description Which reel or post brings people from trik.chat to its WhatsApp button (#177): totals per link over the last Cairo days, today included. The 100 sources with the most visits, most first; `totals` counts all of them.
+         */
+        get: operations["adminSiteVisits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/workspaces": {
         parameters: {
             query?: never;
@@ -2820,6 +2840,26 @@ export interface paths {
         get: operations["status"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/site/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count a visit to the marketing site
+         * @description Public, no sign-in, no cookie: trik.chat adds to its own totals per Cairo day and link (#177). `visit` counts a visit and its first page, `page` another page, `whatsapp` a press on a WhatsApp button. Nothing about the visitor is stored: no address, user agent or id. A program (by its user agent) and a browser that sends `DNT: 1` or `Sec-GPC: 1` get the same 204 and are not counted. After 100 different sources in a day, new ones are counted together. JSON only. In production the site's own host passes this one address to the API, so the browser stays on its origin.
+         */
+        post: operations["siteEvent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14017,6 +14057,34 @@ export interface components {
             failed_jobs_24h: number;
             /** Format: date-time */
             generated_at: string;
+        };
+        AdminSiteVisits: {
+            /** @enum {integer} */
+            days: 7 | 30;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            totals: {
+                /** @description Named links with a visit. */
+                sources: number;
+                visits: number;
+                pages: number;
+                whatsapp: number;
+            };
+            sources: {
+                /** @description The link's name; null when `kind` isn't `link`. */
+                source: string | null;
+                /**
+                 * @description `direct`: a visit without a named link. `other`: the names past 100 in one day, together.
+                 * @enum {string}
+                 */
+                kind: "link" | "direct" | "other";
+                visits: number;
+                pages: number;
+                /** @description Presses on a WhatsApp button; the site sends one a visit at most. */
+                whatsapp: number;
+            }[];
         };
         AdminTimelineEvent: {
             /** Format: date-time */
@@ -26602,6 +26670,46 @@ export interface operations {
             };
         };
     };
+    adminSiteVisits: {
+        parameters: {
+            query?: {
+                days?: 7 | 30;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AdminSiteVisits"];
+                    };
+                };
+            };
+            /** @description `admin-session-expired`. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
     adminWorkspaces: {
         parameters: {
             query?: {
@@ -28615,6 +28723,44 @@ export interface operations {
                     };
                 };
             };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    siteEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    event: "visit" | "page" | "whatsapp";
+                    /** @description The link's name: `reel1` of `trik.chat/?r=reel1`. Null for a visit without one. */
+                    source?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Taken, counted or not. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `json-required`. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
         };
     };

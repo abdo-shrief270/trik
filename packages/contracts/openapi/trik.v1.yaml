@@ -6790,6 +6790,45 @@ paths:
           description: '`admin-session-expired`, or `step-up-required` where noted.'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /admin/site-visits:
+    get:
+      operationId: adminSiteVisits
+      summary: The marketing site's visits by link
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      x-permission: platform.workspaces.view
+      description: 'Which reel or post brings people from trik.chat to its WhatsApp button (#177): totals per link over the last Cairo days, today included. The 100 sources with the most visits, most first; `totals` counts all of them.'
+      parameters:
+      - name: days
+        in: query
+        schema:
+          type: integer
+          enum:
+          - 7
+          - 30
+          default: 7
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminSiteVisits'
+                required:
+                - data
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself); or an unknown id.'
+        '401':
+          description: '`admin-session-expired`.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /admin/workspaces:
     get:
       operationId: adminWorkspaces
@@ -8791,6 +8830,49 @@ paths:
                     $ref: '#/components/schemas/Status'
                 required:
                 - data
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /site/events:
+    post:
+      operationId: siteEvent
+      summary: Count a visit to the marketing site
+      tags:
+      - Status
+      security: []
+      description: 'Public, no sign-in, no cookie: trik.chat adds to its own totals per Cairo day and link (#177). `visit` counts a visit and its first page, `page` another page, `whatsapp` a press on a WhatsApp button. Nothing about the visitor is stored: no address, user agent or id. A program (by its user agent) and a browser that sends `DNT: 1` or `Sec-GPC: 1` get the same 204 and are not counted. After 100 different sources in a day, new ones are counted together. JSON only. In production the site''s own host passes this one address to the API, so the browser stays on its origin.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - event
+              properties:
+                event:
+                  type: string
+                  enum:
+                  - visit
+                  - page
+                  - whatsapp
+                source:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 40
+                  pattern: ^(?!.*\d{9})[a-z](?:[a-z0-9_-]{0,38}[a-z0-9])?$
+                  description: 'The link''s name: `reel1` of `trik.chat/?r=reel1`. Null for a visit without one.'
+      responses:
+        '204':
+          description: Taken, counted or not.
+        '415':
+          description: '`json-required`.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
   /admin/status/incidents:
@@ -43164,6 +43246,80 @@ components:
       - stores_active
       - webhook_backlog
       - workspaces
+    AdminSiteVisits:
+      type: object
+      properties:
+        days:
+          type: integer
+          enum:
+          - 7
+          - 30
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        totals:
+          type: object
+          properties:
+            sources:
+              type: integer
+              minimum: 0
+              description: Named links with a visit.
+            visits:
+              type: integer
+              minimum: 0
+            pages:
+              type: integer
+              minimum: 0
+            whatsapp:
+              type: integer
+              minimum: 0
+          required:
+          - sources
+          - visits
+          - pages
+          - whatsapp
+        sources:
+          type: array
+          items:
+            type: object
+            properties:
+              source:
+                type:
+                - string
+                - 'null'
+                description: The link's name; null when `kind` isn't `link`.
+              kind:
+                type: string
+                enum:
+                - link
+                - direct
+                - other
+                description: '`direct`: a visit without a named link. `other`: the names past 100 in one day, together.'
+              visits:
+                type: integer
+                minimum: 0
+              pages:
+                type: integer
+                minimum: 0
+              whatsapp:
+                type: integer
+                minimum: 0
+                description: Presses on a WhatsApp button; the site sends one a visit at most.
+            required:
+            - source
+            - kind
+            - visits
+            - pages
+            - whatsapp
+      required:
+      - days
+      - from
+      - to
+      - totals
+      - sources
     AdminTimelineEvent:
       type: object
       properties:
