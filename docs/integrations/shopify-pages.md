@@ -1,6 +1,6 @@
 # Trik inside Shopify
 
-What Shopify asks of an app that lives in its admin, read on **2026-12-24** (each row links its page; Shopify changes these
+What Shopify asks of an app that lives in its admin, read on **2026-12-24** and again on **2026-12-26** (each row links its page; Shopify changes these
 often: read them again before a submission), what Trik does about it, and the owner's steps in order.
 
 The code: `apps/shopify` (the pages and three extensions), `apps/api/modules/StorePages` (the shared API),
@@ -13,6 +13,9 @@ The code: `apps/shopify` (the pages and three extensions), `apps/api/modules/Sto
 |---|---|---|
 | since 2026-11-20 | A new custom app needs an **IP allowlist** before it installs on a shop outside our organisation | [IP allowlist](https://shopify.dev/docs/apps/build/dev-dashboard/ip-allowlist) |
 | since 2026-12-01 | Every new app must use **offline tokens that expire** (an hour, with a refresh token) | [Access tokens](https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens) |
+| since 2026-12-08 | An app with a theme extension that is public, or goes to a shop outside our organisation, must say which servers it calls (`[network_access]` in its toml), or **its deploy is refused**. In the file since 2026-12-26 | [Network access](https://shopify.dev/docs/apps/build/security/storefront/declare-network-access) |
+| since 2026-12-10 | A new custom app must turn on **protected customer data** itself (step A4); older ones have it by default | [Changelog](https://shopify.dev/changelog/posts/new-custom-apps-must-enable-access-to-protected-customer-data) |
+| early January 2027 | **Partner Health:** without the organisation's business details and an owner's identity check (photo ID and selfie), nobody can choose a distribution, make install links, release versions or submit | [Partner Health](https://shopify.dev/docs/apps/build/dev-dashboard/partner-health) |
 | 2027-01-01 | Public apps with tokens that don't expire can't be installed; every custom app installed outside our organisation needs the allowlist, or none can be installed | [Migration](https://shopify.dev/docs/apps/build/authentication-authorization/migrate-to-expiring-offline-access-tokens) |
 | 2027-01-15 | Public apps without an allowlist are uninstalled everywhere | [IP allowlist](https://shopify.dev/docs/apps/build/dev-dashboard/ip-allowlist) |
 
@@ -69,18 +72,21 @@ answers end it. After an uninstall the shop is linked again the same way: it may
 | Staff access and its log | Trik HQ behind Cloudflare Access and two-step sign-in; support enters a workspace only with the seller's permission; audit logs |
 | Test and production apart | Tests and the System Lab use made-up data |
 | Automated decisions | The refusal score can hold an order; a person decides. Say so in the privacy policy |
+| A cart's recovery link | Shopify sends `abandoned_checkout_url` only to apps with **all four** fields, email included (public apps since 2026-12-01, the others from 2027-01-01). Without email, carts still arrive, but a reminder for a Shopify cart has no link (`cart.url` is empty). Recommended: stay without email until cart reminders are offered to Shopify shops |
 | **Missing** | A privacy policy and data agreement that name Shopify data, an incident response policy, a public support address (`docs/legal/launch-checklist.md`) |
 
 ## The owner's steps, in order
 
 **A. A test shop (nothing public, no review)**
 1. DNS: `embed.trik.chat`, proxied by Cloudflare like the others. Check that the origin certificate covers it (`*.trik.chat`).
-2. [Dev Dashboard](https://dev.shopify.com/dashboard/): create an app, and a development store.
+2. [Dev Dashboard](https://dev.shopify.com/dashboard/), in **an organisation of Trik's own** (the limits in C count per organisation, so nothing else
+   should share it). First Organisation settings › Organisation: **Add business details** and **Verify your identity**. Then Apps ›
+   **Create app** › **Start from Dev Dashboard**, named `Trik`, and a development store. The client id and secret are in the app's Settings.
 3. Organisation settings › Network policies: a policy with the server's outgoing address (IPv4, and IPv6 if it has one); assign the app.
 4. The app › Settings › Access requests: **Protected customer data** (customer data, then name, phone and address, with the reasons above)
    and **Network access** (the thank-you page; granted at once).
 5. The vault: `shopify_embedded_apps: "<client id>:<secret>"`, then Ansible (`--tags app`, it writes the
-   edge's `EMBED_DOMAIN` and the API's `SHOPIFY_*`) and `docker compose up -d` on the server (commands: `docs/releases/v1.9.0.md`). Keep `store_pages` off.
+   API's `SHOPIFY_*`; the edge's `EMBED_DOMAIN` is there since 2026-12-25) and `docker compose up -d` on the server (commands: `docs/releases/v1.9.0.md`). Keep `store_pages` off.
 6. `cd apps/shopify`, copy `shopify.app.embedded.toml` to `shopify.app.test.toml` with the client id, then
    `shopify app deploy --config test` ([Shopify CLI](https://shopify.dev/docs/api/shopify-cli)).
 7. Install it on the development store. Link it to a workspace of ours with `commerce` and `store_pages` on (HQ › Features).
@@ -94,8 +100,10 @@ answers end it. After an uninstall the shop is linked again the same way: it may
 **C. The App Store** (after the pilot; [listing and checklist](shopify-app-store-listing.md))
 1. Decide billing ([ADR 0016](../architecture/adr/0016-shopify-app-store-billing.md)) and build it. Without it the app is refused.
 2. A new app with **Public distribution**; App Store registration (19 USD, once).
-3. Protected customer data again (reviewed this time), the listing in both languages, a screencast, a test account without two-step sign-in.
-4. The automatic checks, then submit. One new app of ours can be in review at a time.
+3. Protected customer data again. Shopify reviews it this time, "a couple of weeks" by its own words, and it can't be asked for while the app is in review: ask first.
+4. The listing in both languages, a screencast, a test account without two-step sign-in ([notes for the reviewer](shopify-app-store-listing.md#notes-for-the-reviewer)).
+5. The automatic checks, then submit. An organisation can have one new app in review at a time, and each app it has already published needs 10 installs on
+   paid plans first ([limits](https://shopify.dev/docs/apps/launch/app-store-review/submit-app-for-review)).
 
 ## Not tested without a shop
 

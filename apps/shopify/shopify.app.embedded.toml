@@ -25,6 +25,14 @@ direct_api_mode = "online"
 # Not used (token exchange has no redirect); Shopify wants one before an app is made public.
 redirect_urls = ["https://embed.trik.chat/"]
 
+[network_access]
+# Shopify refuses `shopify app deploy` without it since 2026-12-08, for an app with a theme extension that is public or goes to a
+# shop outside our organisation. The servers our code calls from a shop's own pages: only the thank-you page's request.
+# https://shopify.dev/docs/apps/build/security/storefront/declare-network-access
+allowed_sources = ["https://embed.trik.chat"]
+# Where the WhatsApp button's chat link goes, so Shopify shows no "you are leaving" page. wa.me stays out: Shopify wants only hosts we control.
+allowed_navigation_hosts = ["api.trik.chat"]
+
 [webhooks]
 api_version = "2026-10"
 
