@@ -128,6 +128,23 @@ it('doesn\'t lose the others when one listener fails', function (): void {
     Exceptions::assertReportedCount(2);
 });
 
+it('is done again whole when the worker died before the commit', function (string $what): void {
+    config(['trik.features.confirmation_ladder' => 'all', 'trik.features.call_queue' => 'all']);
+    $sent = inWs($this->ws, fn () => Message::query()->where('direction', 'out')->firstOrFail());
+    $payload = $what === 'a text' ? CloudApi::inboundText('PNID-1', 'wamid.TEXT', text: 'when does it come?') : CloudApi::wrap('PNID-1', ['statuses' => [['id' => $sent->provider_message_id,
+        'status' => 'failed', 'timestamp' => (string) time(), 'recipient_id' => '201012345678', 'errors' => [['code' => 131026, 'title' => 'undeliverable']]]]]);
+    $event = inWs($this->ws, fn () => WebhookEvent::query()->create(['number_id' => $this->number->id, 'provider' => Provider::Fake, 'payload' => $payload, 'only_statuses' => DeliveryKind::statusesOnly($payload)]));
+    // PostgreSQL forgets what a killed worker did, and Laravel never hears of it: whatever it wrote elsewhere (a unique job's lock) stays
+    inWs($this->ws, function () use ($event): void {
+        DB::unprepared('savepoint killed');
+        expect(app(Reactions::class)->of($this->number->id, fn (): array => app(WebhookBatchProcessor::class)->process([$event], $this->ws))['jobs'])->not->toBe([]);
+        DB::unprepared('rollback to savepoint killed');
+    });
+    inWs($this->ws, fn () => ProcessWebhookEvents::dispatchSync($this->ws));
+    queueWork();
+    expect(inWs($this->ws, fn () => DB::table('confirmation_runs')->value('status')))->toBe('escalated');
+})->with(['a text', 'a failed message']);
+
 it('stores nothing and sets nothing off when the batch itself fails', function (): void {
     Exceptions::fake();
     Event::listen(MessagesLogged::class, fn () => throw new RuntimeException('not stored'));

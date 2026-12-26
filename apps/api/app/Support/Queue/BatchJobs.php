@@ -21,6 +21,9 @@ use Throwable;
  * that others listen to, or a closure. A listener that throws is reported and loses its own changes and jobs, not
  * the others' (a savepoint). Outside record() afterwards() is `DB::afterCommit()`.
  *
+ * **A job that is only queued from here must not be unique** (ShouldBeUnique): its lock is taken at once, in Redis. A worker that is killed before the
+ * commit leaves it behind, and the work done again would queue nothing. Unique is fine where something else queues it again (DeliverWebhooks: its sweep).
+ *
  * Only with the Redis queue (available()): with `sync` a job runs where it is dispatched. A singleton: record() ends what it began.
  */
 final class BatchJobs
