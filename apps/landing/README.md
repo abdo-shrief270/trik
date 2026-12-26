@@ -91,8 +91,8 @@ prices (the `billing_plans` migration) and trial (`config/billing.php`). It can'
 change `utils/plans.ts` too, and the page follows with the next release. Online payment isn't connected yet: the FAQ says
 so, change it when it is.
 
-Every plan has every feature; they differ in orders, people and numbers. No feature may read as belonging to a bigger
-plan, here or in `docs/guides`.
+Every plan has every feature; they differ in orders, people, WhatsApp numbers and campaign messages a day (the page doesn't
+show the last one, the seller's Billing page does). No feature may read as belonging to a bigger plan, here or in `docs/guides`.
 
 ## Placeholders to settle
 

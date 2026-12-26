@@ -318,13 +318,13 @@
       "Shopify and EasyOrders",
       "Refusal risk and deposits",
       "Call queue and bulk actions",
-      "Several brands, one login"
+      "Several brands, one login (a plan for each brand)"
     ],
     "faqTitle": "Questions",
     "faq": [
       {
         "q": "Do you charge per message?",
-        "a": "No. Plans are monthly with a bundle of orders. Meta's own WhatsApp fees are paid to Meta directly, and you see them before you send."
+        "a": "No. Plans are monthly with a bundle of orders. Meta's own WhatsApp fees are paid to Meta directly, and you see what a campaign will cost before you send it."
       },
       {
         "q": "Can I keep my WhatsApp number?",
@@ -332,7 +332,7 @@
       },
       {
         "q": "How do I pay?",
-        "a": "Online payment isn't available yet, so we agree on how you pay with you on WhatsApp."
+        "a": "Online payment isn't available yet. Message us on WhatsApp and we'll agree on how you pay."
       },
       {
         "q": "What if I want to leave?",
