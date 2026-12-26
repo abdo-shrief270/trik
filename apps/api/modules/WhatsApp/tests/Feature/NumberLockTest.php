@@ -150,7 +150,7 @@ describe('the drain', function (): void {
 
     it('stores nothing when it lost the number in the middle', function (): void {
         $event = ($this->wrote)('mine or theirs');
-        Event::listen(MessagesLogged::class, fn () => nlNote($this->id, 'storing'));
+        Event::listen(MessagesLogged::class, fn () => nlNote($this->id, 'publishing'));
         inWs($this->ws, fn () => ProcessWebhookEvents::dispatchSync($this->ws));
         expect(inWs($this->ws, fn () => $event->fresh()->only('processed_at', 'attempts')))->toBe(['processed_at' => null, 'attempts' => 0])
             ->and(inWs($this->ws, fn () => Message::query()->whereRaw("body->>'text' = 'mine or theirs'")->count()))->toBe(0);
@@ -328,5 +328,17 @@ describe('a worker that is killed', function (): void {
         nlDone();
         expect(nlThread())->toBe(['1', '2'])
             ->and((float) ($this->owner)()->table('whatsapp_webhook_events')->where('workspace_id', $this->ws)->max(DB::raw('extract(epoch from processed_at)')))->toBeGreaterThan($wentOn);
+    });
+
+    it('never reads on a new connection without the number: nobody overtakes what it has in hand', function (): void {
+        [, $says] = nlWorker(MessagesLogged::class, '1', 4); // each try to store it takes that long
+        nlWrites('1', '2');
+        expect(fgets($says))->toBe("in the middle\n");
+        (($this->owner)())->select('select pg_terminate_backend(pid) from pg_stat_activity where application_name = ? order by backend_start limit 1', ['killed-'.$this->ws]);
+        expect(fgets($says))->toStartWith('went on'); // the batch is lost
+        nlWorker();
+        nlWrites('3');
+        nlDone();
+        expect(nlThread())->toBe(['1', '2', '3']);
     });
 });

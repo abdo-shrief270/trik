@@ -129,7 +129,8 @@ SIGKILL, out of memory, the server's restart: the worker says nothing, and its j
   `server_options` in `config/database.php`.
 - **A note in Redis** covers what the session can't: a worker that only lost its connection (PostgreSQL started again, a failover) after the commit still publishes the batch's events. The note
   says `publishing` from just before the commit and is renewed on the way; the next worker waits until there was no sign for 5 s. A worker that lost its connection *before* the commit
-  can't store anything: not on the broken session, and on a new one only while the number is still its own.
+  stores nothing of that batch, and never reads on the new session Laravel opens for it: it would lock the oldest deliveries without having the number, and who has it by then would skip those
+  and store the later ones first. It takes the number again from the start, or leaves it to who has it.
 - **Somebody comes back.** Whoever stores a delivery queues the drain's job and the same job once more with 3 seconds' delay (`ProcessWebhookEvents::wake()`, at most one per workspace). That
   second look queues the next one as long as something waits, so neither the next message nor `whatsapp:sweep` is needed. It takes only what nobody has tried yet.
 - **The places the dead worker kept** in its customers' lines (`Turns::reserve()`) are given up by the next worker.
