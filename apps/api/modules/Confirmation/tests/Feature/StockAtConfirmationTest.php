@@ -180,6 +180,16 @@ it('leaves the decision to the team: a reminder on purpose makes the next yes co
     expect(events($second, 'confirmed_short'))->toBe(1);
 });
 
+it('takes a reminder as the team\'s decision also when the customer said yes in the shop, before any message', function (): void {
+    $order = orderFromStore();
+    stockSays(-1);
+    inWs($this->ws, fn () => ConfirmationRun::query()->where('order_id', $order->id)->delete());
+    inWs($this->ws, fn () => $order->refresh()->forceFill(['status' => 'new'])->save()); // nothing was asked yet
+    expect(inWs($this->ws, fn () => app(ConfirmOrder::class)->byCustomer($order->id)))->toBe('stock');
+    inboxAs([...$this->s['owner']['headers'], 'Idempotency-Key' => 'remind-2'])->postJson('/v1/confirmation/bulk', ['action' => 'remind', 'order_ids' => [$order->id]])->assertOk();
+    expect(yes($order)->status->value)->toBe('confirmed');
+});
+
 it('holds an order an agent made only when they did not know: what they sold knowingly is confirmed', function (): void {
     inWs($this->ws, fn () => DB::table('commerce_products')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => $this->ws, 'source' => 'builtin', 'external_id' => 'B-1', 'title' => 'شنطة', 'status' => 'active', 'sku' => 'BAG-1', 'price' => 30000, 'currency' => 'EGP', 'stock' => 1, 'source_updated_at' => now()->subYear(), 'updated_at' => now()->subYear()]));
     $make = fn (int $quantity, bool $knowing): Order => inWs($this->ws, fn () => app(RecordOrder::class)->handle(new OrderInput(OrderSource::Chat, null, null, '01012345678', 'Mona',
