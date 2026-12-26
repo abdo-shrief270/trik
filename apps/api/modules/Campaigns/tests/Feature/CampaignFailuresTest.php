@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Modules\Campaigns\Infrastructure\Models\Campaign;
 use Modules\WhatsApp\Application\ConnectNumber;
+use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
@@ -40,14 +41,14 @@ function cfSend(string $ws, string $number, string $campaign, string $status, ?a
 
 it('groups the failed messages by cause, Meta\'s codes and Trik\'s own, biggest first', function (): void {
     foreach ([['provider_errors' => [['code' => 131049, 'title' => 'limit']]], ['provider_errors' => [['code' => 131049]]], ['provider_errors' => [['code' => 131026]]],
-        ['code' => 'contact-blocked', 'message' => 'x'], ['code' => 'weird']] as $error) {
+        ['code' => 'contact-blocked', 'message' => 'x'], ['code' => 'weird'], DrainBroadcast::IN_DOUBT] as $error) {
         cfSend($this->ws, $this->number->id, $this->campaign->id, 'failed', $error);
     }
     cfSend($this->ws, $this->number->id, $this->campaign->id, 'delivered', null);
 
-    $res = inboxAs($this->owner['headers'])->getJson("/v1/campaigns/{$this->campaign->id}/failures")->assertOk()->assertJsonPath('meta.failed', 5);
+    $res = inboxAs($this->owner['headers'])->getJson("/v1/campaigns/{$this->campaign->id}/failures")->assertOk()->assertJsonPath('meta.failed', 6);
     expect($res->json('data.0'))->toBe(['cause' => 'marketing_limit', 'count' => 2, 'codes' => [['code' => '131049', 'count' => 2]]])
-        ->and(collect($res->json('data'))->pluck('count', 'cause')->all())->toBe(['marketing_limit' => 2, 'blocked' => 1, 'not_on_whatsapp' => 1, 'other' => 1]);
+        ->and(collect($res->json('data'))->pluck('count', 'cause')->all())->toBe(['marketing_limit' => 2, 'blocked' => 1, 'may_have_arrived' => 1, 'not_on_whatsapp' => 1, 'other' => 1]);
 });
 
 it('keeps it to the workspace and the permission', function (): void {

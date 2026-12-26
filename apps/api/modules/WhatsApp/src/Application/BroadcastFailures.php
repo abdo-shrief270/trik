@@ -27,6 +27,7 @@ final class BroadcastFailures
         'account' => ['131031', '131042', '368', '190', 'credentials-unreadable'],
         'blocked' => ['contact-blocked'],
         'not_sent' => ['dispatch-lost'],
+        'may_have_arrived' => ['send-outcome-unknown'],
     ];
 
     /**

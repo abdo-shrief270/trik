@@ -17,6 +17,11 @@ final class ProviderRequestFailed extends RuntimeException
         ?Throwable $previous = null,
         /** Seconds the provider asked to wait (its Retry-After), when it said. */
         public readonly ?int $retryAfter = null,
+        /**
+         * The request left and no clear answer came (a timeout, a lost connection, a gateway's 5xx): the provider may have
+         * done what it was asked. A campaign never sends such a message again (DrainBroadcast); a single message is.
+         */
+        public readonly bool $mayHaveArrived = false,
     ) {
         parent::__construct($message, 0, $previous);
     }

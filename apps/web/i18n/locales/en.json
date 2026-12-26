@@ -4994,6 +4994,7 @@
         "account": "A problem with your WhatsApp account or number",
         "blocked": "You blocked this customer",
         "not_sent": "Trik could not send it",
+        "may_have_arrived": "It may have arrived, so it wasn't sent again",
         "other": "Another reason from WhatsApp"
       },
       "fix": {
@@ -5007,6 +5008,7 @@
         "account": "Open WhatsApp settings",
         "blocked": "Unblock them if you want to write to them",
         "not_sent": "Try another campaign to them",
+        "may_have_arrived": "Nothing: WhatsApp didn't say if they got it",
         "other": "Contact support"
       }
     },

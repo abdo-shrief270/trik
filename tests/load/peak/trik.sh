@@ -137,7 +137,7 @@ say "making $numbers numbers and $((numbers * each)) campaign messages"
 compose exec -T api php /load/seed.php make "$numbers" "$each" "$run" > "$results/numbers.json" 2> "$results/seed.log" || { tail -20 "$results/seed.log" "$results/numbers.json"; die "the test's data could not be made"; }
 compose exec -T postgres psql -U postgres -d trik -Xqc 'vacuum analyze' > /dev/null
 mine=${EDGE_BIND}; [[ "$mine" != 0.0.0.0 ]] || mine=$(ip -4 route get "$meta" | sed -n 's/.* src \([0-9.]*\).*/\1/p')
-python3 - "$run" "$mine:$EDGE_PORT" "$app_secret" "$SECONDS_LONG" "$CUSTOMERS" "$SENDS" "$((numbers * each))" "$results/numbers.json" "${CONTACTS:-$((CUSTOMERS * 20 / numbers + 10))}" "${FAULTS:-$([[ "$WAY" == go ]] && echo yes || echo answered)}" > "$results/plan.json" << 'PY'
+python3 - "$run" "$mine:$EDGE_PORT" "$app_secret" "$SECONDS_LONG" "$CUSTOMERS" "$SENDS" "$((numbers * each))" "$results/numbers.json" "${CONTACTS:-$((CUSTOMERS * 20 / numbers + 10))}" "${FAULTS:-yes}" > "$results/plan.json" << 'PY'
 import json, sys
 run, target, secret, seconds, customers, sends, messages, numbers, contacts, faults = sys.argv[1:]
 json.dump({"run": run, "target": target, "secret": secret, "seconds": int(seconds), "customers_per_second": int(customers), "sends_per_second": int(sends), "campaign_messages": int(messages), "contacts": int(contacts), "numbers": json.load(open(numbers)),
@@ -148,8 +148,7 @@ json.dump({"run": run, "target": target, "secret": secret, "seconds": int(second
            # one delivery in two hundred comes a second time, after its 200
            "again": 500,
            # of 100,000: a throttle pauses the whole number for seconds, so there are few
-           # Laravel sends again what got no answer, so a customer can get it twice (ADR 0017): it isn't asked that unless FAULTS=yes says so
-           "faults": {"yes": {"throttled": 5, "refused": 500, "busy": 200, "gateway": 50, "no_answer": 20}, "answered": {"throttled": 5, "refused": 500, "busy": 200}}.get(faults, {})}, sys.stdout)
+           "faults": {"throttled": 5, "refused": 500, "busy": 200, "gateway": 50, "no_answer": 20} if faults == "yes" else {}}, sys.stdout)
 PY
 ask /plan --data-binary "@$results/plan.json" > /dev/null
 

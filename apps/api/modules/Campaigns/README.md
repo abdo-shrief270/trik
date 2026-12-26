@@ -172,5 +172,6 @@ records the contact id, never the phone. Clicks and attributed orders come from 
 `GET /v1/campaigns/{campaign}/failures` (`campaigns.campaigns.view`): the failed sends grouped by cause, biggest first,
 each with its codes (`WhatsApp\Application\BroadcastFailures`: one grouped query on `(broadcast_id, status)`, the
 monthly partitions pruned by the campaign's creation). Causes: `not_on_whatsapp`, `marketing_limit`, `opted_out`,
-`window_closed`, `rate_limit`, `template`, `media`, `account`, `blocked`, `not_sent`, `other`.
+`window_closed`, `rate_limit`, `template`, `media`, `account`, `blocked`, `not_sent`,
+`may_have_arrived` (no clear answer from WhatsApp: never sent again), `other`.
 `Application\CampaignDirectory::names` gives names and creators to the notifications feed.

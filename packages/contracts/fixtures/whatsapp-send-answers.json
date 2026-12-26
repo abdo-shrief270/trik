@@ -1,0 +1,25 @@
+{
+  "description": "What a campaign does with WhatsApp's answer to one message, first attempt. services/internal/dispatch and Laravel's DrainBroadcast are both tested with this file, so the two ways of sending agree. then: sent; failed (WhatsApp said no); again (it certainly did not take the message); unknown (it may have: failed as send-outcome-unknown, never sent again). Without an answer: the request never left (again), or it did (unknown).",
+  "answers": [
+    { "name": "taken", "status": 200, "body": "{\"messages\":[{\"id\":\"wamid.1\"}]}", "then": "sent" },
+    { "name": "taken, but no id", "status": 200, "body": "{}", "then": "failed" },
+    { "name": "not on WhatsApp", "status": 400, "body": "{\"error\":{\"message\":\"said Meta\",\"code\":131026}}", "then": "failed" },
+    { "name": "the token is over", "status": 401, "body": "{\"error\":{\"message\":\"said Meta\",\"code\":190}}", "then": "failed" },
+    { "name": "a refusal that isn't the API's", "status": 403, "body": "<html>", "then": "failed" },
+    { "name": "throttled", "status": 429, "body": "{\"error\":{\"message\":\"said Meta\",\"code\":130429}}", "then": "again" },
+    { "name": "throttled by a gateway", "status": 429, "body": "", "then": "again" },
+    { "name": "too many to this customer", "status": 400, "body": "{\"error\":{\"message\":\"said Meta\",\"code\":131056}}", "then": "again" },
+    { "name": "temporary, said with a 400", "status": 400, "body": "{\"error\":{\"message\":\"said Meta\",\"code\":131016}}", "then": "again" },
+    { "name": "500 with the API's own error", "status": 500, "body": "{\"error\":{\"message\":\"said Meta\",\"code\":131000}}", "then": "again" },
+    { "name": "503 with the API's own error", "status": 503, "body": "{\"error\":{\"message\":\"said Meta\",\"code\":2}}", "then": "again" },
+    { "name": "500 with 360dialog's own error", "status": 500, "body": "{\"meta\":{\"code\":1000,\"developer_message\":\"channel\"}}", "then": "again" },
+    { "name": "500 that says nothing", "status": 500, "body": "", "then": "unknown" },
+    { "name": "500 with something else in JSON", "status": 500, "body": "{\"message\":\"Internal server error\"}", "then": "unknown" },
+    { "name": "500 with a bare word for an error", "status": 500, "body": "{\"error\":\"Internal server error\"}", "then": "unknown" },
+    { "name": "500 with an error that says nothing", "status": 500, "body": "{\"error\":{}}", "then": "unknown" },
+    { "name": "500 with an error that is no API's", "status": 500, "body": "{\"error\":{\"trace\":\"x\"}}", "then": "unknown" },
+    { "name": "502 from a gateway", "status": 502, "body": "<html>502 Bad Gateway</html>", "then": "unknown" },
+    { "name": "503 from a gateway, which may have passed it on", "status": 503, "body": "upstream connect error or disconnect/reset before headers", "then": "unknown" },
+    { "name": "504 from a gateway", "status": 504, "body": "", "then": "unknown" }
+  ]
+}

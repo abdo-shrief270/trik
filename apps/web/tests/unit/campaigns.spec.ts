@@ -247,6 +247,8 @@ describe('why messages failed (W32)', () => {
     for (const c of FAILURE_CAUSES) { both(`campaigns.failures.cause.${c}`); both(`campaigns.failures.fix.${c}`) }
     expect(failureFix('account')).toEqual({ to: '/settings/whatsapp', permission: 'whatsapp.numbers.view' })
     expect(failureFix('marketing_limit')).toBeNull()
+    expect(FAILURE_CAUSES).toContain('may_have_arrived') // never "contact support", nor "send again"
+    expect(failureFix('may_have_arrived')).toBeNull()
   })
 })
 

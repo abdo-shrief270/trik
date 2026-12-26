@@ -145,7 +145,7 @@ final class MetaCloudProvider extends CloudApiProvider
             return $e;
         }
 
-        return new ProviderRequestFailed(str_replace($token, '[hidden]', $e->getMessage()), $e->retryable, $e->httpStatus, $e->providerCode, null, $e->retryAfter);
+        return new ProviderRequestFailed(str_replace($token, '[hidden]', $e->getMessage()), $e->retryable, $e->httpStatus, $e->providerCode, null, $e->retryAfter, $e->mayHaveArrived);
     }
 
     protected function messagesPath(): string

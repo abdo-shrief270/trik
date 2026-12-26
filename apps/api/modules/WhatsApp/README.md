@@ -152,7 +152,7 @@ leases that send for its backoff. A send goes out only if it is still `queued` r
 attempt), so `CancelBroadcast` (every queued send → `cancelled`, one statement) stops a broadcast at once. A full batch
 queues the next run. A run takes no new send after `WHATSAPP_BROADCAST_RUN_SECONDS` (30) and queues a fresh one, so the
 worker's timeout (60 s) never kills it mid-batch. Sending is at most once: a send whose worker died while it was at the
-provider (attempt counted, no outcome) is never sent again; the next run marks it `failed` (`send-outcome-unknown`). A
+provider (attempt counted, no outcome) is never sent again; the next run marks it `failed` (`send-outcome-unknown`). The same at once when WhatsApp gives **no clear answer** (below). A
 suspended workspace's sends wait unclaimed until it is reactivated. `resume()` queues drains again (Campaigns does it for a broadcast that stopped moving). At the
 Scale stage the Go dispatcher (#97) takes over sending from the same table.
 
@@ -296,6 +296,12 @@ by the seller's app, and Trik checked them with its own app's secret (401).
   (`SendOutgoingMessage`) and broadcast drains wait it out without calling the provider, and a single send spends no try on it (only
   131056, too many messages to one customer, does). A 5xx or timeout backs off
   only that message (2^attempt, at most 60 s).
+- **No clear answer** (`ProviderRequestFailed::$mayHaveArrived`): the request left, then a timeout, a lost connection, or a 5xx that isn't the API's own error (a gateway's page; 503 too: it may have
+  passed the request on). The customer may have the message, so a **campaign** fails it with `send-outcome-unknown` and never sends it again. What WhatsApp certainly didn't take is tried again: never
+  connected, throttled, or the API's own error with a 5xx or a code worth a retry. `packages/contracts/fixtures/whatsapp-send-answers.json` holds this and the Go dispatcher to the same answers.
+  **Order confirmations, replies and everything else through `SendOutgoingMessage` are sent again** after the same answers, as ever: one that never arrives is worse there than one that arrives twice.
+- **An outage doesn't use up a campaign** (`CampaignHold`): after eight failures in a row the number's campaigns wait 2 seconds, then each message is a probe and each failed one doubles the wait, up to a minute.
+- A receipt can't put such a send right, in PHP or in Go: only the answer that never came would have told WhatsApp's id for it.
 
 ### Campaigns through the Go dispatcher (`Application/Dispatcher`, ADR 0017)
 

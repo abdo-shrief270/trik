@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Infrastructure\Providers;
 
 use DateTimeInterface;
+use GuzzleHttp\Exception\ConnectException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Modules\WhatsApp\Application\ConnectedNumber;
 use Modules\WhatsApp\Application\Contracts\WhatsAppProvider;
@@ -206,7 +208,13 @@ abstract class CloudApiProvider implements WhatsAppProvider
                 'delete' => ($data === [] ? $client : $client->withQueryParameters($data))->delete($path),
             };
         } catch (ConnectionException $e) {
-            throw new ProviderRequestFailed('Could not reach '.$this->provider()->value.': '.self::withoutQuery($e->getMessage()), retryable: true, previous: $e);
+            // only a connection that was never made leaves no doubt: name lookup, connect, TLS (Guzzle's ConnectException)
+            throw new ProviderRequestFailed('Could not reach '.$this->provider()->value.': '.self::withoutQuery($e->getMessage()), retryable: true, previous: $e,
+                mayHaveArrived: ! $e->getPrevious() instanceof ConnectException);
+        } catch (RequestException $e) {
+            // the answer broke off after its first lines: only a refusal is one without the rest
+            throw new ProviderRequestFailed('The answer of '.$this->provider()->value.' broke off.', retryable: true, httpStatus: $e->response->status(), previous: $e,
+                mayHaveArrived: ! $e->response->clientError() || $e->response->status() === 429);
         }
 
         if ($response->failed()) {
@@ -228,6 +236,7 @@ abstract class CloudApiProvider implements WhatsAppProvider
     {
         $error = $response->json('error') ?? $response->json('meta') ?? [];
         $error = is_array($error) ? $error : [];
+        $said = isset($error['code']) || isset($error['message']) || isset($error['developer_message']); // the API's own error, not a gateway's page
         $code = isset($error['code']) && is_scalar($error['code']) ? (string) $error['code'] : null;
         $message = $error['message'] ?? $error['developer_message'] ?? $response->body();
 
@@ -240,6 +249,9 @@ abstract class CloudApiProvider implements WhatsAppProvider
             providerCode: $code,
             // seconds only (an HTTP date is rare from these APIs): capped at 10 minutes
             retryAfter: is_numeric($retryAfter) ? max(1, min(600, (int) $retryAfter)) : null,
+            // packages/contracts/fixtures/whatsapp-send-answers.json, as services/internal/dispatch reads them: a gateway may have
+            // passed the request on before it answered 5xx itself
+            mayHaveArrived: $response->serverError() && ! $said,
         );
     }
 

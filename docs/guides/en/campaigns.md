@@ -104,7 +104,8 @@ was already used up, a campaign you send now is scheduled for when the limit sta
 
 Open the campaign from **Campaigns** (the side panel filters the list by status). **How far the messages got** shows
 **Sent**, **Delivered** and **Read** out of every customer in the campaign, and the numbers update by themselves.
-**Failed to send** gives the reasons, how many customers each one stopped, and what to do. Where your workspace has
+**Failed to send** gives the reasons, how many customers each one stopped, and what to do. **It may have arrived, so it
+wasn't sent again** means WhatsApp didn't say whether it took the message: Trik never risks sending it twice. Where your workspace has
 reports, **Replied** shows too, and **Results and cost** opens the orders and the cost of the campaign.
 
 **Cancel campaign** stops a draft, a scheduled campaign or one that is sending. Messages still waiting are not sent;
