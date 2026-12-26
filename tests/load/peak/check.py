@@ -76,7 +76,7 @@ check("The list of conversations says the same", sum(listed.get(who) != (len(hav
 # ---- campaigns: nobody twice, and Trik knows what happened to each
 twice, reached = sum(1 for taken, *_ in got.values() if taken > 1), sum(1 for taken, *_ in got.values() if taken)
 check("Nobody got a campaign message twice", twice, f"{reached:,} people got one")
-status, wrong, unread, unknown, open_ = collections.Counter(), 0, 0, 0, 0
+status, wrong, unread, unknown, died, open_ = collections.Counter(), 0, 0, 0, 0, 0
 delivered = collections.Counter()  # by campaign: what the customers have, which the cost meter counts (each receipt's own check is below)
 for phone, state_, wamid, code, campaign in rows("select contact_phone, status, provider_message_id, error->>'code', broadcast_id from whatsapp_broadcast_sends s join workspaces w on w.id = s.workspace_id"
                                        f" where w.name like 'Load test {run} %'"):
@@ -84,6 +84,8 @@ for phone, state_, wamid, code, campaign in rows("select contact_phone, status, 
     status[state_] += 1
     if state_ in ("queued", "sending"):
         open_ += 1
+    elif state_ == "cancelled":  # by trik.sh, when a run is cut off
+        died += taken > 0  # its worker did, with Meta's answer
     elif state_ == "failed":
         unknown += code == "send-outcome-unknown"
         wrong += code != "send-outcome-unknown" and (taken > 0 or not refused)  # the customer has it, or Meta never said no
@@ -94,11 +96,11 @@ for phone, state_, wamid, code, campaign in rows("select contact_phone, status, 
         delivered[campaign] += state_ in ("delivered", "read")
 kills = [(l["killed"], l["at"] - began) for l in look if "killed" in l]
 if planned:
-    check("Every campaign message has an outcome", abs(planned - sum(status.values())) + (open_ if times["on_time"] else 0), ", ".join(f"{n:,} {s}" for s, n in status.most_common()))
+    check("Every campaign message has an outcome", abs(planned - sum(status.values())) + open_ + (status["cancelled"] if times["on_time"] else 0), ", ".join(f"{n:,} {s}" for s, n in status.most_common()))
     check("Trik's outcome is what happened", wrong + (len(got) if times["on_time"] else 0), f"{status['failed'] - unknown:,} refused by Meta")
     # Trik may only say "I don't know" when Meta said nothing, or for what was on its way when something was killed: two seconds of it at most
     silent = state["faults"].get("gateway", 0) + state["faults"].get("no answer", 0)
-    check("\"May have arrived\" is only said when Trik can't know", max(0, unknown - silent - 2 * plan["sends_per_second"] * len(kills)), f"{unknown:,} are, and are not sent again; Meta left {silent:,} without an answer, the rest was on its way at a kill")
+    check("\"May have arrived\" is only said when Trik can't know", max(0, unknown + died - silent - 2 * plan["sends_per_second"] * len(kills)), f"{unknown:,} are, and are not sent again; Meta left {silent:,} without an answer, the rest was on its way at a kill")
     check("Every receipt that got a 200 is applied", unread, "each message is as far as its receipts")
     kept_ = next(rows("select count(distinct (e.payload #>> '{entry,0,changes,0,value,statuses,0,id}', e.payload #>> '{entry,0,changes,0,value,statuses,0,status}'))"
                       f" from whatsapp_webhook_events e join workspaces w on w.id = e.workspace_id where w.name like 'Load test {run} %' and e.only_statuses"
@@ -175,6 +177,8 @@ print(f"The average includes the slow start of {ramp:.0f} s; \"best seconds\": o
 print(f"Meta's machine: at most {state['calls_at_once']:,} calls at once (it makes no more than {state['calls_at_most']:,}), {state['cpus_most']:.1f} of its {state['cpus']} CPUs in the busiest seconds; one call in a hundred began more than"
       f" {state['late_p99_ms']:.0f} ms late" + (", those after a kill left out" if kills else "") + ".\n")
 table(["From the 200 to the inbox", "p50", "p95", "p99"], [(k, *(f"{x} s" for x in w[1:])) for k, w in sorted(waits.items())])
+if laravel and planned and not plan["faults"].get("gateway"):
+    print("Meta answered every call in this run. Laravel sends again what gets no answer, so a customer can get a campaign message twice (ADR 0017): `FAULTS=yes` shows it.\n")
 print(f"Everything was processed {max(0, times['drained'] - began - seconds):.0f} s after the last message was written.\n")
 steps = [window[i * (len(window) - 1) // 7] for i in range(8)] if len(window) >= 8 else window
 thousands = lambda n: f"{n:,}" + ("+" if n >= 200_000 else "")
@@ -203,6 +207,8 @@ goals = [("Everything was processed in time", times["on_time"], "" if times["on_
 for name, x, wanted in (("Customers' messages", series[0], plan["customers_per_second"]), ("Campaign messages", series[2], plan["sends_per_second"])):
     if wanted:
         reached_, over = calm(x, 60)  # a campaign whose job died goes on within a minute
+        # Laravel sends as fast as it can: a campaign that is over early was fast enough, although nothing is sent afterwards
+        reached_ = max(reached_, sum(x) / seconds)
         goals.append((f"{name}: the rate asked for", over >= 30 and reached_ >= .95 * wanted, f"{reached_:,.0f} of {wanted:,} a second, over the {over} s without the start and the minute after a kill" + ("" if over >= 30 else ": too short to say")))
 slowest = max(f["p99_ms"] for f in (customers, receipts))
 goals.append(("The ack p99 is under 50 ms", slowest < 50, f"{slowest:.0f} ms"))

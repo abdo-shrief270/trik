@@ -8,7 +8,7 @@
 #   tests/load/peak/trik.sh mutate                                    after a run: does the check see each thing it should? (CI)
 #
 # WAY=laravel does the same without the Go services: Laravel receives and sends, as with go_services: false. The way can change from run to run.
-# Every number can be set:  SENDS=750 CUSTOMERS=750 SECONDS_LONG=600 (a second, and how long)  KILLS=no (kill nothing)  WORKERS=8
+# Every number can be set:  SENDS=750 CUSTOMERS=750 SECONDS_LONG=600 (a second, and how long)  KILLS=no (kill nothing; the default for laravel)  WORKERS=8
 # The second run uses what the first one built. It refuses on a machine that has a real Trik, or anything else in Docker.
 # Ends with 0 (passed), 1 (something was lost or wrong), 2 (wrong arguments) or 3 (nothing lost, but not fast enough). GOALS=no: 3 only when it didn't finish.
 set -euo pipefail
@@ -46,12 +46,15 @@ case "$size" in
   peak) : "${SENDS:=3560}" "${CUSTOMERS:=760}" ;;     # 3,560 sent + 10,680 receipts + 760 messages = 15,000 events
   *) die "first or peak" ;;
 esac
-: "${SECONDS_LONG:=600}" "${KILLS:=yes}" "${WAY:=go}"
+: "${SECONDS_LONG:=600}" "${WAY:=go}"
 [[ "$WAY" == go || "$WAY" == laravel ]] || die "WAY is go or laravel"
+: "${KILLS:=$([[ "$WAY" == go ]] && echo yes || echo no)}" # a killed worker takes its campaign's last counters with it: the runbook
 cores=$(nproc) memory=$(awk '/MemTotal/ {print int($2 / 1048576)}' /proc/meminfo) # GB
 export WORKER_REPLICAS=${WORKERS:-$cores}
 # a quarter of the memory for PostgreSQL's cache, half as its limit; the Go services as in production unless there is plenty
-export PG_SHARED_BUFFERS=${PG_SHARED_BUFFERS:-$((memory * 256))MB} PG_EFFECTIVE_CACHE_SIZE=${PG_EFFECTIVE_CACHE_SIZE:-$((memory * 512))MB} PG_MEMORY=${PG_MEMORY:-$((memory * 512))m} API_MEMORY=${API_MEMORY:-1g}
+export PG_SHARED_BUFFERS=${PG_SHARED_BUFFERS:-$((memory * 256))MB} PG_EFFECTIVE_CACHE_SIZE=${PG_EFFECTIVE_CACHE_SIZE:-$((memory * 512))MB} PG_MEMORY=${PG_MEMORY:-$((memory * 512))m}
+# the API has little to do beside the Go services; receiving itself, it gets what it has in production, or more: a worker per CPU
+if [[ "$WAY" == go ]]; then export API_MEMORY=${API_MEMORY:-1g}; else export API_MEMORY=${API_MEMORY:-$((memory >= 28 ? 4 : 2))g}; fi
 export EDGE_MEMORY=${EDGE_MEMORY:-1g} REDPANDA_MIN_FREE_BYTES=${REDPANDA_MIN_FREE_BYTES:-5368709120}
 if ((memory >= 28)); then
   export EDGE_MEMORY=4g REDPANDA_MEMORY=5g REDPANDA_RAM=4G REDPANDA_SMP=2 REDIS_QUEUE_MAXMEMORY=3gb REDIS_QUEUE_MEMORY=4g INTAKE_MEMORY=1g WRITER_MEMORY=1g DISPATCHER_MEMORY=2g
@@ -115,29 +118,26 @@ YML
 say "starting Trik, the way of $WAY ($cores CPUs, $memory GB, $WORKER_REPLICAS workers)"
 compose down --timeout 5 -v > /dev/null 2>&1 || true # a run starts from nothing: an old one's rows would be counted
 rm -f "$live"/switches/*
+start_laravel() {
+  (cd "$live" && COMPOSE_PROFILES='' docker compose up -d) || return 1
+  # not --wait: Ubuntu 24.04's Compose gives up on a container that has no health check, as the workers
+  for _ in $(seq 90); do
+    [[ "$(compose ps --format '{{.Health}}' api)" != healthy ]] || return 0
+    sleep 2
+  done
+  return 1
+}
+start_go() { (cd "$live" && ./go-services.sh roles && ./go-services.sh start && ./go-services.sh receive go); }
+# each step by &&: bash doesn't stop at an error in front of ||
 {
-  compose up -d postgres redis-queue redis-cache
-  compose run --rm -T migrate
-  if [[ "$WAY" == go ]]; then
-    (cd "$live" && ./go-services.sh roles)
-    (cd "$live" && ./go-services.sh start) && (cd "$live" && ./go-services.sh receive go)
-  else
-    # not --wait: Ubuntu 24.04's Compose gives up on a container that has no health check, as the workers
-    (cd "$live" && COMPOSE_PROFILES='' docker compose up -d)
-    for _ in $(seq 90); do
-      state=$(compose ps --format '{{.Health}}' api)
-      [[ "$state" != healthy ]] || break
-      sleep 2
-    done
-    [[ "$state" == healthy ]]
-  fi
+  compose up -d postgres redis-queue redis-cache && compose run --rm -T migrate && "start_$WAY"
 } > "$results/start.log" 2>&1 || { tail -40 "$results/start.log"; die "Trik doesn't start: $results/start.log"; }
 
 say "making $numbers numbers and $((numbers * each)) campaign messages"
 compose exec -T api php /load/seed.php make "$numbers" "$each" "$run" > "$results/numbers.json" 2> "$results/seed.log" || { tail -20 "$results/seed.log" "$results/numbers.json"; die "the test's data could not be made"; }
 compose exec -T postgres psql -U postgres -d trik -Xqc 'vacuum analyze' > /dev/null
 mine=${EDGE_BIND}; [[ "$mine" != 0.0.0.0 ]] || mine=$(ip -4 route get "$meta" | sed -n 's/.* src \([0-9.]*\).*/\1/p')
-python3 - "$run" "$mine:$EDGE_PORT" "$app_secret" "$SECONDS_LONG" "$CUSTOMERS" "$SENDS" "$((numbers * each))" "$results/numbers.json" "${CONTACTS:-$((CUSTOMERS * 20 / numbers + 10))}" "${FAULTS:-yes}" > "$results/plan.json" << 'PY'
+python3 - "$run" "$mine:$EDGE_PORT" "$app_secret" "$SECONDS_LONG" "$CUSTOMERS" "$SENDS" "$((numbers * each))" "$results/numbers.json" "${CONTACTS:-$((CUSTOMERS * 20 / numbers + 10))}" "${FAULTS:-$([[ "$WAY" == go ]] && echo yes || echo answered)}" > "$results/plan.json" << 'PY'
 import json, sys
 run, target, secret, seconds, customers, sends, messages, numbers, contacts, faults = sys.argv[1:]
 json.dump({"run": run, "target": target, "secret": secret, "seconds": int(seconds), "customers_per_second": int(customers), "sends_per_second": int(sends), "campaign_messages": int(messages), "contacts": int(contacts), "numbers": json.load(open(numbers)),
@@ -148,7 +148,8 @@ json.dump({"run": run, "target": target, "secret": secret, "seconds": int(second
            # one delivery in two hundred comes a second time, after its 200
            "again": 500,
            # of 100,000: a throttle pauses the whole number for seconds, so there are few
-           "faults": {"throttled": 5, "refused": 500, "busy": 200, "gateway": 50, "no_answer": 20} if faults == "yes" else {}}, sys.stdout)
+           # Laravel sends again what got no answer, so a customer can get it twice (ADR 0017): it isn't asked that unless FAULTS=yes says so
+           "faults": {"yes": {"throttled": 5, "refused": 500, "busy": 200, "gateway": 50, "no_answer": 20}, "answered": {"throttled": 5, "refused": 500, "busy": 200}}.get(faults, {})}, sys.stdout)
 PY
 ask /plan --data-binary "@$results/plan.json" > /dev/null
 
@@ -168,7 +169,8 @@ while (($(date +%s) < limit)); do
   sleep 5
   if ((SENDS > 0 && SECONDS - woken >= 60)); then # as the campaigns' tick does every minute: a broadcast whose job died goes on
     woken=$SECONDS
-    compose exec -T api php /load/seed.php start "$run" > /dev/null 2>&1 || true
+    # for Laravel only one that stood still, as the tick has it: each start is 8 more workers sending at once, and fewer for the customers
+    compose exec -T api php /load/seed.php "$([[ "$WAY" == go ]] && echo start || echo tick)" "$run" > /dev/null 2>&1 || true
   fi
   line=$(ask /state | python3 -c '
 import json, sys
@@ -194,14 +196,24 @@ on_time=yes
 if [[ -z "$drained" ]]; then
   # what is there can only be compared once it stands still
   say "not everything was processed in time: this is more than the machine carries. Meta stops, Trik finishes what it has taken"
-  drained=$(date +%s.%N) on_time=no
+  drained=$(date +%s.%N) on_time=no stopped=""
   ask /stop -X POST > /dev/null || die "machine B doesn't answer any more: what Meta did can't be compared. Start meta.sh and this again"
+  # campaigns too: a message sent while the two are compared is in one of them only, and Laravel moves a campaign's counters when a job
+  # ends. Trik's own cancel: what is at Meta still gets its outcome, within the 20 s a call may take (the dispatcher: 40)
+  for _ in 1 2 3 4 5; do
+    ! compose exec -T api php /load/seed.php stop "$run" > "$results/stop.log" 2>&1 || { stopped=$(date +%s); break; }
+    sleep 10
+  done
+  [[ -n "$stopped" ]] || { tail -5 "$results/stop.log"; die "the campaigns can't be stopped: what Meta did can't be compared"; }
+  sleep 45
   for _ in $(seq 60); do
-    sleep 5
-    still=$(tail -3 "$results/watch.jsonl" | python3 -c '
+    still=$(tail -8 "$results/watch.jsonl" | python3 -c '
 import json, sys
-print(sum(sum(l["waiting"][k] for k in ("messages", "statuses")) + sum(l["drain"].values()) for l in map(json.loads, sys.stdin) if "waiting" in l and "drain" in l))')
-    [[ "$still" != 0 ]] || break
+# two looks since then that found nothing; one that PostgreSQL did not answer says nothing
+looks = [l for l in map(json.loads, sys.stdin) if l["at"] > float(sys.argv[1]) + 30 and "waiting" in l and "drain" in l][-2:]
+print("no" if len(looks) == 2 and not any(sum(l["waiting"][k] for k in ("messages", "statuses")) + sum(l["drain"].values()) for l in looks) else "yes")' "$stopped")
+    [[ "$still" != no ]] || break
+    sleep 5
   done
 fi
 kill "$watcher" 2> /dev/null || true; wait "$watcher" 2> /dev/null || true
