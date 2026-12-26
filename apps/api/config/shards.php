@@ -64,7 +64,7 @@ return [
         'whatsapp_onboardings', 'whatsapp_meta_apps', 'whatsapp_templates', 'whatsapp_number_alerts', 'whatsapp_number_alert_dismissals',
         'commerce_stores', 'commerce_webhook_events', 'commerce_order_versions',
         'commerce_products', 'commerce_customers', 'commerce_carts', 'commerce_api_keys', 'commerce_webhook_endpoints',
-        'commerce_webhook_deliveries', 'commerce_sheet_rows', 'commerce_order_writes', 'commerce_collections', 'commerce_collection_products',
+        'commerce_webhook_deliveries', 'commerce_sheet_rows', 'commerce_order_writes', 'commerce_collections', 'commerce_collection_products', 'commerce_product_pictures',
         // selling in chat (WP23): carts, discounts, shipping rates, back-in-stock alerts
         'selling_settings', 'selling_shipping_rates', 'selling_discounts', 'selling_discount_redemptions', 'selling_carts', 'selling_stock_alerts', 'selling_shopper_taps',
         'developer_api_keys', 'developer_api_usage', 'developer_webhook_subscriptions', 'developer_webhook_deliveries', 'developer_otp_codes',

@@ -19,4 +19,10 @@ final class OrderTimeline
     {
         return OrderEvent::query()->where('order_id', $orderId)->where('type', $type)->exists();
     }
+
+    /** @return array<string, mixed>|null what the newest entry of this type says */
+    public static function latest(string $orderId, string $type): ?array
+    {
+        return OrderEvent::query()->where('order_id', $orderId)->where('type', $type)->orderByDesc('created_at')->orderByDesc('id')->first()?->data;
+    }
 }

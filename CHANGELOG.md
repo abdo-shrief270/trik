@@ -23,6 +23,13 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   deposit) and the store says an item is sold out, the order goes to the team instead of being confirmed, no deposit is asked for, and the customer hears that it is being checked. A person can
   still confirm it on purpose; the timeline keeps it. A store that gives no stock, or an old number, never stops an order, and neither does the last piece when this order has it. A switch in the
   confirmation rules, on by default. `orders_orders.stock_accepted_at` marks an order sold knowingly without stock.
+- **The order form inside a chat takes real products** (#112). The agent finds a product, taps its size and colour, and Trik does the rest: the price, the delivery fee from the shop's rates, the
+  total and the customer's last good address. Cash on delivery, a deposit first, or paid: one button saves the order, and the customer gets one message (a paid order sends none, and the button says so).
+  A product that ran out is a warning with the sizes that are there; the order can be sent knowingly, and then says that it was sold without stock and by whom. A discount, and a delivery fee
+  where no rate covers the place, are typed, and the order's history says who gave what. Without products in Trik (EasyOrders sends none) or with `chat_commerce` off, lines and the fee are typed.
+  An unfinished form waits in its tab, a weak connection loses nothing, and one form never makes two orders. API: `GET`/`POST …/order-form`, `POST …/order-form/quote`.
+- **Products show their pictures** in that form, brought through Trik as small thumbnails: no page loads anything from a shop's own site (`GET /v1/catalog/pictures`). The API's image now has PHP's `gd`.
+  Three migrations: a new table, two nullable columns and an index (built concurrently) on `selling_carts`; v1.12.0 keeps working with them.
 - **Start a shop from Trik HQ.** A workspace has a new tab, **Start**: one button turns on the 13 features a new shop needs (12 without a store, 14 with WooCommerce or their own website), with one
   reason and one code; the ones that can't be turned on say why, and pressing again does only what is left. Beside it, what the shop still has to do, with dates and a guide link to send, and what is
   not possible yet, read from the server's settings. Opening it calls nothing outside Trik: whether a message made in Meta's own pages is approved is asked when staff press **Ask WhatsApp**. The rules of "who wins" stay: an emergency off, a feature turned off for that shop and one its plan doesn't have are respected

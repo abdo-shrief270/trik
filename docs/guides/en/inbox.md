@@ -226,15 +226,35 @@ customer, their tier and risk flags, their numbers (**Orders**, **Delivered**, *
 
 1. Open the conversation and choose **Order** under the reply box, or **Create order** in the menu with the three dots
    (on a phone, also under **+**). With the keyboard: **N**. The form opens in place of the customer panel.
-2. Trik fills in the **Customer name** and the customer's last good address, and says where the address came from.
-   Check both.
-3. Under **Items**, add each item: **Item**, **Size or colour**, **Qty** and the price. **Add an item** adds a row.
-4. Choose the **Payment**, add **Shipping** and **Discount** if any, and a **Note** for your team.
-5. Choose **Create the order**. Trik shows "Order #… created."
+2. Under **Products**, pick one of the newest or search by name or SKU, then tap the size and colour. Trik takes the price
+   from your products and shows how many are left. For something that isn't in the list, choose **Type it yourself**.
+3. Under **Delivery**, check the address: Trik fills in the customer's last good one and says which order it came from.
+   **Edit** changes it, and the customer's name. The fee comes from your shipping rates (**Settings** ›
+   **Shipping**); where they have no fee for the place, type one for this order (0 if it's free).
+4. Choose the **Payment**: **On delivery**, **Deposit** (part of it now, where you have [deposits](./payments.md)) or **Paid**.
+5. In the **Summary** you can type a **Discount** and add a note for your team. The customer never sees the note. The discounts of
+   your selling settings aren't taken off here by themselves.
+6. Press the button at the bottom. It says what happens:
+   - **Send for confirmation**: the customer gets the confirmation message on WhatsApp;
+   - **Send, ask for deposit**: the customer gets one message, with the deposit and how to pay it;
+   - **Save the order**: nothing is sent, because it is paid already or confirmation messages are off.
 
-The order is linked to the conversation: the chat shows "Order #… created from this chat" where it happened, and the
-order card appears in the customer panel. A cash-on-delivery order joins the confirmation board and gets the
-WhatsApp confirmation if it is on. Creating orders needs the right to create orders.
+The last screen shows what was sent and what happens next. The chat shows "Order #… created from this chat" where it
+happened, and the order card appears in the customer panel. Creating orders needs the right to create orders.
+
+**If something ran out**, the form warns you and shows the sizes and colours you have. Tap one to swap, or choose **Send
+anyway** if more is on its way. Trik then takes what is left (never below zero), marks the order **Sold without stock**, and the
+customer's Confirm isn't held back because of it.
+
+**The order's history says who decided what**: a discount, a delivery fee typed by hand and an order sold without stock are
+there with the name and the amount.
+
+**A weak connection or a closed page**: what you filled in waits in the same browser tab until you save the order, for up to 12 hours or until you
+sign out. If you can't tell whether the order arrived, press again: the same form never makes two orders.
+
+**No products in Trik?** EasyOrders doesn't send its products. Type the product and its price in the form, or
+[add your products](./products.md) once and pick from them after that. Trik lowers the stock only of products you added in
+Trik: a connected store keeps its own.
 
 When a customer asked to change their order, the order's bar says so: choose **Review the change** to decide it
 ([Orders](./orders.md#change-requests)). A customer who answers a review request with "Bad" gets **Unhappy review** on

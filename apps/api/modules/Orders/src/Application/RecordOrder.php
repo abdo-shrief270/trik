@@ -67,6 +67,7 @@ final class RecordOrder
                     'customer_name' => $input->customerName,
                     'address' => $address->toArray(),
                     ...$this->score->columns($address),
+                    ...($input->checks !== [] ? ['checks' => $input->checks] : []),
                     'placed_at' => $input->placedAt,
                     'note' => $input->note,
                     'conversation_id' => $input->conversationId,
@@ -80,6 +81,9 @@ final class RecordOrder
                 OrderTimeline::add($order->id, 'created', $actorId, array_filter([
                     'source' => $input->source->value, 'total' => $order->total, 'conversation_id' => $input->conversationId,
                 ], fn (mixed $v): bool => $v !== null));
+                foreach ($input->decisions as $decision) {
+                    OrderTimeline::add($order->id, $decision['type'], $actorId, $decision['data']);
+                }
 
                 // recorded, but no "delivered" message for an order that arrives already delivered (a store backfill)
                 return [$order, 'created', null, null];

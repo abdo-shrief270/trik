@@ -49,6 +49,12 @@ final class ProductCatalog
         return array_values(array_filter(array_map(fn (string $id): ?array => $rows[$id] ?? null, $ids)));
     }
 
+    /** Is there anything to choose from? */
+    public function hasProducts(): bool
+    {
+        return DB::table('commerce_products')->where('status', 'active')->exists();
+    }
+
     /**
      * Active products, by title, matching the query (title or SKU) when given.
      *

@@ -216,6 +216,11 @@ export function eventView(e: { type?: string; data?: Record<string, unknown> | n
       const status = s(data.status) || s(data.to)
       return DELIVERY_EVENT.includes(status) ? { key: `board.event.delivery.${status}`, params: {} } : { key: 'board.event.delivery.other', params: {} }
     }
+    case 'discount_typed': // what an agent decided in the order form (#112): who is on the entry, how much is in it
+    case 'shipping_typed':
+      return { key: `board.event.${e.type}`, params: { amount: typeof data.amount === 'number' ? String(data.amount) : '', currency: s(data.currency) } }
+    case 'sold_without_stock':
+      return { key: 'board.event.sold_without_stock', params: { items: (Array.isArray(data.items) ? data.items : []).map((i: { title?: unknown; variant?: unknown }) => [s(i?.title), s(i?.variant)].filter(Boolean).join(' · ')).filter(Boolean).join('، ') } }
     case 'risk_flagged':
       return { key: 'board.event.risk_flagged', params: { score: typeof data.score === 'number' ? String(data.score) : '' } }
     default:
@@ -257,7 +262,7 @@ export function withoutOrder<T extends { id: string }>(rows: readonly T[], count
 }
 
 /** The flags an order can carry from the confirmation power-ups (#190, #191, #198), in the order the UI shows them. */
-export const ORDER_CHECKS = ['duplicate_phone', 'duplicate_address', 'invalid_number', 'not_on_whatsapp'] as const
+export const ORDER_CHECKS = ['duplicate_phone', 'duplicate_address', 'invalid_number', 'not_on_whatsapp', 'sold_without_stock'] as const
 export type OrderCheck = (typeof ORDER_CHECKS)[number]
 export const isOrderCheck = (v: unknown): v is OrderCheck => typeof v === 'string' && (ORDER_CHECKS as readonly string[]).includes(v)
 
@@ -337,6 +342,8 @@ export function eventLook(type: string | undefined, data?: Record<string, unknow
     return { icon: 'clock', tone: 'info' }
   }
   if (/failed$/.test(kind) || ['deposit_expired', 'payment_on_closed_link', 'payment_mismatch', 'courier_amount_differs'].includes(kind)) return { icon: 'alert', tone: 'danger' }
+  if (kind === 'discount_typed' || kind === 'shipping_typed') return { icon: 'card', tone: 'neutral' }
+  if (kind === 'sold_without_stock') return { icon: 'alert', tone: 'warning' }
   if (kind.startsWith('deposit_')) return { icon: 'card', tone: kind === 'deposit_paid' ? 'success' : 'warning' }
   if (kind === 'delivery_status') {
     const s = data?.status ?? data?.to
