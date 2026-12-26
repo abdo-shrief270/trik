@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Support\Http\Problem;
+use App\Support\Privacy\DataSubject;
 use App\Support\Queue\CampaignQueue;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -21,6 +22,7 @@ use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Application\RecountBroadcast;
 use Modules\WhatsApp\Application\SendBroadcast;
 use Modules\WhatsApp\Application\SendRate;
+use Modules\WhatsApp\Application\WhatsAppPersonalData;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
 use Modules\WhatsApp\Domain\Provider;
@@ -399,4 +401,15 @@ it('keeps the total when some of the sends are gone (a customer erased), and nev
         ->and(recountRun())->toBeTrue();
     $c = inWs($this->ws, fn () => app(BroadcastStats::class)->of($this->broadcast));
     expect([$c->queued, $c->sent, $c->total()])->toBe([0, 5, 5]);
+});
+
+it('never leaves a campaign waiting for the message of a customer who was erased meanwhile', function (): void {
+    Queue::fake([DrainBroadcast::class]);
+    drainQueue(3);
+    $erased = fn () => app(WhatsAppPersonalData::class)->redact(new DataSubject(phones: ['201000000002'], erase: true));
+    expect(inWs($this->ws, $erased))->toBe(1);
+    drainRun();
+
+    $c = inWs($this->ws, fn () => app(BroadcastStats::class)->of($this->broadcast));
+    expect([$c->queued, $c->sent, $c->cancelled, $c->total()])->toBe([0, 2, 1, 3]);
 });
