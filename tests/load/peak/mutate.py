@@ -85,6 +85,9 @@ stored = [  # what is broken, the line that must fail, how, and back
     ("a conversation counts one message too many", LIST, f"update inbox_conversations set unread_count = unread_count + 1 where {one_of('inbox_conversations', 'id')}", f"update inbox_conversations set unread_count = unread_count - 1 where {one_of('inbox_conversations', 'id')}"),
     ("a delivery was never processed", "Nothing accepted is left undone", f"update whatsapp_webhook_events set processed_at = null where {one_of('whatsapp_webhook_events', 'id')}", f"update whatsapp_webhook_events set processed_at = now() where {one_of('whatsapp_webhook_events', 'id')}"),
 ]
+if load("times.json").get("reactions"):
+    hook = one_of("developer_webhook_deliveries", "id")
+    stored.append(("a message set nothing off", "Each message set off what it should, once", f"update developer_webhook_deliveries set event = 'gone' where {hook}", "update developer_webhook_deliveries set event = 'message.received' where event = 'gone'"))
 if plan["campaign_messages"]:
     stored += [
         ("a campaign message was forgotten", "Every campaign message has an outcome", f"update {sent} set status = 'queued' where {its}", f"update {sent} set status = 'read' where {its}"),
