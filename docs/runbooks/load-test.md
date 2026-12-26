@@ -100,6 +100,14 @@ Put the tables into the ADR (a pull request, or send them to the developers). Pr
 SENDS=1500 CUSTOMERS=1500 SECONDS_LONG=300 tests/load/peak/trik.sh <address of B> <token> first
 ```
 
+**Without the Go services:** `WAY=laravel` in front of the same line runs Trik as it is with `go_services: false`: Laravel receives and sends. Ask for much less, and for one thing at a time. A worker
+sends one campaign message after the other and waits for Meta each time, about six a second with an answer in 150 ms; while it does, it takes no customer's message. So `WORKERS` decides how fast campaigns go:
+
+```bash
+WAY=laravel KILLS=no SECONDS_LONG=300 SENDS=0 CUSTOMERS=300 tests/load/peak/trik.sh <address of B> <token> first               # receiving only
+WAY=laravel KILLS=no SECONDS_LONG=300 SENDS=76 CUSTOMERS=100 WORKERS=16 tests/load/peak/trik.sh <address of B> <token> first   # with a campaign
+```
+
 ## Deleting it
 
 1. Copy the tables you want to keep: `cat ~/trik-load/results/*/result.md`.

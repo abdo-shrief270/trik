@@ -12,6 +12,7 @@ read = lambda name: json.load(open(f"{folder}/{name}"))
 plan, state, times = read("plan.json"), read("state.json"), read("times.json")
 run, seconds = plan["run"], plan["seconds"]
 began, ramp = times["started"], min(10, seconds / 10)
+laravel = times.get("way") == "laravel"  # the same load without the Go services
 look = [json.loads(line) for line in open(f"{folder}/watch.jsonl")]
 
 
@@ -130,9 +131,13 @@ for only, n, unprocessed, p50, p95, p99 in rows("select only_statuses, count(*),
 check("Nothing accepted is left undone", pending, f"{sum(w[0] for w in waits.values()):,} deliveries processed")
 # the old way would pass every other line too
 acked, taken = state["customers"]["acked"] + state["receipts"]["acked"], max((l.get("taken", 0) for l in look), default=0)
-check("All of it went through Redpanda and the Go services", max(0, acked - taken) + state["calls_by_laravel"], f"{taken:,} records for {acked:,} deliveries; {state['calls']:,} calls to Meta, {state['calls_by_laravel']} by Laravel itself")
-dead = max((l.get("dead", 0) for l in look), default=0)
-check("Nothing was put aside (.dead)", dead, "0 records")
+if laravel:
+    check("All of it went through Laravel", state["calls"] - state["calls_by_laravel"] + sum(s in times["restarts"] for s in ("webhook-intake", "message-writer", "dispatcher", "redpanda")),
+          f"{acked:,} deliveries; {state['calls']:,} calls to Meta; no Go service was there")
+else:
+    check("All of it went through Redpanda and the Go services", max(0, acked - taken) + state["calls_by_laravel"], f"{taken:,} records for {acked:,} deliveries; {state['calls']:,} calls to Meta, {state['calls_by_laravel']} by Laravel itself")
+    dead = max((l.get("dead", 0) for l in look), default=0)
+    check("Nothing was put aside (.dead)", dead, "0 records")
 to_kill = [v for v in times["victims"].split(",") if v]
 check("Everything that was to be killed was, and came back", sum(v not in [k for k, _ in kills] or not times["restarts"].get(v) for v in to_kill), ", ".join(k for k, _ in kills) or "nothing was killed")
 # PHP's workers end by themselves now and then, and when the database goes; a Go service may end with what it needs
@@ -153,7 +158,7 @@ series = [(x + [0] * seconds)[:seconds] for x in (customers["per_second"], recei
 events = [sum(x) for x in zip(*series)]
 c, r, s, e = map(rate, (*series, events))
 ms = lambda f: tuple(f"{f[k]:.0f} ms" for k in ("p50_ms", "p95_ms", "p99_ms"))
-print(f"\n### Load test {run}: {seconds} s, {len(plan['numbers'])} numbers, {times['machine']}\n")
+print(f"\n### Load test {run}: {seconds} s, {len(plan['numbers'])} numbers, {times['machine']}, " + ("Laravel alone" if laravel else "the Go services") + "\n")
 def table(head, body):
     print("| " + " | ".join(head) + " |\n|" + "---|" * len(head))
     for row in body:
@@ -174,7 +179,7 @@ print(f"Everything was processed {max(0, times['drained'] - began - seconds):.0f
 steps = [window[i * (len(window) - 1) // 7] for i in range(8)] if len(window) >= 8 else window
 thousands = lambda n: f"{n:,}" + ("+" if n >= 200_000 else "")
 table(["Waiting, over the run"] + [f"{l['at'] - began:.0f} s" for l in steps],
-      [(f"Redpanda: {lane}", *(f"{l['waiting'][lane]:,}" if "waiting" in l else "–" for l in steps)) for lane in ("messages", "statuses", "campaigns")]
+      [(f"Redpanda: {lane}", *(f"{l['waiting'][lane]:,}" if "waiting" in l else "–" for l in steps)) for lane in ("messages", "statuses", "campaigns") if not laravel]
       + [(f"PostgreSQL: {lane}", *(thousands(l["drain"][lane]) if "drain" in l else "–" for l in steps)) for lane in ("messages", "statuses", "early statuses")])
 kept = [l["early"] for l in look if "early" in l]
 if kept and state["early"]:

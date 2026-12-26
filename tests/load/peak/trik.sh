@@ -7,6 +7,7 @@
 #   tests/load/peak/trik.sh down                                      removes all of it from this machine
 #   tests/load/peak/trik.sh mutate                                    after a run: does the check see each thing it should? (CI)
 #
+# WAY=laravel does the same without the Go services: Laravel receives and sends, as with go_services: false. The way can change from run to run.
 # Every number can be set:  SENDS=750 CUSTOMERS=750 SECONDS_LONG=600 (a second, and how long)  KILLS=no (kill nothing)  WORKERS=8
 # The second run uses what the first one built. It refuses on a machine that has a real Trik, or anything else in Docker.
 # Ends with 0 (passed), 1 (something was lost or wrong), 2 (wrong arguments) or 3 (nothing lost, but not fast enough). GOALS=no: 3 only when it didn't finish.
@@ -45,7 +46,8 @@ case "$size" in
   peak) : "${SENDS:=3560}" "${CUSTOMERS:=760}" ;;     # 3,560 sent + 10,680 receipts + 760 messages = 15,000 events
   *) die "first or peak" ;;
 esac
-: "${SECONDS_LONG:=600}" "${KILLS:=yes}"
+: "${SECONDS_LONG:=600}" "${KILLS:=yes}" "${WAY:=go}"
+[[ "$WAY" == go || "$WAY" == laravel ]] || die "WAY is go or laravel"
 cores=$(nproc) memory=$(awk '/MemTotal/ {print int($2 / 1048576)}' /proc/meminfo) # GB
 export WORKER_REPLICAS=${WORKERS:-$cores}
 # a quarter of the memory for PostgreSQL's cache, half as its limit; the Go services as in production unless there is plenty
@@ -88,8 +90,11 @@ if [[ ! -d "$live" || -n "${REBUILD:-}" ]]; then
 fi
 [[ -d "$live/go" ]] || die "$base is half made: $0 down, then again"
 app_secret=$(sed -n 's/^META_APP_SECRET=//p' "$live/app.env")
+dispatcher=all go=true
+[[ "$WAY" == go ]] || dispatcher=none go=false
+sed -i "s/^GO_SERVICES=.*/GO_SERVICES=$go/" "$live/app.env"
 sed -i '/^LOAD_TEST=\|^FEATURE_GO_DISPATCHER=\|^META_GRAPH_URL=\|^D360_BASE_URL=/d; s#https://\(api\|app\|embed\)\.trik\.chat#https://\1.load.test#g; s#\.trik\.chat#.load.test#g; s#^MAIL_MAILER=.*#MAIL_MAILER=array#' "$live/app.env"
-printf 'LOAD_TEST=yes\nFEATURE_GO_DISPATCHER=all\nMETA_GRAPH_URL=https://graph.load.test:%s\nD360_BASE_URL=https://graph.load.test:1\n' "${META_PORT:-8443}" >> "$live/app.env"
+printf 'LOAD_TEST=yes\nFEATURE_GO_DISPATCHER=%s\nMETA_GRAPH_URL=https://graph.load.test:%s\nD360_BASE_URL=https://graph.load.test:1\n' "$dispatcher" "${META_PORT:-8443}" >> "$live/app.env"
 cp "$results/ca.pem" "$live/graph-ca.pem"
 cat > "$live/compose.override.yml" << YML
 services:
@@ -97,6 +102,8 @@ services:
     volumes: ["$PWD/tests/load/peak:/load:ro"]
     extra_hosts: ["graph.load.test:$meta"]
   worker:
+    # the played Meta's certificate is the only one PHP trusts here
+    volumes: ["./graph-ca.pem:/etc/ssl/certs/ca-certificates.crt:ro"]
     extra_hosts: ["graph.load.test:$meta"]
   dispatcher:
     environment: { META_GRAPH_URL: "https://graph.load.test:${META_PORT:-8443}", D360_BASE_URL: "https://graph.load.test:1", SSL_CERT_FILE: /graph-ca.pem }
@@ -105,14 +112,18 @@ services:
 YML
 
 # ---------------------------------------------------------------- start Trik, empty
-say "starting Trik ($cores CPUs, $memory GB, $WORKER_REPLICAS workers)"
+say "starting Trik, the way of $WAY ($cores CPUs, $memory GB, $WORKER_REPLICAS workers)"
 compose down --timeout 5 -v > /dev/null 2>&1 || true # a run starts from nothing: an old one's rows would be counted
 rm -f "$live"/switches/*
 {
   compose up -d postgres redis-queue redis-cache
   compose run --rm -T migrate
-  (cd "$live" && ./go-services.sh roles)
-  (cd "$live" && ./go-services.sh start) && (cd "$live" && ./go-services.sh receive go)
+  if [[ "$WAY" == go ]]; then
+    (cd "$live" && ./go-services.sh roles)
+    (cd "$live" && ./go-services.sh start) && (cd "$live" && ./go-services.sh receive go)
+  else
+    (cd "$live" && COMPOSE_PROFILES='' docker compose up -d --wait --wait-timeout 180)
+  fi
 } > "$results/start.log" 2>&1 || { tail -40 "$results/start.log"; die "Trik doesn't start: $results/start.log"; }
 
 say "making $numbers numbers and $((numbers * each)) campaign messages"
@@ -135,12 +146,14 @@ PY
 ask /plan --data-binary "@$results/plan.json" > /dev/null
 
 # ---------------------------------------------------------------- the load
-victims=""; [[ "$KILLS" != yes ]] || victims=${VICTIMS:-dispatcher,webhook-intake,message-writer,redpanda,postgres}
+victims=""
+if [[ "$KILLS" == yes && "$WAY" == go ]]; then victims=${VICTIMS:-dispatcher,webhook-intake,message-writer,redpanda,postgres}; fi
+if [[ "$KILLS" == yes && "$WAY" == laravel ]]; then victims=${VICTIMS:-api,worker,postgres}; fi
 gap=$(python3 -c "print(max(6, $SECONDS_LONG / 6.5))")
 say "go: $SENDS campaign messages, $((3 * SENDS)) receipts and $CUSTOMERS customers' messages a second for $SECONDS_LONG seconds; to be killed on the way: ${victims:-nothing}"
 started=$(date +%s.%N)
 ask /start -X POST > /dev/null || die "machine B doesn't answer any more"
-(cd "$live" && exec python3 "$OLDPWD/tests/load/peak/watch.py" "$results/watch.jsonl" --kill "$victims" --every "$gap" --first "$gap") & watcher=$!
+(cd "$live" && exec python3 "$OLDPWD/tests/load/peak/watch.py" "$results/watch.jsonl" --way "$WAY" --kill "$victims" --every "$gap" --first "$gap") & watcher=$!
 trap 'kill "$watcher" 2> /dev/null || true' EXIT
 [[ "$SENDS" == 0 ]] || compose exec -T api php /load/seed.php start "$run"
 drained="" limit=$(($(date +%s) + SECONDS_LONG + ${PATIENCE:-1800})) woken=$SECONDS
@@ -196,11 +209,13 @@ PY
 ask "/state?without=$quiet" > "$results/state.json"
 ask /truth > "$results/truth.gz" || die "machine B doesn't answer any more: what Meta did can't be compared. Start meta.sh and this again"
 early_jobs=$(compose logs --no-log-prefix worker 2> /dev/null | grep -c 'ApplyEarlyStatuses.*DONE' || true)
-disk="Redpanda $(compose exec -T redpanda du -sm /var/lib/redpanda/data | cut -f1) MB, PostgreSQL $(compose exec -T postgres du -sm /var/lib/postgresql | cut -f1) MB"
-python3 -c 'import json, sys; json.dump({"started": float(sys.argv[1]), "drained": float(sys.argv[2]), "machine": sys.argv[3], "disk": sys.argv[4], "early_jobs": sys.argv[5], "on_time": sys.argv[7] == "yes", "victims": sys.argv[8], "goals": sys.argv[9] == "yes",
+disk=""
+[[ "$WAY" != go ]] || disk="Redpanda $(compose exec -T redpanda du -sm /var/lib/redpanda/data | cut -f1) MB, "
+disk+="PostgreSQL $(compose exec -T postgres du -sm /var/lib/postgresql | cut -f1) MB"
+python3 -c 'import json, sys; json.dump({"started": float(sys.argv[1]), "drained": float(sys.argv[2]), "machine": sys.argv[3], "disk": sys.argv[4], "early_jobs": sys.argv[5], "on_time": sys.argv[7] == "yes", "victims": sys.argv[8], "goals": sys.argv[9] == "yes", "way": sys.argv[10],
   "restarts": {s: sum(int(n) for t, n in map(str.split, sys.argv[6].splitlines()) if t == s) for s in {l.split()[0] for l in sys.argv[6].splitlines()}}}, sys.stdout)' \
   "$started" "$drained" "$cores CPUs, $memory GB, $WORKER_REPLICAS workers" "$disk" "$early_jobs" \
-  "$(compose ps -aq | xargs docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}} {{.RestartCount}}')" "$on_time" "$victims" "${GOALS:-yes}" > "$results/times.json"
+  "$(compose ps -aq | xargs docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}} {{.RestartCount}}')" "$on_time" "$victims" "${GOALS:-yes}" "$WAY" > "$results/times.json"
 code=0
 (cd "$live" && python3 "$OLDPWD/tests/load/peak/check.py" "$results") | tee "$results/result.md" || code=$?
 say "the table is in $results/result.md"

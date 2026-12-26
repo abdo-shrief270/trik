@@ -18,6 +18,7 @@ on:
       - ".github/workflows/load.yml"
   workflow_dispatch:
     inputs:
+      way: { description: "go: the Go services; laravel: the same without them", type: choice, options: ["go", "laravel"], default: "go" }
       sends: { description: "Campaign messages a second (each brings three receipts)", default: "760" }
       customers: { description: "Messages customers write, a second", default: "750" }
       seconds: { description: "How long, in seconds", default: "300" }
@@ -33,14 +34,20 @@ concurrency:
 
 jobs:
   load:
-    name: Under load, killed on the way
+    name: ${{ matrix.way == 'go' && 'Under load, killed on the way' || 'Under load, Laravel alone' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        way: ${{ fromJSON(inputs.way && format('["{0}"]', inputs.way) || '["go", "laravel"]') }}
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 60 || 15 }}
     env:
       LOAD_TOKEN: ci-load-test-token
       LOAD_DIR: /tmp/trik-load
-      SENDS: ${{ inputs.sends || '152' }}
-      CUSTOMERS: ${{ inputs.customers || '150' }}
+      WAY: ${{ matrix.way }}
+      # a Laravel worker sends one campaign message after the other, about six a second
+      SENDS: ${{ inputs.sends || (matrix.way == 'go' && '152' || '6') }}
+      CUSTOMERS: ${{ inputs.customers || (matrix.way == 'go' && '150' || '80') }}
       SECONDS_LONG: ${{ inputs.seconds || '70' }}
       KILLS: ${{ inputs.kills || 'yes' }}
       WORKERS: ${{ inputs.workers || '2' }}
@@ -85,8 +92,10 @@ jobs:
         if: always()
         run: cat /tmp/trik-load/results/*/result.md >> "$GITHUB_STEP_SUMMARY" || true
       - name: The check sees what is lost, doubled, out of order or wrong
+        if: matrix.way == 'go'
         run: tests/load/peak/trik.sh mutate
       - name: It refuses beside anything else, and removes only its own
+        if: matrix.way == 'go'
         run: |
           refuses() { if "$@" > /tmp/refused 2>&1; then echo "::error::not refused: $*"; exit 1; fi; grep -m1 STOPPED /tmp/refused; }
           docker create --name shop-db --label com.docker.compose.project=shop trik-postgres:19 > /dev/null
