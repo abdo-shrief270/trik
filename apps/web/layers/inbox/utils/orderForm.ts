@@ -1,5 +1,6 @@
 import type { components } from '../../../app/types/api'
 import { TAB_DRAFT_PREFIX, type DraftStore } from '../../../app/utils/tabDrafts'
+import { districtName, matchDistrict, type DistrictLike } from '../../orders/utils/address'
 import { addressBody, addressForm, emptyAddress, type AddressForm } from '../../orders/utils/orders'
 import { parseMinorUnits } from '../../ui/utils/money'
 import { toWesternDigits } from '../../ui/utils/format'
@@ -50,18 +51,19 @@ export interface OrderDraft {
   fee: string
   discount: string
   payment: Payment
-  deposit: string
+  /** Null: nobody typed one, so it is what the shop's settings say of the total, as the total moves. */
+  deposit: string | null
   note: string
   noteOpen: boolean
 }
 
 export const emptyTyped = (): TypedLine => ({ title: '', variant: '', price: '' })
 export const emptyDraft = (formId: string = crypto.randomUUID()): OrderDraft => ({
-  formId, lines: [], typed: emptyTyped(), typing: false, name: '', address: emptyAddress(), addressTouched: false, fee: '', discount: '', payment: 'cod', deposit: '', note: '', noteOpen: false,
+  formId, lines: [], typed: emptyTyped(), typing: false, name: '', address: emptyAddress(), addressTouched: false, fee: '', discount: '', payment: 'cod', deposit: null, note: '', noteOpen: false,
 })
 
 /** Has anybody put anything in it? */
-export const isTouched = (d: OrderDraft): boolean => !!(d.lines.length || d.typed.title.trim() || d.typed.price.trim() || d.addressTouched || d.fee.trim() || d.discount.trim() || d.deposit.trim() || d.note.trim() || d.payment !== 'cod')
+export const isTouched = (d: OrderDraft): boolean => !!(d.lines.length || d.typed.title.trim() || d.typed.price.trim() || d.addressTouched || d.fee.trim() || d.discount.trim() || d.deposit?.trim() || d.note.trim() || d.payment !== 'cod')
 
 // ---------- lines ----------
 
@@ -122,7 +124,7 @@ export function estimate(d: OrderDraft, quote: OrderQuote | null, currency: stri
   const fee = quote?.shipping.source === 'rate' ? quote.shipping.fee : typed
   const discount = amount(d.discount, currency).value ?? 0
   const total = Math.max(0, subtotal + (fee ?? 0) - discount)
-  const deposit = Math.min(total, amount(d.deposit, currency).value ?? quote?.deposit?.suggested ?? 0)
+  const deposit = Math.min(total, amount(d.deposit ?? '', currency).value ?? quote?.deposit?.suggested ?? 0)
   return { subtotal, fee, discount, total, deposit, rest: total - deposit }
 }
 
@@ -130,9 +132,13 @@ export function estimate(d: OrderDraft, quote: OrderQuote | null, currency: stri
 
 const hasAddress = (a: AddressForm): boolean => Object.values(a).some((v) => v.trim() !== '')
 
-/** What is priced: everything that changes the money. `address` always goes, so what is shown is what is priced. */
+/**
+ * What is priced: everything that changes the money. `address` always goes, so what is shown is what is priced; `form_id`, so
+ * a form whose answer was lost isn't told that the piece it took itself ran out.
+ */
 export function quoteBody(d: OrderDraft, currency: string) {
   return {
+    form_id: d.formId,
     items: d.lines.map((l) => (l.product_id
       ? { product_id: l.product_id, variant_id: l.variant_id, quantity: l.quantity }
       : { title: l.title, variant: l.variant, unit_price: l.price ?? 0, quantity: l.quantity })),
@@ -140,14 +146,14 @@ export function quoteBody(d: OrderDraft, currency: string) {
     shipping: amount(d.fee, currency).value,
     discount: amount(d.discount, currency).value,
     payment: d.payment,
-    ...(d.payment === 'deposit' ? { deposit: amount(d.deposit, currency).value } : {}),
+    ...(d.payment === 'deposit' ? { deposit: amount(d.deposit ?? '', currency).value } : {}),
   }
 }
 
 export function placeBody(d: OrderDraft, quote: OrderQuote, currency: string) {
   return {
     ...quoteBody(d, currency),
-    form_id: d.formId, version: quote.version, sell_without_stock: quote.short,
+    version: quote.version, sell_without_stock: quote.short,
     customer_name: d.name.trim() || null, note: d.note.trim() || null,
   }
 }
@@ -171,7 +177,7 @@ export type Blocker = 'no-items' | 'typing' | 'amounts' | 'line' | 'needs-fee' |
 export function blocker(d: OrderDraft, quote: OrderQuote | null, fresh: boolean, currency: string): Blocker | null {
   if (typedStarted(d.typed)) return 'typing'
   if (!d.lines.length) return 'no-items'
-  if (amount(d.fee, currency).bad || amount(d.discount, currency).bad || (d.payment === 'deposit' && amount(d.deposit, currency).bad)) return 'amounts'
+  if (amount(d.fee, currency).bad || amount(d.discount, currency).bad || (d.payment === 'deposit' && amount(d.deposit ?? '', currency).bad)) return 'amounts'
   // said by the answer to exactly what is on the screen; the rest is known here, without waiting for it
   if (fresh && quote?.lines.some((l) => l.problem)) return 'line'
   if (quote && quote.shipping.source !== 'rate' && amount(d.fee, currency).value === null) return 'needs-fee'
@@ -179,7 +185,7 @@ export function blocker(d: OrderDraft, quote: OrderQuote | null, fresh: boolean,
   if (sums.discount > sums.subtotal + (sums.fee ?? 0)) return 'discount-too-large'
   if (d.payment === 'deposit') {
     if (fresh && quote?.problems.includes('deposit-unavailable')) return 'deposit-unavailable'
-    const typed = amount(d.deposit, currency).value
+    const typed = amount(d.deposit ?? '', currency).value
     if (typed !== null && (typed > sums.total || typed < 1)) return 'deposit-too-large'
   }
   return null
@@ -229,3 +235,11 @@ export function toWhom(name: string, locale: string): string {
   if (locale !== 'ar' || !n) return n
   return n.startsWith('ال') ? `لل${n.slice(2)}` : /^[\u0621-\u064A]/.test(n) ? `ل${n}` : `لـ ${n}`
 }
+
+/** The area in the reader's language when Trik has it in its list; otherwise as the customer wrote it. */
+export const areaName = (area: string, districts: readonly DistrictLike[], locale: string): string => {
+  const known = matchDistrict(area, districts)
+  return known ? districtName(known, locale) : area.trim()
+}
+/** Is the list worth asking for? In Arabic an area is Arabic already, as a rule: only a Latin one may have another name. */
+export const areaMayTranslate = (area: string, locale: string): boolean => !!area.trim() && (locale !== 'ar' || !/[\u0621-\u064A]/.test(area))

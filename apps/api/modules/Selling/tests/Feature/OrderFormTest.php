@@ -371,3 +371,27 @@ it('lets the customer\'s yes count for the last piece and for what was sold know
     'the store\'s, sold out, knowingly' => ['store', true, 'confirmed'],
     'the store\'s, gone since' => ['store', false, 'confirming'],
 ]);
+
+it('doesn\'t call the last piece sold out to the very form that took it', function (): void {
+    $dress = formDress($this->headers);
+    $line = ['product_id' => $dress['id'], 'variant_id' => $dress['variants'][1]['id'], 'quantity' => 1]; // the only one
+    $form = ['items' => [$line], 'address' => maadi(), 'shipping' => 6000];
+    $id = (string) Str::uuid7();
+    $seen = formPost($this->headers, "{$this->base}/quote", [...$form, 'form_id' => $id])->assertOk()->json('data');
+    $first = formPost($this->headers, $this->base, [...$form, 'form_id' => $id, 'version' => $seen['version']])->assertCreated()->json('data');
+    expect(stockNow($this->ws, $dress['id'], $line['variant_id']))->toBe(0);
+
+    // the answer was lost, and the form is priced again: the same as the agent saw, so it can be sent again as it was
+    $again = formPost($this->headers, "{$this->base}/quote", [...$form, 'form_id' => strtoupper($id)])->assertOk()->json('data');
+    expect($again['short'])->toBeFalse()->and($again['lines'][0]['stock'])->toBe(1)->and($again['version'])->toBe($seen['version']);
+    formPost($this->headers, $this->base, [...$form, 'form_id' => $id, 'version' => $again['version']])->assertCreated()
+        ->assertJsonPath('data.repeated', true)->assertJsonPath('data.order.id', $first['order']['id']);
+
+    // sold out it is, for any other form
+    formPost($this->headers, "{$this->base}/quote", [...$form, 'form_id' => (string) Str::uuid7()])->assertJsonPath('data.short', true)->assertJsonPath('data.lines.0.stock', 0);
+    formPost($this->headers, "{$this->base}/quote", $form)->assertJsonPath('data.short', true);
+
+    // cancelled, its piece went back: it counts once
+    inWs($this->ws, fn () => app(ManageOrder::class)->moveById($first['order']['id'], OrderStatus::Cancelled, null, 'agent'));
+    formPost($this->headers, "{$this->base}/quote", [...$form, 'form_id' => $id])->assertJsonPath('data.lines.0.stock', 1);
+});

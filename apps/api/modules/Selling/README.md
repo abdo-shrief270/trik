@@ -51,6 +51,7 @@ production, `all` elsewhere). Off: the endpoints answer 404, customers' taps on 
     (a chip on the board) and a timeline entry.
   - *One form is one order:* `form_id` is unique per workspace (`selling_carts.form_id`; the form's row is a checked-out cart, so
     cancelling, merges and privacy requests work as for a checkout). Sent again, with any key or content: the same order, `repeated`.
+    A quote with the `form_id` counts what its own order took as still there, so after a lost answer the last piece isn't sold out.
   - *One message:* cash on delivery goes to the confirmation engine; with a deposit the order is created in `awaiting_deposit`, so the
     engine never starts, and `DepositFlow` asks after the commit (once per form, `deposit_asked_at`; a gateway that fails falls
     back to a transfer; if that fails too, `deposit_failed`, and the order stays). `AskFormDeposit` is queued before the order is

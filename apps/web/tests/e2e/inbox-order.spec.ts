@@ -105,3 +105,40 @@ test('a shop without products types the item and the fee; a paid order says that
   expect(sent[0]!.body.items).toEqual([{ title: 'Linen dress', variant: null, unit_price: 119000, quantity: 1 }])
   expect(sent[0]!.body).toMatchObject({ shipping: 6000, payment: 'paid' })
 })
+
+test('the suggested deposit is in the field, follows the total, and stops when somebody types one', async ({ page }) => {
+  const { form, sent } = await openForm(page)
+  await pickDress(page)
+  await form.locator('[data-order-payment]').getByText('Deposit', { exact: true }).click()
+  const deposit = form.locator('input[data-order-deposit], [data-order-deposit] input')
+  await expect(deposit).toHaveValue('250') // a fifth of 1,250
+  await form.locator('[data-order-line]').getByRole('button', { name: 'One more' }).click()
+  await expect(deposit).toHaveValue('488')
+  await deposit.fill('300')
+  await form.locator('[data-order-line]').getByRole('button', { name: 'One less' }).click()
+  await expect(form.locator('[data-order-total]')).toContainText('1,250')
+  await expect(deposit).toHaveValue('300')
+  await deposit.fill('')
+  await expect(deposit).toHaveValue('')
+  await deposit.blur()
+  await expect(deposit).toHaveValue('250')
+  await expect(form.locator('[data-order-send]')).toContainText('250')
+  await form.locator('[data-order-send]').click()
+  await expect(form.locator('[data-order-saved]')).toContainText('waits for its deposit')
+  expect(sent[0]!.body).toMatchObject({ payment: 'deposit', deposit: null }) // the server's suggestion, by its version
+})
+
+test('a place without a rate is changed where it is, and is named in English', async ({ page }) => {
+  const { form } = await openForm(page, 'ordernorate')
+  await pickDress(page)
+  const place = form.locator('[data-order-place]')
+  await expect(form.locator('[data-order-delivery]')).toContainText(/no fee for .?Siwa/) // names are wrapped in direction marks
+  await expect(place.locator('select')).toHaveCount(2)
+  await expect(place).toContainText(/Market Street.*building 6.*by the big mosque/)
+  await place.locator('select').first().selectOption({ label: 'Cairo' })
+  await expect(form.locator('[data-order-delivery]')).toContainText('From your rates')
+  await expect(place.locator('select')).toHaveCount(2) // the area is still to be picked
+  await place.locator('select').nth(1).selectOption({ label: 'Maadi' })
+  await expect(form.locator('[data-order-delivery]')).toContainText(/Delivery to .?Maadi/)
+  await expect(form.locator('[data-order-send]')).toBeEnabled()
+})

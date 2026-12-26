@@ -185,7 +185,8 @@ and their (store, external id) versioning, and stay read-only in Trik (409 `prod
   built-in product's own clean file (a link typed for a built-in product isn't fetched). `SafeUrl` checks and pins every hop (two
   redirects at most), `ResponseLimit` cuts at 10 MB, the bytes say what it is (JPEG, PNG, WebP, GIF; never SVG), the size in pixels is
   read before decoding (16 million at most), a JPEG's passes are counted (100 at most) and only a PNG's own picture is decoded: decoding
-  can't be interrupted, and a small file can be made to take an hour or gigabytes. The queue is the one of customers' messages, so one job
+  can't be interrupted, and a small file can be made to take an hour or gigabytes. A phone's photo is turned the way it was taken: its EXIF number is read by hand in the first 20 segments (no `exif` extension), and the
+  thumbnail is turned, not the photo. The queue is the one of customers' messages, so one job
   at a time fetches pictures in the whole system, for 15 seconds; a site that doesn't answer isn't asked again for 10 minutes (its pictures
   for an hour), and a picture that took its worker down counts as failed. Kept in `commerce_product_pictures` (RLS, gone with the product), again when
   the store's address changes or after 30 days; a failure is remembered for 6 hours; 120 new ones a minute per workspace

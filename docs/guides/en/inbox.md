@@ -231,7 +231,8 @@ customer, their tier and risk flags, their numbers (**Orders**, **Delivered**, *
 3. Under **Delivery**, check the address: Trik fills in the customer's last good one and says which order it came from.
    **Edit** changes it, and the customer's name. The fee comes from your shipping rates (**Settings** ›
    **Shipping**); where they have no fee for the place, type one for this order (0 if it's free).
-4. Choose the **Payment**: **On delivery**, **Deposit** (part of it now, where you have [deposits](./payments.md)) or **Paid**.
+4. Choose the **Payment**: **On delivery**, **Deposit** (part of it now, where you have [deposits](./payments.md): Trik fills in
+   the amount from your settings, and you can change it) or **Paid**.
 5. In the **Summary** you can type a **Discount** and add a note for your team. The customer never sees the note. The discounts of
    your selling settings aren't taken off here by themselves.
 6. Press the button at the bottom. It says what happens:

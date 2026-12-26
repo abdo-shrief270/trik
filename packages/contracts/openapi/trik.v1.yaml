@@ -3643,6 +3643,10 @@ paths:
               required:
               - items
               properties:
+                form_id:
+                  type: string
+                  format: uuid
+                  description: 'The form''s own id. When its order was made and the answer was lost, what it took from the stock still counts as there: its last piece isn''t sold out to itself.'
                 items:
                   type: array
                   maxItems: 30

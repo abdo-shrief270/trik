@@ -3,7 +3,7 @@ import type { Conversation, Order } from '../composables/useInbox'
 import { useOrderForm } from '../composables/useOrderForm'
 import { useOpsError } from '../../orders/composables/useOrderOps'
 import { addressForm, addressLooksComplete } from '../../orders/utils/orders'
-import { amount, emptyTyped, pieces, swapLine, toWhom, typedErrors, typedLine, typedStarted, addressKnown, MAX_LINES, MAX_QUANTITY, type CatalogProduct, type FormLine, type Payment, type TypedErrors } from '../utils/orderForm'
+import { amount, areaMayTranslate, areaName, emptyTyped, pieces, swapLine, toWhom, typedErrors, typedLine, typedStarted, addressKnown, MAX_LINES, MAX_QUANTITY, type CatalogProduct, type FormLine, type Payment, type TypedErrors } from '../utils/orderForm'
 import { useProductPictures } from '../../products/composables/useProductPictures'
 
 /**
@@ -94,12 +94,16 @@ const typing = computed(() => draft.value.typing || (!!start.value && !catalogue
 const governorates = useGovernorates()
 const editing = ref(false)
 const showFields = computed(() => editing.value || !addressKnown(draft.value.address))
+/** No rate covers the place: its lists are here to change it, and stay once they are (a governorate is picked before its area). */
+const placing = ref(false)
 const address = computed({
   get: () => draft.value.address,
   set: (v) => { draft.value.address = v; draft.value.addressTouched = true },
 })
-const place = computed(() => draft.value.address.area.trim() || governorates.nameOf(draft.value.address.governorate) || '')
-const placeLine = computed(() => [draft.value.address.area.trim(), governorates.nameOf(draft.value.address.governorate)].filter((p): p is string => !!p).map(isolate).join(locale.value === 'ar' ? '، ' : ', '))
+const districts = useDistricts(() => (areaMayTranslate(draft.value.address.area, locale.value) ? draft.value.address.governorate : ''))
+const area = computed(() => areaName(draft.value.address.area, districts.value, locale.value))
+const place = computed(() => area.value || governorates.nameOf(draft.value.address.governorate) || '')
+const placeLine = computed(() => [area.value, governorates.nameOf(draft.value.address.governorate)].filter((p): p is string => !!p).map(isolate).join(locale.value === 'ar' ? '، ' : ', '))
 const streetLine = computed(() => {
   const a = draft.value.address
   const parts = [a.street.trim(), a.building.trim() && t('inbox.orderForm.building', { n: a.building.trim() }), a.floor.trim() && t('inbox.orderForm.floor', { n: a.floor.trim() }), a.apartment.trim() && t('inbox.orderForm.apartment', { n: a.apartment.trim() }), a.landmark.trim()].filter((p): p is string => !!p).map(isolate)
@@ -107,6 +111,7 @@ const streetLine = computed(() => {
 })
 const from = computed(() => (draft.value.addressTouched ? null : start.value?.address?.order_number ?? null))
 const shipping = computed(() => quote.value?.shipping ?? null)
+watch(() => shipping.value?.reason, (reason) => { if (reason === 'not-covered') placing.value = true })
 const days = computed(() => {
   const s = shipping.value
   if (!s || s.min_days === null || s.max_days === null) return ''
@@ -123,7 +128,13 @@ const fee = computed(() => amount(draft.value.fee, currency.value))
 
 // ---------- payment ----------
 const discount = computed(() => amount(draft.value.discount, currency.value))
-const deposit = computed(() => amount(draft.value.deposit, currency.value))
+const deposit = computed(() => amount(draft.value.deposit ?? '', currency.value))
+/** The shop's own suggestion fills the field, and follows the total until somebody types an amount; emptied and left, it comes back. */
+const depositText = computed({
+  get: () => draft.value.deposit ?? (quote.value?.deposit ? minorUnitsToInput(quote.value.deposit.suggested, currency.value) : ''),
+  set: (v: string) => { draft.value.deposit = v },
+})
+const leaveDeposit = () => { if (!draft.value.deposit?.trim()) draft.value.deposit = null }
 const methods = computed(() => (start.value?.payments ?? ['cod', 'paid']).map((value) => ({ value, label: t(`inbox.orderForm.pay.${value}`) })))
 const payment = computed({ get: () => draft.value.payment, set: (v: string) => { draft.value.payment = v as Payment } })
 const risk = computed(() => (payment.value === 'paid' || !draft.value.lines.length ? null : quote.value?.risk ?? null))
@@ -177,10 +188,11 @@ const live = computed(() => props.orders?.find((o) => o.id === placed.value?.ord
 function again() {
   startAgain()
   editing.value = false
+  placing.value = false
   toast.info(t('inbox.orderForm.startedAgain'))
 }
 const back = () => (searching.value ? void look(false) : emit('close'))
-const useAddressAgain = () => { draft.value.address = addressForm(start.value?.address as never); draft.value.addressTouched = false; editing.value = false }
+const useAddressAgain = () => { draft.value.address = addressForm(start.value?.address as never); draft.value.addressTouched = false; editing.value = false; placing.value = false }
 </script>
 
 <template>
@@ -266,6 +278,10 @@ const useAddressAgain = () => { draft.value.address = addressForm(start.value?.a
             <p v-if="!addressLooksComplete(draft.address)" class="mt-2 text-caption text-muted">{{ t('create.addressLater') }}</p>
             <button v-if="draft.addressTouched && start?.address" type="button" class="min-h-11 text-start text-caption font-medium text-indigo" @click="useAddressAgain">{{ t('inbox.orderForm.lastAddress') }}</button>
           </template>
+          <div v-else-if="placing" data-order-place>
+            <AddressPlace v-model="address" pair />
+            <p v-if="streetLine" class="mt-2 text-caption text-muted">{{ streetLine }}</p>
+          </div>
           <template v-else>
             <p class="font-medium">{{ placeLine }}</p>
             <p v-if="streetLine">{{ streetLine }}</p>
@@ -289,8 +305,8 @@ const useAddressAgain = () => { draft.value.address = addressForm(start.value?.a
             <UiSegmented v-model="payment" :block="page" :label="t('create.payment')" :options="methods" />
             <p v-if="risk?.flagged" class="mt-2.5 flex items-start gap-2 text-caption text-danger" data-risk-estimate><UiIcon name="alert" :size="14" class="mt-0.5" />{{ t('inbox.orderForm.risky', { n: num(risk.score), line: num(risk.threshold) }) }}</p>
             <template v-if="payment === 'deposit'">
-              <div class="mt-2.5 grid grid-cols-2 items-end gap-3">
-                <UiInput v-model="draft.deposit" dir="ltr" inputmode="decimal" autocomplete="off" :placeholder="depositMethod ? minorUnitsToInput(depositMethod.suggested, currency) : ''" :label="t('inbox.orderForm.depositNow')" :suffix="unit" :error="deposit.bad ? t('create.err.money') : undefined" />
+              <div class="mt-2.5 grid grid-cols-2 items-end gap-3" @focusout="leaveDeposit">
+                <UiInput v-model="depositText" dir="ltr" inputmode="decimal" autocomplete="off" data-order-deposit :label="t('inbox.orderForm.depositNow')" :suffix="unit" :error="deposit.bad ? t('create.err.money') : undefined" />
                 <p class="pb-2 text-end"><span class="block text-caption text-muted">{{ t('inbox.orderForm.rest') }}</span><bdi class="font-semibold tabular-nums">{{ money(sums.rest) }}</bdi></p>
               </div>
               <p v-if="depositMethod && !depositMethod.instructions" class="mt-2 flex items-start gap-2 text-caption text-warning"><UiIcon name="alert" :size="14" class="mt-0.5" />{{ t('inbox.orderForm.noInstructions') }}</p>
@@ -317,7 +333,7 @@ const useAddressAgain = () => { draft.value.address = addressForm(start.value?.a
         <p v-if="failed" role="alert" class="flex items-start gap-2 text-caption font-medium text-danger"><UiIcon name="alert" :size="14" class="mt-0.5" />{{ failed }}</p>
         <p v-else-if="changed" role="alert" class="flex items-start gap-2 text-caption font-medium text-warning"><UiIcon name="alert" :size="14" class="mt-0.5" />{{ t('inbox.orderForm.changed') }}</p>
         <p v-else-if="quoteFailed && draft.lines.length" role="status" class="flex items-start gap-2 text-caption text-warning"><UiIcon name="alert" :size="14" class="mt-0.5" />{{ t('inbox.orderForm.notPriced') }}</p>
-        <UiButton block size="lg" :disabled="!!why && blocked !== 'typing'" :loading="sending" data-order-send @click="submit"><UiIcon :name="action === 'save' ? 'check' : 'send'" :size="16" />{{ actionWords }}<template v-if="!why"> · <bdi>{{ actionMoney }}</bdi></template></UiButton>
+        <UiButton block size="lg" :disabled="!!why && blocked !== 'typing'" :loading="sending || (action === 'deposit' && !depositMethod && !why && !quoteFailed)" data-order-send @click="submit"><UiIcon :name="action === 'save' ? 'check' : 'send'" :size="16" />{{ actionWords }}<template v-if="!why"> · <bdi>{{ actionMoney }}</bdi></template></UiButton>
         <p class="text-center text-caption text-balance" :class="why && blocked !== 'no-items' ? 'font-medium text-ink' : short ? 'font-medium text-warning' : 'text-muted'" data-order-why>{{ why ?? after }}</p>
       </footer>
     </template>

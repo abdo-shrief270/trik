@@ -27,8 +27,9 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   total and the customer's last good address. Cash on delivery, a deposit first, or paid: one button saves the order, and the customer gets one message (a paid order sends none, and the button says so).
   A product that ran out is a warning with the sizes that are there; the order can be sent knowingly, and then says that it was sold without stock and by whom. A discount, and a delivery fee
   where no rate covers the place, are typed, and the order's history says who gave what. Without products in Trik (EasyOrders sends none) or with `chat_commerce` off, lines and the fee are typed.
-  An unfinished form waits in its tab, a weak connection loses nothing, and one form never makes two orders. API: `GET`/`POST …/order-form`, `POST …/order-form/quote`.
-- **Products show their pictures** in that form, brought through Trik as small thumbnails: no page loads anything from a shop's own site (`GET /v1/catalog/pictures`). The API's image now has PHP's `gd`.
+  The deposit is filled in from the shop's settings and follows the total until somebody types one, a place without a rate is changed right there, and the English screen names areas in English.
+  An unfinished form waits in its tab, a weak connection loses nothing, and one form never makes two orders, nor calls the piece it took itself sold out. API: `GET`/`POST …/order-form`, `POST …/order-form/quote`.
+- **Products show their pictures** in that form, brought through Trik as small thumbnails: no page loads anything from a shop's own site (`GET /v1/catalog/pictures`), a phone's photo the way it was taken. The API's image now has PHP's `gd`.
   Three migrations: a new table, two nullable columns and an index (built concurrently) on `selling_carts`; v1.12.0 keeps working with them.
 - **Start a shop from Trik HQ.** A workspace has a new tab, **Start**: one button turns on the 13 features a new shop needs (12 without a store, 14 with WooCommerce or their own website), with one
   reason and one code; the ones that can't be turned on say why, and pressing again does only what is left. Beside it, what the shop still has to do, with dates and a guide link to send, and what is
