@@ -1736,13 +1736,17 @@ check("support staff cannot start a shop", r.status_code == 403, r.status_code)
 for bad in ({"store": "easyorders"}, {"store": "shopify", **REASON}, {"store": ["none"], **REASON}, REASON):
     r = patient("POST", START, HQ_OWNER["admin"], body=bad)
     check(f"starting a shop refuses {json.dumps(bad)}", r.status_code == 422, f"{r.status_code} {r.text[:120]}")
+# one of the set is off for everyone for a moment, so there is something to turn on whatever this server's settings give
+r = patient("PATCH", "/v1/admin/features/call_queue", HQ_OWNER["admin"], body={"state": "off", **REASON})
+assert r.status_code == 200, r.text
 r = patient("POST", START, HQ_OWNER["admin"], body={"store": "easyorders", **REASON, "features": ["outbox", "go_dispatcher"], "workspace_id": B["ws"], "enabled": False, "ends_at": "2099-01-01T00:00:00Z"})
 rows = sql(f"select count(*) || ' ' || count(*) filter (where workspace_id <> '{C['ws']}' or feature in ('outbox', 'go_dispatcher') or not enabled or ends_at is not null) from workspace_features where workspace_id in ('{B['ws']}', '{C['ws']}')")
-check("a shop is started in the path's workspace with the server's own set", r.status_code == 200 and rows.split()[1] == "0" and int(rows.split()[0]) > 0, f"{r.status_code} {rows} {r.text[:160]}")
+check("a shop is started in the path's workspace with the server's own set", r.status_code == 200 and rows.split()[1] == "0" and int(rows.split()[0]) > 0 and "call_queue" in r.json()["data"]["result"]["turned_on"], f"{r.status_code} {rows} {r.text[:160]}")
 before = sql(f"select count(*) from platform_audit_events where action = 'flags.changed' and workspace_id = '{C['ws']}'")
 r = patient("POST", START, HQ_OWNER["admin"], body={"store": "easyorders", **REASON})
 after = sql(f"select count(*) from platform_audit_events where action = 'flags.changed' and workspace_id = '{C['ws']}'")
-check("starting a shop twice changes and records nothing more", r.status_code == 200 and r.json()["data"]["result"]["turned_on"] == [] and before == after, f"{r.status_code} {before} {after}")
+check("starting a shop twice changes and records nothing more", r.status_code == 200 and r.json()["data"]["result"]["turned_on"] == [] and before == after != "0", f"{r.status_code} {before} {after}")
+patient("PATCH", "/v1/admin/features/call_queue", HQ_OWNER["admin"], body={"state": "default", **REASON})
 
 # HQ billing (#151, #149): staff with the billing permission, a fresh step-up, audited; the workspace from the path
 BILL_ACTIONS = [("POST", f"/v1/admin/workspaces/{C['ws']}/billing/trial", {**REASON, "days": 3}),
