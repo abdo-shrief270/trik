@@ -6,6 +6,15 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Changed
+- **Campaigns no longer hold up customers' messages.** A campaign's jobs shared one queue with everything else, up to 30 seconds each: with production's two workers, one of 420 messages
+  made customers' messages wait 29 seconds for the inbox (p95). They now wait behind everything else in a queue per campaign, which the same workers serve when nothing else is due; a run makes way
+  after a second, and sellers take turns. No setting and no step on the server. HQ › Health shows the row `campaigns`.
+
+### Fixed
+- **A campaign's numbers stay right when a worker is killed.** Up to 30 seconds of sends were missing from them, and the campaign was "sending" for ever. A send and its counter are now written
+  together, and `whatsapp:sweep` counts campaigns with wrong numbers again.
+
 ## [1.11.0] - 2026-12-25
 
 The notes: `docs/releases/v1.11.0.md`. The Go services are in it, switched off.

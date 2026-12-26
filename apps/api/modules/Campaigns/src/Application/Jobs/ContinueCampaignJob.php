@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Campaigns\Application\Jobs;
 
+use App\Support\Queue\CampaignQueue;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -26,7 +27,10 @@ final class ContinueCampaignJob implements ShouldBeUnique, ShouldQueue
 
     public int $uniqueFor = 600;
 
-    public function __construct(public readonly string $campaignId) {}
+    public function __construct(public readonly string $campaignId)
+    {
+        $this->onQueue(CampaignQueue::of($campaignId));
+    }
 
     public function uniqueId(): string
     {

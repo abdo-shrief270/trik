@@ -17,6 +17,9 @@ final class FakeWhatsApp
     /** @var list<array{number: string, to: PhoneNumber, message: OutgoingMessage, id: string, reply_to?: string|null}> */
     public array $sent = [];
 
+    /** Runs while a message is at the provider (tests: a slow answer, what is in the database if the worker dies now). */
+    public ?\Closure $whileSending = null;
+
     /** @var list<string> */
     public array $read = [];
 

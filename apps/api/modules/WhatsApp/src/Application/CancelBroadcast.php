@@ -16,17 +16,9 @@ final class CancelBroadcast
     /** @return int sends cancelled */
     public function handle(string $broadcastId): int
     {
-        return DB::transaction(function () use ($broadcastId): int {
-            $cancelled = DB::update(
-                "update whatsapp_broadcast_sends set status = 'cancelled', lease_until = null, updated_at = now() where broadcast_id = ? and status = 'queued'",
-                [$broadcastId],
-            );
-
-            $counters = new BroadcastCounters;
-            $counters->move($broadcastId, 'queued', 'cancelled', $cancelled);
-            $counters->flush();
-
-            return $cancelled;
-        });
+        return BroadcastCounters::moving($broadcastId, 'queued', 'cancelled', fn (): int => DB::update(
+            "update whatsapp_broadcast_sends set status = 'cancelled', lease_until = null, updated_at = now() where broadcast_id = ? and status = 'queued'",
+            [$broadcastId],
+        ));
     }
 }

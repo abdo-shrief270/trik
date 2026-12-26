@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Application\Jobs;
 
 use App\Support\Cache\Durable;
+use App\Support\Queue\CampaignQueue;
 use App\Support\Queue\UniqueWhenQueued;
 use Illuminate\Bus\Queueable;
 use Illuminate\Cache\ArrayStore;
@@ -43,7 +44,7 @@ final class ResumeBroadcastDrain implements ShouldBeUnique, ShouldQueue
         public readonly TemplateMessage $template,
         public readonly int $slot = 1,
     ) {
-        $this->onQueue((string) config('whatsapp.queue', 'default'));
+        $this->onQueue(CampaignQueue::of($broadcastId));
     }
 
     public function uniqueId(): string

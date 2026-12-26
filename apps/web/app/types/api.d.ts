@@ -14127,7 +14127,7 @@ export interface components {
         AdminHealth: {
             /** Format: date-time */
             at: string;
-            /** @description The workers' queues; where the Go services run also what waits in Redpanda (redpanda:messages, redpanda:statuses, redpanda:campaigns), as platform:watch last read it: oldest_pending_at is since when it hasn't caught up, failed the records put aside in the last 24 hours */
+            /** @description The workers' queues, with one row for the queues of all campaigns (campaigns, served when nothing waits on the others; its oldest_pending_at is null); where the Go services run also what waits in Redpanda (redpanda:messages, redpanda:statuses, redpanda:campaigns), as platform:watch last read it: oldest_pending_at is since when it hasn't caught up, failed the records put aside in the last 24 hours */
             queues: {
                 name: string;
                 pending: number | null;

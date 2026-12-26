@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application;
 
+use Closure;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Moves the counters of whatsapp_broadcast_stats (#354): how many of a broadcast's sends are in each status now.
  * Every writer of whatsapp_broadcast_sends statuses collects its moves (from → to, per broadcast) and applies them in
- * one statement, in the same transaction or right after its own statement: never one update per message.
+ * one statement, **in the transaction of its own write** (together()): held in memory until later they are lost with the
+ * worker, and the broadcast's numbers stay wrong and its campaign never ends. It locks the sends first, then the counters.
+ * RecountBroadcast relies on both.
  */
 final class BroadcastCounters
 {
@@ -18,6 +21,41 @@ final class BroadcastCounters
 
     /** @var array<string, array<string, int>> broadcast id => status => delta */
     private array $deltas = [];
+
+    /**
+     * Runs a write and moves the counters it collects, in one transaction. Again after a deadlock (the sweep and a deletion
+     * lock in their own order).
+     *
+     * @template T
+     *
+     * @param  Closure(self): T  $write
+     * @return T
+     */
+    public static function together(Closure $write): mixed
+    {
+        return DB::transaction(function () use ($write): mixed {
+            $counters = new self;
+            $result = $write($counters);
+            $counters->flush();
+
+            return $result;
+        }, attempts: 3);
+    }
+
+    /**
+     * As together(), for a write that moves all its sends of one broadcast the same way.
+     *
+     * @param  Closure(): int  $write  returns how many
+     */
+    public static function moving(string $broadcastId, string $from, string $to, Closure $write): int
+    {
+        return self::together(function (self $counters) use ($broadcastId, $from, $to, $write): int {
+            $count = $write();
+            $counters->move($broadcastId, $from, $to, $count);
+
+            return $count;
+        });
+    }
 
     public function move(string $broadcastId, ?string $from, string $to, int $count = 1): void
     {

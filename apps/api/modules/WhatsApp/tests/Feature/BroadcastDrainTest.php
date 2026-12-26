@@ -3,7 +3,11 @@
 declare(strict_types=1);
 
 use App\Support\Http\Problem;
+use App\Support\Queue\CampaignQueue;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\WorkerOptions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -14,6 +18,7 @@ use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
 use Modules\WhatsApp\Application\Jobs\ResumeBroadcastDrain;
 use Modules\WhatsApp\Application\ProviderRegistry;
+use Modules\WhatsApp\Application\RecountBroadcast;
 use Modules\WhatsApp\Application\SendBroadcast;
 use Modules\WhatsApp\Application\SendRate;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
@@ -22,6 +27,24 @@ use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 use Modules\WhatsApp\Infrastructure\Providers\FakeWhatsApp;
 use Modules\Workspaces\Application\WorkspaceSuspensions;
+
+/** A customer's job beside a campaign: how much of the campaign had been sent when it ran. */
+final class MarkDone implements ShouldQueue
+{
+    use Dispatchable;
+
+    public static ?int $sentBefore = null;
+
+    public function __construct(public ?string $queue = null)
+    {
+        $this->queue = config('whatsapp.queue');
+    }
+
+    public function handle(): void
+    {
+        self::$sentBefore = count(app(FakeWhatsApp::class)->sent);
+    }
+}
 
 /*
  * The broadcast drain (Campaigns v1): sends are claimed with leases, a cancelled send never goes out, and the counters
@@ -259,4 +282,106 @@ it('wakes a stalled broadcast with one unique drain per slot, which sends like a
     $leased = inWs($this->ws, fn () => DB::table('whatsapp_broadcast_sends')->where('broadcast_id', $this->broadcast)->where('status', 'queued')->whereNotNull('lease_until')->count());
     expect($leased)->toBe(0) // handed back (the lease cleared within the sends' partition range)
         ->and(drainCounts())->toBe(['queued' => 2, 'sent' => 1]);
+});
+
+it('writes each send with its counter: a worker killed at any moment leaves the campaign\'s numbers right', function (): void {
+    Queue::fake([DrainBroadcast::class]);
+    drainQueue(4);
+    $fake = app(FakeWhatsApp::class);
+    $fake->failNext(new ProviderRequestFailed('Not a WhatsApp user', false, 400, '131026'));
+    $seen = [];
+    $fake->whileSending = function () use (&$seen): void {
+        $seen[] = drainCounts(); // what the database has if the worker dies now
+    };
+
+    drainRun();
+    expect($seen)->toBe([['queued' => 4], ['queued' => 3, 'failed' => 1], ['queued' => 2, 'sent' => 1, 'failed' => 1], ['queued' => 1, 'sent' => 2, 'failed' => 1]]);
+});
+
+it('holds a few sends at a time, so a killed worker keeps no more than those from the others', function (): void {
+    Queue::fake([DrainBroadcast::class]);
+    drainQueue(35);
+    $leased = [];
+    app(FakeWhatsApp::class)->whileSending = function () use (&$leased): void {
+        $leased[] = inWs(test()->ws, fn () => DB::table('whatsapp_broadcast_sends')->whereNotNull('lease_until')->count());
+    };
+
+    drainRun();
+    expect(max($leased))->toBe(DrainBroadcast::CLAIM)->and(drainCounts())->toBe(['sent' => 35]);
+    Queue::assertPushed(DrainBroadcast::class, 1); // only the first: this run sent all of it
+});
+
+it('makes way for a customer\'s message within about a second, and carries on after it', function (): void {
+    $queue = useRedisQueue();
+    drainQueue(12);
+    $fake = app(FakeWhatsApp::class);
+    $fake->whileSending = function () use ($fake): void {
+        if (count($fake->sent) === 1) {
+            MarkDone::dispatch(); // a customer writes while the campaign has the worker
+        }
+        usleep(150_000);
+    };
+    $worker = app('queue.worker')->setName('default'); // as `queue:work --queue=default`
+
+    $worker->runNextJob('redis', $queue, new WorkerOptions(sleep: 0));
+    $sent = count($fake->sent);
+    expect($sent)->toBeGreaterThan(3)->toBeLessThan(10)->and(drainCounts())->toBe(['queued' => 12 - $sent, 'sent' => $sent])
+        ->and(inWs($this->ws, fn () => DB::table('whatsapp_broadcast_sends')->whereNotNull('lease_until')->count()))->toBe(0);
+
+    MarkDone::$sentBefore = null;
+    $worker->runNextJob('redis', $queue, new WorkerOptions(sleep: 0));
+    expect(MarkDone::$sentBefore)->toBe($sent); // the customer's was next
+    $worker->runNextJob('redis', $queue, new WorkerOptions(sleep: 0));
+    expect(drainCounts())->toBe(['sent' => 12]); // nobody waits any more: all the rest in one run
+});
+
+it('carries on with a drain that the release before queued, in the campaign\'s own queue', function (): void {
+    $queue = useRedisQueue();
+    config(['whatsapp.broadcast_run_seconds' => 0]); // one send a run
+    Queue::fake([DrainBroadcast::class]);
+    drainQueue(2);
+    $old = (new DrainBroadcast($this->number->id, $this->broadcast, $this->template))->onQueue($queue);
+    inWs($this->ws, fn () => $old->handle(app(ProviderRegistry::class)));
+
+    Queue::assertPushedOn(CampaignQueue::PREFIX.$this->ws.':'.$this->broadcast, DrainBroadcast::class);
+    expect(drainCounts())->toBe(['queued' => 1, 'sent' => 1]);
+});
+
+/** Breaks the counters as a worker of v1.11.0 did that was killed after `$lost` sends. */
+function loseMoves(int $lost, string $to = 'sent'): void
+{
+    inWs(test()->ws, fn () => DB::update("update whatsapp_broadcast_stats set queued = queued + ?, \"{$to}\" = \"{$to}\" - ? where broadcast_id = ?", [$lost, $lost, test()->broadcast]));
+}
+
+function recountRun(): bool
+{
+    return inWs(test()->ws, fn (): bool => app(RecountBroadcast::class)->handle(test()->broadcast));
+}
+
+it('counts a broadcast again whose killed worker took its counters with it', function (): void {
+    Queue::fake([DrainBroadcast::class]);
+    drainQueue(5);
+    app(FakeWhatsApp::class)->failNext(new ProviderRequestFailed('Not a WhatsApp user', false, 400, '131026'));
+    expect(recountRun())->toBeFalse(); // sends are waiting: nothing is wrong
+
+    drainRun();
+    expect(recountRun())->toBeFalse();
+    inWs($this->ws, fn () => DB::update("update whatsapp_broadcast_sends set status = 'read' where contact_phone = '201000000005'"));
+    loseMoves(3);
+    expect(recountRun())->toBeTrue()->and(drainCounts())->toBe(['sent' => 3, 'read' => 1, 'failed' => 1])
+        ->and(recountRun())->toBeFalse();
+});
+
+it('keeps the total when some of the sends are gone (a customer erased), and never counts another workspace\'s', function (): void {
+    Queue::fake([DrainBroadcast::class]);
+    drainQueue(5);
+    drainRun();
+    loseMoves(2);
+    inWs($this->ws, fn () => DB::table('whatsapp_broadcast_sends')->where('contact_phone', '201000000001')->delete());
+
+    $other = ownerWithWorkspace()['workspace'];
+    expect(inWs($other, fn (): bool => app(RecountBroadcast::class)->handle($this->broadcast)))->toBeFalse()
+        ->and(recountRun())->toBeTrue();
+    $c = inWs($this->ws, fn () => app(BroadcastStats::class)->of($this->broadcast));
+    expect([$c->queued, $c->sent, $c->total()])->toBe([0, 5, 5]);
 });
