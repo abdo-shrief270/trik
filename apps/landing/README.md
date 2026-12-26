@@ -96,6 +96,9 @@ A link names its reel: `trik.chat/?r=reel1` (or `/en?r=reel1`); `utm_source` and
   the Caddyfile passes that one path to the API. Empty (the default): nothing is counted.
 - With Do Not Track or Global Privacy Control nothing is counted and the name isn't used.
 
+`pnpm test:browser` checks all of this on the built site in a real browser (CI too; `CHROME_PATH` if Chrome isn't installed):
+the buttons come as HTML without a name, and only a browser shows whether hydration put it in.
+
 The privacy page says exactly this: change them together. Meta's or TikTok's pixel would need a consent banner, their
 hosts in the edge's CSP and another privacy page.
 
