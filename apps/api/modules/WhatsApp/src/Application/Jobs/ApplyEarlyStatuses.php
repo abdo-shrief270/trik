@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application\Jobs;
 
-use App\Support\Events\EventPublisher;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
@@ -12,6 +11,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\DB;
+use Modules\WhatsApp\Application\Reactions;
 use Modules\WhatsApp\Application\WebhookBatchProcessor;
 
 /**
@@ -58,18 +58,24 @@ final class ApplyEarlyStatuses implements ShouldBeUniqueUntilProcessing, ShouldQ
         return 'whatsapp-early-statuses:'.($this->all ? 'all:' : '').$this->workspaceId;
     }
 
-    public function handle(WebhookBatchProcessor $processor, EventPublisher $publisher, TenantContext $context): void
+    public function handle(WebhookBatchProcessor $processor, Reactions $reactions, TenantContext $context): void
     {
-        $context->run($this->workspaceId, function () use ($processor, $publisher): void {
+        $context->run($this->workspaceId, function () use ($processor, $reactions): void {
             $until = hrtime(true) + self::RUN_SECONDS * 1_000_000_000;
             $last = null;
             do {
                 // three times: messages and counters are locked in a fixed order, but the sweep and deletions take them in theirs (a deadlock)
-                ['events' => $events, 'taken' => $taken, 'last' => $last] = DB::transaction(
-                    fn (): array => $processor->processEarly($this->workspaceId, self::BATCH, $last, $this->all), attempts: 3);
-                foreach ($events as $event) {
-                    $publisher->publish($event);
-                }
+                [$made, $taken, $last] = DB::transaction(function () use ($processor, $reactions, $last): array {
+                    $taken = 0;
+                    $made = $reactions->of(null, function () use ($processor, &$last, &$taken): array {
+                        ['events' => $events, 'taken' => $taken, 'last' => $last] = $processor->processEarly($this->workspaceId, self::BATCH, $last, $this->all);
+
+                        return $events;
+                    });
+
+                    return [$made, $taken, $last];
+                }, attempts: 3);
+                $reactions->queue($made);
                 if ($taken < self::BATCH) {
                     if ($this->all) {
                         // only right after a look at all of them: a status never ages out because the queue was away. One that

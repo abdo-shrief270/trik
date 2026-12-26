@@ -115,7 +115,7 @@ message answers; otherwise a new or reopened conversation gets the welcome messa
 
 ## How a customer message flows
 
-1. Inbox's `RecordConversationActivity` (in the webhook drain's transaction) updates the conversation and, after commit,
+1. Inbox's `RecordConversationActivity` (in the webhook drain's transaction) updates the conversation and, once the batch is stored,
    emits `Inbox\Application\Events\CustomersWrote` for the batch.
 2. `Listeners::customersWrote` queues **one** `RouteConversations` job for the batch (and one for each new or reopened conversation, in the customer's line, so the welcome comes before the answer to their next message), only when the workspace uses a rule
    that acts on it (`TeamSettings::anyRuleActs`: cached per workspace with `Generational`, bumped by every change of the
@@ -192,7 +192,7 @@ that stays; undo puts them back.
 
 | Emits | Listens to |
 |---|---|
-| real time on `inbox:{workspace}`: `agent.status_changed`; `conversation.response_overdue` (through Inbox's `ConversationRouting`) | `Inbox\CustomersWrote` (after commit → `RouteConversations`), `Inbox\ConversationAssigned` (in transaction → the timeline) |
+| real time on `inbox:{workspace}`: `agent.status_changed`; `conversation.response_overdue` (through Inbox's `ConversationRouting`) | `Inbox\CustomersWrote` (→ `RouteConversations`), `Inbox\ConversationAssigned` (in transaction → the timeline) |
 
 ## HTTP API (`/v1`, signed in, `X-Workspace-Id`, flag `inbox`)
 

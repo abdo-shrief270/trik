@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Campaigns;
 
 use App\Support\Modules\ModuleServiceProvider;
+use App\Support\Scheduling\Overlap;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Campaigns\Infrastructure\Console\TickCommand;
 
@@ -28,7 +29,7 @@ final class CampaignsServiceProvider extends ModuleServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('campaigns:tick')->everyMinute()->onOneServer()->withoutOverlapping();
+            $schedule->command('campaigns:tick')->everyMinute()->onOneServer()->withoutOverlapping(Overlap::minutes('campaigns:tick'));
         });
     }
 }

@@ -100,6 +100,8 @@ Put the tables into the ADR (a pull request, or send them to the developers). Pr
 SENDS=1500 CUSTOMERS=1500 SECONDS_LONG=300 tests/load/peak/trik.sh <address of B> <token> first
 ```
 
+`REACTIONS=yes` lets each customer's message set something off (a webhook of a developer's, written down and never sent) and checks that each did, once. It costs an insert per message.
+
 **Without the Go services:** `WAY=laravel` in front of the same line runs Trik as it is with `go_services: false`: Laravel receives and sends. v1.11.0 doesn't know `WAY` and would run the Go services all
 the same: on A, take `main` until a newer release is out (`git fetch --depth 1 origin main && git checkout FETCH_HEAD`; B can stay). The table's title must end with "Laravel alone".
 
@@ -115,7 +117,7 @@ WAY=laravel SECONDS_LONG=300 SENDS=45 CUSTOMERS=100 WORKERS=16 tests/load/peak/t
 It kills the API, a worker and PostgreSQL on the way (`VICTIMS=worker,worker,worker` chooses others, up to six). The table says for each kill how long customers' messages waited after it.
 
 - **The campaign's last messages come 5 minutes later.** The few that a dead worker had taken belong to it for that long, so that nobody gets one twice; then the campaigns' tick finds them. That is meant to be.
-- **Customers' messages of one number wait up to about 10 seconds**, when the worker died while it had them (v1.12.0 and before: 75 seconds and more). For the speed, run it with `KILLS=no`.
+- **Customers' messages of one number wait up to about 5 seconds**, when the worker died while it had them (v1.12.0 and before: 75 seconds and more). For the speed, run it with `KILLS=no`.
 
 Meta answers some calls with a 502 or not at all here too. Such a message is given up and never sent again, as the dispatcher does (ADR 0017): the customer may have it.
 

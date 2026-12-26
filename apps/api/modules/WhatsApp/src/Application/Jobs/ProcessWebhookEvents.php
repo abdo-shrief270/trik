@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application\Jobs;
 
-use App\Support\Events\EventPublisher;
 use App\Support\Queue\UniqueWhenQueued;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
@@ -16,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\Exceptions\NumberTaken;
 use Modules\WhatsApp\Application\NumberLock;
+use Modules\WhatsApp\Application\Reactions;
 use Modules\WhatsApp\Application\WebhookBatchProcessor;
 use Modules\WhatsApp\Infrastructure\Models\WebhookEvent;
 use Throwable;
@@ -28,7 +28,7 @@ use Throwable;
  *
  *  - **Customers' messages, in order per number.** Two batches of one number must not overlap, or the later one could be
  *    stored and answered first. So a number's deliveries are taken under its lock (NumberLock), one batch at a time, and
- *    the batch's events are published before the lock goes. A job that finds the lock taken goes on to another number and
+ *    what the batch sets off is queued before the lock goes (Reactions: also when the worker is killed in between). A job that finds the lock taken goes on to another number and
  *    never waits. No wake-up is lost: a delivery is stored before its job tries the lock, and the holder looks for more
  *    *after* it let go of the lock (the loop below), so one of the two always sees it.
  *  - **Statuses, in any order.** Deliveries with nothing else (`only_statuses`) take no lock: they are claimed with SKIP
@@ -37,7 +37,7 @@ use Throwable;
  * A delivery that fails is tried twice at once, then again later on its own, and parked after MAX_ATTEMPTS; the ones
  * after it don't wait for it.
  *
- * **A killed worker** says nothing, and its job comes back after an hour. So whoever stores a delivery also queues a
+ * **A killed worker** says nothing, and its job comes back after a minute. So whoever stores a delivery also queues a
  * second look some seconds later (wake()): this same job with a delay, and one more after it for as long as something waits. It
  * takes only what nobody has tried yet: what failed has its own time.
  */
@@ -68,6 +68,9 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
     /** @var list<string> deliveries that failed in this run: not taken again by it */
     private array $failed = [];
 
+    /** @var array<string, true> the numbers (and '' for statuses) with reactions that a killed worker left */
+    private array $left = [];
+
     public function __construct(public readonly string $workspaceId)
     {
         $this->onQueue((string) config('whatsapp.queue', 'default'));
@@ -96,9 +99,9 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
         return 'whatsapp-webhooks:'.$this->workspaceId.($this->delay === null ? '' : ':again');
     }
 
-    public function handle(WebhookBatchProcessor $processor, EventPublisher $publisher, TenantContext $context): void
+    public function handle(WebhookBatchProcessor $processor, Reactions $reactions, TenantContext $context): void
     {
-        $context->run($this->workspaceId, function () use ($processor, $publisher): void {
+        $context->run($this->workspaceId, function () use ($processor, $reactions): void {
             $until = hrtime(true) + self::RUN_SECONDS * 1_000_000_000;
             $waiting = $this->waiting();
             if ($waiting !== [] && $this->isLook()) {
@@ -107,9 +110,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
             do {
                 $worked = false;
                 foreach ($waiting ?? $this->waiting() as $numberId) {
-                    $worked = ($numberId === null
-                        ? $this->drainOnce($processor, $publisher, null) === self::BATCH
-                        : $this->messages($numberId, $processor, $publisher)) || $worked;
+                    $worked = ($numberId === null ? $this->statuses($processor, $reactions) : $this->messages($numberId, $processor, $reactions)) || $worked;
                 }
                 $waiting = null;
             } while ($worked && hrtime(true) < $until);
@@ -137,14 +138,17 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
     }
 
     /** One batch of a number's messages. False when another job has the number: it will see what we came for. */
-    private function messages(string $numberId, WebhookBatchProcessor $processor, EventPublisher $publisher): bool
+    private function messages(string $numberId, WebhookBatchProcessor $processor, Reactions $reactions): bool
     {
         $lock = NumberLock::take($numberId);
         if ($lock === null) {
             return false;
         }
         try {
-            $this->drainOnce($processor, $publisher, $numberId, $lock);
+            if (isset($this->left[$numberId])) {
+                $reactions->queueLeftBehind($numberId);
+            }
+            $this->drainOnce($processor, $reactions, $numberId, $lock);
         } catch (NumberTaken) {
             return true; // our connection broke, nothing of it is stored: take the number again, if nobody else did
         } finally {
@@ -154,70 +158,79 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
         return true; // even if nothing was there: whoever was turned away meanwhile counts on us to look again
     }
 
+    /** One batch of statuses, of any number, in any order. */
+    private function statuses(WebhookBatchProcessor $processor, Reactions $reactions): bool
+    {
+        if (isset($this->left[''])) {
+            $reactions->queueLeftBehind(null);
+        }
+
+        return $this->drainOnce($processor, $reactions, null) === self::BATCH;
+    }
+
     /** @param string|null $numberId the number whose messages to take; null: a batch of statuses, of any number */
-    private function drainOnce(WebhookBatchProcessor $processor, EventPublisher $publisher, ?string $numberId, ?NumberLock $lock = null): int
+    private function drainOnce(WebhookBatchProcessor $processor, Reactions $reactions, ?string $numberId, ?NumberLock $lock = null): int
     {
         $claimed = 0;
-        $published = [];
+        $made = null;
 
         try {
-            try {
-                DB::transaction(function () use ($processor, $numberId, $lock, &$claimed, &$published): void {
-                    $lock?->reading();
-                    $events = $this->claim(self::BATCH, $numberId);
-                    $claimed = count($events);
+            DB::transaction(function () use ($processor, $reactions, $numberId, $lock, &$claimed, &$made): void {
+                $lock?->reading();
+                $events = $this->claim(self::BATCH, $numberId, $reactions);
+                $claimed = count($events);
 
-                    if ($events === []) {
-                        return;
-                    }
+                if ($events === []) {
+                    return;
+                }
 
-                    $published = $processor->process($events, $this->workspaceId);
-                    $this->markProcessed($events);
-                    $lock?->publishing();
-                }, attempts: 3); // batches lock in a fixed order, but the sweep and deletions in theirs: after a deadlock, once more
-            } catch (NumberTaken $e) {
-                throw $e;
-            } catch (Throwable $e) {
-                report($e);
-                $processor->settle();
-                $published = [];
-                $claimed = $this->oneByOne($processor, $publisher, $numberId, $lock);
-            }
+                $made = $this->apply($processor, $reactions, $numberId, $events);
+                $lock?->committing();
+            }, attempts: 3); // batches lock in a fixed order, but the sweep and deletions in theirs: after a deadlock, once more
+        } catch (NumberTaken $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            report($e);
 
-            foreach ($published as $event) {
-                $publisher->publish($event);
-                $lock?->alive();
-            }
-        } finally {
-            $processor->settle();
+            return $this->oneByOne($processor, $reactions, $numberId, $lock);
+        }
+        if ($made !== null) {
+            $reactions->queue($made);
         }
 
         return $claimed;
     }
 
     /**
-     * Fallback when a batch fails: isolate the bad delivery so the others still go through. Each one's events are
-     * published before the next is taken: what a customer's second message sets off never comes before the first one's.
+     * Fallback when a batch fails: isolate the bad delivery so the others still go through. What each one sets off is
+     * queued before the next is taken: what a customer's second message sets off never comes before the first one's.
      */
-    private function oneByOne(WebhookBatchProcessor $processor, EventPublisher $publisher, ?string $numberId, ?NumberLock $lock): int
+    private function oneByOne(WebhookBatchProcessor $processor, Reactions $reactions, ?string $numberId, ?NumberLock $lock): int
     {
         $count = 0;
 
         foreach (range(1, self::BATCH) as $_) {
             $failed = null;
-            $published = [];
+            $made = null;
 
-            $done = DB::transaction(function () use ($processor, $numberId, $lock, &$published, &$failed): bool {
+            $done = DB::transaction(function () use ($processor, $reactions, $numberId, $lock, &$made, &$failed): bool {
                 $lock?->reading();
-                $events = $this->claim(1, $numberId);
+                $events = $this->claim(1, $numberId, $reactions);
 
                 if ($events === []) {
                     return false;
                 }
 
+                $apply = function () use ($processor, $reactions, $numberId, $events, $lock): array {
+                    $lock?->reading(); // the first try may have lost the connection, and the number with it
+
+                    return DB::transaction(fn (): array => $this->apply($processor, $reactions, $numberId, $events));
+                };
                 try {
                     // twice at once: what a passing fault stopped (a deadlock) keeps its place before the next delivery
-                    $published = rescue(fn (): array => $this->apply($processor, $events), fn (): array => $this->apply($processor, $events), report: false);
+                    $made = rescue($apply, $apply, report: false);
+                } catch (NumberTaken $e) {
+                    throw $e;
                 } catch (Throwable $e) {
                     $failed = $e;
                     $this->failed[] = $events[0]->id;
@@ -226,7 +239,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
                         'last_error' => Str::limit($e->getMessage(), 1000),
                     ]);
                 }
-                $lock?->publishing();
+                $lock?->committing();
 
                 return true;
             });
@@ -237,12 +250,9 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
 
             $count++;
 
-            foreach ($published as $event) {
-                $publisher->publish($event);
-                $lock?->alive();
+            if ($made !== null) {
+                $reactions->queue($made);
             }
-            $processor->settle();
-
             if ($failed !== null) {
                 report($failed);
             }
@@ -253,11 +263,11 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
 
     /**
      * @param  list<WebhookEvent>  $events
-     * @return list<object>
+     * @return array{id: string|null, jobs: list<array{queue: string, payload: string, at: int}>, events: list<object>} what it sets off (Reactions)
      */
-    private function apply(WebhookBatchProcessor $processor, array $events): array
+    private function apply(WebhookBatchProcessor $processor, Reactions $reactions, ?string $numberId, array $events): array
     {
-        return DB::transaction(function () use ($processor, $events): array {
+        return $reactions->of($numberId, function () use ($processor, $events): array {
             $published = $processor->process($events, $this->workspaceId);
             $this->markProcessed($events);
 
@@ -268,7 +278,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
     /**
      * What waits in this workspace: the numbers with deliveries to apply in order (one probe per number of
      * whatsapp_webhook_events_ordered_idx: the oldest one, where an `exists` read the whole backlog), then null when there
-     * are statuses.
+     * are statuses. And what a killed worker left between its commit and the queue (Reactions), in $left.
      *
      * @return list<string|null>
      */
@@ -276,25 +286,43 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
     {
         $failed = '{'.implode(',', $this->failed).'}';
         $rows = DB::select(<<<'SQL'
-            select n.id from whatsapp_numbers n cross join lateral (
-                select 1 from whatsapp_webhook_events e
+            select n.id, l.behind from whatsapp_numbers n left join lateral (
+                select true as waits from whatsapp_webhook_events e
                 where e.number_id = n.id and e.processed_at is null and not e.only_statuses and e.attempts < ? and e.id <> all(?::uuid[])
                 order by e.created_at, e.id limit 1
-            ) w
+            ) w on true cross join lateral (
+                select exists (select 1 from whatsapp_reactions r where r.workspace_id = n.workspace_id and r.number_id = n.id) as behind
+            ) l
+            where w.waits or l.behind
             union all
-            select null where exists (
-                select 1 from whatsapp_webhook_events e
-                where e.processed_at is null and e.only_statuses and e.attempts < ? and e.id <> all(?::uuid[])
-            )
-            SQL, [$this->triedLessThan(), $failed, $this->triedLessThan(), $failed]);
+            select null, s.behind from (
+                select exists (
+                    select 1 from whatsapp_webhook_events e
+                    where e.processed_at is null and e.only_statuses and e.attempts < ? and e.id <> all(?::uuid[])
+                ) as waits, exists (
+                    select 1 from whatsapp_reactions r where r.workspace_id = ? and r.number_id is null and r.created_at < now() - make_interval(secs => ?)
+                ) as behind
+            ) s
+            where s.waits or s.behind
+            SQL, [$this->triedLessThan(), $failed, $this->triedLessThan(), $failed, $this->workspaceId, Reactions::LEFT_SECONDS]);
+
+        $this->left = [];
+        foreach ($rows as $r) {
+            if ($r->behind) {
+                $this->left[(string) $r->id] = true;
+            }
+        }
 
         return array_map(fn (\stdClass $r): ?string => $r->id === null ? null : (string) $r->id, array_values($rows));
     }
 
     /** @return list<WebhookEvent> oldest first; of one moment, in the order they were stored (ids are UUIDv7) */
-    private function claim(int $limit, ?string $numberId): array
+    private function claim(int $limit, ?string $numberId, Reactions $reactions): array
     {
-        return array_values(WebhookEvent::query()
+        $events = array_values(WebhookEvent::query()
+            ->select('*')
+            // left behind since waiting() looked: it comes before what these deliveries set off
+            ->when($numberId !== null, fn ($q) => $q->selectRaw('exists (select 1 from whatsapp_reactions r where r.workspace_id = ? and r.number_id = ?) as behind', [$this->workspaceId, $numberId]))
             ->whereNull('processed_at')
             ->when($numberId !== null, fn ($q) => $q->where('number_id', $numberId)->whereRaw('not only_statuses'), fn ($q) => $q->whereRaw('only_statuses'))
             ->when($this->failed !== [], fn ($q) => $q->whereNotIn('id', $this->failed))
@@ -304,6 +332,11 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
             ->lock('for update skip locked')
             ->get()
             ->all());
+        if ($events !== [] && $numberId !== null && $events[0]->getAttribute('behind') === true) {
+            $reactions->queueLeftBehind($numberId);
+        }
+
+        return $events;
     }
 
     /**

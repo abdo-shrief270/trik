@@ -7,6 +7,7 @@ namespace Modules\Billing;
 use App\Support\Billing\BillingGate;
 use App\Support\Features\WorkspacePlans;
 use App\Support\Modules\ModuleServiceProvider;
+use App\Support\Scheduling\Overlap;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
@@ -60,7 +61,7 @@ final class BillingServiceProvider extends ModuleServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('billing:cycle')->hourly()->onOneServer()->withoutOverlapping();
+            $schedule->command('billing:cycle')->hourly()->onOneServer()->withoutOverlapping(Overlap::minutes('billing:cycle'));
         });
     }
 }

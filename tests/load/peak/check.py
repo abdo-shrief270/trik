@@ -73,6 +73,11 @@ listed = {f"{int(phone[4:7])}.{int(phone[7:])}": (int(unread), last) for phone, 
     f" join workspaces w on w.id = v.workspace_id where w.name like 'Load test {run} %'")}
 check("The list of conversations says the same", sum(listed.get(who) != (len(have), str(max(have))) for who, have in stored.items()) + len(listed.keys() - stored.keys()), "unread messages, and the last one")
 
+if times.get("reactions"):  # what a message sets off, after its commit or with it
+    reacted = collections.Counter(m for (m,) in rows(f"select payload::jsonb #>> '{{data,message,id}}' from developer_webhook_deliveries d join workspaces w on w.id = d.workspace_id where w.name like 'Load test {run} %' and d.event = 'message.received'"))
+    ids = {m for (m,) in rows(f"select m.id from whatsapp_messages m join workspaces w on w.id = m.workspace_id where w.name like 'Load test {run} %' and m.direction = 'in'")}
+    check("Each message set off what it should, once", len(ids - reacted.keys()) + len(reacted.keys() - ids) + sum(n - 1 for n in reacted.values()), f"{len(ids):,} messages, {sum(reacted.values()):,} webhooks written down")
+
 # ---- campaigns: nobody twice, and Trik knows what happened to each
 twice, reached = sum(1 for taken, *_ in got.values() if taken > 1), sum(1 for taken, *_ in got.values() if taken)
 check("Nobody got a campaign message twice", twice, f"{reached:,} people got one")

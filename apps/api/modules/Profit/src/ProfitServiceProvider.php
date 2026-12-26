@@ -8,6 +8,7 @@ use App\Support\Features\Features;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Profit\CourierFees;
 use App\Support\Profit\OrderProfits;
+use App\Support\Scheduling\Overlap;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
@@ -71,7 +72,7 @@ final class ProfitServiceProvider extends ModuleServiceProvider
         });
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('profit:tick')->cron('17 */6 * * *')->onOneServer()->withoutOverlapping();
+            $schedule->command('profit:tick')->cron('17 */6 * * *')->onOneServer()->withoutOverlapping(Overlap::minutes('profit:tick'));
         });
     }
 }

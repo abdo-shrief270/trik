@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application;
 
-use App\Support\Events\EventPublisher;
 use App\Support\Http\Problem;
+use App\Support\Queue\BatchJobs;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -233,8 +233,7 @@ final class TemplateManager
             $this->cache->forget($n);
         }
         if ($approved !== []) {
-            $event = new TemplatesApproved($number->workspace_id, $approved);
-            DB::afterCommit(fn () => app(EventPublisher::class)->publish($event));
+            app(BatchJobs::class)->afterwards(new TemplatesApproved($number->workspace_id, $approved));
         }
 
         return $changed;

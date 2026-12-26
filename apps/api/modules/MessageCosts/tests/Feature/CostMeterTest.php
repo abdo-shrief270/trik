@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\ResolveWorkspace;
-use App\Support\Events\EventPublisher;
 use App\Support\Realtime\Realtime;
 use App\Support\Sharding\Shards;
 use App\Support\Tenancy\TenantContext;
@@ -19,6 +18,7 @@ use Modules\MessageCosts\Application\Jobs\BudgetAlertsJob;
 use Modules\MessageCosts\Infrastructure\Notifications\BudgetAlertNotice;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Jobs\ProcessWebhookEvents;
+use Modules\WhatsApp\Application\Reactions;
 use Modules\WhatsApp\Application\SendBroadcast;
 use Modules\WhatsApp\Application\SendMessage;
 use Modules\WhatsApp\Application\WebhookBatchProcessor;
@@ -122,7 +122,7 @@ it('keeps each campaign\'s cost, and a batch of statuses costs one more statemen
     DB::listen(function () use (&$queries): void {
         $queries++;
     });
-    (new ProcessWebhookEvents($this->ws))->handle(app(WebhookBatchProcessor::class), app(EventPublisher::class), app(TenantContext::class));
+    (new ProcessWebhookEvents($this->ws))->handle(app(WebhookBatchProcessor::class), app(Reactions::class), app(TenantContext::class));
     // statuses: the two status updates, the broadcast counters, the cost counters (one statement) and the batch's own
     // claim and mark-processed statements, the question what still waits, and the number's lock (message
     // order): a fixed number whatever the batch size
@@ -143,7 +143,7 @@ it('never costs the webhook batch its messages when the cost statement fails', f
         'category' => 'utility', 'source' => 'api', 'market' => 'egypt', 'billable' => 2_147_483_647, 'cost_micros' => 0]));
     Exceptions::fake();
 
-    (new ProcessWebhookEvents($this->ws))->handle(app(WebhookBatchProcessor::class), app(EventPublisher::class), app(TenantContext::class));
+    (new ProcessWebhookEvents($this->ws))->handle(app(WebhookBatchProcessor::class), app(Reactions::class), app(TenantContext::class));
 
     Exceptions::assertReported(QueryException::class);
     expect(inWs($this->ws, fn () => DB::table('whatsapp_messages')->where('provider_message_id', $id)->value('status')))->toBe('delivered')
