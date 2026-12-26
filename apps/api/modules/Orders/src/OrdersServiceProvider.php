@@ -7,6 +7,7 @@ namespace Modules\Orders;
 use App\Support\Contacts\ContactMergeSteps;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
+use App\Support\Scheduling\Overlap;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Orders\Application\Events\OrderChanged;
@@ -41,7 +42,7 @@ final class OrdersServiceProvider extends ModuleServiceProvider
             $this->commands([ExpireExportsCommand::class]);
         }
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('orders:expire-exports')->hourly()->onOneServer()->withoutOverlapping();
+            $schedule->command('orders:expire-exports')->hourly()->onOneServer()->withoutOverlapping(Overlap::minutes('orders:expire-exports'));
         });
 
         // a change can't apply to an order that shipped or closed: its open request is cancelled (#111)

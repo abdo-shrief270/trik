@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Modules\Campaigns\Application\CampaignProgress;
+use Modules\Developer\Infrastructure\Models\WebhookSubscription;
 use Modules\Identity\Infrastructure\Models\User;
 use Modules\WhatsApp\Application\CancelBroadcast;
 use Modules\WhatsApp\Application\SendBroadcast;
@@ -67,6 +68,10 @@ if ($what === 'make') {
                             yield array_map(fn (int $n): string => sprintf('2011%03d%05d', $i, $n), $part);
                         }
                     })());
+            }
+
+            if (getenv('REACTIONS') === 'yes') {
+                WebhookSubscription::query()->create(['url' => 'https://hooks.invalid/', 'secret' => 'whsec_load', 'events' => ['message.received'], 'source' => 'app', 'active' => true]);
             }
 
             return $number->external_id;

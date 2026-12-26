@@ -58,9 +58,16 @@ The notes: `docs/releases/v1.13.0.md`.
 - A Shopify variant whose stock isn't tracked, or that is sold without stock on purpose, no longer counts as out of stock; WooCommerce products with backorders neither.
 - **When a worker is killed, the customers of its number no longer wait for a minute or two.** The lock that keeps a number's messages in order stood for up to 75 seconds, and nobody came back before
   the next message or the minute's sweep. The lock now ends with the worker's database session, and a second look follows each delivery until it is processed: the messages go on within about
-  4 seconds (10 when the batch was just stored). A slow worker still never loses its number, and order, nothing lost and nothing doubled hold as before. Deploys and rollbacks need nothing: the lock of the
+  4 seconds. A slow worker still never loses its number, and order, nothing lost and nothing doubled hold as before. Deploys and rollbacks need nothing: the lock of the
   release before is respected both ways. The reactions of a customer with several messages in the dead worker's batch no longer wait a minute either.
-- `whatsapp:sweep` runs again after 5 minutes, not after a day, when the scheduler was killed in the middle of it.
+- **A job whose worker was killed comes back after about a minute instead of an hour**: a customer's "confirm", a reply, an order confirmation, a campaign's next messages. Each job is kept for the time it may run,
+  and then handed on only when its worker is really gone, so an export or an import never runs twice side by side. A reply that was stored as sent isn't sent again. No setting; the
+  workers of the release before can run beside it.
+- **A scheduler killed in the middle of a command no longer stops that command for a day** (campaigns, confirmations, payments and about thirty others; a deploy could do it). Each has its own time now, 5
+  minutes for those that run every minute.
+- **A customer's tap on "confirm" is never lost any more when a worker is killed at the wrong moment**, nor an automation, the welcome message or the AI agent's answer. What a message sets off is now stored with the
+  message and queued right after; before, a worker killed in between left the message in the inbox and nobody did the rest. When one part of Trik fails on a message, the others still get
+  theirs. One small new table (`whatsapp_reactions`), safe while the release before serves.
 
 ## [1.12.0] - 2026-12-26
 

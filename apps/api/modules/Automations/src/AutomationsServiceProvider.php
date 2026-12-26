@@ -8,6 +8,7 @@ use App\Support\Automations\KeywordAnswers;
 use App\Support\Contacts\ContactMergeSteps;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
+use App\Support\Scheduling\Overlap;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Automations\Application\AutomationsMergeStep;
@@ -50,8 +51,8 @@ final class AutomationsServiceProvider extends ModuleServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('automations:tick')->everyMinute()->onOneServer()->withoutOverlapping();
-            $schedule->command('automations:tick --prune')->dailyAt('04:35')->onOneServer()->withoutOverlapping();
+            $schedule->command('automations:tick')->everyMinute()->onOneServer()->withoutOverlapping(Overlap::minutes('automations:tick'));
+            $schedule->command('automations:tick --prune')->dailyAt('04:35')->onOneServer()->withoutOverlapping(Overlap::minutes('automations:tick --prune'));
         });
 
         Event::listen(CustomersWrote::class, [Listeners::class, 'customersWrote']);

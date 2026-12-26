@@ -7,6 +7,7 @@ namespace Modules\Payments;
 use App\Http\Middleware\EnsureFeatureEnabled;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
+use App\Support\Scheduling\Overlap;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
@@ -63,7 +64,7 @@ final class PaymentsServiceProvider extends ModuleServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('payments:tick')->everyMinute()->onOneServer()->withoutOverlapping();
+            $schedule->command('payments:tick')->everyMinute()->onOneServer()->withoutOverlapping(Overlap::minutes('payments:tick'));
         });
     }
 }

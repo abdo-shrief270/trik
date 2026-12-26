@@ -25,7 +25,7 @@ use RuntimeException;
  *    goes on with other work. The job ahead brings it back when it is done, at the head of the queue: no polling, no
  *    worker waiting for a lock, no attempt spent.
  *  - **Nobody waits for ever.** A job that is released or fails keeps its place for its next try, but only for the
- *    line's hold; one whose worker was killed (it would come back in an hour) for RUNNING_SECONDS. Then the line goes on
+ *    line's hold; one whose worker was killed for RUNNING_SECONDS (it is back before that: RecoveringRedisQueue). Then the line goes on
  *    without it (WatchTurns, TurnLapsing). It leaves the line when it fails for good.
  *
  * It lives beside the queue, on its Redis connection, and each step is one script, so a payload is always in the queue or
@@ -38,20 +38,6 @@ final class Turns
     private const int RUNNING_SECONDS = 75;
 
     private const int KEEP_SECONDS = 86400;
-
-    /** ARGV[2]: the place, ARGV[3]: KEEP_SECONDS */
-    private const string JOIN = <<<'LUA'
-        redis.call('zadd', KEYS[1], 'NX', 0, ARGV[2])
-        redis.call('expire', KEYS[1], ARGV[3])
-        LUA;
-
-    /** ARGV[2]: the place, ARGV[3]: now */
-    private const string LEAVE = <<<'LUA'
-        local now = tonumber(ARGV[3])
-        idle(ARGV[2])
-        if forget(ARGV[2]) and not running(now) then resume(now) end
-        return 0
-        LUA;
 
     /** @var array{job: Job, turn: Turn}|null */
     private ?array $current = null;
@@ -96,45 +82,6 @@ final class Turns
                 if lowest() == ARGV[2] then redis.call('hset', KEYS[2], 'head', ARGV[2], 'since', ARGV[3]) end
                 return 0
                 LUA, [$turn->place, now()->getTimestamp() + $seconds]);
-        }
-    }
-
-    /**
-     * Keeps a place at the end of a line while a batch queues its jobs in whatever order (the webhook drain): they wait
-     * behind it, and release() lets them go, in order. Does nothing unless the default queue is Redis.
-     *
-     * @param  string  $group  who keeps it: when that worker is killed, the next one gives its places up (releaseGroup())
-     */
-    public function reserve(Turn $turn, string $group): bool
-    {
-        $connection = (string) config('queue.default');
-        if (! self::ordered($connection)) {
-            return false;
-        }
-        $this->run($connection, $turn->lane, self::JOIN."\n".<<<'LUA'
-            local kept = prefix .. 'turns-kept:' .. ARGV[4]
-            redis.call('hset', kept, ARGV[5], ARGV[2])
-            redis.call('expire', kept, ARGV[3])
-            return 0
-            LUA, [$turn->place, self::KEEP_SECONDS, $group, $turn->lane]);
-
-        return true;
-    }
-
-    public function release(Turn $turn, string $group): void
-    {
-        $this->run((string) config('queue.default'), $turn->lane, "redis.call('hdel', prefix .. 'turns-kept:' .. ARGV[4], ARGV[5])\n".self::LEAVE, [$turn->place, now()->getTimestamp(), $group, $turn->lane]);
-    }
-
-    /** The places a killed worker kept: nobody else gives them up, and their lines would wait for the whole hold. */
-    public function releaseGroup(string $group): void
-    {
-        $queue = self::ordered((string) config('queue.default')) ? $this->queues->connection() : null;
-        if ($queue instanceof RedisQueue) {
-            $kept = $queue->getConnection()->command('hgetall', ['turns-kept:'.$group]);
-            foreach (is_array($kept) ? $kept : [] as $lane => $place) {
-                $this->release(new Turn((string) $lane, (string) $place), $group);
-            }
         }
     }
 
@@ -253,12 +200,21 @@ final class Turns
 
     private function join(string $connection, Turn $turn): void
     {
-        $this->run($connection, $turn->lane, self::JOIN."\nreturn 0", [$turn->place, self::KEEP_SECONDS]);
+        $this->run($connection, $turn->lane, <<<'LUA'
+            redis.call('zadd', KEYS[1], 'NX', 0, ARGV[2])
+            redis.call('expire', KEYS[1], ARGV[3])
+            return 0
+            LUA, [$turn->place, self::KEEP_SECONDS]);
     }
 
     private function leaveOn(string $connection, Turn $turn): void
     {
-        $this->run($connection, $turn->lane, self::LEAVE, [$turn->place, now()->getTimestamp()]);
+        $this->run($connection, $turn->lane, <<<'LUA'
+            local now = tonumber(ARGV[3])
+            idle(ARGV[2])
+            if forget(ARGV[2]) and not running(now) then resume(now) end
+            return 0
+            LUA, [$turn->place, now()->getTimestamp()]);
     }
 
     /** @return array{turn?: array{lane: string, place: string, hold: int}} */

@@ -19,7 +19,7 @@ final class Listeners
     public function __construct(private readonly Realtime $realtime) {}
 
     /**
-     * After a batch of customer messages is committed (inside the workspace): one agent turn per conversation, only when
+     * After a batch of customer messages is stored (inside the workspace, CustomersWrote): one agent turn per conversation, only when
      * the `ai_agent` feature and the agent are on (both Generational-cached per workspace: a statement only on a miss).
      */
     public function customersWrote(CustomersWrote $event): void

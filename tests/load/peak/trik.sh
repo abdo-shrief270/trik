@@ -8,6 +8,7 @@
 #   tests/load/peak/trik.sh mutate                                    after a run: does the check see each thing it should? (CI)
 #
 # WAY=laravel does the same without the Go services: Laravel receives and sends, as with go_services: false. The way can change from run to run.
+# REACTIONS=yes: each customer's message sets something off (a developer's webhook, which is written down and never sent), and the check counts them.
 # Every number can be set:  SENDS=750 CUSTOMERS=750 SECONDS_LONG=600 (a second, and how long)  KILLS=no (kill nothing)  WORKERS=8
 # The second run uses what the first one built. It refuses on a machine that has a real Trik, or anything else in Docker.
 # Ends with 0 (passed), 1 (something was lost or wrong), 2 (wrong arguments) or 3 (nothing lost, but not fast enough). GOALS=no: 3 only when it didn't finish.
@@ -37,7 +38,7 @@ if [[ "${1:-}" == mutate ]]; then
   here=$PWD; cd "$live"
   exec python3 "$here/tests/load/peak/mutate.py" "$(find "$base/results" -mindepth 1 -maxdepth 1 -type d | sort | tail -1)"
 fi
-[[ $# -ge 2 ]] || { sed -n '2,14p' "$0"; exit 2; }
+[[ $# -ge 2 ]] || { sed -n '2,15p' "$0"; exit 2; }
 meta=$1 token=$2 size=${3:-first}
 [[ "$meta" =~ ^[0-9.]+$ ]] || die "machine B is given by its IP address"
 [[ ! -e "$base" || -e "$base/.load-test" || -z "$(ls -A "$base")" ]] || die "$base has something else in it"
@@ -48,7 +49,7 @@ case "$size" in
 esac
 : "${SECONDS_LONG:=600}" "${WAY:=go}"
 [[ "$WAY" == go || "$WAY" == laravel ]] || die "WAY is go or laravel"
-: "${KILLS:=yes}"
+: "${KILLS:=yes}" "${REACTIONS:=no}"
 cores=$(nproc) memory=$(awk '/MemTotal/ {print int($2 / 1048576)}' /proc/meminfo) # GB
 export WORKER_REPLICAS=${WORKERS:-$cores}
 # a quarter of the memory for PostgreSQL's cache, half as its limit; the Go services as in production unless there is plenty
@@ -96,8 +97,8 @@ app_secret=$(sed -n 's/^META_APP_SECRET=//p' "$live/app.env")
 dispatcher=all go=true
 [[ "$WAY" == go ]] || dispatcher=none go=false
 sed -i "s/^GO_SERVICES=.*/GO_SERVICES=$go/" "$live/app.env"
-sed -i '/^LOAD_TEST=\|^FEATURE_GO_DISPATCHER=\|^META_GRAPH_URL=\|^D360_BASE_URL=/d; s#https://\(api\|app\|embed\)\.trik\.chat#https://\1.load.test#g; s#\.trik\.chat#.load.test#g; s#^MAIL_MAILER=.*#MAIL_MAILER=array#' "$live/app.env"
-printf 'LOAD_TEST=yes\nFEATURE_GO_DISPATCHER=%s\nMETA_GRAPH_URL=https://graph.load.test:%s\nD360_BASE_URL=https://graph.load.test:1\n' "$dispatcher" "${META_PORT:-8443}" >> "$live/app.env"
+sed -i '/^LOAD_TEST=\|^REACTIONS=\|^FEATURE_DEVELOPER_API=\|^FEATURE_GO_DISPATCHER=\|^META_GRAPH_URL=\|^D360_BASE_URL=/d; s#https://\(api\|app\|embed\)\.trik\.chat#https://\1.load.test#g; s#\.trik\.chat#.load.test#g; s#^MAIL_MAILER=.*#MAIL_MAILER=array#' "$live/app.env"
+printf 'LOAD_TEST=yes\nREACTIONS=%s\nFEATURE_DEVELOPER_API=%s\nFEATURE_GO_DISPATCHER=%s\nMETA_GRAPH_URL=https://graph.load.test:%s\nD360_BASE_URL=https://graph.load.test:1\n' "$REACTIONS" "$([[ "$REACTIONS" == yes ]] && echo all || echo none)" "$dispatcher" "${META_PORT:-8443}" >> "$live/app.env"
 cp "$results/ca.pem" "$live/graph-ca.pem"
 cat > "$live/compose.override.yml" << YML
 services:
@@ -133,6 +134,9 @@ start_go() { (cd "$live" && ./go-services.sh roles && ./go-services.sh start && 
   compose up -d postgres redis-queue redis-cache && compose run --rm -T migrate && "start_$WAY"
 } > "$results/start.log" 2>&1 || { tail -40 "$results/start.log"; die "Trik doesn't start: $results/start.log"; }
 
+if [[ "$REACTIONS" == yes ]]; then # nothing is called: they are never due
+  compose exec -T postgres psql -U postgres -d trik -Xqc "create function load_never_due() returns trigger language plpgsql as 'begin new.next_attempt_at := now() + interval ''1 year''; return new; end'; create trigger load_never_due before insert on developer_webhook_deliveries for each row execute function load_never_due()"
+fi
 say "making $numbers numbers and $((numbers * each)) campaign messages"
 compose exec -T api php /load/seed.php make "$numbers" "$each" "$run" > "$results/numbers.json" 2> "$results/seed.log" || { tail -20 "$results/seed.log" "$results/numbers.json"; die "the test's data could not be made"; }
 compose exec -T postgres psql -U postgres -d trik -Xqc 'vacuum analyze' > /dev/null
@@ -230,10 +234,10 @@ early_jobs=$(compose logs --no-log-prefix worker 2> /dev/null | grep -c 'ApplyEa
 disk=""
 [[ "$WAY" != go ]] || disk="Redpanda $(compose exec -T redpanda du -sm /var/lib/redpanda/data | cut -f1) MB, "
 disk+="PostgreSQL $(compose exec -T postgres du -sm /var/lib/postgresql | cut -f1) MB"
-python3 -c 'import json, sys; json.dump({"started": float(sys.argv[1]), "drained": float(sys.argv[2]), "machine": sys.argv[3], "disk": sys.argv[4], "early_jobs": sys.argv[5], "on_time": sys.argv[7] == "yes", "victims": sys.argv[8], "goals": sys.argv[9] == "yes", "way": sys.argv[10],
+python3 -c 'import json, sys; json.dump({"started": float(sys.argv[1]), "drained": float(sys.argv[2]), "machine": sys.argv[3], "disk": sys.argv[4], "early_jobs": sys.argv[5], "on_time": sys.argv[7] == "yes", "victims": sys.argv[8], "goals": sys.argv[9] == "yes", "way": sys.argv[10], "reactions": sys.argv[11] == "yes",
   "restarts": {s: sum(int(n) for t, n in map(str.split, sys.argv[6].splitlines()) if t == s) for s in {l.split()[0] for l in sys.argv[6].splitlines()}}}, sys.stdout)' \
   "$started" "$drained" "$cores CPUs, $memory GB, $WORKER_REPLICAS workers" "$disk" "$early_jobs" \
-  "$(compose ps -aq | xargs docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}} {{.RestartCount}}')" "$on_time" "$victims" "${GOALS:-yes}" "$WAY" > "$results/times.json"
+  "$(compose ps -aq | xargs docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}} {{.RestartCount}}')" "$on_time" "$victims" "${GOALS:-yes}" "$WAY" "$REACTIONS" > "$results/times.json"
 code=0
 (cd "$live" && python3 "$OLDPWD/tests/load/peak/check.py" "$results") | tee "$results/result.md" || code=$?
 say "the table is in $results/result.md"

@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Modules\Inbox\Application\Events;
 
 /**
- * Customers wrote in: one event per logged batch, after the batch is committed, inside the workspace. Team routes
+ * Customers wrote in: one event per logged batch, once all of it is stored, inside the workspace. Team routes
  * them (assignment, welcome and away messages, response targets) on the queue.
+ *
+ * With the Redis queue the batch's transaction is still open (BatchJobs), so a listener queues a job and does nothing that others would see before
+ * the commit; what it queues is stored with the batch. With `sync` it comes after the commit.
  */
 final readonly class CustomersWrote
 {

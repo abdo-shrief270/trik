@@ -127,7 +127,12 @@ Agents never move tasks between columns. When finished: tick their subtasks, pos
   - Grant ceiling: nobody grants more than they have.
   - Organization permissions are a separate catalogue (`X-Organization-Id`).
 - **Events:**
-  - `EventPublisher::publish()` runs after commit. Events with a contract (`packages/contracts/events`) implement
+  - Publish after the commit (`DB::afterCommit()`), with **one exception**: what a WhatsApp batch sets off (`MessageReceived`, `MessageStatusChanged`,
+    `TemplatesApproved`, Inbox's `CustomersWrote`) is published at the end of the batch's own transaction (`App\Support\Queue\BatchJobs`,
+    `WhatsApp\Application\Reactions`), and the jobs are stored with it, so a killed worker loses none. Their listeners therefore only queue jobs and
+    write rows on the workspace's shard: no HTTP call, no mail, no live update outside `DB::afterCommit()`, nothing a rollback can't undo, and
+    no `ShouldBeUnique` job unless something else queues it again (a killed worker leaves its lock). With `sync` (tests) they run after the commit.
+  - Events with a contract (`packages/contracts/events`) implement
     `OutboxEvent` and are also written with `Outbox::record()` **inside** the change's transaction (#29; the `outbox`
     flag; `docs/runbooks/outbox.md`); a new contract needs a producer in `EventContractsTest`.
   - In-transaction, set-based listeners are allowed only where documented (e.g. `WhatsApp\MessagesLogged` → inbox).
@@ -155,6 +160,8 @@ Agents never move tasks between columns. When finished: tick their subtasks, pos
 - **jsonb** returns keys in its own order: compare decoded arrays as values (`==`), not as JSON strings or `===`.
 - **Generated columns** (e.g. `orders_orders.stage`) are stale on a saved model: compute in PHP with the same rule
   (`BoardStage::of`) and keep a test that both agree.
+- **A killed worker's job runs again** after its own time (`$timeout`, else 60 s) and 5 seconds, not after an hour (`RecoveringRedisQueue`): a job reads the
+  state it finds, and a lock or claim it leaves must end by then or be its own to take back. A new scheduled command gets its time in `Support\Scheduling\Overlap`.
 - **Mail and other slow I/O never run inside a request:** notifications are queued (`afterCommit`).
 - **Operational alerts never use the queue:** `platform:watch` sends them synchronously from the scheduler, and
   `PLATFORM_ALERT_URL` is an external dead man's switch (the one exception to "notifications are queued").

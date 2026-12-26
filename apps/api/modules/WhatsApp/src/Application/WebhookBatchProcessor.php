@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Application;
 
 use App\Support\Features\Features;
-use App\Support\Queue\Turn;
-use App\Support\Queue\Turns;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -36,7 +34,7 @@ use Modules\WhatsApp\Infrastructure\Models\WebhookEvent;
  *    the first time go to MessagesDelivered (the cost meter: one more statement, only when some were); those without a
  *    message are kept for a moment (keepEarly: one more statement, only when there are any)
  * Must run inside the workspace and inside a transaction. Returns the events to publish
- * after commit; MessagesLogged is dispatched inside the transaction (see that event).
+ * when it is stored (Reactions); MessagesLogged is dispatched inside the transaction (see that event).
  *
  * A message is stored at the time WhatsApp says it was written (`created_at`, whole seconds like every message), and its
  * id follows the arrival: threads, their cursors, searches and exports sort by the two, so one that WhatsApp delivers
@@ -52,9 +50,6 @@ final class WebhookBatchProcessor
 
     /** A time further back (or ahead by minutes) is not believed: the message is stored as arriving now. WhatsApp retries for 7 days. */
     private const int OLDEST_DAYS = 30;
-
-    /** @var list<array{0: Turn, 1: string}> places kept for the batch's reactions (settle()), and for which number */
-    private array $reserved = [];
 
     public function __construct(private readonly ProviderRegistry $providers, private readonly Dispatcher $dispatcher) {}
 
@@ -185,7 +180,6 @@ final class WebhookBatchProcessor
         }
 
         if ($rows !== []) {
-            $this->keepOrder($logged);
             DB::table('whatsapp_messages')->insert($rows);
             $this->dispatcher->dispatch(new MessagesLogged($workspaceId, $logged));
         }
@@ -194,39 +188,6 @@ final class WebhookBatchProcessor
         }
 
         return $events;
-    }
-
-    /**
-     * What a batch sets off is queued module by module, not message by message. For a customer with several messages in
-     * it, a place is kept in their line first: another worker can't start on the second message's reaction before the
-     * first one's is in the queue. settle() gives the places up.
-     *
-     * @param  list<LoggedMessage>  $logged
-     */
-    private function keepOrder(array $logged): void
-    {
-        $first = [];
-        $several = [];
-        foreach ($logged as $m) {
-            isset($first[$m->contactPhone]) ? $several[$m->contactPhone] = true : $first[$m->contactPhone] = $m;
-        }
-        foreach (array_keys($several) as $phone) {
-            $turn = Turn::customer((string) $phone, $first[$phone]->messageId);
-            $group = NumberLock::name($first[$phone]->numberId); // killed, the number's next worker gives them up
-            if ($turn !== null && app(Turns::class)->reserve($turn, $group)) {
-                $this->reserved[] = [$turn, $group];
-            }
-        }
-    }
-
-    /** After the batch's events are published (or it failed): its reactions may run, in the order of the messages. */
-    public function settle(): void
-    {
-        $turns = $this->reserved;
-        $this->reserved = [];
-        foreach ($turns as [$turn, $group]) {
-            app(Turns::class)->release($turn, $group);
-        }
     }
 
     /**

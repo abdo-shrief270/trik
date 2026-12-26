@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Support\Events\EventPublisher;
 use App\Support\Realtime\Realtime;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +12,7 @@ use Modules\Inbox\Infrastructure\Models\Conversation;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Jobs\ProcessWebhookEvents;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
+use Modules\WhatsApp\Application\Reactions;
 use Modules\WhatsApp\Application\WebhookBatchProcessor;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Domain\Template;
@@ -209,7 +209,7 @@ it('updates conversations for a backlog of customers with a fixed number of quer
     DB::listen(function () use (&$queries): void {
         $queries++;
     });
-    (new ProcessWebhookEvents($this->ws))->handle(app(WebhookBatchProcessor::class), app(EventPublisher::class), $this->ctx);
+    (new ProcessWebhookEvents($this->ws))->handle(app(WebhookBatchProcessor::class), app(Reactions::class), $this->ctx);
 
     // a fixed set per batch (see BatchProcessingTest): the developer webhooks' index (#285) and Couriers' rescue address
     // check (#196) and the AI agent's on/off (WP22) each add one statement on a cache miss, never one per customer;

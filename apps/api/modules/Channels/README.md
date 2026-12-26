@@ -18,7 +18,7 @@ posts and ads (#274) with comment-to-message private replies (#254), and the web
   The target is always wa.me and always the link's own number: nothing in the request can change it. `?v=q` marks a
   QR scan, `?v=b` the website button; `?l=en` (or the browser's Accept-Language) picks English.
 - **The reference** stays in the customer's message (they see and send it; we don't strip it from the inbox, so what
-  the seller reads is what the customer sent). `EntryPoints` listens to `MessageReceived` (after the drain commits)
+  the seller reads is what the customer sent). `EntryPoints` listens to `MessageReceived` (at the end of the drain's batch)
   and, when the text holds `ref: <code>` of a link of the same workspace and of the number the customer wrote to, or
   the message has Meta's `referral`
   (Click-to-WhatsApp ad: source type and id, URL, headline, ctwa_clid only; the URL only when it is an absolute

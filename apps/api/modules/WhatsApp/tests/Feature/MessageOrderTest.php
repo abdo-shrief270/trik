@@ -6,6 +6,7 @@ use App\Support\Queue\InOrder;
 use App\Support\Queue\Turn;
 use App\Support\Queue\Turns;
 use App\Support\Queue\WaitsItsTurn;
+use App\Support\Queue\WorkerSession;
 use App\Support\Realtime\Realtime;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -398,6 +399,25 @@ describe('replies', function (): void {
         queueRun($killed); // it comes back in an hour
         expect(($this->sent)())->toBe(['2']);
     });
+
+    it('are sent about a minute later when a worker was killed with the first one, once and in order', function (bool $sent): void {
+        app(WorkerSession::class)->starts(60); // as in queue:work
+        $one = ($this->reply)('1');
+        ($this->reply)('2');
+        $killed = queueTake();
+        app(Turns::class)->enter($killed, app(Turns::class)->of($killed));
+        expect(Cache::lock('whatsapp-send:'.$one, 120, $killed->uuid())->get())->toBeTrue(); // in the middle of the call
+        if ($sent) {
+            inWs($this->ws, fn () => Message::query()->whereKey($one)->update(['status' => 'sent', 'provider_message_id' => 'wamid.sent'])); // or right after it
+        }
+        queueWork();
+        $this->travel(60)->seconds();
+        queueWork();
+        expect(($this->sent)())->toBe([]);
+        $this->travel(6)->seconds();
+        queueWork();
+        expect(($this->sent)())->toBe($sent ? ['2'] : ['1', '2'])->and(($this->message)($one)->status->value)->toBe('sent');
+    })->with(['before WhatsApp had it' => false, 'after it was stored as sent' => true]);
 
     it('all wait out a pause WhatsApp puts on the number, which is not the first one\'s fault', function (): void {
         app(FakeWhatsApp::class)->failNext(new ProviderRequestFailed('slow down', true, 429, '130429', retryAfter: 300));

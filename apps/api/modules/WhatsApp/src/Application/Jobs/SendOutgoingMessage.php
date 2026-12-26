@@ -12,6 +12,7 @@ use App\Support\Queue\Turn;
 use App\Support\Queue\Turns;
 use App\Support\Queue\WaitsItsTurn;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -100,9 +101,9 @@ class SendOutgoingMessage implements InOrder, ShouldQueue
     public function handle(ProviderRegistry $providers, EventPublisher $events): void
     {
         // Two copies of this job must never send at the same time (redelivery after a timeout).
-        $lock = Cache::lock('whatsapp-send:'.$this->messageId, 120);
+        $lock = Cache::lock('whatsapp-send:'.$this->messageId, 120, $this->job?->uuid());
 
-        if (! $lock->get()) {
+        if (! $lock->get() && ! self::takeBack($lock)) {
             $this->release(30);
 
             return;
@@ -113,6 +114,12 @@ class SendOutgoingMessage implements InOrder, ShouldQueue
         } finally {
             $lock->release();
         }
+    }
+
+    /** This very job had the lock before, and its worker was killed (RecoveringRedisQueue gives it out again only then). */
+    private static function takeBack(Lock $lock): bool
+    {
+        return $lock->release() && $lock->get();
     }
 
     private function send(ProviderRegistry $providers, EventPublisher $events): void

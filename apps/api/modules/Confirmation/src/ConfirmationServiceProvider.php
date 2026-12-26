@@ -9,6 +9,7 @@ use App\Support\Messaging\SmsSender;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Orders\ConfirmationLadders;
 use App\Support\Privacy\PersonalDataRegistry;
+use App\Support\Scheduling\Overlap;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Confirmation\Application\AddressRequestsPersonalData;
@@ -70,7 +71,7 @@ final class ConfirmationServiceProvider extends ModuleServiceProvider
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command('confirmation:tick')->everyMinute()->onOneServer()->withoutOverlapping();
+            $schedule->command('confirmation:tick')->everyMinute()->onOneServer()->withoutOverlapping(Overlap::minutes('confirmation:tick'));
         });
     }
 }
