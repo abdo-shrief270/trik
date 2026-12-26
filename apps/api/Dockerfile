@@ -5,7 +5,8 @@
 # One PHP for build and runtime: the composer image ships an older PHP than the app requires, so packages are
 # installed on the same base the app runs on (with its extensions, so platform checks are real).
 FROM dunglas/frankenphp:1-php8.5 AS base
-RUN install-php-extensions pdo_pgsql redis intl bcmath pcntl opcache zip
+# gd: thumbnails of products' pictures (Commerce, #112)
+RUN install-php-extensions pdo_pgsql redis intl bcmath pcntl opcache zip gd
 # Don't announce the PHP version on every response (X-Powered-By: PHP/8.5.x). Keep function arguments out of stack
 # traces (logs, failed_jobs): without a php.ini they are printed, so the first 15 characters of a token, a decrypted
 # secret or a key passed to a failing call would land there (php.ini-production's default, #362).

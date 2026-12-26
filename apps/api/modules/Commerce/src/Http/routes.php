@@ -89,6 +89,8 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:chat_
     Route::patch('products/{product}', [CatalogController::class, 'update'])->whereUuid('product')->middleware('can:commerce.catalog.manage')->name('products.update');
     Route::delete('products/{product}', [CatalogController::class, 'destroy'])->whereUuid('product')->middleware('can:commerce.catalog.manage')->name('products.destroy');
     Route::post('products/{product}/stock', [CatalogController::class, 'stock'])->whereUuid('product')->middleware(['can:commerce.catalog.manage', 'idempotency:required'])->name('products.stock');
+    // small pictures of up to 20 products (#112): made by Trik, so the app's pages load nothing from a shop's site
+    Route::get('pictures', [CatalogController::class, 'pictures'])->middleware(['can:commerce.catalog.view', 'throttle:120,1,catalog-pictures'])->name('pictures.index');
     Route::get('collections', [CatalogController::class, 'collections'])->middleware('can:commerce.catalog.view')->name('collections.index');
     Route::post('collections', [CatalogController::class, 'storeCollection'])->middleware(['can:commerce.catalog.manage', 'idempotency:required'])->name('collections.store');
     Route::patch('collections/{collection}', [CatalogController::class, 'updateCollection'])->whereUuid('collection')->middleware('can:commerce.catalog.manage')->name('collections.update');

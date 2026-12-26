@@ -30,6 +30,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $stock_returned_at
  * @property Carbon|null $checked_out_at
  * @property string|null $checked_out_by
+ * @property string|null $form_id the order form it came from (#112): one form is one order; its `items` hold what was taken from the stock
+ * @property Carbon|null $deposit_asked_at
  * @property string|null $created_by
  * @property Carbon $created_at
  * @property Carbon $updated_at
@@ -43,7 +45,7 @@ final class Cart extends Model
 
     protected $table = 'selling_carts';
 
-    protected $fillable = ['conversation_id', 'contact_id', 'status', 'origin', 'items', 'discount_code', 'address', 'payment_method', 'note', 'reorder_of', 'order_id', 'stock_taken', 'stock_returned_at', 'checked_out_at', 'checked_out_by', 'created_by'];
+    protected $fillable = ['conversation_id', 'contact_id', 'status', 'origin', 'items', 'discount_code', 'address', 'payment_method', 'note', 'reorder_of', 'order_id', 'stock_taken', 'stock_returned_at', 'checked_out_at', 'checked_out_by', 'created_by', 'form_id', 'deposit_asked_at'];
 
     /** @var array<string, mixed> */
     protected $attributes = ['status' => 'open', 'origin' => 'agent', 'items' => '[]', 'payment_method' => 'cod', 'stock_taken' => false];
@@ -51,6 +53,6 @@ final class Cart extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['items' => 'array', 'address' => 'array', 'stock_taken' => 'boolean', 'stock_returned_at' => 'datetime', 'checked_out_at' => 'datetime'];
+        return ['items' => 'array', 'address' => 'array', 'stock_taken' => 'boolean', 'stock_returned_at' => 'datetime', 'checked_out_at' => 'datetime', 'deposit_asked_at' => 'datetime'];
     }
 }

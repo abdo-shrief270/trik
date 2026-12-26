@@ -44,15 +44,40 @@ final class DepositFlow
     {
         $settings = ConfirmationSettings::current();
         $config = $settings->section('deposits');
-        /** @var list<string> $methods */
-        $methods = (array) $config['methods'];
-        $linksAvailable = $this->gateways->forLinks($this->tenant->require()) !== null;
-        $method = $override['method'] ?? (in_array('link', $methods, true) && $linksAvailable ? 'link' : 'manual');
+        $method = $override['method'] ?? $this->method($config);
         /** @var 'fixed'|'percent' $mode */
         $mode = $override['mode'] ?? (string) $config['mode'];
         $amount = DepositAmount::of($mode, (int) ($override['value'] ?? $config['value']), $order->codAmount);
         $instructions = is_string($config['instructions']) ? $config['instructions'] : null;
 
         return $this->deposits->request($order, $amount, $method, $instructions, (int) $config['expiry_hours'], $actorId, $channel, $settings->customerLanguage());
+    }
+
+    /**
+     * What the seller's settings would ask of an order that collects this much, for the order form (#112).
+     *
+     * @return array{amount: int, method: 'link'|'manual', instructions: bool} `instructions`: a transfer's details are set, or none are needed
+     */
+    public function suggest(int $codAmount): array
+    {
+        $config = ConfirmationSettings::current()->section('deposits');
+        /** @var 'fixed'|'percent' $mode */
+        $mode = (string) $config['mode'];
+        $method = $this->method($config);
+
+        return [
+            'amount' => $codAmount > 0 ? DepositAmount::of($mode, (int) $config['value'], $codAmount) : 0,
+            'method' => $method,
+            'instructions' => $method === 'link' || trim((string) (is_string($config['instructions']) ? $config['instructions'] : '')) !== '',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     * @return 'link'|'manual'
+     */
+    private function method(array $config): string
+    {
+        return in_array('link', (array) $config['methods'], true) && $this->gateways->forLinks($this->tenant->require()) !== null ? 'link' : 'manual';
     }
 }

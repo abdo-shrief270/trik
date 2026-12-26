@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Support\Http\HostResolver;
+use App\Support\Http\StaticHostResolver;
+use App\Support\Sharding\Catalog;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Modules\Commerce\Application\Catalog\PictureThumbnail;
+use Modules\Commerce\Application\Catalog\UnreadablePicture;
+use Modules\Commerce\Application\Jobs\FetchProductPicture;
+
+/* Products' pictures through Trik (#112): only what the store gave, checked, small, kept, and never another shop's. */
+
+beforeEach(function (): void {
+    config(['trik.features.chat_commerce' => 'all', 'trik.features.media' => 'all']);
+    app()->instance(HostResolver::class, new StaticHostResolver(['*' => ['93.184.216.34'], 'inside.example' => ['10.0.0.5'], 'meta.example' => ['169.254.169.254']]));
+    $this->owner = ownerWithWorkspace('Picture Store');
+    $this->ws = $this->owner['workspace'];
+});
+
+function picture(int $width = 640, int $height = 480, string $as = 'png'): string
+{
+    $im = imagecreatetruecolor($width, $height);
+    imagefilledrectangle($im, 0, 0, $width, $height, (int) imagecolorallocate($im, 200, 60, 90));
+    ob_start();
+    $as === 'png' ? imagepng($im) : imagejpeg($im);
+
+    return (string) ob_get_clean();
+}
+
+function storeProduct(string $ws, ?string $url): string
+{
+    $id = (string) Str::uuid7();
+    inWs($ws, function () use ($ws, $id, $url): void {
+        $store = DB::table('commerce_stores')->where('workspace_id', $ws)->value('id');
+        if ($store === null) {
+            $store = (string) Str::uuid7();
+            DB::table('commerce_stores')->insert(['id' => $store, 'workspace_id' => $ws, 'platform' => 'custom', 'shop_domain' => 'shop-'.Str::random(8), 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        }
+        DB::table('commerce_products')->insert(['id' => $id, 'workspace_id' => $ws, 'store_id' => $store, 'source' => 'store', 'external_id' => $id, 'title' => 'فستان', 'status' => 'active', 'price' => 1000, 'currency' => 'EGP',
+            'image_url' => $url, 'variants' => '[]', 'source_updated_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+    });
+
+    return $id;
+}
+
+function pictures(array $headers, string ...$ids): TestResponse
+{
+    return inboxAs($headers)->getJson('/v1/catalog/pictures?ids='.implode(',', $ids));
+}
+
+it('fetches a store\'s picture once, makes it small and keeps it', function (): void {
+    Http::fake(['*' => Http::response(picture(1200, 800), 200, ['Content-Type' => 'image/png'])]);
+    $id = storeProduct($this->ws, 'https://cdn.shopify.com/s/files/1/dress.png?v=5');
+    pictures($this->owner['headers'], $id)->assertOk()->assertJsonPath("data.{$id}.state", 'pending'); // the queue runs at once in tests
+
+    $src = pictures($this->owner['headers'], $id)->assertOk()->assertJsonPath("data.{$id}.state", 'ready')->json("data.{$id}.src");
+    expect($src)->toStartWith('data:image/')->and(strlen($src))->toBeLessThan(20000);
+    [, $bytes] = explode(',', $src);
+    expect(array_slice((array) getimagesizefromstring((string) base64_decode($bytes, true)), 0, 2))->toBe([168, 168]);
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($r): bool => $r->url() === 'https://cdn.shopify.com/s/files/1/dress.png?v=5&width=336' && ! $r->hasHeader('Cookie') && ! $r->hasHeader('Referer'));
+
+    // another address in the store: another picture
+    inWs($this->ws, fn () => DB::table('commerce_products')->where('id', $id)->update(['image_url' => 'https://shop.example/new.png']));
+    pictures($this->owner['headers'], $id)->assertJsonPath("data.{$id}.state", 'pending');
+    pictures($this->owner['headers'], $id)->assertJsonPath("data.{$id}.state", 'ready');
+    Http::assertSentCount(2);
+});
+
+it('never calls inside, never follows there, and doesn\'t try again for hours', function (string $url, ?array $answer, string $reason): void {
+    Http::fake([...($answer === null ? [] : ['shop.example/*' => $answer === [] ? fn () => throw new ConnectionException('timed out') : Http::response(...$answer)]), '*' => Http::response(picture())]);
+    $id = storeProduct($this->ws, $url);
+    pictures($this->owner['headers'], $id)->assertJsonPath("data.{$id}.state", 'pending');
+    pictures($this->owner['headers'], $id)->assertJsonPath("data.{$id}", ['state' => 'none', 'src' => null]);
+    expect(inWs($this->ws, fn () => DB::table('commerce_product_pictures')->where('product_id', $id)->value('reason')))->toBe($reason);
+    Http::assertNotSent(fn ($r): bool => str_contains($r->url(), 'inside.example') || str_contains($r->url(), 'meta.example') || str_contains($r->url(), '127.0.0.1'));
+    $this->travel(7)->hours();
+    pictures($this->owner['headers'], $id)->assertJsonPath("data.{$id}.state", 'pending');
+})->with([
+    'a private address' => ['https://inside.example/a.png', null, 'unsafe-address'],
+    'the cloud\'s metadata' => ['https://meta.example/latest/meta-data', null, 'unsafe-address'],
+    'an IP' => ['https://127.0.0.1/a.png', null, 'unsafe-address'],
+    'http' => ['http://shop.example/a.png', null, 'unsafe-address'],
+    'a redirect inside' => ['https://shop.example/a.png', ['', 302, ['Location' => 'https://inside.example/a.png']], 'unsafe-address'],
+    'a page' => ['https://shop.example/a.png', ['<html>hi</html>', 200, ['Content-Type' => 'image/png']], 'not-a-picture'],
+    'an svg' => ['https://shop.example/a.svg', ['<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>', 200, ['Content-Type' => 'image/svg+xml']], 'not-a-picture'],
+    'an error' => ['https://shop.example/a.png', ['no', 404], 'http-404'],
+    'nobody there' => ['https://shop.example/a.png', [], 'not-reached'],
+]);
+
+it('stops at a size, in bytes and in pixels', function (): void {
+    config(['commerce.pictures.max_bytes' => 5000]);
+    Http::fake(['*' => Http::response(str_repeat('x', 5001))]);
+    $id = storeProduct($this->ws, 'https://shop.example/a.png');
+    pictures($this->owner['headers'], $id);
+    expect(inWs($this->ws, fn () => DB::table('commerce_product_pictures')->value('reason')))->toBe('too-large');
+
+    // a small file that says it is 30,000 pixels wide is refused by its header, before it is decoded
+    $bomb = picture(2, 2);
+    $bomb = substr($bomb, 0, 16).pack('N', 30000).pack('N', 30000).substr($bomb, 24);
+    expect(fn () => PictureThumbnail::of($bomb))->toThrow(UnreadablePicture::class, 'too-many-pixels');
+});
+
+it('shows a built-in product\'s own file, never an address somebody typed', function (): void {
+    Storage::fake('media');
+    Http::fake();
+    $file = inboxAs([...$this->owner['headers'], 'Idempotency-Key' => 'up'])->post('/v1/media', ['file' => UploadedFile::fake()->createWithContent('a.jpg', picture(300, 300, 'jpeg'))], ['Accept' => 'application/json'])->assertCreated()->json('data.id');
+    $make = fn (array $extra): string => inboxAs([...$this->owner['headers'], 'Idempotency-Key' => Str::random(8)])->postJson('/v1/catalog/products', ['title' => 'طرحة', 'price' => 100, ...$extra])->assertCreated()->json('data.id');
+    $own = $make(['media_id' => $file]);
+    $typed = $make(['image_url' => 'https://shop.example/a.png']);
+    pictures($this->owner['headers'], $own, $typed)->assertJsonPath("data.{$own}.state", 'pending')->assertJsonPath("data.{$typed}.state", 'none');
+    pictures($this->owner['headers'], $own)->assertJsonPath("data.{$own}.state", 'ready');
+    Http::assertNothingSent();
+});
+
+it('says nothing of another workspace\'s products and takes only ids', function (): void {
+    Queue::fake();
+    $id = storeProduct($this->ws, 'https://shop.example/a.png');
+    $other = ownerWithWorkspace('Other');
+    pictures($other['headers'], $id)->assertOk()->assertJsonPath("data.{$id}", ['state' => 'none', 'src' => null]);
+    Queue::assertNothingPushed();
+    inboxAs($this->owner['headers'])->getJson('/v1/catalog/pictures?ids=https://evil.example/a.png')->assertStatus(422);
+    inboxAs($this->owner['headers'])->getJson('/v1/catalog/pictures?ids='.implode(',', array_map(fn (): string => (string) Str::uuid7(), range(1, 21))))->assertStatus(422);
+    config(['trik.features.chat_commerce' => 'none']);
+    pictures($this->owner['headers'], $id)->assertNotFound();
+});
+
+it('never calls outside from the System Lab, and one workspace can\'t fill the queue', function (): void {
+    Queue::fake();
+    config(['commerce.pictures.per_minute' => 1]);
+    $ids = [storeProduct($this->ws, 'https://shop.example/a.png'), storeProduct($this->ws, 'https://shop.example/b.png')];
+    pictures($this->owner['headers'], ...$ids)->assertOk();
+    Queue::assertPushed(FetchProductPicture::class, 1);
+    Catalog::table('workspaces')->where('id', $this->ws)->update(['sandbox' => true]);
+    pictures($this->owner['headers'], ...$ids)->assertJsonPath("data.{$ids[0]}.state", 'none');
+});
