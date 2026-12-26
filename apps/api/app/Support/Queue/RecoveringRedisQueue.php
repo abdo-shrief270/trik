@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace App\Support\Queue;
 
+use DateInterval;
+use DateTimeInterface;
 use Illuminate\Queue\RedisQueue;
+use RuntimeException;
+use UnitEnum;
+
+use function Illuminate\Support\enum_value;
 
 /**
  * The Redis queue, with one difference: when a job whose worker was killed comes back.
@@ -42,6 +48,66 @@ final class RecoveringRedisQueue extends RedisQueue
         end
         return {job, reserved}
         LUA;
+
+    /**
+     * The jobs a transaction set off (BatchJobs), after its commit: all in one step, and only once for the same $id, so whoever finds
+     * them left behind can push them again. They take their places in their customers' lines (Turns) before the first of
+     * them can run: in whatever order they were queued, a customer's second message never comes before the first one.
+     *
+     * @param  list<array{queue: string, payload: string, at: int}>  $jobs
+     */
+    public function pushTogether(string $id, array $jobs): void
+    {
+        $args = [];
+        foreach ($jobs as $job) {
+            $turn = json_decode($job['payload'], true)['turn'] ?? null;
+            array_push($args, $job['queue'], $job['payload'], $job['at'], is_array($turn) ? (string) $turn['lane'] : '', is_array($turn) ? (string) $turn['place'] : '');
+        }
+        $key = 'pushed:'.$id;
+        $answer = $this->getConnection()->command('eval', [<<<'LUA'
+            if not redis.call('set', KEYS[1], 1, 'NX', 'EX', 600) then return 1 end
+            local prefix = string.sub(KEYS[1], 1, #KEYS[1] - #ARGV[1])
+            for i = 2, #ARGV, 5 do
+                if ARGV[i + 3] ~= '' then
+                    redis.call('zadd', prefix .. 'turns:' .. ARGV[i + 3], 'NX', 0, ARGV[i + 4])
+                    redis.call('expire', prefix .. 'turns:' .. ARGV[i + 3], 86400)
+                end
+            end
+            for i = 2, #ARGV, 5 do
+                local queue = prefix .. 'queues:' .. ARGV[i]
+                if tonumber(ARGV[i + 2]) > 0 then
+                    redis.call('zadd', queue .. ':delayed', ARGV[i + 2], ARGV[i + 1])
+                else
+                    redis.call('rpush', queue, ARGV[i + 1])
+                    redis.call('rpush', queue .. ':notify', 1)
+                end
+            end
+            return 1
+            LUA, [$key, $key, ...$args], 1]);
+        if ($answer !== 1) {
+            throw new RuntimeException('A batch\'s jobs could not be queued.');
+        }
+    }
+
+    /**
+     * @param  mixed  $job
+     * @param  string  $payload
+     * @param  UnitEnum|string|null  $queue
+     * @param  DateTimeInterface|DateInterval|int|null  $delay
+     * @param  callable  $callback
+     */
+    protected function enqueueUsing($job, $payload, $queue, $delay, $callback): mixed
+    {
+        $batch = app(BatchJobs::class);
+        $name = $queue instanceof UnitEnum ? (string) enum_value($queue) : $queue;
+        if (! $batch->recording()) {
+            return parent::enqueueUsing($job, $payload, $name, $delay, $callback);
+        }
+        $this->registerRollbackCallbacksForJobsThatDispatchAfterCommit($job); // a unique job's lock goes with the transaction
+        $batch->add($name ?: $this->default, $payload, $delay === null ? 0 : $this->availableAt($delay));
+
+        return json_decode($payload, true)['id'] ?? null;
+    }
 
     /**
      * @param  string  $queue

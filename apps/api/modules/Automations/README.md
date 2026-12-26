@@ -158,7 +158,7 @@ runs mask customers' names (`M•••`, `Domain\NameMask`) for people without 
 
 On the inbound hot path, per webhook batch:
 
-1. `Listeners::customersWrote` (after commit) checks the flag (cached) and reads the workspace's published automations
+1. `Listeners::customersWrote` (at the end of the batch) checks the flag (cached) and reads the workspace's published automations
    from a Generational cache (`automations-index`: one query on a miss, none on a hit; bumped when an automation is
    published, paused, resumed, archived or its priority changes). Keywords are folded once, when the index is built.
 2. Each message is folded (`Domain\TextNormalizer`: NFKC; diacritics, Quranic marks, tatweel and invisible marks

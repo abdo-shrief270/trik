@@ -23,6 +23,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - **A scheduler killed in the middle of a command no longer stops that command for a day** (campaigns, confirmations, payments and about thirty others; a deploy could do it). Each has its own time now, 5
   minutes for those that run every minute.
 
+- **A customer's tap on "confirm" is never lost any more when a worker is killed at the wrong moment**, nor an automation, the welcome message or the AI agent's answer. What a message sets off is now stored with the
+  message and queued right after; before, a worker killed in between left the message in the inbox and nobody did the rest. When one part of Trik fails on a message, the others still get
+  theirs. One small new table (`whatsapp_reactions`), safe while the release before serves.
+
 ### Changed
 - PostgreSQL ends the session of a killed client also in the middle of a long statement (it looks every 2 seconds) and when the client's machine is gone (a minute).
 - The load test's table says how long customers' messages waited after each kill, and a run started by hand can choose what is killed.

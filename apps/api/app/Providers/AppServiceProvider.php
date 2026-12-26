@@ -24,6 +24,7 @@ use App\Support\Features\WorkspacePlans;
 use App\Support\Observability\TraceContext;
 use App\Support\Observability\Tracing;
 use App\Support\Privacy\PersonalDataRegistry;
+use App\Support\Queue\BatchJobs;
 use App\Support\Queue\CampaignQueue;
 use App\Support\Queue\RecoveringRedisConnector;
 use App\Support\Queue\Turns;
@@ -65,6 +66,7 @@ final class AppServiceProvider extends ServiceProvider
         $this->app->singleton(QueueTenancy::class);
         $this->app->singleton(CampaignQueue::class);
         $this->app->singleton(WorkerSession::class);
+        $this->app->singleton(BatchJobs::class);
         $this->app->scoped(Turns::class);
         $this->app->bind(EventPublisher::class, LaravelEventPublisher::class);
         // bot protection on sign-up and password reset (#364); tests bind FakeBotCheck

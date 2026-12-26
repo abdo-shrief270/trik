@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application;
 
-use App\Support\Queue\Turns;
 use Illuminate\Cache\RedisStore;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\Exceptions\NumberTaken;
 use PDO;
@@ -82,13 +80,6 @@ final class NumberLock
             $lock->release();
 
             return null;
-        }
-        if ($before !== '') {
-            // what the dead worker kept back for its batch would wait for its hold otherwise
-            app(Turns::class)->releaseGroup(self::name($numberId));
-            if ($before === 'publishing') {
-                Log::warning('A worker died while it published what a batch of messages sets off: some of it may be missing.', ['number_id' => $numberId]);
-            }
         }
 
         return $lock;

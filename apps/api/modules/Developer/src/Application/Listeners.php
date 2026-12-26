@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Modules\Developer\Application;
 
 use App\Support\Events\IntegrationEvent;
+use App\Support\Queue\BatchJobs;
 use App\Support\Tenancy\TenantContext;
-use Illuminate\Support\Facades\DB;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Developer\Infrastructure\Models\ApiKey;
 use Modules\Developer\Infrastructure\Models\WebhookSubscription;
@@ -37,6 +37,7 @@ final class Listeners
         private readonly ContactDirectory $contacts,
         private readonly TenantContext $tenant,
         private readonly ApiKeys $keys,
+        private readonly BatchJobs $batch,
     ) {}
 
     /**
@@ -107,7 +108,7 @@ final class Listeners
             return;
         }
         $workspaceId = $e->workspaceId;
-        DB::afterCommit(fn () => $this->inWorkspace($workspaceId, function () use ($workspaceId, $inbound): void {
+        $this->batch->afterwards(fn () => $this->inWorkspace($workspaceId, function () use ($workspaceId, $inbound): void {
             if (! $this->webhooks->wants($workspaceId, 'message.received')) {
                 return;
             }
@@ -149,7 +150,7 @@ final class Listeners
                 $this->webhooks->enqueue($workspaceId, $event, $payload);
             }
         };
-        DB::afterCommit(fn () => $this->inWorkspace($workspaceId, $send));
+        $this->batch->afterwards(fn () => $this->inWorkspace($workspaceId, $send));
     }
 
     /**

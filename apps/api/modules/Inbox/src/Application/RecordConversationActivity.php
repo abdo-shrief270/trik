@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Inbox\Application;
 
+use App\Support\Queue\BatchJobs;
 use App\Support\Realtime\Realtime;
-use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -28,11 +28,12 @@ use Modules\WhatsApp\Domain\Direction;
  *  - replies go out from the number the customer last wrote to;
  *  - the response clock (#231): `awaiting_since` is the oldest customer message no person has answered; a person's
  *    reply (a message with `sentBy`) stops it, and a changed wait clears its due time for Team to set again.
- * Real-time notifications and CustomersWrote (Team's routing) go out after commit.
+ * Real-time notifications go out after commit. CustomersWrote (Team's routing, automations, the AI agent) comes when all of the batch is
+ * stored, still in its transaction: what its listeners queue isn't lost when the worker is killed (BatchJobs).
  */
 final class RecordConversationActivity
 {
-    public function __construct(private readonly ContactDirectory $contacts, private readonly Realtime $realtime, private readonly BadgeCounts $badges, private readonly Dispatcher $events, private readonly NumberDirectory $numbers) {}
+    public function __construct(private readonly ContactDirectory $contacts, private readonly Realtime $realtime, private readonly BadgeCounts $badges, private readonly BatchJobs $batch, private readonly NumberDirectory $numbers) {}
 
     public function handle(MessagesLogged $event): void
     {
@@ -102,13 +103,13 @@ final class RecordConversationActivity
         ], array_values($rows));
 
         $workspaceId = $event->workspaceId;
-        DB::afterCommit(function () use ($messages, $wrote, $assignees, $workspaceId): void {
+        DB::afterCommit(function () use ($messages): void {
             $this->realtime->publish($messages);
             $this->badges->push();
-            if ($wrote !== []) {
-                $this->events->dispatch(new CustomersWrote($workspaceId, $wrote, $assignees));
-            }
         });
+        if ($wrote !== []) {
+            $this->batch->afterwards(new CustomersWrote($event->workspaceId, $wrote, $assignees));
+        }
     }
 
     /**

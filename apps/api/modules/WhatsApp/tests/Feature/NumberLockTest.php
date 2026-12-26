@@ -2,11 +2,10 @@
 
 declare(strict_types=1);
 
-use App\Support\Queue\Turn;
-use App\Support\Queue\Turns;
 use App\Support\Sharding\Shards;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Redis\Connections\Connection as Redis;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +13,6 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\AcceptWebhook;
-use Modules\WhatsApp\Application\Events\MessageReceived;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
 use Modules\WhatsApp\Application\Exceptions\NumberTaken;
 use Modules\WhatsApp\Application\Jobs\ProcessWebhookEvents;
@@ -191,17 +189,6 @@ describe('the drain', function (): void {
             ->and(inWs($this->ws, fn () => $event->fresh()->attempts))->toBe(1)
             ->and(($this->delayed)())->toBe(0);
     });
-
-    it('lets the reactions of the dead worker\'s customers go on, not after their hold', function (): void {
-        $phone = '201012345678';
-        inWs($this->ws, fn () => app(Turns::class)->reserve(Turn::customer($phone, (string) Str::uuid7()), NumberLock::name($this->id)));
-        nlNote($this->id, 'storing');
-        ($this->wrote)('again');
-        $lane = 'turns:'.inWs($this->ws, fn () => Turn::customer($phone, 'x'))->lane;
-        expect((int) Queue::connection('redis')->getConnection()->command('zcard', [$lane]))->toBe(1);
-        inWs($this->ws, fn () => ProcessWebhookEvents::dispatchSync($this->ws));
-        expect((int) Queue::connection('redis')->getConnection()->command('zcard', [$lane]))->toBe(0);
-    });
 });
 
 /*
@@ -227,7 +214,7 @@ describe('a worker that is killed', function (): void {
             proc_terminate($process, SIGKILL);
             proc_close($process);
         }
-        nlLocks()->del(nlKey($this->number), 'queues:'.$this->queue, 'queues:'.$this->queue.':notify', 'queues:'.$this->queue.':delayed', 'queues:'.$this->queue.':reserved');
+        nlLocks()->del(nlKey($this->number), $this->queue.':said', 'queues:'.$this->queue, 'queues:'.$this->queue.':notify', 'queues:'.$this->queue.':delayed', 'queues:'.$this->queue.':reserved');
         foreach ($this->databases as $name) {
             DB::connection($name)->table('workspaces')->where('id', $this->ws)->delete(); // cascades
             DB::connection($name)->table('workspaces_organizations')->where('id', $this->org)->delete();
@@ -235,8 +222,9 @@ describe('a worker that is killed', function (): void {
     });
 
     /**
-     * A queue worker. At $event of a batch with $text it says so on its output, goes on after $seconds (0: PostgreSQL is
-     * busy for it), and says that.
+     * A queue worker. At $event of the batch with $text (TransactionCommitted: when that is stored, and what it sets off isn't in the
+     * queue yet) it says so on its output, goes on after $seconds (0: PostgreSQL is busy for it), and says that. Each message sets off a
+     * job that writes its text in a list (nlSetOff()).
      *
      * @return array{0: resource, 1: resource} the process and its output
      */
@@ -247,9 +235,17 @@ describe('a worker that is killed', function (): void {
             ($app = require 'bootstrap/app.php')->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
             [, $queue, $ws, $event, $text, $seconds] = $argv;
             Illuminate\Support\Facades\DB::statement("set application_name = 'killed-{$ws}'");
+            Illuminate\Support\Facades\Event::listen(Modules\WhatsApp\Application\Events\MessageReceived::class, function (object $e) use ($queue): void {
+                Tests\Fixtures\NoteJob::dispatch($queue.':said', (string) $e->message->text, $e->message->from, $e->messageId);
+            });
             if ($event !== '') {
-                Illuminate\Support\Facades\Event::listen($event, function (object $e) use ($text, $seconds): void {
-                    if (($e->message->text ?? $e->messages[0]->preview ?? null) === $text) {
+                $once = false;
+                Illuminate\Support\Facades\Event::listen($event, function (object $e) use ($text, $seconds, &$once): void {
+                    $seen = $e instanceof Illuminate\Database\Events\TransactionCommitted
+                        ? ! $once && $e->connection->transactionLevel() === 0 && app(App\Support\Tenancy\TenantContext::class)->has() && $e->connection->table('whatsapp_reactions')->exists()
+                        : ($e->message->text ?? $e->messages[0]->preview ?? null) === $text;
+                    if ($seen) {
+                        $once = true;
                         echo "in the middle\n";
                         $seconds > 0 ? sleep((int) $seconds) : Illuminate\Support\Facades\DB::select('select pg_sleep(60)');
                         echo 'went on at '.microtime(true)."\n";
@@ -298,7 +294,17 @@ describe('a worker that is killed', function (): void {
         return (test()->owner)()->table('whatsapp_messages')->where('workspace_id', test()->ws)->orderBy('id')->pluck(DB::raw("body->>'text' as text"))->all();
     }
 
-    it('frees the number within seconds, and no message is lost, doubled or out of order', function (string $event, int $busy, array $before, int $seconds): void {
+    /** What the messages set off, in the order it was done; waits for $count. @return list<string> */
+    function nlSetOff(int $count): array
+    {
+        $list = test()->queue.':said';
+        for ($until = microtime(true) + 15; nlLocks()->command('llen', [$list]) < $count && microtime(true) < $until; usleep(20_000));
+        usleep(300_000); // and none twice
+
+        return nlLocks()->command('lrange', [$list, 0, -1]);
+    }
+
+    it('frees the number within seconds, and no message is lost, doubled or out of order, nor what it sets off', function (string $event, int $busy, array $before, int $seconds): void {
         [$dying, $says] = nlWorker($event, '1', $busy);
         nlWrites('1', '2');
         expect(fgets($says))->toBe("in the middle\n");
@@ -310,15 +316,17 @@ describe('a worker that is killed', function (): void {
         $pid = proc_get_status($dying)['pid'];
         posix_kill($pid, SIGKILL);
         expect(nlDone())->toBeLessThan($seconds) // nobody writes, no sweep runs
-            ->and(nlThread())->toBe(['1', '2', '3']);
+            ->and(nlThread())->toBe(['1', '2', '3'])
+            ->and(nlSetOff(3))->toBe(['1', '2', '3'])
+            ->and(($this->owner)()->table('whatsapp_reactions')->where('workspace_id', $this->ws)->count())->toBe(0);
     })->with([
         'while it stored the batch' => [MessagesLogged::class, 60, [], 6],
         'while PostgreSQL worked for it' => [MessagesLogged::class, 0, [], 8],
-        'while it published what the batch sets off' => [MessageReceived::class, 60, ['1', '2'], 12],
+        'after it stored the batch, before the queue had what that sets off' => [TransactionCommitted::class, 60, ['1', '2'], 12],
     ]);
 
     it('is not one that only lost its connection to the database: that one keeps the number until it is done', function (): void {
-        [, $says] = nlWorker(MessageReceived::class, '1', 4);
+        [, $says] = nlWorker(TransactionCommitted::class, '1', 4);
         nlWrites('1');
         expect(fgets($says))->toBe("in the middle\n");
         nlWorker();
@@ -327,6 +335,7 @@ describe('a worker that is killed', function (): void {
         $wentOn = (float) Str::after((string) fgets($says), 'went on at ');
         nlDone();
         expect(nlThread())->toBe(['1', '2'])
-            ->and((float) ($this->owner)()->table('whatsapp_webhook_events')->where('workspace_id', $this->ws)->max(DB::raw('extract(epoch from processed_at)')))->toBeGreaterThan($wentOn);
+            ->and((float) ($this->owner)()->table('whatsapp_webhook_events')->where('workspace_id', $this->ws)->max(DB::raw('extract(epoch from processed_at)')))->toBeGreaterThan($wentOn)
+            ->and(nlSetOff(2))->toBe(['1', '2']);
     });
 });

@@ -100,6 +100,8 @@ Put the tables into the ADR (a pull request, or send them to the developers). Pr
 SENDS=1500 CUSTOMERS=1500 SECONDS_LONG=300 tests/load/peak/trik.sh <address of B> <token> first
 ```
 
+`REACTIONS=yes` lets each customer's message set something off (a webhook of a developer's, written down and never sent) and checks that each did, once. It costs an insert per message.
+
 **Without the Go services:** `WAY=laravel` in front of the same line runs Trik as it is with `go_services: false`: Laravel receives and sends. v1.11.0 doesn't know `WAY` and would run the Go services all
 the same: on A, take `main` until a newer release is out (`git fetch --depth 1 origin main && git checkout FETCH_HEAD`; B can stay). The table's title must end with "Laravel alone".
 
