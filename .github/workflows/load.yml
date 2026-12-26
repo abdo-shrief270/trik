@@ -35,7 +35,8 @@ concurrency:
 
 jobs:
   load:
-    name: ${{ matrix.way == 'go' && 'Under load, killed on the way' || 'Under load, Laravel alone' }}
+    # one started by hand on a pull request's branch isn't its check
+    name: ${{ format(inputs.way && '{0} (by hand)' || '{0}', matrix.way == 'go' && 'Under load, killed on the way' || 'Under load, Laravel alone') }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

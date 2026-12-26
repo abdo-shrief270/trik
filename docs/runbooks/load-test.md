@@ -116,7 +116,7 @@ is left, the campaigns' tick finds the message after 5 minutes.
 
 Two things Laravel can't do as the Go services do are left out unless you ask for them, and then the run ends with **FAILED**:
 
-- `KILLS=yes`: a worker that dies takes the counters of its campaign's last seconds with it, and nothing counts them again.
+- `KILLS=yes`: a worker that dies takes the counters of its campaign's last seconds with it, and nothing counts them again. The run waits half an hour for them in vain: `PATIENCE=400` is enough.
 - `FAULTS=yes`: Meta also answers some calls with a 502 or not at all. Laravel sends those messages again, and about one customer in 2,000 gets the message twice.
 
 ## Deleting it
