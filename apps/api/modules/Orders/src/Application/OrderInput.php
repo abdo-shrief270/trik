@@ -41,7 +41,7 @@ final readonly class OrderInput
         public ?DeliveryStatus $deliveryStatus = null,
         // the conversation a chat order was created from (#112)
         public ?string $conversationId = null,
-        // part of a cash-on-delivery order the source knows is paid (Shopify's partially paid orders, #191)
+        // what the source says is paid, when it says how much (Shopify, #191): a part of a cash-on-delivery order, or all of it
         public int $paid = 0,
     ) {
         if ($items === []) {

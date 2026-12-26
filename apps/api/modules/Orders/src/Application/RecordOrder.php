@@ -170,16 +170,23 @@ final class RecordOrder
     {
         $money = $this->money($input);
         $discount = min((int) $order->paid_discount, $input->grandTotal());
-        $paid = max($order->paidSoFar(), $input->paid); // what Trik told the store comes back as the store's
         if ($discount === 0 && $order->paidSoFar() === 0) {
             return $money;
         }
         $total = $input->grandTotal() - $discount;
-        $cod = $input->paymentMethod === 'cod' ? max(0, $total - $paid) : 0;
+        $prepaid = $input->paymentMethod !== 'cod';
+        // what Trik told the store comes back as the store's; one that says "paid" without an amount means all of it, unless
+        // it was paid before something was added to the order in Trik (`store_paid`)
+        $paid = max($order->paidSoFar(), match (true) {
+            $input->paid > 0 => $input->paid,
+            $prepaid => $order->store_paid ?? $total,
+            default => 0,
+        });
+        $cod = max(0, $total - $paid);
 
         return [...$money, 'discount' => $input->discount + $discount, 'total' => $total, 'cod_amount' => $cod, 'amount_paid' => $paid,
             // paid in full online: it stays prepaid
-            'payment_method' => $cod === 0 && $order->payment_method === 'prepaid' ? 'prepaid' : $input->paymentMethod];
+            'payment_method' => $cod === 0 && ($prepaid || $order->payment_method === 'prepaid') ? 'prepaid' : 'cod'];
     }
 
     /** Moves the delivery status forward when $to follows the current one; returns it when it changed. */
@@ -214,7 +221,7 @@ final class RecordOrder
             'discount' => $input->discount,
             'total' => $input->grandTotal(),
             'cod_amount' => $input->codAmount(),
-            ...($input->paid > 0 ? ['amount_paid' => $input->paid] : []),
+            ...($input->paid > 0 && $input->paymentMethod === 'cod' ? ['amount_paid' => $input->paid] : []),
         ];
     }
 

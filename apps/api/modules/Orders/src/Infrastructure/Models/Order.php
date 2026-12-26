@@ -69,6 +69,7 @@ use Modules\Orders\Infrastructure\Factories\OrderFactory;
  * @property int|null $deposit_paid
  * @property int|null $amount_paid what the customer has paid so far (paidSoFar())
  * @property int|null $paid_discount given for paying online; the store doesn't know about it
+ * @property int|null $store_paid what a prepaid order had paid when its items were changed
  * @property list<string>|null $checks
  * @property 'deposit'|'call'|'hold'|null $risk_action
  * @property Carbon|null $created_at
@@ -123,6 +124,7 @@ final class Order extends Model
             'deposit_paid' => 'integer',
             'amount_paid' => 'integer',
             'paid_discount' => 'integer',
+            'store_paid' => 'integer',
             'items_synced_at' => 'datetime',
             'items_base' => 'array',
             'checks' => 'array',

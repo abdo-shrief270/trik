@@ -197,7 +197,11 @@ final class ShopifyOrderMapper
         $prepaid = in_array($o['financial'], ['paid', 'partially_refunded', 'refunded', 'authorized'], true);
 
         // a deposit Shopify knows of (paid at checkout, or recorded there): the courier collects what is still outstanding
-        $paid = $o['financial'] === 'partially_paid' && $total !== null && $o['outstanding'] !== null ? max(0, $total - $this->money($o['outstanding'], $currency)) : 0;
+        $paid = match (true) {
+            $o['financial'] === 'paid' => $total ?? 0,
+            $o['financial'] === 'partially_paid' && $total !== null && $o['outstanding'] !== null => max(0, $total - $this->money($o['outstanding'], $currency)),
+            default => 0,
+        };
         $tracking = is_array($o['tracking']) ? $o['tracking'] : [];
 
         return new MappedOrder(

@@ -383,6 +383,8 @@ final class ManageOrder
                 'total' => $total,
                 'cod_amount' => $cod,
                 'amount_paid' => $paid === 0 ? $order->amount_paid : $paid,
+                // a store that says no amount goes on saying "paid": it means this much, not what is added now
+                'store_paid' => $order->payment_method === 'cod' ? $order->store_paid : $paid,
                 'payment_method' => $cod > 0 ? 'cod' : $order->payment_method,
                 'items_edited_at' => now(),
                 'items_synced_at' => null,
