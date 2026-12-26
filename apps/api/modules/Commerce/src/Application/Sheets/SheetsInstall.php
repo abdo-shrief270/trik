@@ -42,6 +42,12 @@ final class SheetsInstall
         return $this->client->configured();
     }
 
+    /** Whether Google's own credentials are on the server (the stand-in outside production is not Google). */
+    public function ready(): bool
+    {
+        return config('commerce.sheets.driver') === 'google' && $this->configured();
+    }
+
     public static function maxAge(): int
     {
         return (int) config('commerce.sheets.oauth_max_age_seconds', 600);

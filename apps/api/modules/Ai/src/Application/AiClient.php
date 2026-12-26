@@ -31,6 +31,12 @@ final class AiClient
         private readonly AiMeter $meter,
     ) {}
 
+    /** Whether a real model answers on this server: the provider is chosen and its key is there. */
+    public static function ready(): bool
+    {
+        return config('ai.provider') === 'anthropic' && (string) config('ai.anthropic.api_key') !== '';
+    }
+
     public function provider(): LlmProvider
     {
         return $this->sandbox->is($this->tenant->require()) ? app(FakeLlmProvider::class) : app(LlmProvider::class);

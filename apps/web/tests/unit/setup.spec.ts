@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { missingStep, STEP_ORDER, nextStep, setupComplete, setupSteps, stepState, storeState, templateState } from '../../app/utils/setup'
+import { missingStep, STEP_ORDER, nextStep, setupComplete, setupSteps as fromApi, stepState, type StepId, type StepState } from '../../app/utils/setup'
 import { setupFlow } from '../../layers/onboarding/utils/setupFlow'
+
+type Answer = NonNullable<Parameters<typeof fromApi>[0]>[number]
+const API_STATES: Record<StepState, Answer['state']> = { done: 'done', todo: 'todo', pending: 'pending', soon: 'off', unknown: 'unknown', noAccess: 'no_access', needsEmail: 'needs_email' }
+/** The API's answer with these states, in its order; what a test doesn't name is `unknown`. */
+const setupSteps = (states: Partial<Record<StepId, StepState>>) => fromApi(STEP_ORDER.map((s): Answer => ({ id: ({ firstOrder: 'first_order', twoFactor: 'two_factor' } as Record<string, Answer['id']>)[s.id] ?? s.id as Answer['id'], optional: !!s.optional, state: API_STATES[states[s.id] ?? 'unknown'] })))
 
 describe('setup checklist', () => {
   it('lists the steps in the order a seller does them, each with where to do it', () => {
@@ -28,33 +33,21 @@ describe('setup checklist', () => {
     expect(setupComplete(setupSteps({ ...all, template: 'pending' }))).toBe(false)
   })
 
-  it('counts the store step as done for a shop that has no store', () => {
-    expect(storeState('todo', true)).toBe('done')
-    expect(storeState('todo', false)).toBe('todo')
-    expect(storeState('done', false)).toBe('done')
-    expect(storeState('noAccess', true)).toBe('noAccess')
-    expect(storeState(undefined, true)).toBe('unknown')
-    const others = { email: 'done', whatsapp: 'done', template: 'done', confirmation: 'done', firstOrder: 'done' } as const
-    expect(setupComplete(setupSteps({ ...others, store: storeState('todo', true) }))).toBe(true)
+  it('takes the steps, their order and what is optional from the API', () => {
+    const steps = fromApi([{ id: 'whatsapp', optional: false, state: 'done' }, { id: 'email', optional: true, state: 'todo' }, { id: 'a_newer_step' as Answer['id'], optional: false, state: 'todo' }])
+    expect(steps.map((s) => [s.id, s.optional, s.state])).toEqual([['whatsapp', false, 'done'], ['email', true, 'todo']])
+    // no answer (yet): every step is there, and nothing is said about it
+    expect(fromApi(null).map((s) => s.state)).toEqual(STEP_ORDER.map(() => 'unknown'))
   })
 
   it('leaves out a step whose feature is off here, so the checklist can be finished', () => {
     const others = { email: 'done', whatsapp: 'done', template: 'done', confirmation: 'done' } as const
-    for (const none of [true, false]) {
-      const steps = setupSteps({ ...others, firstOrder: 'todo', store: storeState('soon', none) })
-      expect(steps.map((s) => s.id)).not.toContain('store')
-      expect(nextStep(steps)?.id).toBe('firstOrder')
-      // and the guided setup, which reads this list, leaves it out too
-      expect(setupFlow({ whatsapp: stepState(steps, 'whatsapp'), store: stepState(steps, 'store'), rules: stepState(steps, 'confirmation') }).map((s) => s.id)).not.toContain('store')
-      expect(setupComplete(setupSteps({ ...others, firstOrder: 'done', store: storeState('soon', none) }))).toBe(true)
-    }
-  })
-
-  it('reads the template step from the templates\' statuses', () => {
-    expect(templateState([])).toBe('todo')
-    expect(templateState(['REJECTED'])).toBe('todo')
-    expect(templateState(['PENDING', 'REJECTED'])).toBe('pending')
-    expect(templateState(['pending', 'APPROVED'])).toBe('done')
+    const steps = setupSteps({ ...others, firstOrder: 'todo', store: 'soon' })
+    expect(steps.map((s) => s.id)).not.toContain('store')
+    expect(nextStep(steps)?.id).toBe('firstOrder')
+    // and the guided setup, which reads this list, leaves it out too
+    expect(setupFlow({ whatsapp: stepState(steps, 'whatsapp'), store: stepState(steps, 'store'), rules: stepState(steps, 'confirmation') }).map((s) => s.id)).not.toContain('store')
+    expect(setupComplete(setupSteps({ ...others, firstOrder: 'done', store: 'soon' }))).toBe(true)
   })
 })
 
