@@ -6,6 +6,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+## [1.13.0] - not published yet
+
+The notes: `docs/releases/v1.13.0.md`.
+
 ### Added
 - **Which reel or post brings people to WhatsApp** (#177). A link such as `trik.chat/?r=reel1` names its reel; the visitor's WhatsApp message says it ("Hi Trik, I found you through reel1"), and
   Trik HQ › Reels and posts makes the links and shows visits, pages, WhatsApp presses and their rate for 7 and 30 days. The site counts by itself, as daily totals: no cookie, no address,
@@ -58,7 +62,7 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   release before is respected both ways. The reactions of a customer with several messages in the dead worker's batch no longer wait a minute either.
 - `whatsapp:sweep` runs again after 5 minutes, not after a day, when the scheduler was killed in the middle of it.
 
-## [1.12.0] - not published yet
+## [1.12.0] - 2026-12-26
 
 The notes: `docs/releases/v1.12.0.md`.
 
