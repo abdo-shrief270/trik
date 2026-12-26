@@ -15,7 +15,7 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 ### Fixed
 - **When a worker is killed, the customers of its number no longer wait for a minute or two.** The lock that keeps a number's messages in order stood for up to 75 seconds, and nobody came back before
   the next message or the minute's sweep. The lock now ends with the worker's database session, and a second look follows each delivery until it is processed: the messages go on within about
-  4 seconds (10 when the batch was just stored). A slow worker still never loses its number, and order, nothing lost and nothing doubled hold as before. Deploys and rollbacks need nothing: the lock of the
+  4 seconds. A slow worker still never loses its number, and order, nothing lost and nothing doubled hold as before. Deploys and rollbacks need nothing: the lock of the
   release before is respected both ways. The reactions of a customer with several messages in the dead worker's batch no longer wait a minute either.
 - **A job whose worker was killed comes back after about a minute instead of an hour**: a customer's "confirm", a reply, an order confirmation, a campaign's next messages. Each job is kept for the time it may run,
   and then handed on only when its worker is really gone, so an export or an import never runs twice side by side. A reply that was stored as sent isn't sent again. No setting; the

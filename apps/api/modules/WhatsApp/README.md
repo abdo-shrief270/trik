@@ -119,7 +119,7 @@ number of workers.
 
 | Where | How | Limit |
 |---|---|---|
-| **Taking messages in** | One batch at a time per number (`NumberLock`, held until what the batch sets off is queued; see "When a worker is killed"). A worker that finds a number taken goes on to other work; the holder looks for more after it let go, so nothing waits for the minute sweep. Deliveries with only statuses (`only_statuses`, `DeliveryKind`) take no lock. The order is `created_at`, the moment a delivery was accepted, to the microsecond, whether Laravel or the Go writer stored it | A worker killed in the middle frees its number at once; the next one goes on after up to 4 s, 9 s when the batch was stored already and its events were being published |
+| **Taking messages in** | One batch at a time per number (`NumberLock`, held until what the batch sets off is queued; see "When a worker is killed"). A worker that finds a number taken goes on to other work; the holder looks for more after it let go, so nothing waits for the minute sweep. Deliveries with only statuses (`only_statuses`, `DeliveryKind`) take no lock. The order is `created_at`, the moment a delivery was accepted, to the microsecond, whether Laravel or the Go writer stored it | A worker killed in the middle frees its number at once; the next one goes on within about 4 s |
 | **The thread** | A message is stored at the time WhatsApp says it was written (`created_at`; `received_at` too), and ids follow the arrival. Threads, cursors, searches and exports sort by the two. Open screens hear where a late one belongs (`late_message_at` in `conversation.updated`) | WhatsApp's times are whole seconds: within one second, the order of arrival |
 | **What a message sets off** (buttons, address replies, automations, the welcome message, the AI agent) | One line per customer (`App\Support\Queue\Turns`): a job runs when the ones before it are done, and what it queues itself goes right behind it. A job out of turn is put aside, no worker waits | A job that keeps failing holds the customer's next ones for 60 s, then they go; its retry comes late |
 | **A button pressed earlier, delivered later** | Compared with the time of the last answer (`confirmation_runs.answered_at`, `couriers_rescues.answered_at`): it doesn't undo it | - |
@@ -132,18 +132,17 @@ SIGKILL, out of memory, the server's restart: the worker says nothing, and its j
 - **The number is free at once.** `NumberLock` is an advisory lock of the worker's PostgreSQL session: it ends with the process, after the open transaction was rolled back or
   committed. No time runs out, so a slow worker never loses its number. PostgreSQL notices also in the middle of a statement (2 s) and when the whole machine is gone (a minute):
   `server_options` in `config/database.php`.
-- **A note in Redis** covers what the session can't: a worker that only lost its connection (PostgreSQL started again, a failover) after the commit still queues what the batch sets off. The note
-  says `publishing` from just before the commit and is renewed on the way; the next worker waits until there was no sign for 5 s. A worker that lost its connection *before* the commit
-  can't store anything: not on the broken session, and on a new one only while the number is still its own.
+- **A worker that only lost its connection** (PostgreSQL started again, a failover) loses the number, too. It stores nothing more of that batch, and never reads on the new session Laravel opens for it: it would
+  lock the oldest deliveries without having the number, and who has it by then would skip those and store the later ones first. It takes the number again from the start, or leaves it to who has it. What it had
+  stored already is complete: the next worker queues what it set off (`whatsapp_reactions`), and it queues nothing twice.
 - **Somebody comes back.** Whoever stores a delivery queues the drain's job and the same job once more with 3 seconds' delay (`ProcessWebhookEvents::wake()`, at most one per workspace). That
   second look queues the next one as long as something waits, so neither the next message nor `whatsapp:sweep` is needed. It takes only what nobody has tried yet.
 - **What the batch set off isn't lost** (step 5 above). The jobs take their places in their customers' lines all together, before the first can run, so the second message's never comes before the first one's.
-- **Beside v1.12.0 and before** (a deploy, a rollback): the note is their lock, with its name and time, so the two never take the same number. A number whose worker of *that* release was
+- **Beside v1.12.0 and before** (a deploy, a rollback): a note in Redis is their lock, with its name and time, so the two never take the same number. A number whose worker of *that* release was
   killed still waits up to 75 s, and so does one of this release's for a worker of that one.
 
-Limits: a worker that has lost its database connection *and* hangs for 5 s between the commit and the queue is overtaken: the next one queues what it left, and the late one queues nothing twice. A reaction
-that ran and whose worker was killed before it could say so runs again (as every job): each looks at what it finds, so an order isn't confirmed twice and the AI agent answers once, but a menu or a question can
-come twice.
+Limit: a reaction that ran and whose worker was killed before it could say so runs again (as every job): each looks at what it finds, so an order isn't confirmed twice and the AI agent answers once, but a
+menu or a question can come twice.
 
 **Developers' webhooks** go out one at a time per subscription, in the order things happened; one that failed comes again after newer ones (its `data` has the time).
 

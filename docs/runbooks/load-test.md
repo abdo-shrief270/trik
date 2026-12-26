@@ -117,7 +117,7 @@ WAY=laravel SECONDS_LONG=300 SENDS=45 CUSTOMERS=100 WORKERS=16 tests/load/peak/t
 It kills the API, a worker and PostgreSQL on the way (`VICTIMS=worker,worker,worker` chooses others, up to six). The table says for each kill how long customers' messages waited after it.
 
 - **The campaign's last messages come 5 minutes later.** The few that a dead worker had taken belong to it for that long, so that nobody gets one twice; then the campaigns' tick finds them. That is meant to be.
-- **Customers' messages of one number wait up to about 10 seconds**, when the worker died while it had them (v1.12.0 and before: 75 seconds and more). For the speed, run it with `KILLS=no`.
+- **Customers' messages of one number wait up to about 5 seconds**, when the worker died while it had them (v1.12.0 and before: 75 seconds and more). For the speed, run it with `KILLS=no`.
 
 Meta answers some calls with a 502 or not at all here too. Such a message is given up and never sent again, as the dispatcher does (ADR 0017): the customer may have it.
 

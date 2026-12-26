@@ -97,13 +97,13 @@ describe('the lock', function (): void {
         $new = NumberLock::take($this->id);
         expect($new)->not->toBeNull()->and(Cache::lock('whatsapp-drain:'.$this->id, 75)->get())->toBeFalse()
             ->and(nlLocks()->pttl(nlKey($this->id)))->toBeGreaterThan(70_000);
-        $new->publishing();
+        $new->committing();
         expect(Cache::lock('whatsapp-drain:'.$this->id, 75)->get())->toBeFalse();
         $new->release();
         expect($old->get())->toBeTrue();
     });
 
-    it('goes at once to the next worker when a batch was being stored, and after some silence when it was being published', function (): void {
+    it('goes at once to the next worker, and after some silence when the first version of this lock was publishing', function (): void {
         nlNote($this->id, 'storing');
         $lock = NumberLock::take($this->id);
         expect($lock)->not->toBeNull();
@@ -117,9 +117,9 @@ describe('the lock', function (): void {
 
     it('can\'t commit after somebody else took the number over', function (): void {
         $lock = NumberLock::take($this->id);
-        $lock->publishing(); // still ours
+        $lock->committing(); // still ours
         nlNote($this->id, 'storing');
-        expect(fn () => $lock->publishing())->toThrow(NumberTaken::class);
+        expect(fn () => $lock->committing())->toThrow(NumberTaken::class);
         $lock->release(); // and leaves the other's alone
         expect(nlLocks()->get(nlKey($this->id)))->toContain('somebody-else');
     });
@@ -148,7 +148,7 @@ describe('the drain', function (): void {
 
     it('stores nothing when it lost the number in the middle', function (): void {
         $event = ($this->wrote)('mine or theirs');
-        Event::listen(MessagesLogged::class, fn () => nlNote($this->id, 'storing'));
+        Event::listen(MessagesLogged::class, fn () => nlNote($this->id, 'publishing'));
         inWs($this->ws, fn () => ProcessWebhookEvents::dispatchSync($this->ws));
         expect(inWs($this->ws, fn () => $event->fresh()->only('processed_at', 'attempts')))->toBe(['processed_at' => null, 'attempts' => 0])
             ->and(inWs($this->ws, fn () => Message::query()->whereRaw("body->>'text' = 'mine or theirs'")->count()))->toBe(0);
@@ -322,20 +322,33 @@ describe('a worker that is killed', function (): void {
     })->with([
         'while it stored the batch' => [MessagesLogged::class, 60, [], 6],
         'while PostgreSQL worked for it' => [MessagesLogged::class, 0, [], 8],
-        'after it stored the batch, before the queue had what that sets off' => [TransactionCommitted::class, 60, ['1', '2'], 12],
+        'after it stored the batch, before the queue had what that sets off' => [TransactionCommitted::class, 60, ['1', '2'], 6],
     ]);
 
-    it('is not one that only lost its connection to the database: that one keeps the number until it is done', function (): void {
-        [, $says] = nlWorker(TransactionCommitted::class, '1', 4);
-        nlWrites('1');
+    it('is nobody\'s loss when it only lost its connection to the database: the next one queues what it hadn\'t yet, and it queues nothing twice', function (): void {
+        [, $says] = nlWorker(TransactionCommitted::class, '1', 3);
+        nlWrites('1', '2');
         expect(fgets($says))->toBe("in the middle\n");
         nlWorker();
         (($this->owner)())->select('select pg_terminate_backend(pid) from pg_stat_activity where application_name = ? order by backend_start limit 1', ['killed-'.$this->ws]);
-        nlWrites('2');
-        $wentOn = (float) Str::after((string) fgets($says), 'went on at ');
+        nlWrites('3');
+        expect(nlDone())->toBeLessThan(2.5)
+            ->and(nlSetOff(3))->toBe(['1', '2', '3'])
+            ->and(fgets($says))->toStartWith('went on'); // and lives
+        usleep(500_000);
+        expect(nlThread())->toBe(['1', '2', '3'])->and(nlSetOff(3))->toBe(['1', '2', '3'])
+            ->and(($this->owner)()->table('whatsapp_reactions')->where('workspace_id', $this->ws)->count())->toBe(0);
+    });
+
+    it('never reads on a new connection without the number: nobody overtakes what it has in hand', function (): void {
+        [, $says] = nlWorker(MessagesLogged::class, '1', 4); // each try to store it takes that long
+        nlWrites('1', '2');
+        expect(fgets($says))->toBe("in the middle\n");
+        (($this->owner)())->select('select pg_terminate_backend(pid) from pg_stat_activity where application_name = ? order by backend_start limit 1', ['killed-'.$this->ws]);
+        expect(fgets($says))->toStartWith('went on'); // the batch is lost
+        nlWorker();
+        nlWrites('3');
         nlDone();
-        expect(nlThread())->toBe(['1', '2'])
-            ->and((float) ($this->owner)()->table('whatsapp_webhook_events')->where('workspace_id', $this->ws)->max(DB::raw('extract(epoch from processed_at)')))->toBeGreaterThan($wentOn)
-            ->and(nlSetOff(2))->toBe(['1', '2']);
+        expect(nlThread())->toBe(['1', '2', '3']);
     });
 });

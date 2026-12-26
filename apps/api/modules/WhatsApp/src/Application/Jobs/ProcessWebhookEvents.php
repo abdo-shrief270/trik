@@ -46,6 +46,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
     use Dispatchable;
     use InteractsWithQueue;
     use Queueable;
+    use UniqueWhenQueued;
 
     public const BATCH = 500;
 
@@ -85,7 +86,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
     /** The delay alone tells the two apart: the release before knows this job, and would fail one of another class. */
     private static function lookAgain(string $workspaceId): void
     {
-        if (UniqueWhenQueued::queueRunsInline(null)) {
+        if (self::queueRunsInline(null)) {
             return; // it would run now, not later
         }
         $look = new self($workspaceId);
@@ -149,7 +150,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
             }
             $this->drainOnce($processor, $reactions, $numberId, $lock);
         } catch (NumberTaken) {
-            return false; // our connection broke and somebody went on: nothing of ours was stored
+            return true; // our connection broke, nothing of it is stored: take the number again, if nobody else did
         } finally {
             $lock->release();
         }
@@ -175,6 +176,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
 
         try {
             DB::transaction(function () use ($processor, $reactions, $numberId, $lock, &$claimed, &$made): void {
+                $lock?->reading();
                 $events = $this->claim(self::BATCH, $numberId, $reactions);
                 $claimed = count($events);
 
@@ -183,7 +185,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
                 }
 
                 $made = $this->apply($processor, $reactions, $numberId, $events);
-                $lock?->publishing();
+                $lock?->committing();
             }, attempts: 3); // batches lock in a fixed order, but the sweep and deletions in theirs: after a deadlock, once more
         } catch (NumberTaken $e) {
             throw $e;
@@ -193,7 +195,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
             return $this->oneByOne($processor, $reactions, $numberId, $lock);
         }
         if ($made !== null) {
-            $reactions->queue($made, $lock === null ? null : $lock->alive(...));
+            $reactions->queue($made);
         }
 
         return $claimed;
@@ -212,6 +214,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
             $made = null;
 
             $done = DB::transaction(function () use ($processor, $reactions, $numberId, $lock, &$made, &$failed): bool {
+                $lock?->reading();
                 $events = $this->claim(1, $numberId, $reactions);
 
                 if ($events === []) {
@@ -230,7 +233,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
                         'last_error' => Str::limit($e->getMessage(), 1000),
                     ]);
                 }
-                $lock?->publishing();
+                $lock?->committing();
 
                 return true;
             });
@@ -242,7 +245,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
             $count++;
 
             if ($made !== null) {
-                $reactions->queue($made, $lock === null ? null : $lock->alive(...));
+                $reactions->queue($made);
             }
             if ($failed !== null) {
                 report($failed);

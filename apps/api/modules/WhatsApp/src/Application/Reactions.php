@@ -59,18 +59,14 @@ final class Reactions
      * After the commit.
      *
      * @param  array{id: string|null, jobs: list<array{queue: string, payload: string, at: int}>, events: list<object>}  $made
-     * @param  (Closure(): void)|null  $alive  called after each event
      */
-    public function queue(array $made, ?Closure $alive = null): void
+    public function queue(array $made): void
     {
         foreach ($made['events'] as $event) {
             try {
                 $this->publisher->publish($event);
             } catch (Throwable $e) {
                 report($e); // the others are published all the same
-            }
-            if ($alive !== null) {
-                $alive();
             }
         }
         if ($made['id'] !== null) {
