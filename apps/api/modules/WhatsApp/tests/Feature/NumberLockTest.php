@@ -234,7 +234,6 @@ describe('a worker that is killed', function (): void {
             require 'vendor/autoload.php';
             ($app = require 'bootstrap/app.php')->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
             [, $queue, $ws, $event, $text, $seconds] = $argv;
-            Illuminate\Support\Facades\DB::statement("set application_name = 'killed-{$ws}'");
             Illuminate\Support\Facades\Event::listen(Modules\WhatsApp\Application\Events\MessageReceived::class, function (object $e) use ($queue): void {
                 Tests\Fixtures\NoteJob::dispatch($queue.':said', (string) $e->message->text, $e->message->from, $e->messageId);
             });
@@ -275,6 +274,14 @@ describe('a worker that is killed', function (): void {
         inWs(test()->ws, function (): void {
             ProcessWebhookEvents::wake(test()->ws);
         });
+    }
+
+    /** Ends the session that holds the number, not the worker (with two shards it has another one, on the catalog). */
+    function nlCutsConnection(): void
+    {
+        $cut = (test()->owner)()->select("select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and granted and database = (select oid from pg_database where datname = current_database())"
+            .' and (classid::bigint << 32 | objid::bigint) = hashtextextended(?, 0)', [NumberLock::name(test()->number)]);
+        expect($cut)->toHaveCount(1);
     }
 
     /** Seconds until everything is processed. */
@@ -326,13 +333,13 @@ describe('a worker that is killed', function (): void {
     ]);
 
     it('is nobody\'s loss when it only lost its connection to the database: the next one queues what it hadn\'t yet, and it queues nothing twice', function (): void {
-        [, $says] = nlWorker(TransactionCommitted::class, '1', 10);
+        [, $says] = nlWorker(TransactionCommitted::class, '1', 6);
         nlWrites('1', '2');
         expect(fgets($says))->toBe("in the middle\n");
         nlWorker();
-        (($this->owner)())->select('select pg_terminate_backend(pid) from pg_stat_activity where application_name = ? order by backend_start limit 1', ['killed-'.$this->ws]);
+        nlCutsConnection();
         nlWrites('3');
-        expect(nlDone())->toBeLessThan(8) // the first one is still in the middle
+        expect(nlDone())->toBeLessThan(5) // the first one is still in the middle
             ->and(nlSetOff(3))->toBe(['1', '2', '3'])
             ->and(fgets($says))->toStartWith('went on'); // and lives
         usleep(500_000);
@@ -344,7 +351,7 @@ describe('a worker that is killed', function (): void {
         [, $says] = nlWorker(MessagesLogged::class, '1', 4); // each try to store it takes that long
         nlWrites('1', '2');
         expect(fgets($says))->toBe("in the middle\n");
-        (($this->owner)())->select('select pg_terminate_backend(pid) from pg_stat_activity where application_name = ? order by backend_start limit 1', ['killed-'.$this->ws]);
+        nlCutsConnection();
         expect(fgets($says))->toStartWith('went on'); // the batch is lost
         nlWorker();
         nlWrites('3');
