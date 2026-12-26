@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Support\Cache\Durable;
 use App\Support\Http\HostResolver;
 use App\Support\Http\StaticHostResolver;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -12,9 +14,11 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Commerce\Application\Consent\BrowserBinding;
+use Modules\Commerce\Application\Jobs\WriteBackWooCommerceOrder;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Orders\Application\ManageOrder;
+use Modules\Orders\Application\OrderItemInput;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
@@ -309,5 +313,126 @@ describe('write-back', function (): void {
         $this->calls = [];
         inWs($this->ws, fn () => app(ManageOrder::class)->moveById($order->id, OrderStatus::Cancelled, null, 'agent'));
         expect(collect($this->calls)->where(0, 'PUT')->all())->toBe([]);
+    });
+
+    describe('what was agreed', function (): void {
+        // a WooCommerce that keeps what it is told, as WC_REST_Orders_Controller does: lines by id, 0 removes, totals from the lines
+        beforeEach(function (): void {
+            [$this->store, $this->hook, $this->hookSecret] = wooConnected($this->owner);
+            $this->woo = wooOrder(['id' => 810, 'number' => '810', 'date_modified_gmt' => now()->subMinutes(3)->utc()->format('Y-m-d\TH:i:s'), 'shipping_lines' => [['id' => 9, 'method_id' => 'flat_rate', 'total' => '60.00']]]);
+            $this->notes = [];
+            $this->catalogue = [
+                ['id' => 93, 'type' => 'simple', 'name' => 'Linen dress', 'sku' => 'LD-01', 'price' => '475'],
+                ['id' => 971, 'type' => 'variation', 'parent_id' => 97, 'name' => 'Abaya - L', 'sku' => 'AB-L', 'price' => '900', 'attributes' => [['name' => 'Size', 'option' => 'L']]],
+            ];
+            $this->loseAnswer = false;
+            $test = $this;
+            $this->respond = function (Request $r, string $path) use ($test) {
+                if (str_ends_with($path, '/orders/810/notes')) {
+                    if ($r->method() === 'POST') {
+                        array_unshift($test->notes, ['id' => count($test->notes) + 1, 'note' => $r['note'], 'customer_note' => $r['customer_note']]);
+                    }
+
+                    return Http::response($test->notes);
+                }
+                if (str_ends_with($path, '/orders/810') && $r->method() === 'PUT') {
+                    foreach ($r['line_items'] ?? [] as $line) {
+                        $at = collect($test->woo['line_items'])->search(fn (array $l): bool => $l['id'] === ($line['id'] ?? null));
+                        if ($at === false) {
+                            $p = collect($test->catalogue)->firstWhere('id', $line['variation_id'] ?? $line['product_id']);
+                            $test->woo['line_items'][] = ['id' => 400 + count($test->woo['line_items']), 'name' => $p['name'], 'sku' => $p['sku'], ...$line, 'price' => $line['total'] / $line['quantity'],
+                                'meta_data' => array_map(fn (array $a): array => ['key' => 'pa', 'display_key' => $a['name'], 'display_value' => $a['option']], $p['attributes'] ?? [])];
+                        } elseif ($line['quantity'] === 0) {
+                            array_splice($test->woo['line_items'], $at, 1);
+                        } else {
+                            $test->woo['line_items'][$at] = [...$test->woo['line_items'][$at], ...$line, 'price' => $line['total'] / $line['quantity']];
+                        }
+                    }
+                    foreach (['shipping', 'billing'] as $k) {
+                        $test->woo[$k] = [...$test->woo[$k], ...($r[$k] ?? [])];
+                    }
+                    if (isset($r['shipping_lines'])) {
+                        $test->woo['shipping_total'] = $r['shipping_lines'][0]['total'];
+                    }
+                    $test->woo['meta_data'] = $r['meta_data'] ?? $test->woo['meta_data'] ?? [];
+                    $test->woo['total'] = number_format(array_sum(array_map(fn (array $l): float => (float) $l['total'], $test->woo['line_items'])) + (float) $test->woo['shipping_total'], 2, '.', '');
+                    $test->woo['date_modified_gmt'] = now()->utc()->format('Y-m-d\TH:i:s');
+                    if ($test->loseAnswer) {
+                        $test->loseAnswer = false;
+                        throw new ConnectionException('timed out');
+                    }
+                }
+                if (str_ends_with($path, '/orders/810')) {
+                    return Http::response($test->woo);
+                }
+                if (str_ends_with($path, '/products')) {
+                    return Http::response(array_values(array_filter($test->catalogue, fn (array $p): bool => $p['sku'] === ($r['sku'] ?? null))), 200, ['X-WP-TotalPages' => '1']);
+                }
+
+                return null;
+            };
+            wooHook($this->hook, 'order.created', $this->woo, $this->hookSecret)->assertOk();
+            $this->order = inWs($this->ws, fn () => Order::query()->sole());
+            $this->calls = [];
+            $this->manage = fn (Closure $fn) => inWs($this->ws, fn () => $fn(app(ManageOrder::class), $this->order->id));
+            $this->told = fn (string $type): array => inWs($this->ws, fn () => DB::table('orders_events')->where('type', $type)->orderBy('created_at')->orderBy('id')->pluck('data')->map(fn (string $d): array => json_decode($d, true))->all());
+            $this->again = fn (string $what) => app(TenantContext::class)->run($this->ws, fn () => WriteBackWooCommerceOrder::dispatchSync($this->ws, $this->order->id, $what));
+            $this->puts = fn (): array => array_values(array_map(fn (array $c): array => $c[2], array_filter($this->calls, fn (array $c): bool => $c[0] === 'PUT')));
+        });
+
+        it('changes the items on the order, once, for the agreed total', function (): void {
+            $this->loseAnswer = true;
+            ($this->manage)(fn (ManageOrder $m, string $id) => $m->editItems($id, [
+                new OrderItemInput('Linen dress', 1, 47500, 'LD-01', 'Size: M'), new OrderItemInput('Abaya', 1, 90000, 'AB-L', 'L'),
+            ], 5000, 10000, null));
+            ($this->again)('items'); // the answer got lost: the retry finds the change made
+
+            expect(($this->puts)())->toEqual([['line_items' => [
+                ['id' => 315, 'quantity' => 1, 'subtotal' => '475.00', 'total' => '440.45'],
+                ['product_id' => 97, 'variation_id' => 971, 'quantity' => 1, 'subtotal' => '900.00', 'total' => '834.55'],
+            ], 'shipping_lines' => [['id' => 9, 'total' => '50.00']]]])
+                ->and($this->woo['total'])->toBe('1325.00')->and(inWs($this->ws, fn () => $this->order->refresh()->items_synced_at))->not->toBeNull();
+
+            // the webhook of the change: imported, never written again
+            $this->woo['date_modified_gmt'] = now()->addSecond()->utc()->format('Y-m-d\TH:i:s');
+            wooHook($this->hook, 'order.updated', $this->woo, $this->hookSecret)->assertOk();
+            expect(($this->puts)())->toHaveCount(1)->and(inWs($this->ws, fn () => $this->order->refresh()->total))->toBe(132500);
+        });
+
+        it('leaves an order that changed there, has fees, or wants a product it cannot be sure of', function (Closure $given, array $item, string $reason): void {
+            $given();
+            ($this->manage)(fn (ManageOrder $m, string $id) => $m->editItems($id, [new OrderItemInput(...$item)], null, null, null));
+            expect(($this->puts)())->toBe([])->and(($this->told)('store_update_failed')[0])->toMatchArray(['store' => 'woocommerce', 'what' => 'items', 'reason' => $reason]);
+        })->with([
+            'changed there' => [fn () => test()->woo['line_items'][0]['quantity'] = 5, ['Linen dress', 1, 47500, 'LD-01', 'Size: M'], 'changed-in-store'],
+            'a fee' => [fn () => test()->woo['total'] = '1025.00', ['Linen dress', 1, 47500, 'LD-01', 'Size: M'], 'total-differs'],
+            'shipped there' => [fn () => test()->woo['status'] = 'completed', ['Linen dress', 1, 47500, 'LD-01', 'Size: M'], 'not-editable'],
+            'another size than the SKU\'s' => [fn () => null, ['Abaya', 1, 90000, 'AB-L', 'XL'], 'product-not-found'],
+            'no SKU' => [fn () => null, ['Abaya', 1, 90000], 'product-not-found'],
+        ]);
+
+        it('says what was paid in a note and custom fields, once', function (): void {
+            ($this->manage)(fn (ManageOrder $m, string $id) => $m->depositPaid($id, 20000, null));
+            ($this->again)('payment');
+            expect($this->notes)->toHaveCount(1)->and($this->notes[0]['note'])->toBe('تريك: العميل دفع مقدم 200 ج.م. المطلوب تحصيله عند الاستلام: 810 ج.م.')->and($this->notes[0]['customer_note'])->toBeFalse()
+                ->and($this->woo['meta_data'])->toBe([['key' => 'trik_amount_paid', 'value' => '200.00'], ['key' => 'trik_amount_to_collect', 'value' => '810.00']])
+                ->and(($this->told)('store_updated'))->toEqual([['store' => 'woocommerce', 'what' => ['payment-note']]]);
+
+            // WooCommerce still says the full amount: the courier doesn't get it back
+            $this->woo['date_modified_gmt'] = now()->addSecond()->utc()->format('Y-m-d\TH:i:s');
+            wooHook($this->hook, 'order.updated', $this->woo, $this->hookSecret)->assertOk();
+            expect(inWs($this->ws, fn () => $this->order->refresh()->cod_amount))->toBe(81000);
+        });
+
+        it('puts a fixed address on the order, unless it was changed there', function (): void {
+            $fix = fn (string $street) => inboxAs($this->owner['headers'])->patchJson("/v1/orders/{$this->order->id}", ['address' => ['governorate' => 'GZ', 'area' => 'الدقي', 'street' => $street, 'floor' => '3']])->assertOk();
+            $fix('شارع مصدق');
+            expect(($this->puts)())->toEqual([['shipping' => ['address_1' => 'شارع مصدق', 'address_2' => 'الدور 3', 'city' => 'الدقي', 'country' => 'EG', 'state' => 'EGGZ']]])
+                ->and($this->notes)->toHaveCount(1);
+
+            $this->woo['shipping']['address_1'] = 'عنوان تاني';
+            $fix('شارع النيل');
+            expect(($this->puts)())->toHaveCount(1)->and(($this->told)('store_update_failed')[0]['reason'])->toBe('changed-in-store');
+        });
     });
 });

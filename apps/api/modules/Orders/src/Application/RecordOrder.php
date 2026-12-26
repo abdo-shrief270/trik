@@ -12,7 +12,9 @@ use Modules\Addresses\Application\WorkspaceCountries;
 use Modules\Contacts\Application\ContactDirectory;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\Events\OrderDeliveryChanged;
+use Modules\Orders\Application\Events\OrderItemsSynced;
 use Modules\Orders\Domain\DeliveryStatus;
+use Modules\Orders\Domain\OrderLines;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Infrastructure\Models\Order;
@@ -24,7 +26,8 @@ use Modules\WhatsApp\Domain\PhoneNumber;
  *
  * On an update from a store: items, totals, courier and tracking follow the store; the status only
  * moves forward; an address an agent already fixed is kept (the agent's version wins until written back), and so are
- * items a person changed at the customer's request (#111). The delivery status (#113) only moves forward too.
+ * items a person changed at the customer's request (#111), until the store has them too. What the customer paid through
+ * Trik always stays off the cash to collect. The delivery status (#113) only moves forward too.
  */
 final class RecordOrder
 {
@@ -44,7 +47,8 @@ final class RecordOrder
         // a Gulf customer's address that names no country is read with their country's regions (#296)
         $address = $this->countries->localise($input->address, $phone);
 
-        [$order, $change, $from, $delivery] = DB::transaction(function () use ($input, $phone, $address, $actorId): array {
+        $itemsSynced = false;
+        [$order, $change, $from, $delivery] = DB::transaction(function () use ($input, $phone, $address, $actorId, &$itemsSynced): array {
             $contactId = $this->contacts->resolve([$phone => $input->customerName])[$phone];
             $externalId = $input->externalId ?? $this->nextChatNumber();
 
@@ -81,12 +85,14 @@ final class RecordOrder
             }
 
             $from = $existing->status;
-            // items a person changed at the customer's request (#111) are kept, with their totals, like a fixed address
-            $keepItems = $existing->items_edited_at !== null;
-            $existing->fill([...($keepItems ? [] : $this->money($input)), ...$this->delivery($input)]);
-            if ($existing->deposit_status === 'paid' && $existing->payment_method === 'cod') {
-                $existing->cod_amount = max(0, $existing->total - (int) $existing->deposit_paid); // a paid deposit stays deducted (#191)
+            // items a person changed at the customer's request (#111) are kept, with their totals, until the store says the
+            // same: Trik wrote them there, or somebody changed them there by hand
+            $synced = $existing->itemsAwaitStore() && $this->hasItems($existing, $input);
+            if ($synced) {
+                $existing->fill(['items_synced_at' => now(), 'items_base' => null]);
             }
+            $keepItems = $existing->itemsAwaitStore();
+            $existing->fill([...($keepItems ? [] : $this->agreedMoney($existing, $input)), ...$this->delivery($input)]);
             // compared as values: jsonb hands keys back in its own order, which is not a change
             if ($existing->address_fixed_at === null && $existing->deliveryAddress()->toArray() != $address->toArray()) {
                 $existing->address = $address->toArray();
@@ -120,6 +126,8 @@ final class RecordOrder
                 OrderTimeline::add($existing->id, 'delivery_status', null, ['status' => $delivery->value, 'by' => $input->source->value]);
             }
 
+            $itemsSynced = $synced;
+
             return [$existing, $statusChanged ? 'status_changed' : 'updated', $statusChanged ? $from : null, $delivery];
         });
 
@@ -128,10 +136,43 @@ final class RecordOrder
             if ($delivery !== null) {
                 $this->events->publish(new OrderDeliveryChanged($order->workspace_id, $order->id, $delivery, $input->source->value));
             }
+            if ($itemsSynced) {
+                $this->events->publish(new OrderItemsSynced($order->workspace_id, $order->id));
+            }
             $this->notifier->changed($order);
         }
 
         return $order;
+    }
+
+    /** The store's order holds what was agreed in Trik: the same goods for the same money. */
+    private function hasItems(Order $order, OrderInput $input): bool
+    {
+        $store = array_map(fn (OrderItemInput $i): array => ['title' => $i->title, 'variant' => $i->variant, 'sku' => $i->sku, 'quantity' => $i->quantity], $input->items);
+
+        return $input->grandTotal() === $order->total + (int) $order->paid_discount && OrderLines::same(OrderItems::lines($order->id), array_values($store));
+    }
+
+    /**
+     * The store's money, less what the customer paid through Trik and the discount they got for it: the store may not know
+     * of either (#191, #215), and the courier must not collect them again.
+     *
+     * @return array<string, int|string>
+     */
+    private function agreedMoney(Order $order, OrderInput $input): array
+    {
+        $money = $this->money($input);
+        $discount = min((int) $order->paid_discount, $input->grandTotal());
+        $paid = max($order->paidSoFar(), $input->paid); // what Trik told the store comes back as the store's
+        if ($discount === 0 && $order->paidSoFar() === 0) {
+            return $money;
+        }
+        $total = $input->grandTotal() - $discount;
+        $cod = $input->paymentMethod === 'cod' ? max(0, $total - $paid) : 0;
+
+        return [...$money, 'discount' => $input->discount + $discount, 'total' => $total, 'cod_amount' => $cod, 'amount_paid' => $paid,
+            // paid in full online: it stays prepaid
+            'payment_method' => $cod === 0 && $order->payment_method === 'prepaid' ? 'prepaid' : $input->paymentMethod];
     }
 
     /** Moves the delivery status forward when $to follows the current one; returns it when it changed. */
@@ -166,6 +207,7 @@ final class RecordOrder
             'discount' => $input->discount,
             'total' => $input->grandTotal(),
             'cod_amount' => $input->codAmount(),
+            ...($input->paid > 0 ? ['amount_paid' => $input->paid] : []),
         ];
     }
 

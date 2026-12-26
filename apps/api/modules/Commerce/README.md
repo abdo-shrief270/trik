@@ -15,6 +15,7 @@ store API keys.
 |---|---|
 | `commerce_stores` | A connected shop: domain, encrypted offline token, granted scopes, status, backfill progress. One **active** connection per shop across all workspaces (partial unique index), so a shop's webhooks route to exactly one place. |
 | `commerce_webhook_events` | Raw deliveries, unique per (store, `X-Shopify-Webhook-Id`): a retried delivery is stored once and processed once. Processed ones are pruned after 30 days. |
+| `commerce_order_writes` | What Trik last told a store about an order (address, items, payment), as a fingerprint: no note twice, no address changed in the store overwritten. |
 | `commerce_order_versions` | The store's last applied `updated_at` per order. A late, replayed or out-of-order payload (or the backfill, reading orders webhooks have since updated) is **stale** and dropped instead of rolling the order back. |
 
 | `commerce_products`, `commerce_customers`, `commerce_carts` | The store's catalogue, customers and abandoned carts (Shopify, WooCommerce, the store API, the WooCommerce plugin), unique per (store, external id) and versioned by `updated_at`. Customers and carts are personal data: exported and erased with the customer (`CommercePersonalData`). |
@@ -201,11 +202,46 @@ When something happens to a Shopify order **in Trik** (an agent, the confirmatio
 | Confirmed | tag `trik-confirmed` (and `trik-cancelled` removed) | `tag_orders`, default on |
 | Cancelled | tag `trik-cancelled` (and `trik-confirmed` removed) | `tag_orders`, default on |
 | Cancelled | `orderCancel`: restocked, no refund, customer not emailed, staff note "Cancelled in Trik"; skipped if Shopify already cancelled it | `cancel_in_store`, **default off** |
-| Address fixed | the shipping address, keeping Shopify's name, phone and postcode (`orderUpdate` replaces the whole address) | `write_address`, default on |
+| Address fixed | the shipping address, keeping Shopify's name, phone and postcode (`orderUpdate` replaces the whole address), unless it was changed in Shopify since | `write_address`, default on |
+| Items, delivery fee or discount changed (#111: an approved change request, an accepted add-on) | one order edit (`orderEditBegin` … `orderEditCommit`), removed items restocked, customer not emailed; needs `write_order_edits` | `write_items`, default on |
+| A deposit or an online payment | a payment on the order (`orderCreateManualPayment`), or a line in its note and the tag `trik-deposit-paid` (below) | `write_payment`, default on |
 
-Each write, or Shopify's refusal, lands on the order timeline (`store_updated`, `store_update_failed`). Throttling and outages
+Each write, or Shopify's refusal, lands on the order timeline (`store_updated` with `what`, `store_update_failed` with `reason`). Throttling and outages
 retry; a revoked token marks the store uninstalled. **No loops:** `OrderChanged` carries an `origin`; changes Trik applied
 from a store (`RecordOrder`) have it set and are never written back, so Shopify's own `orders/updated` echo stops there.
+
+### What was agreed: items, address, money (#111, #116, #191)
+
+The rules are the same for every store (`Application\WriteBack`):
+
+- **Once.** Writes about one order take turns (a lock per order, `TellsStore`), and each reads the store's order first. A
+  retry after an answer that got lost finds the change made; a payment the store already counts, whoever entered it, isn't
+  recorded again.
+- **Never over somebody's change.** Orders keeps the lines the store had when the items were changed (`items_base`); if the
+  store's order isn't those any more, nothing is written (`changed-in-store`). An address is compared with the text the
+  order came with, or with what Trik wrote before (`StoreAddressGuard`, `commerce_order_writes`: fingerprints only).
+- **Exactly the agreed goods.** A new line must be one variant for certain: the SKU **and** the size (or, without an SKU, the
+  title and the size). Otherwise `product-not-found`, and a person does it. Something the shop doesn't sell at all goes in
+  as a custom item (Shopify only).
+- **Exactly the agreed total.** Shopify's calculated order is compared before the commit; what it counts over the agreed
+  total comes off as one line discount with its reason, anything else is `total-differs` and is not committed. WooCommerce
+  gets each line's share of the total; orders with fees or taxes are left to a person.
+- **Visible.** `changed-in-store`, `total-differs`, `not-editable`, `product-not-found`, `missing-scope`, `no-webhook`, and
+  `no-answer` once the queue gave up (`failed()`), each with its own words on the order's timeline.
+- **Followed again after.** `ManageOrder::itemsSynced` ends "Trik's items win", and older webhooks still on their way are
+  refused (`supersede`). A store order that comes to match the agreed items by hand ends it too (`RecordOrder`).
+
+| Store | Items | Address | What was paid |
+|---|---|---|---|
+| Shopify | an order edit | the shipping address | a payment: everything still owed on any plan, **a part only on Shopify Plus** (Shopify's rule for `amount`); else the order's note and a tag. The note also says it when a discount for paying online leaves Shopify with an amount to collect |
+| WooCommerce | `PUT /orders/{id}` with `line_items` (WooCommerce adjusts the stock) | `shipping` (and `billing`, when that is where the order is delivered), and a private note | no partial payments in its API: a private note and the custom fields `trik_amount_paid`, `trik_amount_to_collect` |
+| EasyOrders | its API changes only an order's status: a private note | a private note | a private note |
+| Google Sheets | the row's items and total | the row's address | the payment cell: "Collect … (paid …)" |
+| Custom store | webhook `order.items_changed` | webhook `order.address_fixed` | webhook `order.payment_changed`, with `amount_to_collect` |
+
+A store whose copy keeps the full amount doesn't put it back in Trik: `RecordOrder` takes what was paid off again on every
+update, and a deposit Shopify itself knows of (`partially_paid`) counts too.
+Written from the platforms' public docs and tested against fakes only: not tried on a live shop.
 
 ## EasyOrders (#117)
 
@@ -226,8 +262,9 @@ Built from EasyOrders' public API docs (https://public-api-docs.easy-orders.net)
   `canceled`, returns and refunds → returned; `pending` and payment states left to Trik); `cod` vs anything else or `paid` →
   prepaid; the discount from `cost + shipping_cost − total_cost`; the free-text `government` through `Governorate::fromName()`;
   variants as "color: أزرق · size: M".
-- **Write-back** (settings `write_status`, `write_address`, both on): confirmed / canceled through
-  `PATCH /orders/:id/status`; a fixed address as a **private order note** (the API can't edit addresses).
+- **Write-back** (settings `write_status`, `write_address`, `write_items`, `write_payment`, all on): confirmed / canceled
+  through `PATCH /orders/:id/status`; a fixed address, changed items and what was paid as a **private order note** (the API
+  can't edit orders). A note can't be read back: after a lost answer it may be there twice.
 - **Limits:** EasyOrders allows 40 calls a minute per key; the client keeps each store under 35 (`EASYORDERS_CALLS_PER_MINUTE`)
   and releases the job until the next minute. 401/403 mark the store uninstalled.
 - **No backfill:** the API has no way to list orders (`backfill-unsupported`). New orders arrive from the moment of install.
@@ -243,7 +280,7 @@ counts). Shopify's behaviour is unchanged apart from what #116 adds:
 - **Products and customers** (`products/*`, `customers/*` webhooks and `SyncShopifyProducts` after install),
   **abandoned checkouts** (`checkouts/*`) as carts, and **fulfilment**: `fulfillments/*` from Shopify set the order's
   tracking; with `write_fulfillment` (default **off**) an order shipped in Trik with a tracking number is fulfilled in
-  Shopify (`fulfillmentCreate`, customer not notified). The extra scopes (`SHOPIFY_SCOPES`) need the seller to approve
+  Shopify (`fulfillmentCreate`, customer not notified). The extra scopes (`SHOPIFY_SCOPES`, `write_order_edits` among them) need the seller to approve
   Trik again; until then those calls fail as `missing-scope` and nothing else changes.
 
 ### WooCommerce (#118)
@@ -261,8 +298,8 @@ counts). Shopify's behaviour is unchanged apart from what #116 adds:
 - **Webhooks:** `X-WC-Webhook-Signature` (base64 HMAC-SHA256 of the body with the store's secret) is checked first; the
   ping (`webhook_id=N`) answers 200; topics outside the allow-list are ignored; a delivery is stored once per
   SHA-256(topic | body) and the order is versioned by `date_modified_gmt`. Failed signatures are throttled per IP.
-- **Write-back** (`write_status`, `write_address`): confirmed → `processing` (`WOOCOMMERCE_CONFIRMED_STATUS`), cancelled →
-  `cancelled`, each with a private note; a fixed address as a private note. WooCommerce `completed` maps to shipped.
+- **Write-back** (`write_status`, `write_address`, `write_items`, `write_payment`; the last three: "What was agreed" above): confirmed → `processing` (`WOOCOMMERCE_CONFIRMED_STATUS`), cancelled →
+  `cancelled`, each with a private note. WooCommerce `completed` maps to shipped.
 - **Abandoned carts:** WooCommerce's REST API has none. The WordPress plugin sends checkout carts (once a phone is typed) to
   `POST /v1/store-api/carts` with a `carts:write` key of the WooCommerce store, and marks them completed when the order is placed.
 - **The WordPress plugin** (`integrations/woocommerce`, flag `store_pages`) connects the store with one button
@@ -292,6 +329,8 @@ counts). Shopify's behaviour is unchanged apart from what #116 adds:
 - **Sync** (`commerce:sheets-sync` every minute; a store is due every `GOOGLE_SHEETS_SYNC_MINUTES`): ids-only on each
   shard's owner connection, then `SyncGoogleSheet` per store in its workspace. It appends orders created since the
   set-up (200 per run), writes changed statuses in one batch, and reads the status column back.
+- **Changed later:** the items, total, payment and address cells of a row follow what was changed in Trik; a cell a person
+  edited is left alone and the order's timeline says so (`commerce_sheet_rows.written_cells`).
 - **Conflict rule:** Trik remembers the status it last wrote in each row (`commerce_sheet_rows.written`). A cell that
   differs from it was edited by a person: that edit wins if the move is allowed (`OrderReader::statuses` and the order's
   own transitions) and Trik then moves the order; otherwise Trik keeps its status, leaves the cell, and reports
@@ -317,7 +356,7 @@ webhooks' delivery job keeps its own sending for now (`App\Support\Webhooks\Webh
   against the workspace's idempotency budget, `trik.idempotency.budget`, and a push over it is 429 before it runs) and are versioned by
   `updated_at`. Products, customers and carts take batches of 100. Unknown fields are refused.
 - **Outbound webhooks** (`OutboundWebhooks`, `OutboundWebhookListener`, `DeliverStoreWebhooks`): up to 5 https endpoints
-  per store, events `order.created`, `order.status_changed`, `order.address_fixed`, `order.delivery_changed` (never the
+  per store, events `order.created`, `order.status_changed`, `order.address_fixed`, `order.items_changed`, `order.payment_changed`, `order.delivery_changed` (never the
   echo of a change the store itself sent). Headers `Trik-Webhook-Id` (the same on retries and replays),
   `Trik-Webhook-Timestamp`, `Trik-Signature: v1=<hex HMAC-SHA256 of "<timestamp>.<body>">`. The receiver's answer is read
   up to 1 MB (a 2xx over it still counts as delivered; anything else is `response-too-large` or `http-<status>`). 10-second timeout, retries
@@ -358,6 +397,6 @@ to the browser that started it (`Application\Consent\BrowserBinding`):
 
 ## Not yet
 
-Editing items from chat (`PATCH /orders` doesn't change items yet); an EasyOrders backfill if they add a list endpoint;
+An EasyOrders backfill if they add a list endpoint;
 stock levels from WooCommerce; the WordPress plugin in WordPress.org's directory (sellers download it from Trik; docs/runbooks/wordpress-plugin.md); Google's
 verification of the `spreadsheets` scope (needed before sellers outside the test users can connect).

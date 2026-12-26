@@ -8,7 +8,7 @@ application_url = "https://api.trik.chat/webhooks/shopify/app"
 embedded = false
 
 [access_scopes]
-scopes = "read_orders,write_orders,read_fulfillments,read_customers,read_products,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders"
+scopes = "read_orders,write_orders,write_order_edits,read_fulfillments,read_customers,read_products,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders"
 # Trik completes the authorization code grant itself (needed for a non-embedded app).
 use_legacy_install_flow = true
 

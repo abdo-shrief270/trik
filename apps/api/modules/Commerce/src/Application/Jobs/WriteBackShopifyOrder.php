@@ -6,6 +6,7 @@ namespace Modules\Commerce\Application\Jobs;
 
 use App\Support\Encryption\UnreadableSecret;
 use App\Support\Tenancy\TenantContext;
+use Closure;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -17,10 +18,17 @@ use Modules\Addresses\Domain\Address;
 use Modules\Commerce\Application\Shopify\ShopifyCallFailed;
 use Modules\Commerce\Application\Shopify\ShopifyQueries;
 use Modules\Commerce\Application\Shopify\ShopifyTokens;
+use Modules\Commerce\Application\WriteBack\ShopifyItems;
+use Modules\Commerce\Application\WriteBack\ShopifyPayment;
+use Modules\Commerce\Application\WriteBack\StoreAddressGuard;
+use Modules\Commerce\Application\WriteBack\TellsStore;
+use Modules\Commerce\Application\WriteBack\WriteLog;
+use Modules\Commerce\Application\WriteBack\WriteRefused;
 use Modules\Commerce\Domain\Shopify\ShopDomain;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Commerce\Infrastructure\Shopify\ShopifyAdminClient;
+use Modules\Orders\Application\ManageOrder;
 use Modules\Orders\Application\OrderReader;
 use Modules\Orders\Application\OrderSnapshot;
 use Modules\Orders\Application\OrderTimeline;
@@ -33,7 +41,10 @@ use Modules\Orders\Domain\OrderStatus;
  *             cancel the order in Shopify, restocking it, without a refund or an email to the customer;
  *  - address: a fixed address replaces the shipping address, keeping the name, phone and postcode Shopify has;
  *  - fulfillment (#116, opt-in `write_fulfillment`): the order shipped in Trik with a tracking number → its open
- *             fulfilment orders are fulfilled in Shopify with that tracking, without emailing the customer.
+ *             fulfilment orders are fulfilled in Shopify with that tracking, without emailing the customer;
+ *  - items (`write_items`): what was changed with the customer, as one order edit (ShopifyItems);
+ *  - payment (`write_payment`): what the customer paid through Trik, as a payment or a note (ShopifyPayment).
+ * A change somebody made in Shopify meanwhile (its items, its address) is never overwritten: the timeline says so.
  * Each write lands on the order timeline (store_updated / store_update_failed). Shopify's resulting
  * orders/updated webhook comes back as a store change, which never triggers a write (no loop).
  */
@@ -42,16 +53,19 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
     use Dispatchable;
     use InteractsWithQueue;
     use Queueable;
+    use TellsStore;
 
     public const TAG_CONFIRMED = 'trik-confirmed';
 
     public const TAG_CANCELLED = 'trik-cancelled';
 
-    public int $tries = 8;
+    public int $tries = 10;
+
+    public int $timeout = 60;
 
     public int $uniqueFor = 300;
 
-    /** @param 'status'|'address'|'fulfillment' $what */
+    /** @param 'status'|'address'|'fulfillment'|'items'|'payment' $what */
     public function __construct(
         public readonly string $workspaceId,
         public readonly string $orderId,
@@ -72,9 +86,9 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
         return [new FailOnException([UnreadableSecret::class])];
     }
 
-    public function handle(TenantContext $context, OrderReader $orders, ShopifyAdminClient $client, ShopifyTokens $tokens): void
+    public function handle(TenantContext $context, OrderReader $orders, ShopifyAdminClient $client, ShopifyTokens $tokens, ManageOrder $manage): void
     {
-        $context->run($this->workspaceId, function () use ($orders, $client, $tokens): void {
+        $context->run($this->workspaceId, fn () => $this->inTurn(function () use ($orders, $client, $tokens, $manage): void {
             $order = $orders->find($this->orderId);
             if ($order === null || $order->source !== 'shopify' || $order->externalId === null) {
                 return;
@@ -94,8 +108,15 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
                 $done = match ($this->what) {
                     'address' => $this->address($client, $shop, $token, $store, $gid, $order),
                     'fulfillment' => $this->fulfillment($client, $shop, $token, $store, $gid, $order),
+                    'items' => $this->items($client, $shop, $token, $store, $gid, $order, $orders, $manage),
+                    'payment' => $store->setting('write_payment') && $order->amountPaid > 0 ? (new ShopifyPayment($this->caller($client, $shop, $token)))->write($gid, $order) : [],
                     default => $this->status($client, $shop, $token, $store, $gid, $order),
                 };
+            } catch (WriteRefused $e) {
+                StoreHealth::recovered($store);
+                $this->refused($order->id, 'shopify', $e);
+
+                return;
             } catch (ShopifyCallFailed $e) {
                 if ($e->retryAfter === null && ! $e->unauthorized) {
                     // Shopify refused it (bad input, missing scope): retrying won't help. Shown on the order, reported.
@@ -113,7 +134,7 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
             if ($done !== []) {
                 OrderTimeline::add($order->id, 'store_updated', null, ['store' => 'shopify', 'what' => $done]);
             }
-        });
+        }));
     }
 
     /** @return list<string> what was written */
@@ -156,14 +177,19 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
             return [];
         }
 
-        $current = (array) data_get($client->graphql($shop, $token, ShopifyQueries::ORDER_SHIPPING_ADDRESS, ['id' => $gid], 5), 'order.shippingAddress', []);
-
         $line1 = implode('، ', array_filter([$address->street, $address->building === null ? null : 'عمارة '.$address->building]));
         $line2 = implode('، ', array_filter([
             $address->floor === null ? null : 'الدور '.$address->floor,
             $address->apartment === null ? null : 'شقة '.$address->apartment,
             $address->landmark,
         ]));
+
+        $current = (array) data_get($client->graphql($shop, $token, ShopifyQueries::ORDER_SHIPPING_ADDRESS, ['id' => $gid], 5), 'order.shippingAddress', []);
+        $part = fn (string $k): ?string => is_string($current[$k] ?? null) && trim($current[$k]) !== '' ? trim($current[$k]) : null;
+        $target = [mb_substr($line1, 0, 255), $line2 === '' ? null : mb_substr($line2, 0, 255), $address->area];
+        if (! StoreAddressGuard::mayReplace($order->id, $address->raw, [$part('address1'), $part('address2'), $part('city'), $part('province')], $target)) {
+            return []; // there already: a retry, or somebody typed the same
+        }
 
         $input = array_filter([
             // kept from Shopify: orderUpdate replaces the whole address
@@ -173,17 +199,48 @@ final class WriteBackShopifyOrder implements ShouldBeUniqueUntilProcessing, Shou
             'zip' => $current['zip'] ?? null,
             'company' => $current['company'] ?? null,
             // from Trik
-            'address1' => mb_substr($line1, 0, 255),
-            'address2' => $line2 === '' ? null : mb_substr($line2, 0, 255),
-            'city' => $address->area,
+            'address1' => $target[0],
+            'address2' => $target[1],
+            'city' => $target[2],
             // Egypt's governorate code; in the Gulf (#296) Shopify has provinces only for the UAE (the emirate: DU, AZ…)
             'provinceCode' => $address->governorate->value ?? ($address->countryCode() === 'AE' && $address->region !== null ? substr($address->region, 3) : null),
             'countryCode' => $address->countryCode(),
         ], fn (mixed $v): bool => $v !== null && $v !== '');
 
         $this->userErrors($client->graphql($shop, $token, ShopifyQueries::ORDER_UPDATE, ['input' => ['id' => $gid, 'shippingAddress' => $input]], 10), 'orderUpdate');
+        WriteLog::record($store, $order->id, 'address', StoreAddressGuard::written($target));
 
         return ['address'];
+    }
+
+    /** @return list<string> */
+    private function items(ShopifyAdminClient $client, ShopDomain $shop, #[\SensitiveParameter] string $token, Store $store, string $gid, OrderSnapshot $order, OrderReader $orders, ManageOrder $manage): array
+    {
+        $edit = $orders->itemsEdit($order->id);
+        if ($edit === null || ! $store->setting('write_items')) {
+            return []; // Shopify has them, or the order shipped or closed meanwhile
+        }
+        if (! in_array('write_order_edits', $store->grantedScopes(), true)) {
+            throw new WriteRefused(WriteRefused::SCOPE, 'The seller has to approve write_order_edits: connect the store again.');
+        }
+        $written = (new ShopifyItems($this->caller($client, $shop, $token)))->write($gid, $edit);
+        self::supersede($store->id, (string) $order->externalId, $written['updated_at']);
+        $manage->itemsSynced($order->id, $edit);
+
+        return $written['changed'] ? ['items'] : [];
+    }
+
+    /** @return Closure(string, array<string, mixed>, string): array<string, mixed> */
+    private function caller(ShopifyAdminClient $client, ShopDomain $shop, #[\SensitiveParameter] string $token): Closure
+    {
+        return function (string $document, array $variables, string $mutation) use ($client, $shop, $token): array {
+            $data = $client->graphql($shop, $token, $document, $variables, 20);
+            if ($mutation !== '') {
+                $this->userErrors($data, $mutation);
+            }
+
+            return $data;
+        };
     }
 
     /** @return list<string> */

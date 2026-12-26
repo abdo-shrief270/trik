@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commerce\Application;
 
+use Illuminate\Support\Facades\DB;
 use Modules\Commerce\Application\Connectors\Connectors;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\OrderReader;
@@ -12,7 +13,8 @@ use Modules\Workspaces\Application\SandboxWorkspaces;
 
 /**
  * Queues a write-back when something happens to a store order *in Trik* (an agent, the confirmation
- * engine): a final confirmation or cancellation, a fixed address, or (Shopify) the order shipping. Changes that came
+ * engine): a final confirmation or cancellation, a fixed address, changed items, money the customer paid through Trik, or
+ * (Shopify) the order shipping. Changes that came
  * from the store itself (OrderChanged::origin set) are never written back, so the store's own webhooks can't loop.
  * The order's connector decides what to send (StoreConnector::writeBack).
  */
@@ -35,13 +37,15 @@ final class WriteBackListener
             $event->change === 'status_changed' && in_array($event->to, [OrderStatus::Confirmed, OrderStatus::Cancelled], true) => 'status',
             $event->change === 'status_changed' && $event->to === OrderStatus::Shipped => 'fulfillment',
             $event->change === 'address_fixed' => 'address',
+            $event->change === 'updated' && ($event->part === 'items' || $event->part === 'payment') => $event->part,
             default => null,
         };
         if ($what === null) {
             return;
         }
 
-        $source = $this->orders->find($event->orderId)?->source;
+        $order = $this->orders->find($event->orderId);
+        $source = $order?->source;
         $connector = $this->connectors->forSource($source);
         if ($connector === null) {
             return; // chat orders, or a source without a store
@@ -56,6 +60,12 @@ final class WriteBackListener
             return;
         }
 
-        $connector->writeBack($event->workspaceId, $event->orderId, $what);
+        // often inside the change's transaction (an approval, an accepted add-on): told once it is certain
+        DB::afterCommit(function () use ($connector, $event, $what, $order): void {
+            $connector->writeBack($event->workspaceId, $event->orderId, $what);
+            if ($what === 'items' && $order !== null && $order->amountPaid > 0) {
+                $connector->writeBack($event->workspaceId, $event->orderId, 'payment'); // another total: another amount to collect
+            }
+        });
     }
 }

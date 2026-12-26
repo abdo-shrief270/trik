@@ -2,16 +2,20 @@
 
 declare(strict_types=1);
 
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Modules\Commerce\Application\Jobs\WriteBackEasyOrdersOrder;
 use Modules\Commerce\Application\StoreCallFailed;
 use Modules\Commerce\Domain\StoreStatus;
 use Modules\Commerce\Infrastructure\EasyOrders\EasyOrdersClient;
 use Modules\Commerce\Infrastructure\Models\Store;
 use Modules\Commerce\Infrastructure\Models\StoreWebhookEvent;
+use Modules\Orders\Application\ManageOrder;
+use Modules\Orders\Application\OrderItemInput;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\Workspaces\Domain\WorkspaceRole;
@@ -205,6 +209,23 @@ describe('orders', function (): void {
         $this->calls = [];
         inboxAs($this->owner['headers'])->postJson("/v1/orders/{$order->id}/cancel", [])->assertOk();
         expect($this->calls)->toBe([]);
+    });
+
+    it('notes changed items and what was paid, once: its API changes only the status', function (): void {
+        $this->flushHeaders()->postJson($this->webhook, eoOrder())->assertOk();
+        $order = inWs($this->ws, fn () => Order::query()->sole());
+        $this->calls = [];
+        inWs($this->ws, fn () => app(ManageOrder::class)->depositPaid($order->id, 20000, null));
+        inWs($this->ws, fn () => app(ManageOrder::class)->editItems($order->id, [new OrderItemInput('ترينج شبابي', 1, 22000, null, 'L')], null, null, null));
+        app(TenantContext::class)->run($this->ws, fn () => WriteBackEasyOrdersOrder::dispatchSync($this->ws, $order->id, 'items'));
+
+        $notes = array_column(array_column($this->calls, 2), 'note');
+        expect($notes)->toHaveCount(3)
+            ->and($notes[0])->toBe('تريك: العميل دفع مقدم 200 ج.م. المطلوب تحصيله عند الاستلام: 550 ج.م.')
+            ->and($notes[1])->toBe('تريك: الطلب اتغير باتفاق مع العميل. المنتجات دلوقتي: 1 × ترينج شبابي (L). الإجمالي: 240 ج.م، والمطلوب تحصيله عند الاستلام: 40 ج.م.')
+            ->and($notes[2])->toBe('تريك: العميل دفع مقدم 200 ج.م. المطلوب تحصيله عند الاستلام: 40 ج.م.');
+        $told = inWs($this->ws, fn () => DB::table('orders_events')->where('type', 'store_updated')->orderBy('created_at')->orderBy('id')->pluck('data')->map(fn (string $d): array => json_decode($d, true)['what'])->all());
+        expect($told)->toBe([['payment-note'], ['items-note'], ['payment-note']]);
     });
 
     it('marks the store uninstalled when the key stops working', function (): void {

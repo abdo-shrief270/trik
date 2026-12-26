@@ -17,6 +17,7 @@ use Modules\Confirmation\Application\Listeners;
 use Modules\Confirmation\Infrastructure\Console\TickCommand;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\Events\OrderChangeDecided;
+use Modules\Orders\Application\Events\OrderItemsSynced;
 use Modules\Payments\Application\Events\DepositConfirmedOrder;
 use Modules\Payments\Application\Events\DepositExpired;
 use Modules\WhatsApp\Application\Events\MessageReceived;
@@ -56,6 +57,8 @@ final class ConfirmationServiceProvider extends ModuleServiceProvider
                 app(Listeners::class)->messageStatusChanged($event);
             }
         });
+        // an accepted add-on reached the store with the order's items (#188)
+        Event::listen(OrderItemsSynced::class, fn (OrderItemsSynced $event) => app(Upsell::class)->storeHasItems($event->orderId));
         Event::listen(DepositExpired::class, [Listeners::class, 'depositExpired']);
         Event::listen(DepositConfirmedOrder::class, [Listeners::class, 'depositConfirmedOrder']);
         $this->loadTranslationsFrom(dirname(__DIR__).'/lang', 'confirmation');

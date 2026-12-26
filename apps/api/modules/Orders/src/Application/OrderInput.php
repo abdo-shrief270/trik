@@ -41,6 +41,8 @@ final readonly class OrderInput
         public ?DeliveryStatus $deliveryStatus = null,
         // the conversation a chat order was created from (#112)
         public ?string $conversationId = null,
+        // part of a cash-on-delivery order the source knows is paid (Shopify's partially paid orders, #191)
+        public int $paid = 0,
     ) {
         if ($items === []) {
             throw new InvalidArgumentException('An order needs at least one item.');
@@ -66,6 +68,6 @@ final readonly class OrderInput
 
     public function codAmount(): int
     {
-        return $this->paymentMethod === 'cod' ? $this->grandTotal() : 0;
+        return $this->paymentMethod === 'cod' ? max(0, $this->grandTotal() - $this->paid) : 0;
     }
 }

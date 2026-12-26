@@ -14,6 +14,7 @@ use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\Events\OrderConfirmed;
 use Modules\Orders\Application\Events\OrderDeliveryChanged;
 use Modules\Orders\Application\Events\OrderDepositPaid;
+use Modules\Orders\Application\Events\OrderItemsSynced;
 use Modules\Orders\Application\Events\OrderNeedsCall;
 use Modules\Orders\Domain\CancelReason;
 use Modules\Orders\Domain\DeliveryStatus;
@@ -206,10 +207,18 @@ final class ManageOrder
      */
     public function depositPaid(string $orderId, int $paid, ?string $actorId): void
     {
-        $order = Order::query()->findOrFail($orderId);
-        $cod = $order->payment_method === 'cod' ? max(0, $order->total - $paid) : $order->cod_amount;
-        $this->save($order, ['deposit_status' => 'paid', 'deposit_paid' => $paid, 'cod_amount' => $cod], 'deposit_paid', $actorId,
-            ['amount' => $paid, 'cod_amount' => $cod, 'store_synced' => false]); // the store keeps its own amount until write-back
+        $order = DB::transaction(function () use ($orderId, $paid, $actorId): Order {
+            $order = Order::query()->lockForUpdate()->findOrFail($orderId); // an item change at the same moment waits
+            $all = $order->paidSoFar() + $paid; // an earlier deposit or online payment still counts
+            $cod = $order->payment_method === 'cod' ? max(0, $order->total - $all) : $order->cod_amount;
+            $order->fill(['deposit_status' => 'paid', 'deposit_paid' => $paid, 'amount_paid' => $all, 'cod_amount' => $cod])->save();
+            // the store hears of it through its write-back (Commerce), which says on the timeline how that went
+            OrderTimeline::add($order->id, 'deposit_paid', $actorId, ['amount' => $paid, 'cod_amount' => $cod, 'store_synced' => false]);
+
+            return $order;
+        });
+        $this->events->publish(new OrderChanged($order->workspace_id, $order->id, 'updated', actorId: $actorId, part: 'payment'));
+        $this->notifier->changed($order);
         $event = new OrderDepositPaid($order->workspace_id, $order->id, $paid, $order->currency, $actorId);
         DB::afterCommit(fn () => $this->events->publish($event));
     }
@@ -217,20 +226,22 @@ final class ManageOrder
     /**
      * Paid through a payment link on the seller's own gateway (#215, #189; the Payments module): a prepaid discount comes
      * off the total, what was paid off the cash to collect, and an order with nothing left to collect becomes prepaid.
-     * The store keeps its own amounts until write-back.
+     * The store hears of it through its write-back (Commerce).
      */
     public function paidOnline(string $orderId, int $paid, int $discount, string $linkId): Order
     {
         $order = Order::query()->lockForUpdate()->findOrFail($orderId);
         $discount = max(0, min($discount, $order->total));
         $total = $order->total - $discount;
-        $deposit = $order->deposit_status === 'paid' ? (int) $order->deposit_paid : 0;
-        $cod = $order->payment_method === 'cod' ? max(0, $total - $deposit - $paid) : $order->cod_amount;
+        $all = $order->paidSoFar() + $paid;
+        $cod = $order->payment_method === 'cod' ? max(0, $total - $all) : $order->cod_amount;
 
         return $this->save($order, [
             'discount' => $order->discount + $discount,
             'total' => $total,
             'cod_amount' => $cod,
+            'amount_paid' => $all,
+            'paid_discount' => (int) $order->paid_discount + $discount,
             'payment_method' => $cod === 0 ? 'prepaid' : $order->payment_method,
         ], 'paid_online', null, ['amount' => $paid, 'discount' => $discount, 'cod_amount' => $cod, 'link_id' => $linkId, 'store_synced' => false]);
     }
@@ -333,7 +344,9 @@ final class ManageOrder
 
     /**
      * Changes the items (and optionally shipping and discount) at the customer's request (#111), before the order ships.
-     * Totals are computed again; the store's later updates keep these items (`items_edited_at`) until written back.
+     * Totals are computed again; what the customer paid stays paid, and a costlier order collects the rest, also when it was
+     * prepaid. The store's later updates keep these items (`items_edited_at`) until it has them (`itemsSynced`): what it
+     * had before is kept meanwhile (`items_base`).
      *
      * @param  list<OrderItemInput>  $items
      * @param  array<string, mixed>  $context  added to the timeline entry (e.g. the change request)
@@ -357,13 +370,22 @@ final class ManageOrder
             }
             $before = ['items' => self::lines($order->id), 'total' => $order->total];
             $total = $subtotal + $shipping - $discount;
+            // paid in the store in full: what it had to pay then is what was paid
+            $paid = $order->payment_method === 'cod' ? $order->paidSoFar() : max($order->paidSoFar(), $order->amount_paid === null ? $order->total : 0);
+            $cod = max(0, $total - $paid);
+            if (! $order->itemsAwaitStore()) {
+                $order->items_base = ['lines' => OrderItems::lines($order->id), 'shipping' => $order->shipping];
+            }
             $order->fill([
                 'subtotal' => $subtotal,
                 'shipping' => $shipping,
                 'discount' => $discount,
                 'total' => $total,
-                'cod_amount' => $order->payment_method === 'cod' ? max(0, $total - ($order->deposit_status === 'paid' ? (int) $order->deposit_paid : 0)) : 0, // a paid deposit stays deducted (#191)
+                'cod_amount' => $cod,
+                'amount_paid' => $paid === 0 ? $order->amount_paid : $paid,
+                'payment_method' => $cod > 0 ? 'cod' : $order->payment_method,
                 'items_edited_at' => now(),
+                'items_synced_at' => null,
             ])->save();
             OrderItems::replace($order->id, $items);
             OrderTimeline::add($order->id, 'items_changed', $actorId, [
@@ -375,10 +397,36 @@ final class ManageOrder
             return $order;
         });
 
-        $this->events->publish(new OrderChanged($order->workspace_id, $order->id, 'updated', actorId: $actorId));
+        $this->events->publish(new OrderChanged($order->workspace_id, $order->id, 'updated', actorId: $actorId, part: 'items'));
         $this->notifier->changed($order);
 
         return $order;
+    }
+
+    /**
+     * The store has the items of this edit (#116): from now on its updates are followed again. When they were changed
+     * again meanwhile, what was just written is what the store has now, and the newer change is still to be written.
+     */
+    public function itemsSynced(string $orderId, ItemsEdit $written): void
+    {
+        $order = DB::transaction(function () use ($orderId, $written): ?Order {
+            $order = Order::query()->lockForUpdate()->find($orderId);
+            if ($order === null || ! $order->itemsAwaitStore()) {
+                return null;
+            }
+            if (OrderReader::itemsVersion($order, OrderItems::lines($order->id)) !== $written->version) {
+                $order->fill(['items_base' => ['lines' => $written->lines, 'shipping' => $written->shipping]])->save();
+
+                return null;
+            }
+            $order->fill(['items_synced_at' => now(), 'items_base' => null])->save();
+
+            return $order;
+        });
+        if ($order !== null) {
+            $this->events->publish(new OrderItemsSynced($order->workspace_id, $order->id));
+            $this->notifier->changed($order);
+        }
     }
 
     /** Items can change until the order ships. */
@@ -480,7 +528,8 @@ final class ManageOrder
             OrderTimeline::add($order->id, $timelineType ?? $event, $actorId, $data);
         });
 
-        $this->events->publish(new OrderChanged($order->workspace_id, $order->id, $event === 'address_fixed' ? 'address_fixed' : 'updated', actorId: $actorId));
+        $this->events->publish(new OrderChanged($order->workspace_id, $order->id, $event === 'address_fixed' ? 'address_fixed' : 'updated', actorId: $actorId,
+            part: $event === 'paid_online' ? 'payment' : null));
         $this->notifier->changed($order);
 
         return $order;

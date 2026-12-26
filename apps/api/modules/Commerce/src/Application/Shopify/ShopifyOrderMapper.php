@@ -20,7 +20,8 @@ use Modules\WhatsApp\Domain\PhoneNumber;
  * A Shopify order, as a webhook (REST JSON) or the GraphQL Admin API (backfill, refresh) hands it over,
  * into the one shape RecordOrder takes. Both shapes are first normalised, so the rules live in one place:
  *  - phone: shipping address, then billing, then customer, then order (COD stores collect it at checkout);
- *  - payment: paid / authorized / refunded is prepaid, anything else is cash on delivery;
+ *  - payment: paid / authorized / refunded is prepaid, anything else is cash on delivery; what a partially paid order
+ *    already received comes off the cash to collect;
  *  - status: cancelled → cancelled, delivered (the fulfillment's shipment status) → delivered, fulfilled → shipped;
  *    otherwise left to Trik (confirmation owns it);
  *  - quantities after edits (current_quantity), lines edited down to 0 dropped;
@@ -73,6 +74,7 @@ final class ShopifyOrderMapper
             'shipment' => $shipment,
             'currency' => $this->str($p['currency'] ?? null),
             'total' => $this->scalar($p['current_total_price'] ?? $p['total_price'] ?? null),
+            'outstanding' => $this->scalar($p['total_outstanding'] ?? null),
             'shipping' => $this->scalar(data_get($p, 'total_shipping_price_set.shop_money.amount')),
             'discount' => $this->scalar($p['current_total_discounts'] ?? $p['total_discounts'] ?? null),
             'note' => $this->str($p['note'] ?? null),
@@ -137,6 +139,7 @@ final class ShopifyOrderMapper
             'shipment' => $shipment,
             'currency' => $this->str($node['currencyCode'] ?? null),
             'total' => $this->scalar(data_get($node, 'currentTotalPriceSet.shopMoney.amount') ?? data_get($node, 'totalPriceSet.shopMoney.amount')),
+            'outstanding' => $this->scalar(data_get($node, 'totalOutstandingSet.shopMoney.amount')),
             'shipping' => $this->scalar(data_get($node, 'totalShippingPriceSet.shopMoney.amount')),
             'discount' => $this->scalar(data_get($node, 'currentTotalDiscountsSet.shopMoney.amount') ?? data_get($node, 'totalDiscountsSet.shopMoney.amount')),
             'note' => $this->str($node['note'] ?? null),
@@ -193,6 +196,8 @@ final class ShopifyOrderMapper
         };
         $prepaid = in_array($o['financial'], ['paid', 'partially_refunded', 'refunded', 'authorized'], true);
 
+        // a deposit Shopify knows of (paid at checkout, or recorded there): the courier collects what is still outstanding
+        $paid = $o['financial'] === 'partially_paid' && $total !== null && $o['outstanding'] !== null ? max(0, $total - $this->money($o['outstanding'], $currency)) : 0;
         $tracking = is_array($o['tracking']) ? $o['tracking'] : [];
 
         return new MappedOrder(
@@ -216,6 +221,7 @@ final class ShopifyOrderMapper
                 trackingNumber: $tracking['number'] ?? null,
                 trackingUrl: $tracking['url'] ?? null,
                 deliveryStatus: $o['shipment'] instanceof DeliveryStatus ? $o['shipment'] : null,
+                paid: $paid,
             ),
             $id,
             $this->date($o['updated_at']) ?? $this->date($o['created_at']) ?? new DateTimeImmutable,

@@ -58,6 +58,8 @@ use Modules\Orders\Infrastructure\Factories\OrderFactory;
  * @property string|null $stage
  * @property string|null $conversation_id
  * @property Carbon|null $items_edited_at
+ * @property Carbon|null $items_synced_at the store has the changed items
+ * @property array{lines: list<array{title: string, variant: string|null, sku: string|null, quantity: int, unit_price: int, external_id: string|null}>, shipping: int}|null $items_base the store's own, until it has the change
  * @property DeliveryStatus|null $delivery_status
  * @property Carbon|null $delivery_status_at
  * @property Carbon|null $held_at
@@ -65,6 +67,8 @@ use Modules\Orders\Infrastructure\Factories\OrderFactory;
  * @property 'requested'|'paid'|'waived'|null $deposit_status
  * @property int|null $deposit_due
  * @property int|null $deposit_paid
+ * @property int|null $amount_paid what the customer has paid so far (paidSoFar())
+ * @property int|null $paid_discount given for paying online; the store doesn't know about it
  * @property list<string>|null $checks
  * @property 'deposit'|'call'|'hold'|null $risk_action
  * @property Carbon|null $created_at
@@ -117,6 +121,10 @@ final class Order extends Model
             'held_at' => 'datetime',
             'deposit_due' => 'integer',
             'deposit_paid' => 'integer',
+            'amount_paid' => 'integer',
+            'paid_discount' => 'integer',
+            'items_synced_at' => 'datetime',
+            'items_base' => 'array',
             'checks' => 'array',
         ];
     }
@@ -144,6 +152,18 @@ final class Order extends Model
     public function depositOutstanding(): bool
     {
         return $this->deposit_status === 'requested';
+    }
+
+    /** What the customer has paid: deposits and payment links (orders from before `amount_paid`: the deposit). */
+    public function paidSoFar(): int
+    {
+        return $this->amount_paid ?? ($this->deposit_status === 'paid' ? (int) $this->deposit_paid : 0);
+    }
+
+    /** Items a person changed in Trik that the store doesn't have yet: its updates don't replace them. */
+    public function itemsAwaitStore(): bool
+    {
+        return $this->items_edited_at !== null && $this->items_synced_at === null;
     }
 
     protected static function newFactory(): OrderFactory

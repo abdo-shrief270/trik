@@ -26,7 +26,7 @@ use Modules\Workspaces\Application\AuditLog;
  */
 final class OutboundWebhooks
 {
-    public const EVENTS = ['order.created', 'order.status_changed', 'order.address_fixed', 'order.delivery_changed'];
+    public const EVENTS = ['order.created', 'order.status_changed', 'order.address_fixed', 'order.delivery_changed', 'order.items_changed', 'order.payment_changed'];
 
     public function __construct(private readonly SafeUrl $safe, private readonly AuditLog $audit) {}
 

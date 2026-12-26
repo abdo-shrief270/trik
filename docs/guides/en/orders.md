@@ -102,7 +102,14 @@ saved from the chat. For the items, or anything else, the order shows **Change r
 5. If the change can't be done, choose **Reject**, write a **Reason** for your team, then **Reject the change**.
    Nothing is sent: explain to the customer in the chat.
 
-The new items are saved in Trik only. For an order from your store, change them in the store too.
+For an order from your store, Trik changes the items there too, and the order's **Timeline** says **Items changed in**
+your store. In these cases it says what to do instead, and you change the order in the store by hand:
+
+- the items were changed in the store too, meanwhile: Trik never writes over them;
+- Trik can't tell which product of the store it is. Give the new line the exact SKU and size;
+- the store would come to another total than the one the customer agreed to;
+- **EasyOrders** doesn't let Trik change items: a private note there says what changed;
+- **Shopify** hasn't given Trik the permission yet: connect the store again.
 
 **Earlier requests** lists what was decided before. Approving needs the right to edit orders; telling the customer
 also needs the right to reply in the inbox.

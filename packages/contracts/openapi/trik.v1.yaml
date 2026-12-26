@@ -4622,7 +4622,13 @@ paths:
                       description: 'Shopify: tag orders `trik-confirmed` / `trik-cancelled` (default on)'
                     write_address:
                       type: boolean
-                      description: 'Shopify: send a fixed address as the shipping address, keeping its name and phone. EasyOrders and WooCommerce: add it as a private order note. Default on'
+                      description: 'Shopify and WooCommerce: send a fixed address as the delivery address, keeping its name and phone, unless it was changed there meanwhile (WooCommerce gets a private note too). EasyOrders: add it as a private order note. Default on'
+                    write_items:
+                      type: boolean
+                      description: 'When items, quantities, the delivery fee or the discount were changed in Trik with the customer. Shopify and WooCommerce: change the order itself (removed items go back to stock), unless it was changed there meanwhile. EasyOrders: a private note with the new items, its API changes only the status. Default on. Shopify needs the `write_order_edits` scope: a store connected before has to be connected again'
+                    write_payment:
+                      type: boolean
+                      description: 'When the customer paid a deposit or online through Trik. Shopify: a payment on the order (part payments on Shopify Plus only), else the order''s note says what is left to collect, with the tag `trik-deposit-paid`. WooCommerce: a private note and the custom fields `trik_amount_paid` and `trik_amount_to_collect`. EasyOrders: a private note. Default on'
                     cancel_in_store:
                       type: boolean
                       description: 'Shopify: cancel the order there (restocked, no refund, customer not emailed) when it is cancelled in Trik (default off)'
@@ -18880,6 +18886,8 @@ paths:
                     - order.created
                     - order.status_changed
                     - order.address_fixed
+                    - order.items_changed
+                    - order.payment_changed
                     - order.delivery_changed
       responses:
         '201':
@@ -18951,6 +18959,8 @@ paths:
                     - order.created
                     - order.status_changed
                     - order.address_fixed
+                    - order.items_changed
+                    - order.payment_changed
                     - order.delivery_changed
                 active:
                   type: boolean
@@ -40794,7 +40804,13 @@ components:
               description: 'Shopify: tag orders `trik-confirmed` / `trik-cancelled` (default on)'
             write_address:
               type: boolean
-              description: 'Shopify: send a fixed address as the shipping address, keeping its name and phone. EasyOrders and WooCommerce: add it as a private order note. Default on'
+              description: 'Shopify and WooCommerce: send a fixed address as the delivery address, keeping its name and phone, unless it was changed there meanwhile (WooCommerce gets a private note too). EasyOrders: add it as a private order note. Default on'
+            write_items:
+              type: boolean
+              description: 'When items, quantities, the delivery fee or the discount were changed in Trik with the customer. Shopify and WooCommerce: change the order itself (removed items go back to stock), unless it was changed there meanwhile. EasyOrders: a private note with the new items, its API changes only the status. Default on. Shopify needs the `write_order_edits` scope: a store connected before has to be connected again'
+            write_payment:
+              type: boolean
+              description: 'When the customer paid a deposit or online through Trik. Shopify: a payment on the order (part payments on Shopify Plus only), else the order''s note says what is left to collect, with the tag `trik-deposit-paid`. WooCommerce: a private note and the custom fields `trik_amount_paid` and `trik_amount_to_collect`. EasyOrders: a private note. Default on'
             cancel_in_store:
               type: boolean
               description: 'Shopify: cancel the order there (restocked, no refund, customer not emailed) when it is cancelled in Trik (default off)'
@@ -51869,6 +51885,8 @@ components:
             - order.created
             - order.status_changed
             - order.address_fixed
+            - order.items_changed
+            - order.payment_changed
             - order.delivery_changed
         active:
           type: boolean
@@ -51914,6 +51932,8 @@ components:
           - order.created
           - order.status_changed
           - order.address_fixed
+          - order.items_changed
+          - order.payment_changed
           - order.delivery_changed
           - ping
         event_id:
@@ -51979,6 +51999,8 @@ components:
           - order.created
           - order.status_changed
           - order.address_fixed
+          - order.items_changed
+          - order.payment_changed
           - order.delivery_changed
           - ping
         created_at:
@@ -52049,6 +52071,47 @@ components:
           description: Minor units (piastres)
         currency:
           type: string
+        payment_method:
+          type: string
+          enum:
+          - cod
+          - prepaid
+        amount_paid:
+          type: integer
+          description: What the customer has paid so far through Trik (a deposit, a payment link), in minor units
+        amount_to_collect:
+          type: integer
+          description: 'What the courier still collects on delivery: the total less what was paid, in minor units (0 for a prepaid order)'
+        items:
+          type: array
+          description: The items as agreed with the customer, after changes made in Trik
+          items:
+            type: object
+            required:
+            - title
+            - quantity
+            - unit_price
+            properties:
+              title:
+                type: string
+              variant:
+                type:
+                - string
+                - 'null'
+              sku:
+                type:
+                - string
+                - 'null'
+              quantity:
+                type: integer
+              unit_price:
+                type: integer
+                description: Minor units
+              product_id:
+                type:
+                - string
+                - 'null'
+                description: As you sent it; null for an item added or changed in Trik
     StoreApiOrderInput:
       title: StoreApiOrderInput
       type: object

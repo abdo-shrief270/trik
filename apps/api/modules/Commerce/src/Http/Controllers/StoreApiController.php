@@ -74,7 +74,7 @@ final class StoreApiController
             }
             $order = $orders->findByExternal('custom', $mapped->externalId) ?? throw Problem::notFound('order-not-found', 'The order was not recorded.');
 
-            return response()->json(['data' => [...StoreApiMapper::present($order), 'result' => $result]], $existed ? 200 : 201);
+            return response()->json(['data' => [...StoreApiMapper::present($order, $orders->lines($order->id)), 'result' => $result]], $existed ? 200 : 201);
         });
     }
 
@@ -86,7 +86,7 @@ final class StoreApiController
             throw Problem::notFound('order-not-found', 'No order with this id from your store.');
         }
 
-        return response()->json(['data' => StoreApiMapper::present($order)]);
+        return response()->json(['data' => StoreApiMapper::present($order, $orders->lines($order->id))]);
     }
 
     public function products(Request $request): JsonResponse

@@ -6,6 +6,27 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Added
+- **The store hears what was agreed with the customer** (#111, #116, #191). Items, quantities, sizes and the delivery fee changed in Trik go to the Shopify order as an order edit (removed items
+  back in stock) and to the WooCommerce order; Google Sheets rows follow, custom stores get the webhooks `order.items_changed` and `order.payment_changed`, and EasyOrders, whose API can't change
+  an order, gets a private note. Each change once, never over something changed in the store meanwhile, and only when the product is certain and the total is the agreed one: otherwise the order's
+  timeline says what to do by hand. Two new switches per store, on by default: changed items, and what the customer paid. Shopify needs the permission `write_order_edits`: a store connected
+  before has to connect again.
+- **A paid deposit reaches the store**, so that the courier asks for the rest: a payment on the Shopify order (Shopify takes part payments on Shopify Plus only), elsewhere a note that says what is
+  left to collect, with a tag in Shopify and custom fields in WooCommerce.
+- The order's timeline says when a courier was booked for another amount than the one to collect now.
+
+### Changed
+- WooCommerce: a fixed address is written to the order itself, not only in a note.
+- The store API's orders carry `items`, `payment_method`, `amount_paid` and `amount_to_collect`.
+- Confirmation and change messages ask for what is left to pay, not the full total, once a part is paid.
+
+### Fixed
+- **A store's update no longer puts money already paid back on the cash to collect**: an order paid online, or with a discount for it, went back to the full amount, and the courier would have asked
+  for it again. A second deposit no longer forgets the first, a deposit paid in Shopify itself counts, and items added to a prepaid order are collected instead of given away.
+- A write to a store that every retry failed at is now on the order's timeline; it ended in silence.
+- A fixed address no longer overwrites one that was changed in the store meanwhile.
+
 ## [1.12.0] - not published yet
 
 The notes: `docs/releases/v1.12.0.md`.
