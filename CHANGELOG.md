@@ -12,6 +12,16 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   nothing about a visitor, so no consent banner; bots and people who ask not to be tracked are left out. The privacy page says so (version 1.2). The counts go through the site's own address
   (`POST /v1/site/events`), so its Content-Security-Policy stays as it is. One migration: a new table on the catalog, safe while the release before serves. No setting and no Ansible run.
 
+- **Start a shop from Trik HQ.** A workspace has a new tab, **Start**: one button turns on the 13 features a new shop needs (12 without a store, 14 with WooCommerce or their own website), with one
+  reason and one code; the ones that can't be turned on say why, and pressing again does only what is left. Beside it, what the shop still has to do, with dates and a guide link to send, and what is
+  not possible yet, read from the server's settings. The rules of "who wins" stay: an emergency off, a feature turned off for that shop and one its plan doesn't have are respected
+  (`docs/runbooks/feature-rollout.md`, "Start a shop"). API: `GET` and `POST /v1/admin/workspaces/{ws}/start`.
+
+### Changed
+- **The setup steps have one source.** The seller's home page and guided setup read them in one request (`GET /v1/workspace/setup`) instead of up to eight, and Trik HQ shows the same ones. The step
+  "confirmation message approved" now needs a message that can ask for a confirmation: Meta's own `hello_world`, approved on every account, ticked it before. An invited team shows as waiting.
+  One migration: a nullable column (`confirmation_settings.enabled_at`), safe while the release before serves. No setting and no Ansible run.
+
 ## [1.12.0] - not published yet
 
 The notes: `docs/releases/v1.12.0.md`.

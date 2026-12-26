@@ -67,7 +67,7 @@ final class NumberTemplates
         // only what the send check reads (a WABA can have 6,000 templates; their components stay out of every send)
         $this->cache->put(self::key($number->id), [
             'at' => now()->getTimestamp(),
-            'index' => array_map(fn (Template $t): array => [$t->name, $t->language, $t->status, $t->category], $templates),
+            'index' => array_map(fn (Template $t): array => [$t->name, $t->language, $t->status, $t->category, self::asksToConfirm($t->category, $t->components)], $templates),
         ], self::TTL_SECONDS);
 
         return $templates;
@@ -218,23 +218,81 @@ final class NumberTemplates
         }
         $choices = [];
         foreach ($all as $t) {
-            $parts = [];
-            foreach ($t->components as $c) {
-                $parts[strtolower(is_string($c['type'] ?? null) ? $c['type'] : '')] = $c;
-            }
-            $buttons = [];
-            foreach (is_array($parts['buttons']['buttons'] ?? null) ? $parts['buttons']['buttons'] : [] as $b) {
-                if (is_array($b) && strtolower((string) ($b['type'] ?? '')) === 'quick_reply') {
-                    $buttons[] = (string) ($b['text'] ?? '');
-                }
-            }
-            if (self::approved($t) && in_array(strtolower($t->category), self::INBOX_CATEGORIES, true) && count($buttons) === 3) {
-                $choices[] = ['name' => $t->name, 'language' => $t->language, 'body' => is_string($parts['body']['text'] ?? null) ? $parts['body']['text'] : '', 'buttons' => $buttons];
+            if (self::approved($t) && self::asksToConfirm($t->category, $t->components)) {
+                $body = self::parts($t->components)['body']['text'] ?? null;
+                $choices[] = ['name' => $t->name, 'language' => $t->language, 'body' => is_string($body) ? $body : '', 'buttons' => self::quickReplies($t->components)];
             }
         }
         $this->cache->put($key, $choices, 60);
 
         return $choices;
+    }
+
+    /**
+     * Whether a template can ask a customer to confirm an order: a category that may be sent, and three quick-reply buttons
+     * (Confirm, Change, Cancel). Not the `hello_world` every WhatsApp account starts with.
+     *
+     * @param  array<mixed>  $components
+     */
+    public static function asksToConfirm(string $category, array $components): bool
+    {
+        return in_array(strtolower($category), self::INBOX_CATEGORIES, true) && count(self::quickReplies($components)) === 3;
+    }
+
+    /**
+     * The number's templates as the last list had them (at most TTL_SECONDS old): never a provider call. Null when there is
+     * no recent list, or one kept by a release that didn't note which can ask for a confirmation.
+     *
+     * @return list<array{name: string, language: string, status: string, asks: bool}>|null
+     */
+    public function recent(string $numberId): ?array
+    {
+        $entry = $this->cache->get(self::key($numberId));
+        if (! is_array($entry) || ! is_array($entry['index'] ?? null)) {
+            return null;
+        }
+        $out = [];
+        foreach ($entry['index'] as $t) {
+            if (! is_array($t) || ! is_bool($t[4] ?? null)) {
+                return null;
+            }
+            $out[] = ['name' => (string) $t[0], 'language' => (string) $t[1], 'status' => strtolower((string) $t[2]), 'asks' => $t[4]];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  array<mixed>  $components
+     * @return array<string, array<mixed>> by type, lowercase
+     */
+    private static function parts(array $components): array
+    {
+        $parts = [];
+        foreach ($components as $c) {
+            if (is_array($c)) {
+                $parts[strtolower(is_string($c['type'] ?? null) ? $c['type'] : '')] = $c;
+            }
+        }
+
+        return $parts;
+    }
+
+    /**
+     * @param  array<mixed>  $components
+     * @return list<string>
+     */
+    private static function quickReplies(array $components): array
+    {
+        $all = self::parts($components)['buttons']['buttons'] ?? null;
+        $buttons = [];
+        foreach (is_array($all) ? $all : [] as $b) {
+            if (is_array($b) && strtolower((string) ($b['type'] ?? '')) === 'quick_reply') {
+                $buttons[] = (string) ($b['text'] ?? '');
+            }
+        }
+
+        return $buttons;
     }
 
     public static function unavailable(): Problem

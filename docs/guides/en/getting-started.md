@@ -2,7 +2,7 @@
 title: Getting started with Trik
 description: Create your account, then follow the setup checklist on Home until Trik confirms your cash-on-delivery orders on WhatsApp.
 order: 1
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Getting started with Trik
@@ -62,7 +62,8 @@ one page, a step at a time: see [Set up step by step](./guided-setup.md).
 1. **Confirm your email**: needed before you can connect a WhatsApp number.
 2. **Connect your WhatsApp number**: the number your customers already know. See
    [Connect your WhatsApp number](./connect-whatsapp.md).
-3. **Get your confirmation message approved**: WhatsApp needs Meta to approve the message first. See
+3. **Get your confirmation message approved**: WhatsApp needs Meta to approve the message first. The step is done with an
+   approved message that has the three buttons a customer answers with (Confirm, Change, Cancel). See
    [Message templates](./message-templates.md).
 4. **Connect your store** (only if stores are on for your workspace): Shopify and EasyOrders orders arrive by themselves. See
    [Connect your store](./connect-store.md). No store? Choose **I don't have a store** in the
@@ -97,6 +98,7 @@ The checklist marks each step. A green tick means it is done, and a button means
 | Label | What it means |
 |---|---|
 | **Waiting for Meta** | Meta is reviewing your confirmation message. Nothing to do but wait. |
+| **Invited, nobody joined yet** | The invitation is on its way. Nothing to do until they accept. |
 | **Confirm your email first** | The step needs a confirmed email. Open the link Trik emailed you. |
 | **Ask an admin** | Your role can't do this step. An owner or admin has to. |
 | **optional** | Your workspace works without it. |

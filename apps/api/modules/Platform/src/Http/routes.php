@@ -13,6 +13,7 @@ use Modules\Platform\Http\Controllers\LabController;
 use Modules\Platform\Http\Controllers\LimitsController;
 use Modules\Platform\Http\Controllers\SessionController;
 use Modules\Platform\Http\Controllers\SiteVisitsController;
+use Modules\Platform\Http\Controllers\StartShopController;
 use Modules\Platform\Http\Controllers\StatusController;
 use Modules\Platform\Http\Controllers\SupportAccessController;
 use Modules\Platform\Http\Controllers\WhatsNewController;
@@ -50,6 +51,9 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
         Route::get('workspaces/{workspace}/features', [AccountsController::class, 'features'])->middleware('can:platform.workspaces.view')->name('workspaces.features.index');
         Route::put('workspaces/{workspace}/features/{feature}', [AccountsController::class, 'setFeature'])
             ->middleware(['can:platform.flags.manage', 'platform.step-up'])->where('feature', '[a-z_]{1,40}')->name('workspaces.features.update');
+        // everything a new shop starts with, in one go (StarterSet), and what it still has to do
+        Route::get('workspaces/{workspace}/start', [StartShopController::class, 'show'])->middleware('can:platform.workspaces.view')->name('workspaces.start.show');
+        Route::post('workspaces/{workspace}/start', [StartShopController::class, 'start'])->middleware(['can:platform.flags.manage', 'platform.step-up'])->name('workspaces.start.store');
         // feature flags v2 (FLAGS.md): who gets each feature, app-wide. Reads for anyone who may view workspaces; changes
         // need platform.flags.manage, a reason and a fresh code (a pick too, like an override); the plan matrix is the owner's (plans)
         Route::get('features', [FeaturesController::class, 'index'])->middleware('can:platform.workspaces.view')->name('features.index');

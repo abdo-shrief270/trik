@@ -90,6 +90,36 @@ const WORKSPACE = {
   confirmation: { enabled: true, template_name: 'order_confirmation_ar', number_id: id(40) }, inbox: { open: 37, total: 9120, last_message_at: ago(0.1) }, suspended_at: null, suspended_reason: null, deletion: null,
   support_access: { active: GRANT, pending_request: null }, invitations: [{ id: id(70), email: 'invited@example.test', role: 'agent', custom_role: null, invited_by: 'منى أحمد', sent_at: ago(30), expires_at: at(138) }],
 }
+// "Start a shop": a shop that signed up this morning (`data`), half way (`starthalf`), done (`startdone`), and one whose set
+// didn't all turn on (`startfailed`, the answer to the button of a fresh shop). The clock is the test's own.
+const START_KINDS = ['easyorders', 'woocommerce', 'custom', 'none']
+const START_SET = {
+  connect: ['commerce', 'commerce_woocommerce', 'commerce_custom', 'own_meta_app'], confirm: ['confirmation_ladder', 'order_checks', 'risk', 'risk_actions', 'deposits', 'call_queue'],
+  chat: ['interactive_messages', 'chat_commerce', 'notifications'], grow: ['campaigns', 'reports'],
+}
+const START_ONLY = { commerce: ['easyorders', 'woocommerce', 'custom'], commerce_woocommerce: ['woocommerce'], commerce_custom: ['custom'] }
+const startStep = (id, state, over = {}) => ({ id, optional: ['team', 'two_factor'].includes(id), state, waits_for: null, at: null, phone: null, platforms: [], count: null, last_at: null, note: null, ...over })
+function START(state) {
+  const on = state !== 'data'
+  const off = state === 'startfailed' ? { campaigns: { why: 'emergency', reason: 'New shop' }, order_checks: { why: 'not_saved', can_turn_on: true } } : {}
+  const features = Object.entries(START_SET).flatMap(([group, keys]) => keys.map((feature) => {
+    const stores = START_ONLY[feature] ?? START_KINDS
+    const mine = on && stores.includes('easyorders') && !off[feature]
+    return { feature, group, stores, on: mine, why: null, detail: null, reason: mine ? 'New shop' : null, ends_at: null, paused: false, can_turn_on: !on || !stores.includes('easyorders'), ...off[feature] }
+  }))
+  const email = startStep('email', 'done', { at: ago(on && state !== 'startfailed' ? 24 * 6 : 6) })
+  const after = [startStep('confirmation', 'todo', { waits_for: 'template' }), startStep('first_order', 'todo', { waits_for: 'confirmation', count: 0 })]
+  const number = startStep('whatsapp', 'done', { at: ago(24 * 5), phone: '+20 10 0000 0142' })
+  const later = [startStep('team', 'todo', { count: 1 }), startStep('two_factor', 'todo')]
+  const steps = {
+    data: [email, startStep('whatsapp', 'todo', { waits_for: 'features' }), startStep('template', 'todo', { waits_for: 'whatsapp' }), startStep('store', 'off', { waits_for: 'features' }), ...after, ...later],
+    startfailed: [email, startStep('whatsapp', 'todo'), startStep('template', 'todo', { waits_for: 'whatsapp' }), startStep('store', 'todo'), ...after, ...later],
+    starthalf: [email, number, startStep('template', 'pending', { at: ago(24) }), startStep('store', 'done', { at: ago(50), platforms: ['easyorders'], count: 6, last_at: ago(3) }), ...after, startStep('team', 'pending', { at: ago(24), count: 2 }), startStep('two_factor', 'done', { at: ago(24 * 5) })],
+    startdone: [email, number, startStep('template', 'done', { at: ago(72) }), startStep('store', 'done', { at: ago(100), platforms: ['easyorders'], count: 41, last_at: ago(0.1) }), startStep('confirmation', 'done', { at: ago(72) }), startStep('first_order', 'done', { at: ago(71), count: 17 }), startStep('team', 'done', { count: 3 }), startStep('two_factor', 'done', { at: ago(24 * 5) })],
+  }[state]
+  return { store: 'easyorders', features, steps, connections: ['whatsapp_onboarding', 'shopify', 'payments', 'couriers', 'google_sheets', 'social', 'media_scanner', 'ai'].map((id) => ({ id, ready: false })) }
+}
+const NEW_SHOP = (state) => ({ ...WORKSPACE, name: 'دار سلمى', slug: 'dar-salma', organization: null, created_at: ago(state === 'data' || state === 'startfailed' ? 6 : 24 * 6), members: [{ ...WORKSPACE.members[0], name: 'سلمى حسن' }], invitations: [], support_access: { active: null, pending_request: null } })
 const auditRow = (n, hours, source, action, over = {}) => ({ id: id(300 + n), at: ago(hours), source, action, actor: source === 'staff' ? STAFF[n % 3] : pickName(n), actor_role: source === 'team' ? 'admin' : null, reason: null, target: null, subject_user_id: null, data_summary: {}, network: '197.50.*.*', ...over })
 const pickName = (n) => MEMBERS[n % 5][0]
 const WS_AUDIT = [
@@ -217,12 +247,19 @@ const LISTS = {
   '/admin/billing/coupons/uses': [[3, 1, 'PARTNER20', 'بيت القطن', null], [20, 2, 'RAMADAN-27', 'Sinai Outdoor', STAFF[0]], [70, 1, 'PARTNER20', 'Cairo Kicks', null]].map(([hours, n, code, workspace_name, applied_by_staff]) => ({ redeemed_at: ago(hours), coupon_id: id(n), code, workspace_id: id(n), workspace_name, applied_by_staff })),
 }
 
-/** One answer, `{ status, body }`, or null when the contract's generated one will do. */
-export function hqPack(pathname, method, state, url, staffPermissions) {
+const START_STATES = ['data', 'starthalf', 'startdone']
+/** One answer, `{ status, body }`, or null when the contract's generated one will do. `at`: the page that asks. */
+export function hqPack(pathname, method, state, url, staffPermissions, at = '') {
   const ok = (data, meta) => ({ status: 200, body: { data, ...(meta ? { meta } : {}) } })
   const q = new URL(url).searchParams
   const empty = state === 'empty'
   if (method === 'POST' && /^\/admin\/features\/([^/]+\/preview|plans\/preview)$/.test(pathname)) return ok(EFFECT)
+  // the Start tab's own shop, on its page only (the rest of HQ keeps its story)
+  if (/tab=start/.test(at) && !['error', 'loading'].includes(state)) {
+    if (/^\/admin\/workspaces\/[^/]+\/start$/.test(pathname)) return ok({ ...START(method === 'POST' ? 'startfailed' : START_STATES.includes(state) ? state : 'data'), ...(method === 'POST' ? { result: { turned_on: Array.from({ length: 11 }, (_, i) => `f${i}`), not_on: ['order_checks', 'campaigns'] } } : {}) })
+    if (/^\/admin\/workspaces\/[^/]+$/.test(pathname) && method === 'GET') return ok(NEW_SHOP(state))
+    if (pathname === '/admin/me') return ok({ id: id(500), name: 'كريم حسن', email: 'staff@example.test', role: 'owner', permissions: staffPermissions })
+  }
   if (method !== 'GET') return null
   if (pathname in LISTS) {
     let rows = empty ? [] : LISTS[pathname]
@@ -252,7 +289,7 @@ export function hqPack(pathname, method, state, url, staffPermissions) {
   if (/^\/admin\/users\/[^/]+\/audit$/.test(pathname)) return ok([{ id: id(230), at: ago(24 * 40), actor: 'system', action: 'user.password_reset', reason: null, data_summary: null }, { id: id(231), at: ago(24 * 90), actor: STAFF[1], action: 'user.email_changed', reason: 'Lost the old mailbox.', data_summary: { from: 'old@example.test', to: 'member1@example.test', identity_checks: 'whatsapp_number,recent_order' } }], { next_cursor: null })
   m = /^\/admin\/workspaces\/[^/]+(?:\/([a-z-]+))?$/.exec(pathname)
   if (m) {
-    const one = { undefined: WORKSPACE, features: WS_FEATURES, timeline: TIMELINE, diagnostics: DIAGNOSTICS, 'support-access': ACCESS }
+    const one = { undefined: WORKSPACE, features: WS_FEATURES, timeline: TIMELINE, diagnostics: DIAGNOSTICS, 'support-access': ACCESS, start: START('startdone') }
     if (m[1] === 'audit') return ok(WS_AUDIT.filter((r) => !['staff', 'team'].includes(q.get('who')) || r.source === q.get('who')), { next_cursor: null })
     if (String(m[1]) in one) return ok(one[String(m[1])])
   }

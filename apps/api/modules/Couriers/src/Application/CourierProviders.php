@@ -46,6 +46,12 @@ final class CourierProviders
         return $this->get($key);
     }
 
+    /** Whether a shop can connect a real courier here. */
+    public function ready(): bool
+    {
+        return array_diff($this->keys(), ['fake']) !== [];
+    }
+
     /** @return list<string> */
     public function keys(): array
     {

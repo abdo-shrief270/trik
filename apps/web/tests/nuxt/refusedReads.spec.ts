@@ -7,10 +7,10 @@ import { useSetup } from '../../app/composables/useSetup'
 import { useSessionStore } from '../../app/stores/session'
 
 // the client keeps the fetch it was made with: a fresh one, made with this file's
-const net = vi.hoisted(() => ({ asked: [] as string[] }))
+const net = vi.hoisted(() => ({ asked: [] as string[], setup: [] as object[] }))
 vi.mock('openapi-fetch', async (original) => {
   const lib = await original<typeof import('openapi-fetch')>()
-  return { ...lib, default: (o: object) => lib.default({ ...o, fetch: async (r: Request) => { net.asked.push(`${r.method} ${new URL(r.url).pathname.replace(/^.*\/v1/, '')}`); return Response.json({ data: [], counts: {}, token: 't' }) } }) }
+  return { ...lib, default: (o: object) => lib.default({ ...o, fetch: async (r: Request) => { net.asked.push(`${r.method} ${new URL(r.url).pathname.replace(/^.*\/v1/, '')}`); return Response.json({ data: net.setup, counts: {}, token: 't' }) } }) }
 })
 
 // What the API would only refuse is not asked for: an email that is not confirmed yet, and what a role may not read.
@@ -34,33 +34,35 @@ describe('reads the API would refuse', () => {
     leave = () => w.unmount()
     return out
   }
-  const all = ['whatsapp.numbers.view', 'whatsapp.templates.view', 'confirmation.settings.view', 'commerce.stores.view', 'workspace.members.view', 'orders.orders.view']
+  const answer = (state: string) => ['whatsapp', 'store', 'confirmation'].map((id) => ({ id, optional: false, state }))
+  const states = (steps: { id: string; state: string }[]) => Object.fromEntries(steps.map((s) => [s.id, s.state]))
 
-  it('sends nothing for a person whose email is not confirmed, and the steps say why', async () => {
+  it('asks for the setup steps once, and says why a person whose email is not confirmed can\'t do them', async () => {
     person(false)
-    allowed.value = all
+    net.setup = answer('needs_email')
     const { steps, status } = await setup()
     await vi.waitFor(() => expect(status.value).toBe('success'))
-    expect(asked).toEqual(['GET /workspace/members']) // the one read that needs no confirmed email
-    expect(steps.value.filter((s) => ['whatsapp', 'store', 'confirmation'].includes(s.id)).map((s) => s.state)).toEqual(['needsEmail', 'needsEmail', 'needsEmail'])
+    expect(asked).toEqual(['GET /workspace/setup']) // it needs no confirmed email, and nothing else is asked for
+    expect(states(steps.value)).toEqual({ whatsapp: 'needsEmail', store: 'needsEmail', confirmation: 'needsEmail' })
     // the live connection is not asked for either; what somebody presses is, and the API answers
     await useApi().POST('/realtime/token', { params: { header: { 'X-Workspace-Id': 'w1' } } })
     expect(asked).toHaveLength(1)
+    // confirming the email asks again
+    net.setup = answer('todo')
     person(true)
+    await vi.waitFor(() => expect(states(steps.value)).toEqual({ whatsapp: 'todo', store: 'todo', confirmation: 'todo' }))
+    expect(asked.filter((a) => a === 'GET /workspace/setup')).toHaveLength(2)
     await useApi().GET('/commerce/stores', { params: { header: { 'X-Workspace-Id': 'w1' } } })
     expect(asked).toContain('GET /commerce/stores')
   })
 
-  it('waits for the permissions, then leaves out what the role may not read', async () => {
+  it('leaves what the role may not see to the API, which says so step by step', async () => {
     person(true)
+    net.setup = [...answer('done').slice(1), { id: 'whatsapp', optional: false, state: 'no_access' }]
     const { steps, status } = await setup()
-    expect(status.value).toBe('pending')
-    expect(asked).toEqual([])
-    allowed.value = all.filter((p) => p !== 'commerce.stores.view')
     await vi.waitFor(() => expect(status.value).toBe('success'))
-    expect(asked).toContain('GET /confirmation/settings')
-    expect(asked).not.toContain('GET /commerce/stores')
-    expect(steps.value.find((s) => s.id === 'store')?.state).toBe('noAccess')
+    expect(asked).toEqual(['GET /workspace/setup'])
+    expect(states(steps.value)).toEqual({ store: 'done', confirmation: 'done', whatsapp: 'noAccess' })
   })
 
   it('asks who is signed in when the person comes back from their email, without waiting for the next minute', async () => {

@@ -2,7 +2,7 @@
 title: Workspaces
 description: Find a seller's workspace, read its page, and suspend it, change its features or limits, ask for support access or disconnect a number or store.
 order: 2
-updated: 2026-12-23
+updated: 2026-12-26
 ---
 
 # Workspaces
@@ -38,11 +38,12 @@ activity**. From anywhere, Ctrl K finds a workspace too.
 ## Read the workspace page
 
 The header shows the organization, when the workspace joined, its owner, and badges such as **Suspended** or **LAB**. The
-actions are there too: **Request access**, **Suspend**, and the **Actions** menu for the rest. The page has eight tabs.
+actions are there too: **Request access**, **Suspend**, and the **Actions** menu for the rest. The page has nine tabs.
 
 | Tab | What it shows |
 |---|---|
 | **Summary** | Orders, confirmations, messages and members at a glance, connections, **Inbox and confirmation**, **Setup**, **Recent activity**, the subscription, a few features, the ids and **Internal notes** |
+| **Start** | For a new shop: the features it starts with, turned on in one go, what it still has to do, and what isn't possible yet. See [Start a shop](#start-a-shop) |
 | **Members** | The people, their role and two-step sign-in, and the **Open invitations** |
 | **Channels and stores** | Numbers and stores, **Diagnostics**, **Parked webhooks**, and the **Limits** |
 | **Billing** | The subscription, invoices, credit and payments. See [Billing and codes](./billing.md) |
@@ -78,6 +79,38 @@ Recipients are masked and message text is never shown.
 the first order and first confirmation, daily problems (failed messages, failed confirmations, store webhook
 problems), team changes, privacy requests and staff actions with their reason. The filter at the top shows only
 **Problems**, **Trik staff**, **Team** or **Setup**.
+
+## Start a shop
+
+The **Start** tab is where you begin with a shop that just signed up. Every role can read it; owners and admins turn the
+features on.
+
+1. Open the workspace › **Start**. Under **Where does the shop sell?**, choose **EasyOrders**, **WooCommerce**, **Their own
+   website** or **No store**. The list below changes with it: 13 features for EasyOrders, one more for WooCommerce or their
+   own website, one less without a store.
+2. Select **Turn on 13 features**. The dialog lists them. Enter the **Reason** and your code, then select **Turn them on**.
+   The shop sees them within seconds, and no customer gets a message because of it.
+3. Under **What the shop has to do**, select **Copy guide link** on the next step and send it to the shop. It opens the
+   seller's guide, in the language you use HQ in.
+4. Come back to the tab to see how far they got. The steps are the ones on the shop's own **Home** page, read from what the
+   shop really has: nobody ticks them.
+
+What is on already is left as it is, whatever turned it on. If some features don't turn on, the others are on, and the reason
+is beside each of the rest:
+
+| Reason | What to do |
+|---|---|
+| **Stopped for the whole app** | Nothing here: it starts for this shop by itself when the emergency off is lifted. **Open feature** says why it was stopped |
+| **Turned off for this shop** | Staff turned it off here before. The button never undoes that: change it on the **Features** tab |
+| **It is sold by plan** | The shop's plan doesn't have it. To give it anyway, use the **Features** tab |
+| **Stays off with …, which it needs** | Fix the other one first |
+| **Not turned on: the server didn't answer** | Select the button again. Only what is left is done |
+
+**Not possible yet** lists what this server isn't connected to, so nobody promises it: it reads the server's own settings, and a
+line goes away by itself once its part is set up.
+
+A feature turned on this way is an exception for this shop (**Features** shows **Override**): it stays on when the feature's rule
+changes later, until you choose **Follow the rules** there.
 
 ## Suspend or reactivate a workspace
 
@@ -172,6 +205,10 @@ never replayed. See [Health and alerts](./health-and-alerts.md).
 | **above ceiling** / **off** (a limit) | The owner set it above the ceiling, or it is 0 |
 
 ## Common problems
+
+### A step on the Start tab says WhatsApp didn't answer
+
+Trik asked WhatsApp whether the message is approved and got no answer in a few seconds. Open the tab again in a minute.
 
 ### The seller says nothing is sending
 

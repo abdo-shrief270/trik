@@ -607,13 +607,6 @@
     "checklist": "Setup",
     "done": "done",
     "todo": "not yet",
-    "steps": {
-      "email": "Email confirmed",
-      "whatsapp": "WhatsApp number connected",
-      "store": "Store connected",
-      "confirmation": "Confirmation turned on",
-      "team": "Team invited"
-    },
     "orders": "Orders",
     "total": "Total",
     "last30": "30 days",
@@ -659,6 +652,7 @@
     "no2fa": "no 2FA",
     "tabs": {
       "summary": "Summary",
+      "start": "Start",
       "timeline": "Timeline",
       "diagnostics": "Diagnostics",
       "billing": "Billing",
@@ -2910,5 +2904,180 @@
       "after": "Visits through it are counted by this name, and the visitor’s WhatsApp message says it too.",
       "used": "This name already has visits. They will be counted together: pick another name to tell them apart."
     }
+  },
+  "start": {
+    "featuresTitle": "Starting features",
+    "featuresSub": "What any new shop needs to confirm its first order and sell. All turned on in one go.",
+    "featuresOn": "They are turned on in one go. To change one of them alone, use the Features tab.",
+    "onOf": "{n} of {of} on",
+    "storeAsk": "Where does the shop sell?",
+    "stores": {
+      "easyorders": "EasyOrders",
+      "woocommerce": "WooCommerce",
+      "custom": "Their own website",
+      "none": "No store"
+    },
+    "platforms": {
+      "easyorders": "EasyOrders",
+      "woocommerce": "WooCommerce",
+      "shopify": "Shopify",
+      "sheets": "Google Sheets",
+      "custom": "Their own website"
+    },
+    "groups": {
+      "connect": "Connecting",
+      "confirm": "Confirming orders",
+      "chat": "Chat and selling",
+      "grow": "Campaigns and reports"
+    },
+    "ownMetaApp": "WhatsApp number on their own Meta app",
+    "what": {
+      "commerce": "Orders come in from the store by themselves",
+      "commerce_woocommerce": "Their WordPress shop, with its orders and products",
+      "commerce_custom": "Their own site sends its orders through the store API",
+      "own_meta_app": "The way a shop can connect its number today",
+      "confirmation_ladder": "A reminder for who didn’t answer, and quiet hours they set",
+      "order_checks": "Marks repeated orders and wrong numbers",
+      "risk": "A score out of 100 on every cash order",
+      "risk_actions": "A call, a deposit or a hold above their line",
+      "deposits": "A manual transfer their team marks as received",
+      "call_queue": "Each order that needs a call goes to one person",
+      "interactive_messages": "Customers tap instead of typing",
+      "chat_commerce": "Products, delivery fees and orders from a chat",
+      "notifications": "A bell for replies and orders that need someone",
+      "campaigns": "Broadcasts, only to customers who agreed",
+      "reports": "Confirmation, message costs, the team’s work"
+    },
+    "why": {
+      "emergency": "Stopped for the whole app. It stays off here until that is lifted.",
+      "turned_off": "Turned off for this shop: “{reason}”. Only the Features tab changes that.",
+      "not_in_plan": "It is sold by plan, and this shop’s plan doesn’t have it.",
+      "needs": "Stays off with “{feature}”, which it needs.",
+      "not_saved": "Not turned on: the server didn’t answer. Try it again."
+    },
+    "until": "on until {day}",
+    "paused": "its rollout is paused; here it would be on",
+    "already": "Inbox, orders and customers are on for every shop already. The rules themselves, like the risk line and quiet hours, are the shop’s to choose in its settings.",
+    "turnOnAll": "Turn on {n} features",
+    "turnOnLeft": "Turn on the rest ({features})",
+    "retryOne": "Try “{feature}” again",
+    "retryMany": "Try {features} again",
+    "asks": "You’ll be asked for a reason and a code from your authenticator app.",
+    "notYours": "Owners and admins of Trik HQ turn these on.",
+    "openFeature": "Open feature",
+    "failed": "We couldn’t read where this shop stands.",
+    "someTitle": "{on} turned on, {off} didn’t",
+    "stillOff": "{features} still off",
+    "someBody": "The shop can start with what is on. The reason is beside each of the others.",
+    "ready": "The shop is ready and confirming its orders",
+    "readyBody": "Every starting feature is on and the shop finished all its steps.",
+    "readyBodyOptional": "Every starting feature is on and the shop finished the steps it needs. The rest are optional.",
+    "done": "Every starting feature is on for {shop}",
+    "shopTitle": "What the shop has to do",
+    "shopSub": "Read from the shop’s real state: the same steps the owner sees on their Home page.",
+    "copyGuide": "Copy guide link",
+    "guideCopied": "Guide link copied: send it to the shop",
+    "sent": "Sent {when}.",
+    "waits": {
+      "features": "needs the features turned on first",
+      "whatsapp": "after the WhatsApp number",
+      "template": "after the message is approved",
+      "confirmation": "after confirmation is on"
+    },
+    "steps": {
+      "email": {
+        "title": "Email confirmed",
+        "none": "not confirmed yet"
+      },
+      "whatsapp": {
+        "title": "WhatsApp number connected",
+        "none": "no number yet",
+        "test": "only the test number",
+        "first": "Turn the starting features on first, then send them the guide.",
+        "send": "Their first step. Send them the guide."
+      },
+      "template": {
+        "title": "First confirmation message approved",
+        "none": "no message sent for review yet",
+        "pending": "waiting for Meta",
+        "approved": "approved {when}",
+        "rejected": "Meta refused it",
+        "unknown": "WhatsApp didn’t answer, so we don’t know yet",
+        "wait": "Usually minutes, sometimes a day. Nothing for them to do.",
+        "fix": "They change it and send it again in Settings › WhatsApp › Templates."
+      },
+      "store": {
+        "title": "Store connected",
+        "none": "no store yet",
+        "without": "they sell without a store",
+        "noOrders": "no order came in yet",
+        "orders": "1 order came in | {n} orders came in",
+        "last": "last order {ago}"
+      },
+      "confirmation": {
+        "title": "Order confirmation turned on",
+        "none": "not turned on yet",
+        "since": "since {when}"
+      },
+      "first_order": {
+        "title": "First order confirmed",
+        "none": "none yet",
+        "count": "1 order confirmed so far | {n} orders confirmed so far",
+        "first": "the first {when}"
+      },
+      "team": {
+        "title": "Team invited",
+        "alone": "only the owner so far",
+        "open": "1 open invitation | {n} open invitations",
+        "wait": "Sent {when}, nobody accepted yet.",
+        "members": "1 member | {n} members"
+      },
+      "two_factor": {
+        "title": "Two-step sign-in",
+        "optional": "optional, for the owner’s account"
+      }
+    },
+    "notYetTitle": "Not possible yet",
+    "notYetSub": "Don’t promise these to a new shop for now.",
+    "instead": "Instead:",
+    "notYet": {
+      "whatsapp_onboarding": {
+        "name": "Connect WhatsApp in one click",
+        "why": "The 360dialog partner account isn’t open yet.",
+        "instead": "the shop connects its number through its own Meta app."
+      },
+      "shopify": {
+        "name": "Shopify stores",
+        "why": "Waiting for Shopify’s approval of customer data, and an app per shop."
+      },
+      "payments": {
+        "name": "Online payment and payment links",
+        "why": "No payment gateway is connected.",
+        "instead": "a deposit by transfer that the team confirms."
+      },
+      "couriers": {
+        "name": "Couriers",
+        "why": "No real courier account has been tried yet."
+      },
+      "google_sheets": {
+        "name": "Google Sheets orders",
+        "why": "Needs Google’s approval of Trik’s app."
+      },
+      "social": {
+        "name": "Instagram and Messenger",
+        "why": "Need Meta’s approval of the messaging permissions."
+      },
+      "media_scanner": {
+        "name": "Photos and voice notes",
+        "why": "The virus scanner isn’t set up on the server."
+      },
+      "ai": {
+        "name": "AI assistant",
+        "why": "The AI service’s key isn’t on the server."
+      }
+    },
+    "dialogTitle": "Turn on {features} for a new shop",
+    "dialogSubmit": "Turn them on",
+    "dialogBody": "The shop sees them within seconds. Turning them on sends no message to any customer."
   }
 }
