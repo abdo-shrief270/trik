@@ -6,6 +6,17 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Fixed
+- **When a worker is killed, the customers of its number no longer wait for a minute or two.** The lock that keeps a number's messages in order stood for up to 75 seconds, and nobody came back before
+  the next message or the minute's sweep. The lock now ends with the worker's database session, and a second look follows each delivery until it is processed: the messages go on within about
+  4 seconds (10 when the batch was just stored). A slow worker still never loses its number, and order, nothing lost and nothing doubled hold as before. Deploys and rollbacks need nothing: the lock of the
+  release before is respected both ways. The reactions of a customer with several messages in the dead worker's batch no longer wait a minute either.
+- `whatsapp:sweep` runs again after 5 minutes, not after a day, when the scheduler was killed in the middle of it.
+
+### Changed
+- PostgreSQL ends the session of a killed client also in the middle of a long statement (it looks every 2 seconds) and when the client's machine is gone (a minute).
+- The load test's table says how long customers' messages waited after each kill, and a run started by hand can choose what is killed.
+
 ## [1.12.0] - not published yet
 
 The notes: `docs/releases/v1.12.0.md`.

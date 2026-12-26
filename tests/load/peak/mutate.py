@@ -127,7 +127,7 @@ else:
         ("Laravel sent a campaign message itself", THROUGH, edit("state.json", lambda s: s.update(calls_by_laravel=1))),
     ]
 if kills:
-    remembered.append(("a kill that never happened", "Everything that was to be killed was, and came back", lines("watch.jsonl", lambda t: [l for l in t if '"killed": "postgres"' not in l])))
+    remembered.append(("a kill that never happened", "Everything that was to be killed was, and came back", lines("watch.jsonl", lambda t: [l for i, l in enumerate(t) if i != max(j for j, k in enumerate(t) if '"killed"' in k)])))
 if plan["campaign_messages"]:
     remembered += [
         ("a customer got a campaign message twice", "Nobody got a campaign message twice", lines("truth.gz", lambda t: [l.replace(f"s {read[1]} 1 ", f"s {read[1]} 2 ") for l in t])),

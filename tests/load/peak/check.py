@@ -149,7 +149,7 @@ else:
     dead = max((l.get("dead", 0) for l in look), default=0)
     check("Nothing was put aside (.dead)", dead, "0 records")
 to_kill = [v for v in times["victims"].split(",") if v]
-check("Everything that was to be killed was, and came back", sum(v not in [k for k, _ in kills] or not times["restarts"].get(v) for v in to_kill), ", ".join(k for k, _ in kills) or "nothing was killed")
+check("Everything that was to be killed was, and came back", sum(max(0, to_kill.count(v) - min([k for k, _ in kills].count(v), times["restarts"].get(v, 0))) for v in set(to_kill)), ", ".join(k for k, _ in kills) or "nothing was killed")
 # PHP's workers end by themselves now and then, and when the database goes; a Go service may end with what it needs
 alone = {"worker", "wake", "lab-worker"} | set(to_kill) | ({"webhook-intake", "message-writer", "dispatcher"} if to_kill else set())
 crashed = {s: n for s, n in times["restarts"].items() if n and s not in alone}
