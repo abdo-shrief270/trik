@@ -4,6 +4,8 @@
  * What the load test works with, made through Laravel's own code (docs/runbooks/load-test.md). In the API's container:
  *   php /load/seed.php make  <numbers> <sends per number> <run>   workspaces, numbers and campaigns that wait; prints the numbers as JSON
  *   php /load/seed.php start <run>                               the campaigns begin
+ *   php /load/seed.php tick <run>                                those whose counters stand still go on (CampaignProgress, every minute)
+ *   php /load/seed.php stop <run>                                what isn't sent yet is cancelled
  * Only for a test server: it refuses without LOAD_TEST=yes in the environment, and where a workspace or a person is that it didn't make.
  */
 
@@ -14,7 +16,9 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Modules\Campaigns\Application\CampaignProgress;
 use Modules\Identity\Infrastructure\Models\User;
+use Modules\WhatsApp\Application\CancelBroadcast;
 use Modules\WhatsApp\Application\SendBroadcast;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\Provider;
@@ -71,11 +75,15 @@ if ($what === 'make') {
     }
     fwrite(STDERR, "\n");
     echo json_encode($made);
-} elseif ($what === 'start') {
+} elseif (in_array($what, ['start', 'tick', 'stop'], true)) {
     foreach (DB::table('workspaces')->where('name', 'like', "Load test {$argv[2]} %")->pluck('id') as $workspace) {
-        $context->run((string) $workspace, function () use ($template): void {
-            foreach (DB::table('whatsapp_broadcast_stats')->get(['broadcast_id', 'number_id']) as $broadcast) {
-                app(SendBroadcast::class)->resume((string) $broadcast->number_id, (string) $broadcast->broadcast_id, $template);
+        $context->run((string) $workspace, function () use ($template, $what): void {
+            $broadcasts = DB::table('whatsapp_broadcast_stats')
+                ->when($what === 'tick', fn ($q) => $q->where('queued', '>', 0)->where('updated_at', '<', now()->subMinutes(CampaignProgress::STALL_MINUTES)));
+            foreach ($broadcasts->get(['broadcast_id', 'number_id']) as $broadcast) {
+                $what === 'stop'
+                    ? app(CancelBroadcast::class)->handle((string) $broadcast->broadcast_id)
+                    : app(SendBroadcast::class)->resume((string) $broadcast->number_id, (string) $broadcast->broadcast_id, $template);
             }
         });
     }
