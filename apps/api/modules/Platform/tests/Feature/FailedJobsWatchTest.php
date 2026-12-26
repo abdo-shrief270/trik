@@ -165,6 +165,15 @@ describe('measuring (bounded, catalog only)', function (): void {
             ->and($r->sampled)->toBeFalse();
     });
 
+    it('counts the queues of all campaigns as one', function (): void {
+        fjwFail(1, queue: 'campaigns:'.Str::uuid7().':'.Str::uuid7());
+        fjwFail(2, queue: 'campaigns:'.Str::uuid7().':'.Str::uuid7());
+        fjwFail(1);
+
+        expect(app(FailedJobsWatch::class)->measure()->byQueue)
+            ->toBe([['queue' => 'campaigns', 'count' => 3, 'lab' => false], ['queue' => 'default', 'count' => 1, 'lab' => false]]);
+    });
+
     it('says the top jobs are a sample when the window holds more than it reads', function (): void {
         config(['trik.alerts.failed_jobs.sample' => 10]);
         fjwFail(12);
