@@ -61,6 +61,14 @@ final class OnboardNumber
         return Provider::tryFrom($configured) ?? (app()->isProduction() ? Provider::Dialog360 : Provider::Fake);
     }
 
+    /** Whether a seller can connect a number in the app through a real provider: its credentials are on the server. */
+    public function ready(): bool
+    {
+        $provider = $this->defaultProvider();
+
+        return $provider !== Provider::Fake && $this->providers->onboarding($provider)?->configured() === true;
+    }
+
     /** @return array{onboarding: Onboarding, launch: OnboardingLaunch, state: string} */
     public function start(?Provider $provider, string $userId): array
     {

@@ -56,6 +56,8 @@ COPY apps/web/package.json apps/web/pnpm-lock.yaml apps/web/pnpm-workspace.yaml 
 RUN cd apps/web && pnpm install --frozen-lockfile --ignore-scripts
 COPY apps/web/layers/ui apps/web/layers/ui
 COPY apps/web/app/assets/css apps/web/app/assets/css
+# The seller guides' addresses, for the links staff send to a shop (a workspace › Start).
+COPY apps/web/app/utils/help.ts apps/web/app/utils/help.ts
 COPY apps/admin/package.json apps/admin/pnpm-lock.yaml apps/admin/pnpm-workspace.yaml apps/admin/
 WORKDIR /repo/apps/admin
 RUN pnpm install --frozen-lockfile --ignore-scripts

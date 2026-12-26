@@ -167,6 +167,23 @@ without a rule). A change, pause, resume, roll back, lift, reschedule or cancel 
 `expected_versions`, per feature): 409 `feature-changed` with the feature as it is now (`current`) when it changed since.
 Changes to one feature run one at a time (an advisory lock). Emergency off takes no version and waits for nobody.
 
+### Start a shop
+
+HQ › a workspace › **Start**. `StartShop` is one page and one request:
+
+| Route | Permission | What |
+|---|---|---|
+| `GET workspaces/{ws}/start` | `platform.workspaces.view` | `features`: the starting set (`Domain\StarterSet`, every kind of shop), on or off here and why; `steps`: Confirmation's `SetupSteps::forStaff()`, the seller's own home checklist with dates and counts; `connections`: `ServerConnections`, what this server is connected to; `store`: where the shop sells, as far as Trik can tell. Calls nothing outside Trik; `?check=whatsapp`, sent by a button, asks WhatsApp whether the confirmation message is approved when Trik doesn't know |
+| `POST workspaces/{ws}/start` `{store, reason}` | `platform.flags.manage` + step-up | Turns the set of that kind of shop on; answers the same page with `result` (`turned_on`, `not_on`) |
+
+- It writes an override per feature through `WorkspaceFeatures::turnOn()` (its own transaction and `flags.changed` audit entry, with
+  `set`), the needed ones first. What is on already is left to its rule. One that can't be saved is `not_saved` and what needs it
+  waits (`needs`); the others stand. The same request again does only what is left, and records nothing when nothing is left.
+- Why one stays off: `emergency` (the override is kept: it starts when the stop is lifted), `turned_off` (an override off by staff:
+  never undone, checked again under the lock `set()` takes), `not_in_plan`, `needs`. A pause doesn't stop it (`paused` says so).
+- `ServerConnections` asks each module's own `ready()`: yes or no from the configuration, never a value, stand-ins never count, nothing
+  is called. For the virus scanner, ClamAV's default address (`127.0.0.1`) counts as not set up.
+
 ## The refreshed HQ screens (ui-refresh `API-HQ.md`)
 
 What the approved HQ and status screens read and do, on top of the routes above. Same rules: metadata only, never
