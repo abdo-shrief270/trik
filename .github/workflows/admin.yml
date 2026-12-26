@@ -17,6 +17,7 @@ on:
       - "apps/web/tsconfig.json"
       - "apps/web/.nuxtrc"
       - "packages/contracts/openapi/**"
+      - "packages/contracts/site-source-names.json"
       - "packages/design-tokens/**"
       - ".github/workflows/admin.yml"
   push:
@@ -32,6 +33,7 @@ on:
       - "apps/web/tsconfig.json"
       - "apps/web/.nuxtrc"
       - "packages/contracts/openapi/**"
+      - "packages/contracts/site-source-names.json"
       - "packages/design-tokens/**"
 
 concurrency:

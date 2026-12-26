@@ -4,5 +4,5 @@ usePageSeo('privacy')
 </script>
 
 <template>
-  <LegalDocument doc="privacy" updated="2026-11-30" version="1.1" />
+  <LegalDocument doc="privacy" updated="2026-12-26" version="1.2" />
 </template>

@@ -50,6 +50,8 @@ export default defineNuxtConfig({
     public: {
       // NUXT_PUBLIC_API_BASE: https://trikhq.cloud/v1 in production (same origin)
       apiBase: 'http://localhost:8080/v1',
+      // NUXT_PUBLIC_SITE_URL: the marketing site, for the links made on Reels and posts
+      siteUrl: 'https://trik.chat',
     },
   },
   typescript: { strict: true },

@@ -7,6 +7,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 ## [Unreleased]
 
 ### Added
+- **Which reel or post brings people to WhatsApp** (#177). A link such as `trik.chat/?r=reel1` names its reel; the visitor's WhatsApp message says it ("Hi Trik, I found you through reel1"), and
+  Trik HQ › Reels and posts makes the links and shows visits, pages, WhatsApp presses and their rate for 7 and 30 days. The site counts by itself, as daily totals: no cookie, no address,
+  nothing about a visitor, so no consent banner; bots and people who ask not to be tracked are left out. The privacy page says so (version 1.2). The counts go through the site's own address
+  (`POST /v1/site/events`), so its Content-Security-Policy stays as it is. One migration: a new table on the catalog, safe while the release before serves. No setting and no Ansible run.
 - **The store hears what was agreed with the customer** (#111, #116, #191). Items, quantities, sizes and the delivery fee changed in Trik go to the Shopify order as an order edit (removed items
   back in stock) and to the WooCommerce order; Google Sheets rows follow, custom stores get the webhooks `order.items_changed` and `order.payment_changed`, and EasyOrders, whose API can't change
   an order, gets a private note. Each change once, never over something changed in the store meanwhile, and only when the product is certain and the total is the agreed one: otherwise the order's

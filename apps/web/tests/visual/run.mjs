@@ -208,6 +208,10 @@ async function act(page, job) {
   if (job.name === 'settings-billing-plan') await click('main #plans li:last-child button:not([disabled])')
   if (job.name === 'workspace-billing-credit') await click('main [data-billing-action=credit]')
   if (job.name === 'coupons-new') await click('main [data-new-code]') // on a desktop the form is beside the list already
+  if (job.name === 'reels-new') {
+    await click('main [data-new-link]') // beside the list on a desktop, like the codes
+    await page.locator('[data-reel-form] input:visible').first().fill('Reel 8: prices')
+  }
   // Trik HQ
   if (/^(workspaces|features|users|deletions|audit)-panel$/.test(job.name)) await click('main [data-row-key] td')
   if (job.name === 'releases-panel') await click(job.viewport.width >= 1200 ? 'main table li button[draggable=true]' : 'main section li button')

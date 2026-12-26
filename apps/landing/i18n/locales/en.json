@@ -493,7 +493,9 @@
   },
   "whatsapp": {
     "message": "Hi Trik, I sell online and I want to start confirming my orders on WhatsApp.",
-    "messageAbout": "Hi Trik, I sell online and I am interested in {topic}."
+    "messageAbout": "Hi Trik, I sell online and I am interested in {topic}.",
+    "messageFrom": "Hi Trik, I found you through {source}. I sell online and I want to start confirming my orders on WhatsApp.",
+    "messageAboutFrom": "Hi Trik, I found you through {source}. I sell online and I am interested in {topic}."
   },
   "ctaBand": {
     "title": "Your orders, Trik'd.",
@@ -537,7 +539,9 @@
             "Security records: your signed-in sessions (IP address, browser or device) and a log of team and settings changes (who did what, when, and from which IP address).",
             "What you connect: WhatsApp conversations (customer phone numbers, names and messages), orders from your store (customer name, phone, address, items, amounts and delivery status), and your notes and confirmations.",
             "Connections: the access keys to your stores and WhatsApp numbers. We store them encrypted.",
-            "This website: trik.chat sets no cookies and uses no analytics or trackers. The contact buttons open WhatsApp, where WhatsApp's own policy applies."
+            "This website: trik.chat sets no cookies and has no other company's analytics or trackers. The contact buttons open WhatsApp, where WhatsApp's own policy applies.",
+            "How we count visits to this website: we add up daily totals ourselves, and only totals: how many visits came through each of our links (a reel or a post, for example), how many pages were opened, and in how many visits a WhatsApp button was pressed. We don't store your IP address, your browser or device, or anything that identifies you with them. Our server uses your IP address for one minute, to stop abuse. If your browser asks sites not to track you (Do Not Track or Global Privacy Control), we don't count your visit.",
+            "The link you came through: its name (\"reel1\", for example) is added to the WhatsApp message we prepare for you. You see it before you send it, and you can delete it."
           ]
         },
         {

@@ -37,6 +37,8 @@ return [
         'platform_admins', 'platform_announcements', 'platform_maintenance', 'platform_notes', 'platform_schedule_runs', 'platform_alerts',
         'platform_status_incidents', 'platform_status_updates', 'platform_audit_events', 'platform_workspace_deletions',
         'platform_whats_new', 'platform_whats_new_reads',
+        // the marketing site's visits, as totals per day and link
+        'platform_site_visits',
         'platform_lab_environments', 'platform_lab_runs', 'platform_lab_checks', 'platform_lab_loads', 'platform_limit_overrides',
         // feature flags v2: rules, their changes, picked customers and "pause all releases" (registry, staff only)
         'platform_feature_rules', 'platform_feature_changes', 'platform_feature_picks', 'platform_feature_controls',

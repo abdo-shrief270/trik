@@ -29,7 +29,7 @@ pnpm api:types      # after changing packages/contracts/openapi/trik.v1.yaml
 - **Pages:** overview, workspaces (a workspace has tabs: summary, members, channels and stores with diagnostics, billing,
   features, support, audit, timeline), users, support desk, deletions; health, features, releases, operations (failed
   jobs, backups, releases, maintenance mode), status page, message lab; plans, plans and features, coupons;
-  announcements, staff, audit log.
+  announcements, reels and posts, staff, audit log.
 - **Feature flags** (`pages/features`, `pages/releases`, `pages/plans/features`, the workspace's Features tab): the API
   decides, the screens only say what it answered (`app/utils/features.ts`). Every screen shows the result and the rule
   behind it, and a change needs a reason and a fresh code. `useFeaturePreview` asks the API how many workspaces it
