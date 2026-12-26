@@ -10,6 +10,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Modules\WhatsApp\Application\Jobs\ApplyEarlyStatuses;
 use Modules\WhatsApp\Application\Jobs\ProcessWebhookEvents;
+use Modules\WhatsApp\Application\RecountBroadcast;
 
 /**
  * Every minute (owner connection, across workspaces):
@@ -19,7 +20,8 @@ use Modules\WhatsApp\Application\Jobs\ProcessWebhookEvents;
  *    (ApplyEarlyStatuses normally deletes them after minutes);
  *  - marks outbound messages still queued after 2 hours (broadcast sends after 13 hours) as
  *    failed (`dispatch-lost`), so the seller sees them and can resend; never re-sends
- *    automatically (no duplicates).
+ *    automatically (no duplicates);
+ *  - counts a broadcast's sends again when its counters say some are queued and none is (RecountBroadcast).
  */
 final class SweepCommand extends Command
 {
@@ -27,10 +29,17 @@ final class SweepCommand extends Command
 
     protected $description = 'Recover stranded webhook deliveries and surface messages that were never sent';
 
-    public function handle(TenantContext $context, Shards $shards): int
+    /** A worker of v1.11.0 or before writes its counters within this long after its sends. */
+    private const int RECOUNT_AFTER_SECONDS = 120;
+
+    /** Broadcasts put right per shard and minute. */
+    private const int RECOUNTS = 100;
+
+    public function handle(TenantContext $context, Shards $shards, RecountBroadcast $recount): int
     {
         $woken = 0;
         $lost = 0;
+        $recounted = 0;
         foreach ($shards->shardOwners() as $connection) { // each shard's database (ADR 0015)
             $owner = DB::connection($connection);
 
@@ -79,9 +88,13 @@ final class SweepCommand extends Command
                 .' select coalesce(sum(c), 0) as total, (select count(*) from moved) as stats from n',
                 ['failed', now(), json_encode(['code' => 'dispatch-lost', 'message' => 'Not sent within the broadcast window.']), now(), now()->subHours(13), now()->subDays(3), now()],
             )->total ?? 0);
+
+            foreach ($owner->select(RecountBroadcast::WRONG, [self::RECOUNT_AFTER_SECONDS, self::RECOUNTS]) as $wrong) {
+                $recounted += (int) $context->run((string) $wrong->workspace_id, fn (): bool => $recount->handle((string) $wrong->broadcast_id));
+            }
         }
 
-        $this->info($woken.' workspaces woken, '.$lost.' messages marked failed');
+        $this->info($woken.' workspaces woken, '.$lost.' messages marked failed, '.$recounted.' campaigns counted again');
 
         return self::SUCCESS;
     }

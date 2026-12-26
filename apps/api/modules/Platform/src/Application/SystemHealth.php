@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Application;
 
+use App\Support\Queue\CampaignQueue;
 use App\Support\Realtime\CentrifugoRealtime;
 use App\Support\Sharding\Catalog;
 use App\Support\Sharding\ShardRouter;
@@ -155,7 +156,7 @@ final class SystemHealth
             $failed[(string) $r->queue] = (int) $r->n;
         }
 
-        return array_map(function (string $name) use ($failed): array {
+        $rows = array_map(function (string $name) use ($failed): array {
             $row = ['name' => $name, 'pending' => null, 'delayed' => null, 'reserved' => null, 'oldest_pending_at' => null, 'failed' => (int) ($failed[$name] ?? 0)];
             try {
                 $q = Queue::connection();
@@ -170,6 +171,13 @@ final class SystemHealth
 
             return $row;
         }, self::queueNames());
+
+        // campaigns wait behind all of these, each in a queue of its own (CampaignQueue): one row for all of them. How long they
+        // have waited says nothing: they take turns for as long as a campaign lasts
+        $lanes = array_filter($failed, fn (string $name): bool => str_starts_with($name, CampaignQueue::PREFIX), ARRAY_FILTER_USE_KEY);
+        $sizes = $this->safely(fn (): array => app(CampaignQueue::class)->sizes()) ?? ['pending' => null, 'delayed' => null, 'reserved' => null];
+
+        return [...$rows, ['name' => 'campaigns', ...$sizes, 'oldest_pending_at' => null, 'failed' => array_sum($lanes)]];
     }
 
     /** @return list<array<string, mixed>> */

@@ -8,6 +8,7 @@ use App\Support\Contacts\BlockedNumbers;
 use App\Support\Events\Outbox\RedpandaProxy;
 use App\Support\Features\Features;
 use App\Support\Messaging\PersonalLinks;
+use App\Support\Queue\CampaignQueue;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +60,15 @@ final class BroadcastHandover
     }
 
     /**
+     * Where a broadcast's job waits. A plan takes a moment and the dispatcher needs the next one within its window, so it goes with
+     * everything else; sending keeps a worker for long, and waits behind the rest (CampaignQueue).
+     */
+    public static function queue(bool $plans, string $broadcastId): string
+    {
+        return $plans ? (string) config('whatsapp.queue', 'default') : CampaignQueue::of($broadcastId);
+    }
+
+    /**
      * Was this broadcast planned here until now? Asked once by a run that sends: planning takes one job, sending as many
      * as whatsapp.broadcast_drains, so that run wakes the others.
      */
@@ -73,13 +83,13 @@ final class BroadcastHandover
     }
 
     /** @return int|null seconds until the next run; null: nothing of the broadcast is queued any more */
-    public function run(WhatsAppNumber $number, string $broadcastId, TemplateMessage $template, BroadcastCounters $counters): ?int
+    public function run(WhatsAppNumber $number, string $broadcastId, TemplateMessage $template): ?int
     {
         NumberPace::share($number);
         Cache::put(self::key($broadcastId), 1, 3600);
         $paused = max(SendRate::coolingFor($number->id), NumberPace::pausedFor($number->id, campaigns: true));
         $window = NumberPace::perSecond($number) * max(1, min(120, (int) config('whatsapp.dispatch_window_seconds', 20)));
-        $this->failInDoubt($broadcastId, $window, $counters);
+        $this->failInDoubt($broadcastId, $window);
         if ($paused > 0) {
             return $this->anyQueued($broadcastId) ? $paused : null;
         }
@@ -89,7 +99,7 @@ final class BroadcastHandover
         $until = hrtime(true) + DrainBroadcast::RUN_SECONDS * 1_000_000_000;
         do {
             [$claimed, $lease] = $this->claim($broadcastId, $window);
-            $sends = $this->withoutBlocked($broadcastId, $claimed, $lease, $counters);
+            $sends = $this->withoutBlocked($broadcastId, $claimed, $lease);
             $records = SendBatch::records($number->workspace_id, $this->tenant->shard() ?? 1, $number->id, $broadcastId, $lease, $template, $sends, $components);
             if (! $this->publish($number, $records, $lease)) {
                 return self::PUBLISH_AGAIN_SECONDS;
@@ -125,15 +135,14 @@ final class BroadcastHandover
      * @param  list<object{id: string, created_at: string, contact_phone: string}>  $sends
      * @return list<object{id: string, created_at: string, contact_phone: string}>
      */
-    private function withoutBlocked(string $broadcastId, array $sends, string $lease, BroadcastCounters $counters): array
+    private function withoutBlocked(string $broadcastId, array $sends, string $lease): array
     {
         $blocked = $sends === [] ? [] : array_flip($this->blocked->blockedAmong(array_map(fn (object $s): string => $s->contact_phone, $sends)));
         if ($blocked === []) {
             return $sends;
         }
         $out = array_values(array_filter($sends, fn (object $s): bool => isset($blocked[$s->contact_phone])));
-        $failed = $this->write("status = 'failed', failed_at = now(), error = ?::jsonb, updated_at = now()", [json_encode(DrainBroadcast::BLOCKED)], $out, $lease);
-        $counters->move($broadcastId, 'queued', 'failed', $failed);
+        BroadcastCounters::moving($broadcastId, 'queued', 'failed', fn (): int => $this->write("status = 'failed', failed_at = now(), error = ?::jsonb, updated_at = now()", [json_encode(DrainBroadcast::BLOCKED)], $out, $lease));
 
         return array_values(array_filter($sends, fn (object $s): bool => ! isset($blocked[$s->contact_phone])));
     }
@@ -182,9 +191,9 @@ final class BroadcastHandover
     }
 
     /** As DrainsBroadcastSends::failInDoubt(), among the oldest only: a begun send is always one of them. */
-    private function failInDoubt(string $broadcastId, int $window, BroadcastCounters $counters): void
+    private function failInDoubt(string $broadcastId, int $window): void
     {
-        $counters->move($broadcastId, 'queued', 'failed', DB::update(
+        BroadcastCounters::moving($broadcastId, 'queued', 'failed', fn (): int => DB::update(
             "with oldest as (select id, created_at from whatsapp_broadcast_sends where broadcast_id = ? and status = 'queued' order by id limit ?)"
             ." update whatsapp_broadcast_sends s set status = 'failed', failed_at = now(), lease_until = null, updated_at = now(), error = ?::jsonb from oldest o"
             ." where s.id = o.id and s.created_at = o.created_at and s.status = 'queued' and s.attempts > 0 and s.error is null and s.lease_until < now()",

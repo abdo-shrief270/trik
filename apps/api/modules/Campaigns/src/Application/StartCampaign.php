@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Campaigns\Application;
 
 use App\Support\Http\Problem;
+use App\Support\Queue\CampaignQueue;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Modules\Campaigns\Application\Jobs\ContinueCampaignJob;
@@ -49,6 +50,7 @@ final class StartCampaign
         private readonly DailyBroadcastLimit $limits,
         private readonly CampaignRecipients $recipients,
         private readonly BudgetGate $budget,
+        private readonly CampaignQueue $queue,
     ) {}
 
     public function handle(string $campaignId): StartOutcome
@@ -164,7 +166,7 @@ final class StartCampaign
      *    "sending" campaign's rows are ever taken (CampaignParts), so a half-written audience is never sent; a crash
      *    resumes from the cursor; a preparation older than `campaigns.start.prepare_minutes` starts over (the audience
      *    is frozen when the start happens, not hours before). Each job run works for at most
-     *    `campaigns.start.budget_seconds`, then the job runs again (StartOutcome::Preparing).
+     *    `campaigns.start.budget_seconds`, less when others wait (CampaignQueue), then the job runs again (StartOutcome::Preparing).
      * 2. One short transaction, under the row lock and the broadcast lock: today's part (at most
      *    `campaigns.start.queue_chunk` of it) is taken from the written rows (consent re-checked, as a later part does)
      *    and queued in WhatsApp, and the campaign moves to "sending" with the rest as its next parts. More of today's
@@ -252,7 +254,7 @@ final class StartCampaign
         $chunk = max(1, (int) config('campaigns.start.chunk', 5_000));
         $budget = max(0.0, (float) config('campaigns.start.budget_seconds', 40));
         $fresh = max(1, (int) config('campaigns.start.prepare_minutes', 60));
-        $started = microtime(true);
+        $started = hrtime(true);
 
         while (true) {
             $step = DB::transaction(function () use ($campaignId, $purpose, $chunk, $fresh): ?StartOutcome {
@@ -282,7 +284,7 @@ final class StartCampaign
             if ($step !== null) {
                 return $step;
             }
-            if (microtime(true) - $started >= $budget) {
+            if ($this->queue->turnOver($started, $budget)) {
                 return StartOutcome::Preparing;
             }
         }

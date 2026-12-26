@@ -144,8 +144,8 @@ from the database, flat memory: 100,000 contacts in one transaction, 1,000 rows 
 checked under a per-workspace lock and a broadcast over it is refused whole (403 `broadcast-daily-cap`); a
 disconnected number is 409 `number-disconnected`. Nothing is half-queued.
 
-Sending is `DrainBroadcast`: up to `WHATSAPP_BROADCAST_DRAINS` (default 8) jobs per broadcast, each claiming 200 queued
-sends at a time (`FOR UPDATE SKIP LOCKED`, then a 5-minute lease in `lease_until`), so parallel drains never take the
+Sending is `DrainBroadcast`: up to `WHATSAPP_BROADCAST_DRAINS` (default 8) jobs per broadcast, each claiming 10 queued
+sends at a time (`FOR UPDATE SKIP LOCKED`, then a 5-minute lease in `lease_until`), up to 200 a run, so parallel drains never take the
 same send and a crashed one's come back. Each job keeps to the number's messages-per-second limit
 (`WHATSAPP_DEFAULT_MPS`, Meta's default 80) and continues a second later when it hits it; a retryable provider error
 leases that send for its backoff. A send goes out only if it is still `queued` right then (the same update counts the
@@ -156,12 +156,28 @@ provider (attempt counted, no outcome) is never sent again; the next run marks i
 suspended workspace's sends wait unclaimed until it is reactivated. `resume()` queues drains again (Campaigns does it for a broadcast that stopped moving). At the
 Scale stage the Go dispatcher (#97) takes over sending from the same table.
 
-**Counters (#354):** `whatsapp_broadcast_stats` keeps, per broadcast, how many sends are in each status now (`queued`,
-`sent`, `delivered`, `read`, `failed`, `cancelled`). Every writer moves them with its own change, one statement per
-batch (`BroadcastCounters`): the insert, each drain run, each webhook batch (from `RETURNING old/new`), cancel and the
-sweep. `BroadcastStats` reads them (and the daily cap's use) for other modules; reports never count the sends table.
+**Campaigns wait behind everything else, on the same workers** (`App\Support\Queue\CampaignQueue`). A worker of `--queue=default` serves two kinds of queues:
 
-Workers must listen on `WHATSAPP_QUEUE` (default `default`).
+- Its own queues first: customers' messages, order confirmations, team replies and the rest.
+- When nothing is due there, the campaigns. Each has a queue of its own, `campaigns:<workspace>:<campaign>`, for its drains and for the jobs that write its audience
+  (`StartCampaignJob`, `ContinueCampaignJob`). The seller served least recently is next, so one with many or big campaigns gets no more than the others.
+- A run that has the worker looks after each message whether something waits there or for another campaign. After one second it makes way (as many runs as jobs wait); when nothing waits it goes on for its 30
+  seconds. A customer's message waits for a second and one answer of WhatsApp at most; a campaign alone is as fast as before.
+- Where the workers' own queues are never empty, each worker still gives campaigns a turn every 10 seconds.
+- Once WhatsApp takes 3 seconds or more to answer, one worker at a time serves campaigns until it has been quicker for a minute; the others stay free. The first time, all workers may be waiting for
+  an answer at once: up to 15 seconds.
+
+The server needs no setting for it and no other worker: more `WORKER_REPLICAS` serve both. HQ › Health shows the campaigns' queues as one row, `campaigns`. After going back to v1.11.0 or before
+nobody reads those queues; the tick wakes each campaign after five minutes, or half an hour when it had been woken shortly before.
+
+**Counters (#354):** `whatsapp_broadcast_stats` keeps, per broadcast, how many sends are in each status now (`queued`,
+`sent`, `delivered`, `read`, `failed`, `cancelled`). Every writer moves them **in the transaction of its own write**, one statement per
+batch (`BroadcastCounters`): the insert, each outcome of a drain, each webhook batch (from `RETURNING old/new`), cancel and the
+sweep. So a worker killed at any moment leaves them right. Until v1.11.0 a drain wrote them at the end of its run: a killed worker lost up to 30 seconds of them, `queued` stayed too high
+and the campaign was "sending" for ever. `whatsapp:sweep` finds those (sends queued by the counters, none in the table, nothing moved for two minutes) and `RecountBroadcast`
+counts the sends again while it holds the counters' row, which every writer needs before it can commit. `BroadcastStats` reads them (and the daily cap's use) for other modules; reports never count the sends table.
+
+Workers must listen on `WHATSAPP_QUEUE` (default `default`); the campaigns' queues come with it.
 
 **Go in front (ADR 0017), off in production.** `services/webhook-intake` and `services/message-writer` can take step 1 over for Trik's own Meta address:
 the writer stores deliveries through `whatsapp_ingest_store()` (checks that the number is the workspace's, connected and on Trik's app; a second try stores

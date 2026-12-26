@@ -8,7 +8,7 @@
 #   tests/load/peak/trik.sh mutate                                    after a run: does the check see each thing it should? (CI)
 #
 # WAY=laravel does the same without the Go services: Laravel receives and sends, as with go_services: false. The way can change from run to run.
-# Every number can be set:  SENDS=750 CUSTOMERS=750 SECONDS_LONG=600 (a second, and how long)  KILLS=no (kill nothing; the default for laravel)  WORKERS=8
+# Every number can be set:  SENDS=750 CUSTOMERS=750 SECONDS_LONG=600 (a second, and how long)  KILLS=no (kill nothing)  WORKERS=8
 # The second run uses what the first one built. It refuses on a machine that has a real Trik, or anything else in Docker.
 # Ends with 0 (passed), 1 (something was lost or wrong), 2 (wrong arguments) or 3 (nothing lost, but not fast enough). GOALS=no: 3 only when it didn't finish.
 set -euo pipefail
@@ -48,7 +48,7 @@ case "$size" in
 esac
 : "${SECONDS_LONG:=600}" "${WAY:=go}"
 [[ "$WAY" == go || "$WAY" == laravel ]] || die "WAY is go or laravel"
-: "${KILLS:=$([[ "$WAY" == go ]] && echo yes || echo no)}" # a killed worker takes its campaign's last counters with it: the runbook
+: "${KILLS:=yes}"
 cores=$(nproc) memory=$(awk '/MemTotal/ {print int($2 / 1048576)}' /proc/meminfo) # GB
 export WORKER_REPLICAS=${WORKERS:-$cores}
 # a quarter of the memory for PostgreSQL's cache, half as its limit; the Go services as in production unless there is plenty
@@ -198,8 +198,8 @@ if [[ -z "$drained" ]]; then
   say "not everything was processed in time: this is more than the machine carries. Meta stops, Trik finishes what it has taken"
   drained=$(date +%s.%N) on_time=no stopped=""
   ask /stop -X POST > /dev/null || die "machine B doesn't answer any more: what Meta did can't be compared. Start meta.sh and this again"
-  # campaigns too: a message sent while the two are compared is in one of them only, and Laravel moves a campaign's counters when a job
-  # ends. Trik's own cancel: what is at Meta still gets its outcome, within the 20 s a call may take (the dispatcher: 40)
+  # campaigns too: a message sent while the two are compared is in one of them only. Trik's own cancel: what is at Meta still gets its
+  # outcome, within the 20 s a call may take (the dispatcher: 40)
   for _ in 1 2 3 4 5; do
     ! compose exec -T api php /load/seed.php stop "$run" > "$results/stop.log" 2>&1 || { stopped=$(date +%s); break; }
     sleep 10

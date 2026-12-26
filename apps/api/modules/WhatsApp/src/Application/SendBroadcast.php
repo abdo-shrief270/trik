@@ -18,12 +18,12 @@ use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 
 /**
  * Queues one template to many contacts from one number (the Campaigns module calls this).
- * Rows are inserted in bulk, then drain jobs claim them 200 at a time and send within the number's rate
+ * Rows are inserted in bulk, then drain jobs claim them a few at a time and send within the number's rate
  * (DrainBroadcast), or, where `go_dispatcher` is on, hand them to the Go dispatcher (ADR 0017); the table is the same.
  */
 final class SendBroadcast
 {
-    /** Sends a drain job claims and sends at a time. */
+    /** Sends a drain job sends at most before the next one goes on. */
     public const CHUNK = 200;
 
     /** Rows per insert statement. */
@@ -136,17 +136,19 @@ final class SendBroadcast
     public function resume(string $numberId, string $broadcastId, TemplateMessage $template): void
     {
         $number = WhatsAppNumber::query()->find($numberId);
-        foreach (range(1, $number !== null && BroadcastHandover::takes($number) ? 1 : self::drains()) as $slot) {
-            ResumeBroadcastDrain::dispatch($numberId, $broadcastId, $template, $slot)->afterCommit();
+        $plans = $number !== null && BroadcastHandover::takes($number);
+        foreach (range(1, $plans ? 1 : self::drains()) as $slot) {
+            ResumeBroadcastDrain::dispatch($numberId, $broadcastId, $template, $slot)->onQueue(BroadcastHandover::queue($plans, $broadcastId))->afterCommit();
         }
     }
 
     private function drain(WhatsAppNumber $number, string $broadcastId, TemplateMessage $template, int $sends): void
     {
         // one job is enough to plan for the Go dispatcher
-        $jobs = BroadcastHandover::takes($number) ? 1 : min(self::drains(), (int) ceil($sends / self::CHUNK));
+        $plans = BroadcastHandover::takes($number);
+        $jobs = $plans ? 1 : min(self::drains(), (int) ceil($sends / self::CHUNK));
         foreach (range(1, $jobs) as $_) {
-            DrainBroadcast::dispatch($number->id, $broadcastId, $template)->afterCommit();
+            DrainBroadcast::dispatch($number->id, $broadcastId, $template)->onQueue(BroadcastHandover::queue($plans, $broadcastId))->afterCommit();
         }
     }
 

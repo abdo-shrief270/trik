@@ -6,6 +6,17 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Changed
+- **Campaigns no longer hold up customers' messages.** A campaign's jobs shared one queue with everything else, up to 30 seconds each: with production's two workers, one of 420 messages
+  made customers' messages wait 29 seconds for the inbox (p95). They now wait behind everything else in a queue per campaign, which the same workers serve when nothing else is due; a run makes way
+  after a second, and sellers take turns. No setting and no step on the server. HQ › Health shows the row `campaigns`.
+
+### Fixed
+- **A campaign's numbers stay right when a worker is killed.** Up to 30 seconds of sends were missing from them, and the campaign was "sending" for ever. A send and its counter are now written
+  together, and `whatsapp:sweep` counts campaigns with wrong numbers again.
+- The last message of a campaign no longer waits five minutes when WhatsApp asked to send it a moment later: its job came back up to a second too soon, found nothing and ended.
+- A customer erased while a campaign's message to them was still waiting no longer leaves the campaign "sending" for ever: that message counts as cancelled.
+
 ### Security
 - nesbot/carbon 3.17.0: long localized dates and durations could take quadratic time to parse (GHSA-5cvh-686p-h46c, GHSA-3hfg-7jjg-93f8, published 2026-12-26);
   it also stops a crafted serialized `CarbonPeriod` from running code (GHSA-wmq3-qcp5-6wrg), which Trik never unserializes.

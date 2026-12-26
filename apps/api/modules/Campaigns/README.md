@@ -74,7 +74,7 @@ move to the workspace audit log: `campaign.created`, `updated`, `scheduled`, `de
     writes it to `campaigns_pending_recipients` a chunk per transaction (`campaigns.start.chunk`, 5,000), outside the
     broadcast lock, with the cursor in `prepare_state`; the campaign stays `scheduled` (parts are only taken from a
     `sending` campaign, so a half-written audience never goes out). Each job run works `campaigns.start.budget_seconds`
-    (40) and is released to go on (`StartOutcome::Preparing`); a preparation older than `campaigns.start.prepare_minutes`
+    (40, less when others wait for the worker: `CampaignQueue`) and is released to go on (`StartOutcome::Preparing`); a preparation older than `campaigns.start.prepare_minutes`
     (60) starts over. Then one short transaction under the row and broadcast locks takes today's part from the written
     rows (consent re-checked) and moves to `sending`. Nothing left today: deferred to tomorrow and the rows dropped.
     Cancel and failure drop them too. An audience that fits today and is at most `campaigns.start.single_max` (25,000)

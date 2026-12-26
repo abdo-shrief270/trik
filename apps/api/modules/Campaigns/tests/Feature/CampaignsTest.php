@@ -33,6 +33,7 @@ use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
 use Modules\WhatsApp\Application\Jobs\ResumeBroadcastDrain;
 use Modules\WhatsApp\Application\LabNumbers;
 use Modules\WhatsApp\Application\ProviderRegistry;
+use Modules\WhatsApp\Application\RecountBroadcast;
 use Modules\WhatsApp\Application\SendBroadcast;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
@@ -274,6 +275,22 @@ describe('sending', function (): void {
         $actual = inWs($this->ws, fn () => DB::table('whatsapp_broadcast_sends')->where('broadcast_id', $id)->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status')->all());
         expect($actual)->toEqual(['delivered' => 2, 'read' => 1, 'failed' => 1]);
         expect(campaignAudit($this->ws))->toBe(['campaign.created', 'campaign.scheduled', 'campaign.started', 'campaign.completed']);
+    });
+
+    it('completes a campaign whose worker was killed before it wrote the counters, with the right numbers', function (): void {
+        campaignOptIns($this->ws, 4);
+        $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
+        campaignSend($this->owner['headers'], $id)->assertStatus(202);
+        inWs($this->ws, fn () => DB::update('update whatsapp_broadcast_stats set queued = 3, sent = 1 where broadcast_id = ?', [$id])); // as v1.11.0 left it
+
+        campaignTick($this->ws);
+        expect(campaignGet($this->owner['headers'], $id)['status'])->toBe('sending'); // it waited for those three for ever
+        inWs($this->ws, fn () => app(RecountBroadcast::class)->handle($id)); // whatsapp:sweep, every minute
+        campaignTick($this->ws);
+
+        expect(campaignGet($this->owner['headers'], $id))->toMatchArray(['status' => 'completed'])
+            ->and(campaignGet($this->owner['headers'], $id)['stats'])->toMatchArray(['queued' => 0, 'sent' => 4])
+            ->and(campaignSentTo())->toHaveCount(4);
     });
 
     it('sends once for one Idempotency-Key, and refuses a second send', function (): void {
@@ -679,6 +696,12 @@ describe('on a second shard', function (): void {
         expect(inWs($this->ws2, fn () => $this->shard2->table('campaigns_campaigns')->count()))->toBe(1)
             ->and(DB::connection('owner')->table('campaigns_campaigns')->where('id', $id)->count())->toBe(0)
             ->and(DB::connection('owner')->table('whatsapp_broadcast_sends')->where('broadcast_id', $id)->count())->toBe(0);
+
+        // counters that were lost with a worker are found and put right there too
+        inWs($this->ws2, fn () => DB::update('update whatsapp_broadcast_stats set queued = 1, sent = 1, updated_at = ? where broadcast_id = ?', [now()->subHour(), $id]));
+        secondShardIsConfigured() ? inWs($this->ws2, fn () => app(RecountBroadcast::class)->handle($id)) : $this->artisan('whatsapp:sweep')->assertSuccessful();
+        $counts = inWs($this->ws2, fn () => app(BroadcastStats::class)->of($id));
+        expect([$counts->queued, $counts->sent])->toBe([0, 2]);
 
         // the first shard's owner can't see it
         inboxAs($this->owner['headers'])->getJson("/v1/campaigns/{$id}")->assertNotFound();

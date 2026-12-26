@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Campaigns\Application;
 
 use App\Support\Http\Problem;
+use App\Support\Queue\CampaignQueue;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Modules\Campaigns\Domain\CampaignStatus;
@@ -28,8 +29,8 @@ use Modules\WhatsApp\Domain\Messages\TemplateMessage;
  *   removed from the pending list, `part` + 1, and the next part is set for the next day. Nothing left today (another
  *   campaign used it): the part moves to the next day. Idempotent: a second run finds the part not due any more.
  * - A day's part bigger than `campaigns.start.queue_chunk` is queued a chunk per transaction (`part_filling`, due
- *   again at once): the broadcast lock is held for one chunk; the job works for `campaigns.start.budget_seconds`,
- *   then runs again (StartOutcome::Filling).
+ *   again at once): the broadcast lock is held for one chunk; the job works for `campaigns.start.budget_seconds`
+ *   (less when others wait), then runs again (StartOutcome::Filling).
  * - The number disconnected, or the limit set to 0 in HQ → the remaining parts stop with the reason.
  */
 final class CampaignParts
@@ -42,6 +43,7 @@ final class CampaignParts
         private readonly SendBroadcast $broadcasts,
         private readonly DailyBroadcastLimit $limits,
         private readonly BudgetGate $budget,
+        private readonly CampaignQueue $queue,
     ) {}
 
     public function handle(string $campaignId): StartOutcome
@@ -81,14 +83,14 @@ final class CampaignParts
             }
         }
 
-        // a chunk per transaction (the broadcast lock held for one chunk), for up to the time budget; then the job runs
-        // again (Filling). A crash between chunks leaves `part_filling` and `next_part_at` now: the tick resumes it.
+        // a chunk per transaction (the broadcast lock held for one chunk), for up to the time budget, less when others wait
+        // (CampaignQueue); then the job runs again (Filling). A crash between chunks leaves `part_filling` and `next_part_at` now: the tick resumes it.
         $budget = max(0.0, (float) config('campaigns.start.budget_seconds', 40));
-        $started = microtime(true);
+        $started = hrtime(true);
         try {
             do {
                 $outcome = $this->queueStep($campaignId, $message, $purpose);
-            } while ($outcome === StartOutcome::Filling && microtime(true) - $started < $budget);
+            } while ($outcome === StartOutcome::Filling && ! $this->queue->turnOver($started, $budget));
         } catch (Problem $p) {
             $this->stop($campaignId, $p->problemCode, (string) $p->detail);
 

@@ -9,6 +9,7 @@ use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Jobs\ApplyEarlyStatuses;
 use Modules\WhatsApp\Application\Jobs\ProcessWebhookEvents;
+use Modules\WhatsApp\Application\RecountBroadcast;
 use Modules\WhatsApp\Application\WebhookBatchProcessor;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Models\WebhookEvent;
@@ -115,6 +116,64 @@ it('marks broadcast sends stuck past the broadcast window as failed, and moves t
     expect(DB::connection('owner')->table('whatsapp_broadcast_sends')->where('id', $id)->value('status'))->toBe('failed')
         ->and((array) DB::connection('owner')->table('whatsapp_broadcast_stats')->where('broadcast_id', $broadcast)->first(['queued', 'sent', 'failed']))
         ->toEqual(['queued' => 0, 'sent' => 4, 'failed' => 1]);
+});
+
+it('counts a broadcast again when its counters say sends are queued and none is, and leaves every other alone', function (): void {
+    $o = DB::connection('owner');
+    // each: what its sends are, what its counters say, how long ago they moved
+    $make = function (array $sends, array $counters, int $minutes) use ($o): string {
+        $broadcast = (string) Str::uuid7();
+        foreach ($sends as $i => $status) {
+            $o->table('whatsapp_broadcast_sends')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => $this->ids['ws'], 'number_id' => $this->ids['number'], 'broadcast_id' => $broadcast,
+                'contact_phone' => '20101234567'.$i, 'template' => 'sale', 'status' => $status, 'created_at' => now()->subHour()]);
+        }
+        $o->table('whatsapp_broadcast_stats')->insert(['broadcast_id' => $broadcast, 'workspace_id' => $this->ids['ws'], 'number_id' => $this->ids['number'], ...$counters,
+            'created_at' => now()->subHour(), 'updated_at' => now()->subMinutes($minutes)]);
+
+        return $broadcast;
+    };
+    $of = fn (string $id): array => array_filter((array) DB::table('whatsapp_broadcast_stats')->where('broadcast_id', $id)->first(['queued', 'sent', 'read', 'failed', 'cancelled']));
+
+    $killed = $make(['sent', 'sent', 'read', 'failed'], ['queued' => 3, 'sent' => 0, 'read' => 1], 10);
+    $twice = $make(['sent', 'cancelled'], ['queued' => -1, 'sent' => 2, 'cancelled' => 1], 10);
+    $moving = $make(['sent', 'sent'], ['queued' => 1, 'sent' => 1], 1);
+    $sending = $make(['sent', 'sent', 'queued'], ['queued' => 2, 'sent' => 1], 10);
+
+    DB::beginTransaction();
+    $this->artisan('whatsapp:sweep')->expectsOutputToContain('2 campaigns counted again')->assertSuccessful()->run();
+    $counts = app(TenantContext::class)->run($this->ids['ws'], fn (): array => array_map($of, [$killed, $twice, $moving, $sending]));
+    DB::rollBack(); // the fixtures are removed through the other connection: hold no row of theirs
+
+    expect($counts[0])->toEqual(['sent' => 2, 'read' => 1, 'failed' => 1])->and($counts[1])->toEqual(['sent' => 1, 'cancelled' => 1])
+        ->and($counts[2])->toEqual(['queued' => 1, 'sent' => 1])->and($counts[3])->toEqual(['queued' => 2, 'sent' => 1]);
+});
+
+it('never counts a broadcast again while somebody is writing it', function (): void {
+    $o = DB::connection('owner');
+    $broadcast = (string) Str::uuid7();
+    $o->table('whatsapp_broadcast_sends')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => $this->ids['ws'], 'number_id' => $this->ids['number'], 'broadcast_id' => $broadcast,
+        'contact_phone' => '201012345678', 'template' => 'sale', 'status' => 'sent', 'created_at' => now()->subHour()]);
+    $o->table('whatsapp_broadcast_stats')->insert(['broadcast_id' => $broadcast, 'workspace_id' => $this->ids['ws'], 'number_id' => $this->ids['number'], 'queued' => 1,
+        'created_at' => now()->subHour(), 'updated_at' => now()->subHour()]);
+    $recount = fn (): bool => app(TenantContext::class)->run($this->ids['ws'], fn (): bool => app(RecountBroadcast::class)->handle($broadcast));
+
+    $o->beginTransaction();
+    try {
+        // a receipt: the send first, then its counter, committed together
+        $o->update("update whatsapp_broadcast_sends set status = 'delivered' where broadcast_id = ?", [$broadcast]);
+        $o->update('update whatsapp_broadcast_stats set sent = sent - 1, delivered = delivered + 1 where broadcast_id = ?', [$broadcast]);
+        expect($recount())->toBeFalse();
+        $o->commit();
+    } finally {
+        while ($o->transactionLevel() > 0) {
+            $o->rollBack();
+        }
+    }
+    DB::beginTransaction(); // the fixtures are removed through the other connection: hold no row of theirs
+    $again = $recount();
+    $now = app(TenantContext::class)->run($this->ids['ws'], fn () => DB::selectOne('select queued, sent, delivered from whatsapp_broadcast_stats where broadcast_id = ?', [$broadcast]));
+    DB::rollBack();
+    expect($again)->toBeTrue()->and((array) $now)->toEqual(['queued' => 0, 'sent' => 0, 'delivered' => 1]); // the receipt is in the count, once
 });
 
 it('still answers 200 when the queue is down, because the delivery is stored', function (): void {

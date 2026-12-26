@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use App\Support\Features\Features;
+use App\Support\Queue\CampaignQueue;
 use Illuminate\Http\Client\Request;
+use Illuminate\Queue\Jobs\FakeJob;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -243,6 +245,36 @@ describe('planning', function (): void {
 
         inWs($this->ws, fn () => app(SendBroadcast::class)->resume($this->number->id, $this->broadcast, $this->template));
         Queue::assertPushed(ResumeBroadcastDrain::class, 1);
+    });
+
+    it('plans among everybody\'s jobs, never behind them, and only sending waits in the campaign\'s own queue', function (): void {
+        config(['queue.default' => 'redis']); // faked: only the names
+        $own = CampaignQueue::PREFIX.$this->ws.':'.$this->broadcast;
+        $wake = fn () => app(SendBroadcast::class)->resume($this->number->id, $this->broadcast, $this->template);
+        goQueue(3);
+        inWs($this->ws, $wake);
+        Queue::assertPushedOn(config('whatsapp.queue'), DrainBroadcast::class);
+        Queue::assertPushedOn(config('whatsapp.queue'), ResumeBroadcastDrain::class);
+        Queue::assertNotPushed(ResumeBroadcastDrain::class, fn (ResumeBroadcastDrain $j): bool => $j->queue === $own);
+
+        // a job that waited in the campaign's queue when it was switched on leaves it
+        $job = new DrainBroadcast($this->number->id, $this->broadcast, $this->template);
+        $job->setJob(new class($own) extends FakeJob
+        {
+            public function __construct(private readonly string $name) {}
+
+            public function getQueue(): string
+            {
+                return $this->name;
+            }
+        });
+        inWs($this->ws, fn () => $job->handle(app(ProviderRegistry::class)));
+        $job->assertNotReleased();
+        Queue::assertPushed(DrainBroadcast::class, fn (DrainBroadcast $j): bool => $j->queue === config('whatsapp.queue') && $j->delay === 5);
+
+        goSwitch(false);
+        inWs($this->ws, $wake);
+        Queue::assertPushedOn($own, ResumeBroadcastDrain::class);
     });
 
     it('waits while the number is paused, and leaves the sends of a suspended workspace or a disconnected number alone', function (): void {

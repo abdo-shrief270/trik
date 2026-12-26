@@ -61,9 +61,11 @@ Server commands run in `/srv/trik/infra/production`. Write what you find in the 
 1. HQ -> Health -> Queues: how many wait, and is the failed count rising too (failed-jobs banner)?
 2. Are the workers up? `docker compose ps worker` and `docker compose logs --tail 100 worker`. A worker stuck on one
    long job shows the same job running for minutes.
-3. A burst (a big broadcast, a backfill) drains by itself: watch the oldest age drop. Not draining: restart the workers
+3. A burst (a backfill) drains by itself: watch the oldest age drop. Not draining: restart the workers
    (`docker compose up -d worker`), then check Redis memory (below).
 4. The lab queue lagging during a load run is expected; stop the run in HQ -> System Lab if it hurts.
+5. Campaigns are not a cause: they wait in queues of their own, behind this one (HQ -> Health -> Queues, `campaigns`), and make way
+   within a second. No alert watches that row: jobs wait there for as long as a campaign lasts.
 
 ### `webhooks.backlog`: deliveries piling up
 
