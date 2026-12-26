@@ -96,7 +96,9 @@ trait DrainsBroadcastSends
 
         if (BroadcastHandover::takes($number)) {
             $wait = app(BroadcastHandover::class)->run($number, $this->broadcastId, $this->template);
-            if ($wait !== null) {
+            if ($wait !== null && str_starts_with((string) $this->job?->getQueue(), CampaignQueue::PREFIX)) { // switched on meanwhile
+                DrainBroadcast::dispatch($this->numberId, $this->broadcastId, $this->template)->onQueue(BroadcastHandover::queue(true, $this->broadcastId))->delay($wait);
+            } elseif ($wait !== null) {
                 $this->release($wait);
             }
 

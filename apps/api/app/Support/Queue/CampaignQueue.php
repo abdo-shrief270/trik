@@ -26,8 +26,7 @@ use RuntimeException;
  *  - **Sellers share.** The next slice is for the seller who was served least recently, and of theirs the campaign that
  *    was, whatever the number of jobs, messages or campaigns.
  *  - **Campaigns never stop.** Where the workers' own queues are never empty, each worker still gives campaigns a slice every
- *    STARVED_SECONDS: one run of a second, or as many short ones as fit in it (the Go dispatcher needs each campaign's plan every
- *    20 seconds, and a plan takes a tenth of one).
+ *    STARVED_SECONDS: one run of a second, or as many short ones as fit in it.
  *  - **A slow WhatsApp doesn't take every worker.** While it takes SLOW_SECONDS or more to answer (slow()), one worker at a time serves campaigns.
  *
  * Nothing on the server has to know: the workers' command stays `--queue=default`, and more workers serve both. With another
