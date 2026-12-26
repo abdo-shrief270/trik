@@ -10,8 +10,8 @@ export function useSetup() {
   const { data: setup, status: asked } = useAsyncData(
     () => `setup:${session.workspaceId}`,
     async () => (session.workspaceId ? (await call(useApi().GET('/workspace/setup', { params: inWorkspace() }))).data : null),
-    // confirming the email, two-step sign-in and "I don't have a store" each finish a step
-    { watch: [() => session.workspaceId, () => session.user?.email_verified, () => session.user?.two_factor, () => !!settings.value?.without_store] },
+    // two-step sign-in and "I don't have a store" each finish a step (confirming the email reads everything again: plugins/realtime.client.ts)
+    { watch: [() => session.workspaceId, () => session.user?.two_factor, () => !!settings.value?.without_store] },
   )
   // nothing was asked before a workspace is known: that is not an answer yet
   const status = computed(() => (setup.value || asked.value === 'error' ? asked.value : 'pending'))

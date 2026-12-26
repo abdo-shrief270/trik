@@ -2,8 +2,8 @@ import type { ChecklistItem } from '../../../web/layers/ui/components/UiChecklis
 
 /** "Start a shop" of one workspace, and its steps in words: the Start tab and the Summary's setup card say the same thing. */
 export function useShopStart(workspace: () => string) {
-  const { t } = useI18n()
-  const { when, day, ago, num } = useWhen()
+  const { t, locale } = useI18n()
+  const { day, ago, num } = useWhen()
   const api = useAdminApi()
   const start = ref<StartShop | null>(null)
   const failed = ref(false)
@@ -17,8 +17,8 @@ export function useShopStart(workspace: () => string) {
   }
 
   const recent = (iso: string) => cairoDay(iso) >= addDays(cairoDay(new Date()), -1)
-  /** "Today, 10:12" while it is news, then the day. */
-  const date = (iso: string) => (recent(iso) ? when(iso) : day(iso, 'short'))
+  /** "today 10:12" while it is news, then the day: inside a sentence, so in small letters and without the comma. */
+  const date = (iso: string) => (recent(iso) ? whenText(iso, locale.value, { today: t('start.today'), yesterday: t('start.yesterday') }).replace(/[،,] /, ' ') : day(iso, 'short'))
   const phone = (v: string) => `⁦${v}⁩`
   const platform = (p: string) => t(`start.platforms.${p}`)
 

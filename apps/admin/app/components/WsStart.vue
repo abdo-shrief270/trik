@@ -68,6 +68,12 @@ async function turnOn({ reason }: ActionInput) {
   if (!attempt.value) toast.success(t('start.done', { shop: props.ws.name }))
   emit('changed')
 }
+/** What came of it is at the top of the tab, and the button was at the end of a long list. */
+const top = ref<HTMLElement | null>(null)
+function finished() {
+  asking.value = false
+  void nextTick(() => top.value?.scrollIntoView({ block: 'nearest' }))
+}
 </script>
 
 <template>
@@ -75,6 +81,7 @@ async function turnOn({ reason }: ActionInput) {
     <UiErrorState v-if="failed && !start" compact :message="t('start.failed')" @retry="load" />
     <div v-else-if="!start" aria-busy="true"><span class="sr-only">{{ t('ui.loading') }}</span><UiSkeletonRows shape="table" :rows="8" /></div>
     <template v-else>
+      <div ref="top" class="-mb-4 scroll-mt-5" aria-hidden="true" />
       <UiAlert v-if="attempt && standing.off" tone="danger" live="assertive" :title="attempt.turnedOn ? t('start.someTitle', { on: w.count('features', attempt.turnedOn), off: w.num(standing.off) }) : t('start.stillOff', { features: w.count('features', standing.off) })">{{ t('start.someBody') }}</UiAlert>
       <UiAlert v-else-if="ready" tone="success" :title="t('start.ready')">{{ t(allDone ? 'start.readyBody' : 'start.readyBodyOptional') }}</UiAlert>
 
@@ -132,7 +139,7 @@ async function turnOn({ reason }: ActionInput) {
       </HqCard>
     </template>
 
-    <ActionDialog v-if="asking" :title="t('start.dialogTitle', { features: w.count('features', left.length) })" :submit="t('start.dialogSubmit')" :target="ws.name" :description="t('start.dialogBody')" resend :run="turnOn" @close="asking = false" @done="asking = false" @stale="load">
+    <ActionDialog v-if="asking" :title="t('start.dialogTitle', { features: w.count('features', left.length) })" :submit="t('start.dialogSubmit')" :target="ws.name" :description="t('start.dialogBody')" resend :run="turnOn" @close="asking = false" @done="finished" @stale="load">
       <ul class="flex flex-wrap gap-1.5"><li v-for="f in left" :key="f.feature"><UiChip>{{ name(f) }}</UiChip></li></ul>
     </ActionDialog>
   </WsTab>

@@ -171,12 +171,13 @@ export const ADMIN = [
   ['menu', '/'], ['search', '/'],
 ]
 export const ADMIN_STATES = {
-  empty: ['overview', 'desk', 'workspaces', 'users', 'audit', 'deletions', 'coupons', 'plans', 'features', 'releases', 'announcements', 'lab', 'reels'], error: ['overview', 'workspaces', 'workspace', 'workspace-start', 'health', 'features', 'feature', 'releases', 'plans-features', 'desk', 'reels'], loading: ['overview', 'workspaces', 'feature'],
+  empty: ['overview', 'desk', 'workspaces', 'users', 'audit', 'deletions', 'coupons', 'plans', 'features', 'releases', 'announcements', 'lab', 'reels'], error: ['overview', 'workspaces', 'workspace', 'health', 'features', 'feature', 'releases', 'plans-features', 'desk', 'reels'], loading: ['overview', 'workspaces', 'feature'],
   // every release held: the banner on the list and on the calendar
   paused: ['releases', 'features'],
   ignored: ['feature-picks-ignored'],
   starthalf: ['workspace-start'],
   startdone: ['workspace-start'],
+  startdown: ['workspace-start'],
 }
 
 /** Arabic at the root, English under /en. */

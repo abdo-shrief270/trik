@@ -2978,6 +2978,8 @@
     "copyGuide": "Copy guide link",
     "guideCopied": "Guide link copied: send it to the shop",
     "sent": "Sent {when}.",
+    "today": "today",
+    "yesterday": "yesterday",
     "waits": {
       "features": "needs the features turned on first",
       "whatsapp": "after the WhatsApp number",

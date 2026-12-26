@@ -2978,6 +2978,8 @@
     "copyGuide": "انسخ لينك الشرح",
     "guideCopied": "لينك الشرح اتنسخ: ابعته للمحل",
     "sent": "اتبعتت {when}.",
+    "today": "النهارده",
+    "yesterday": "امبارح",
     "waits": {
       "features": "محتاجة المميزات تتشغل الأول",
       "whatsapp": "بعد رقم WhatsApp",

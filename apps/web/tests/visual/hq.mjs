@@ -255,10 +255,9 @@ export function hqPack(pathname, method, state, url, staffPermissions, at = '') 
   const empty = state === 'empty'
   if (method === 'POST' && /^\/admin\/features\/([^/]+\/preview|plans\/preview)$/.test(pathname)) return ok(EFFECT)
   // the Start tab's own shop, on its page only (the rest of HQ keeps its story)
-  if (/tab=start/.test(at) && !['error', 'loading'].includes(state)) {
-    if (/^\/admin\/workspaces\/[^/]+\/start$/.test(pathname)) return ok({ ...START(method === 'POST' ? 'startfailed' : START_STATES.includes(state) ? state : 'data'), ...(method === 'POST' ? { result: { turned_on: Array.from({ length: 11 }, (_, i) => `f${i}`), not_on: ['order_checks', 'campaigns'] } } : {}) })
+  if (/tab=start/.test(at)) {
+    if (/^\/admin\/workspaces\/[^/]+\/start$/.test(pathname)) return state === 'startdown' ? { status: 500, body: { code: 'server-error', status: 500, title: 'Server error' } } : ok({ ...START(method === 'POST' ? 'startfailed' : START_STATES.includes(state) ? state : 'data'), ...(method === 'POST' ? { result: { turned_on: Array.from({ length: 11 }, (_, i) => `f${i}`), not_on: ['order_checks', 'campaigns'] } } : {}) })
     if (/^\/admin\/workspaces\/[^/]+$/.test(pathname) && method === 'GET') return ok(NEW_SHOP(state))
-    if (pathname === '/admin/me') return ok({ id: id(500), name: 'كريم حسن', email: 'staff@example.test', role: 'owner', permissions: staffPermissions })
   }
   if (method !== 'GET') return null
   if (pathname in LISTS) {

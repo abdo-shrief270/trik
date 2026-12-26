@@ -9,6 +9,7 @@ on:
     paths:
       - "apps/admin/**"
       - "apps/web/layers/ui/**"
+      - "apps/web/app/utils/help.ts"
       - "apps/web/app/assets/css/**"
       - "apps/web/package.json"
       - "apps/web/pnpm-lock.yaml"
@@ -25,6 +26,7 @@ on:
     paths:
       - "apps/admin/**"
       - "apps/web/layers/ui/**"
+      - "apps/web/app/utils/help.ts"
       - "apps/web/app/assets/css/**"
       - "apps/web/package.json"
       - "apps/web/pnpm-lock.yaml"

@@ -878,7 +878,7 @@ function sellerHandlers(state, locale = 'ar') {
 }
 
 const staffHandlers = () => ({
-  '/admin/me': () => ({ data: { id: uuid('staff', 1), name: 'Abdo Sherif', email: 'staff@example.test', role: 'owner', permissions: STAFF_PERMS } }),
+  '/admin/me': () => ({ data: { id: uuid('staff', 1), name: 'كريم حسن', email: 'staff@example.test', role: 'owner', permissions: STAFF_PERMS } }),
 })
 
 function walk(o, f) {
