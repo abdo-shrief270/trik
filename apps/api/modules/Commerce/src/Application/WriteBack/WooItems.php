@@ -105,7 +105,7 @@ final class WooItems
         $type = $p['type'] ?? 'simple';
         // a size the SKU isn't, or a product whose size isn't known, would be the wrong goods: never guessed
         $sized = $type === 'variation'
-            ? array_filter(F::list($p['attributes'] ?? null), fn (array $a): bool => $line['variant'] !== null && ! str_contains(self::norm($line['variant']), self::norm((string) F::str($a['option'] ?? null)))) === []
+            ? $line['variant'] === null || OrderLines::sameVariant($line['variant'], implode(' ', array_map(fn (array $a): string => (string) F::str($a['option'] ?? null), F::list($p['attributes'] ?? null))))
             : $type === 'simple' && $line['variant'] === null;
         if ($id === 0 || ! $sized) {
             throw new WriteRefused(WriteRefused::PRODUCT, 'No single product in WooCommerce is certainly "'.$line['title'].($line['variant'] === null ? '' : ' / '.$line['variant']).'".');
@@ -134,10 +134,5 @@ final class WooItems
         $at = F::str($order['date_modified_gmt'] ?? null, 40);
 
         return $at === null ? null : $at.'Z';
-    }
-
-    private static function norm(string $s): string
-    {
-        return (string) preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower($s));
     }
 }

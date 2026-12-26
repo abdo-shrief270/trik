@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Event;
 use Modules\Confirmation\Application\AddressRequestsPersonalData;
 use Modules\Confirmation\Application\BoardLadders;
 use Modules\Confirmation\Application\Listeners;
+use Modules\Confirmation\Application\Upsell;
 use Modules\Confirmation\Infrastructure\Console\TickCommand;
 use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\Events\OrderChangeDecided;

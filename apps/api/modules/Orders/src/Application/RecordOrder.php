@@ -108,7 +108,8 @@ final class RecordOrder
 
             $delivery = $this->deliveryStatus($existing, $input->deliveryStatus ?? ($existing->status !== $from ? DeliveryStatus::fromOrderStatus($existing->status) : null));
 
-            if (! $existing->isDirty()) {
+            // another size at the same price changes no amount, and is another parcel
+            if (! $existing->isDirty() && ($keepItems || OrderItems::lines($existing->id) === self::linesOf($input))) {
                 return [$existing, null, null, null];
             }
 
@@ -148,9 +149,15 @@ final class RecordOrder
     /** The store's order holds what was agreed in Trik: the same goods for the same money. */
     private function hasItems(Order $order, OrderInput $input): bool
     {
-        $store = array_map(fn (OrderItemInput $i): array => ['title' => $i->title, 'variant' => $i->variant, 'sku' => $i->sku, 'quantity' => $i->quantity], $input->items);
+        return $input->grandTotal() === $order->total + (int) $order->paid_discount && OrderLines::same(OrderItems::lines($order->id), self::linesOf($input));
+    }
 
-        return $input->grandTotal() === $order->total + (int) $order->paid_discount && OrderLines::same(OrderItems::lines($order->id), array_values($store));
+    /** @return list<array{title: string, variant: string|null, sku: string|null, quantity: int, unit_price: int, external_id: string|null}> as OrderItems::lines() */
+    private static function linesOf(OrderInput $input): array
+    {
+        return array_values(array_map(fn (OrderItemInput $i): array => [
+            'title' => $i->title, 'variant' => $i->variant, 'sku' => $i->sku, 'quantity' => $i->quantity, 'unit_price' => $i->unitPrice, 'external_id' => $i->externalId,
+        ], $input->items));
     }
 
     /**

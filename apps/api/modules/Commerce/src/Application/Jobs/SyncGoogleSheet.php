@@ -114,6 +114,7 @@ final class SyncGoogleSheet implements ShouldBeUnique, ShouldQueue
 
     /**
      * @param  array<string, string>  $columns
+     * @param  'ar'|'en'  $language
      * @return list<string> order numbers whose status cell couldn't be applied
      */
     private function sync(Store $store, SheetsClient $client, OrderReader $orders, ManageOrder $manage, string $id, string $sheet, array $columns, string $language): array

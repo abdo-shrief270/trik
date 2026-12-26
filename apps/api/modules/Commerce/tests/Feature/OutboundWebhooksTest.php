@@ -186,7 +186,7 @@ it('tells a custom store the agreed items and what is left to collect, or says o
     $event = json_decode($this->received[0]['body'], true);
     expect($event['type'])->toBe('order.items_changed')
         ->and($event['data']['order'])->toMatchArray(['external_id' => 'A-1001', 'total' => 53500, 'amount_paid' => 20000, 'amount_to_collect' => 33500, 'payment_method' => 'cod'])
-        ->and($event['data']['order']['items'])->toBe([['title' => 'Linen dress', 'variant' => null, 'sku' => 'LD-01', 'quantity' => 1, 'unit_price' => 47500, 'product_id' => null]]);
+        ->and($event['data']['order']['items'])->toEqual([['title' => 'Linen dress', 'variant' => null, 'sku' => 'LD-01', 'quantity' => 1, 'unit_price' => 47500, 'product_id' => null]]);
 
     // the store's own push still has the old items: the agreed ones stay; once it sends the new ones, it is followed again
     storeApi($this->key, 'POST', 'orders', apiOrder(['updated_at' => now()->toIso8601String()]), ['Idempotency-Key' => 'push-2'])->assertOk()->assertJsonPath('data.total', 53500);

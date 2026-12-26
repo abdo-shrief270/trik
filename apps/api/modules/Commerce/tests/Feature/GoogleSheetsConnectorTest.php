@@ -264,6 +264,7 @@ it('shows what was agreed later in the rows it wrote, and never over a cell a pe
     $store = sheetsConnected($this->owner);
     inboxAs($this->owner['headers'])->putJson("/v1/commerce/stores/{$store->id}/sheet", ['spreadsheet' => SHEET_ID, 'sheet' => 'Orders', 'language' => 'en',
         'columns' => ['order_number' => 'A', 'status' => 'B', 'items' => 'C', 'total' => 'D', 'payment' => 'E', 'address' => 'F']])->assertOk();
+    $this->travel(2)->seconds();
     $a = sheetOrder($this->ws, '#3001');
     $b = sheetOrder($this->ws, '#3002');
     syncSheet($store);
@@ -290,6 +291,7 @@ it('shows what was agreed later in the rows it wrote, and never over a cell a pe
 it('starts from what the sheet says for rows written before it kept those cells', function (): void {
     $store = sheetsConnected($this->owner);
     inboxAs($this->owner['headers'])->putJson("/v1/commerce/stores/{$store->id}/sheet", ['spreadsheet' => SHEET_ID, 'sheet' => 'Orders', 'language' => 'en', 'columns' => ['order_number' => 'A', 'status' => 'B', 'total' => 'C']])->assertOk();
+    $this->travel(2)->seconds();
     $order = sheetOrder($this->ws, '#3003');
     syncSheet($store);
     inWs($this->ws, fn () => DB::table('commerce_sheet_rows')->update(['written_cells' => null])); // as v1.12.0 left it

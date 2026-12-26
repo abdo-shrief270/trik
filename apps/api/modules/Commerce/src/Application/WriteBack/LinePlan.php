@@ -74,6 +74,6 @@ final readonly class LinePlan
             $out[] = $line;
         }
 
-        return array_values($out);
+        return $out;
     }
 }

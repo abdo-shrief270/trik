@@ -144,7 +144,7 @@ describe('connecting', function (): void {
         });
         inboxAs($this->owner['headers'])->getJson('/v1/commerce/stores')->assertOk()
             ->assertJsonPath('data.0.url', WOO_SITE)->assertJsonPath('data.0.counts.products', 1)
-            ->assertJsonPath('data.0.settings', ['write_status' => true, 'write_address' => true])
+            ->assertJsonPath('data.0.settings', ['write_status' => true, 'write_address' => true, 'write_items' => true, 'write_payment' => true])
             ->assertJsonMissingPath('data.0.access_token')->assertJsonMissingPath('data.0.webhook_secret');
     });
 
@@ -399,16 +399,16 @@ describe('write-back', function (): void {
             expect(($this->puts)())->toHaveCount(1)->and(inWs($this->ws, fn () => $this->order->refresh()->total))->toBe(132500);
         });
 
-        it('leaves an order that changed there, has fees, or wants a product it cannot be sure of', function (Closure $given, array $item, string $reason): void {
-            $given();
+        it('leaves an order that changed there, has fees, or wants a product it cannot be sure of', function (array $given, array $item, string $reason): void {
+            $this->woo = array_replace_recursive($this->woo, $given);
             ($this->manage)(fn (ManageOrder $m, string $id) => $m->editItems($id, [new OrderItemInput(...$item)], null, null, null));
             expect(($this->puts)())->toBe([])->and(($this->told)('store_update_failed')[0])->toMatchArray(['store' => 'woocommerce', 'what' => 'items', 'reason' => $reason]);
         })->with([
-            'changed there' => [fn () => test()->woo['line_items'][0]['quantity'] = 5, ['Linen dress', 1, 47500, 'LD-01', 'Size: M'], 'changed-in-store'],
-            'a fee' => [fn () => test()->woo['total'] = '1025.00', ['Linen dress', 1, 47500, 'LD-01', 'Size: M'], 'total-differs'],
-            'shipped there' => [fn () => test()->woo['status'] = 'completed', ['Linen dress', 1, 47500, 'LD-01', 'Size: M'], 'not-editable'],
-            'another size than the SKU\'s' => [fn () => null, ['Abaya', 1, 90000, 'AB-L', 'XL'], 'product-not-found'],
-            'no SKU' => [fn () => null, ['Abaya', 1, 90000], 'product-not-found'],
+            'changed there' => [['line_items' => [['quantity' => 5]]], ['Linen dress', 1, 47500, 'LD-01', 'Size: M'], 'changed-in-store'],
+            'a fee' => [['total' => '1025.00'], ['Linen dress', 1, 47500, 'LD-01', 'Size: M'], 'total-differs'],
+            'shipped there' => [['status' => 'completed'], ['Linen dress', 1, 47500, 'LD-01', 'Size: M'], 'not-editable'],
+            'another size than the SKU\'s' => [[], ['Abaya', 1, 90000, 'AB-L', 'XL'], 'product-not-found'],
+            'no SKU' => [[], ['Abaya', 1, 90000], 'product-not-found'],
         ]);
 
         it('says what was paid in a note and custom fields, once', function (): void {
@@ -430,7 +430,7 @@ describe('write-back', function (): void {
             expect(($this->puts)())->toEqual([['shipping' => ['address_1' => 'شارع مصدق', 'address_2' => 'الدور 3', 'city' => 'الدقي', 'country' => 'EG', 'state' => 'EGGZ']]])
                 ->and($this->notes)->toHaveCount(1);
 
-            $this->woo['shipping']['address_1'] = 'عنوان تاني';
+            $this->woo = array_replace_recursive($this->woo, ['shipping' => ['address_1' => 'عنوان تاني']]);
             $fix('شارع النيل');
             expect(($this->puts)())->toHaveCount(1)->and(($this->told)('store_update_failed')[0]['reason'])->toBe('changed-in-store');
         });

@@ -6,8 +6,8 @@ namespace Modules\Orders\Domain;
 
 /**
  * Compares an order's lines in Trik with a store's (#116). The two write the same thing slightly differently ("L/أزرق",
- * "L / أزرق"), and a line a person typed has no store id: the same variant text, and the same SKU when both have one, else
- * the same title. An SKU alone is not enough: some platforms give every size the product's SKU.
+ * "L / أزرق", "Size: L"), and a line a person typed has no store id: the same variant, and the same SKU when both have one,
+ * else the same title. An SKU alone is not enough: some platforms give every size the product's SKU.
  *
  * @phpstan-type Line array{title: string, variant: string|null, sku: string|null, quantity: int, ...}
  */
@@ -19,13 +19,14 @@ final class OrderLines
      */
     public static function match(array $a, array $b): bool
     {
-        if (self::variant($a['variant']) !== self::variant($b['variant'])) {
-            return false;
-        }
         $skuA = self::norm($a['sku']);
         $skuB = self::norm($b['sku']);
+        if ($skuA !== '' && $skuB !== '') {
+            return $skuA === $skuB && self::sameVariant($a['variant'], $b['variant']);
+        }
 
-        return $skuA !== '' && $skuB !== '' ? $skuA === $skuB : self::norm($a['title']) === self::norm($b['title']);
+        // no SKU to go by: the title, and exactly the same variant
+        return self::norm($a['title']) === self::norm($b['title']) && self::norm(implode('', self::words($a['variant']))) === self::norm(implode('', self::words($b['variant'])));
     }
 
     /**
@@ -57,12 +58,26 @@ final class OrderLines
         return array_sum($left) === 0;
     }
 
-    /** Shopify calls the only variant of a product "Default Title". */
-    private static function variant(?string $s): string
+    /**
+     * Two texts of one variant under the same SKU: all the words of the shorter are in the longer ("L" and "Size: L"; never
+     * "L" and "XL"). One with a variant and one without are not the same.
+     */
+    public static function sameVariant(?string $a, ?string $b): bool
     {
-        $v = self::norm($s);
+        [$a, $b] = [self::words($a), self::words($b)];
+        if (count($a) > count($b)) {
+            [$a, $b] = [$b, $a];
+        }
 
-        return $v === 'defaulttitle' ? '' : $v;
+        return $a === [] ? $b === [] : array_diff($a, $b) === [];
+    }
+
+    /** @return list<string> */
+    private static function words(?string $s): array
+    {
+        $words = array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower((string) $s)) ?: [], fn (string $w): bool => $w !== ''));
+
+        return $words === ['default', 'title'] ? [] : $words; // what Shopify calls the only variant of a product
     }
 
     private static function norm(?string $s): string

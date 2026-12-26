@@ -42,13 +42,13 @@ final class ShopifyItems
         }
 
         $store = [];
-        $worth = []; // line id => [quantity, value]: where a discount fits
+        $worth = []; // line id => its quantity and the price of a piece: where a discount fits
         foreach ((array) data_get($order, 'lineItems.nodes', []) as $l) {
             $quantity = (int) data_get($l, 'quantity');
             if ($quantity > 0) {
                 $store[] = ['id' => (string) data_get($l, 'id'), 'title' => (string) data_get($l, 'title'), 'variant' => self::str(data_get($l, 'variantTitle')),
                     'sku' => self::str(data_get($l, 'sku')), 'quantity' => $quantity];
-                $worth[(string) data_get($l, 'id')] = [$quantity, $this->minor(data_get($l, 'discountedUnitPriceSet.shopMoney.amount'), $edit->currency)];
+                $worth[(string) data_get($l, 'id')] = ['quantity' => $quantity, 'price' => $this->minor(data_get($l, 'discountedUnitPriceSet.shopMoney.amount'), $edit->currency)];
             }
         }
         $updatedAt = self::str($original['updatedAt'] ?? null);
@@ -64,9 +64,9 @@ final class ShopifyItems
 
         $plan = LinePlan::of($store, $edit->lines);
         foreach ($plan->quantities as $id => $quantity) {
-            if ($quantity !== $worth[$id][0]) {
+            if ($quantity !== $worth[$id]['quantity']) {
                 $this->step(ShopifyOrderEdits::SET_QUANTITY, ['id' => $this->edit, 'line' => $id, 'quantity' => $quantity], 'orderEditSetQuantity');
-                $worth[$id][0] = $quantity;
+                $worth[$id] = ['quantity' => $quantity, 'price' => $worth[$id]['price']];
             }
         }
         foreach ($plan->add as $line) {
@@ -77,7 +77,7 @@ final class ShopifyItems
                 : $this->step(ShopifyOrderEdits::ADD_VARIANT, ['id' => $this->edit, 'variant' => $variant, 'quantity' => $line['quantity']], 'orderEditAddVariant');
             $id = self::str(data_get($added, 'calculatedLineItem.id'));
             if ($id !== null) {
-                $worth[$id] = [$line['quantity'], $this->minor(data_get($added, 'calculatedLineItem.discountedUnitPriceSet.shopMoney.amount'), $edit->currency)];
+                $worth[$id] = ['quantity' => $line['quantity'], 'price' => $this->minor(data_get($added, 'calculatedLineItem.discountedUnitPriceSet.shopMoney.amount'), $edit->currency)];
             }
         }
         if ($edit->baseShipping !== null && $edit->baseShipping !== $edit->shipping) {
@@ -94,7 +94,7 @@ final class ShopifyItems
      * Shopify must ask for the agreed total. What it counts over it (its price is higher, an order discount got smaller) is
      * taken off one line, with its reason; under it, or because of taxes on top, a person settles it in Shopify.
      *
-     * @param  array<string, array{0: int, 1: int}>  $worth
+     * @param  array<string, array{quantity: int, price: int}>  $worth
      */
     private function agree(ItemsEdit $edit, array $worth, bool $taxesIncluded): void
     {
@@ -102,8 +102,8 @@ final class ShopifyItems
         $taxes = array_sum(array_map(fn (mixed $t): int => $this->minor(data_get($t, 'priceSet.shopMoney.amount'), $edit->currency), (array) ($this->calculated['taxLines'] ?? [])));
         if ($over > 0 && ($taxesIncluded || $taxes === 0)) {
             // a line of one piece first: a fixed discount means the same whether Shopify counts it per piece or per line
-            $fits = array_filter($worth, fn (array $w): bool => $w[0] > 0 && $over <= $w[0] * $w[1]);
-            uasort($fits, fn (array $a, array $b): int => $a[0] <=> $b[0]);
+            $fits = array_filter($worth, fn (array $w): bool => $w['quantity'] > 0 && $over <= $w['quantity'] * $w['price']);
+            uasort($fits, fn (array $a, array $b): int => $a['quantity'] <=> $b['quantity']);
             $line = array_key_first($fits);
             if ($line !== null) {
                 $this->step(ShopifyOrderEdits::ADD_DISCOUNT, ['id' => $this->edit, 'line' => (string) $line,

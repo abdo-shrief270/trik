@@ -110,7 +110,7 @@ describe('connecting', function (): void {
 
         $this->flushHeaders()->postJson($callback, ['api_key' => 'attacker', 'store_id' => (string) Str::uuid()])->assertNotFound();
         inboxAs($this->owner['headers'])->getJson('/v1/commerce/stores')->assertOk()
-            ->assertJsonPath('data.0.settings', ['write_status' => true, 'write_address' => true])->assertJsonMissingPath('data.0.access_token');
+            ->assertJsonPath('data.0.settings', ['write_status' => true, 'write_address' => true, 'write_items' => true, 'write_payment' => true])->assertJsonMissingPath('data.0.access_token');
         inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$store->id}/backfill", [], ['Idempotency-Key' => (string) Str::uuid()])
             ->assertConflict()->assertJsonPath('code', 'backfill-unsupported');
         expect($this->calls)->toBe([]);
@@ -216,14 +216,14 @@ describe('orders', function (): void {
         $order = inWs($this->ws, fn () => Order::query()->sole());
         $this->calls = [];
         inWs($this->ws, fn () => app(ManageOrder::class)->depositPaid($order->id, 20000, null));
-        inWs($this->ws, fn () => app(ManageOrder::class)->editItems($order->id, [new OrderItemInput('ترينج شبابي', 1, 22000, null, 'L')], null, null, null));
+        inWs($this->ws, fn () => app(ManageOrder::class)->editItems($order->id, [new OrderItemInput('ترينج شبابي', 1, 50000, null, 'L')], null, null, null));
         app(TenantContext::class)->run($this->ws, fn () => WriteBackEasyOrdersOrder::dispatchSync($this->ws, $order->id, 'items'));
 
         $notes = array_column(array_column($this->calls, 2), 'note');
         expect($notes)->toHaveCount(3)
-            ->and($notes[0])->toBe('تريك: العميل دفع مقدم 200 ج.م. المطلوب تحصيله عند الاستلام: 550 ج.م.')
-            ->and($notes[1])->toBe('تريك: الطلب اتغير باتفاق مع العميل. المنتجات دلوقتي: 1 × ترينج شبابي (L). الإجمالي: 240 ج.م، والمطلوب تحصيله عند الاستلام: 40 ج.م.')
-            ->and($notes[2])->toBe('تريك: العميل دفع مقدم 200 ج.م. المطلوب تحصيله عند الاستلام: 40 ج.م.');
+            ->and($notes[0])->toBe('تريك: العميل دفع مقدم 200 ج.م. المطلوب تحصيله عند الاستلام: 900 ج.م.')
+            ->and($notes[1])->toBe('تريك: الطلب اتغير باتفاق مع العميل. المنتجات دلوقتي: 1 × ترينج شبابي (L). الإجمالي: 450 ج.م، والمطلوب تحصيله عند الاستلام: 250 ج.م.')
+            ->and($notes[2])->toBe('تريك: العميل دفع مقدم 200 ج.م. المطلوب تحصيله عند الاستلام: 250 ج.م.');
         $told = inWs($this->ws, fn () => DB::table('orders_events')->where('type', 'store_updated')->orderBy('created_at')->orderBy('id')->pluck('data')->map(fn (string $d): array => json_decode($d, true)['what'])->all());
         expect($told)->toBe([['payment-note'], ['items-note'], ['payment-note']]);
     });
