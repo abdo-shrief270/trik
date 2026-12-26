@@ -6,6 +6,9 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Security
+- nesbot/carbon 3.17.0: long localized dates and durations could take quadratic time to parse (GHSA-5cvh-686p-h46c, GHSA-3hfg-7jjg-93f8, published 2026-12-26).
+
 ## [1.11.0] - 2026-12-25
 
 The notes: `docs/releases/v1.11.0.md`. The Go services are in it, switched off.
