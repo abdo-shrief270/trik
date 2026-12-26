@@ -161,7 +161,7 @@ Scale stage the Go dispatcher (#97) takes over sending from the same table.
 - Its own queues first: customers' messages, order confirmations, team replies and the rest.
 - When nothing is due there, the campaigns. Each has a queue of its own, `campaigns:<workspace>:<campaign>`, for its drains and for the jobs that write its audience
   (`StartCampaignJob`, `ContinueCampaignJob`). The seller served least recently is next, so one with many or big campaigns gets no more than the others.
-- A run that has the worker looks after each message whether something waits there or for another campaign. After one second it makes way; when nothing waits it goes on for its 30
+- A run that has the worker looks after each message whether something waits there or for another campaign. After one second it makes way (as many runs as jobs wait); when nothing waits it goes on for its 30
   seconds. A customer's message waits for a second and one answer of WhatsApp at most; a campaign alone is as fast as before.
 - Where the workers' own queues are never empty, each worker still gives campaigns a turn every 10 seconds.
 - Once WhatsApp takes 3 seconds or more to answer, one worker at a time serves campaigns until it has been quicker for a minute; the others stay free. The first time, all workers may be waiting for

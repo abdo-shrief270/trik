@@ -63,6 +63,12 @@ function campaignTake(CampaignQueue $worker): ?Job
     return $worker->next(fn (string $queue, int $index = 0): ?Job => Queue::connection('redis')->pop($queue, $index), test()->queue);
 }
 
+/** The last slice is over: who made way in it isn't counted any more. */
+function campaignNextSlice(): void
+{
+    Queue::connection('redis')->getConnection()->del('campaign-queues:way');
+}
+
 /** What the next `$jobs` jobs are, each run to its end. @return list<string> */
 function campaignRun(CampaignQueue $worker, int $jobs): array
 {
@@ -121,9 +127,25 @@ it('ends a run after a slice when somebody waits, and not before its time when n
     queueWork(1);
     expect($worker->turnOver($slice, 30))->toBeFalse();
 
+    campaignNextSlice();
     campaignJobs($this->b, 'other', 1);
     expect($worker->turnOver($slice, 30))->toBeTrue()
         ->and(campaignWorker()->turnOver($slice, 30))->toBeFalse(); // outside a worker nobody waits
+});
+
+it('has as many runs make way as jobs wait, and one more a slice later', function (): void {
+    campaignJobs($this->a, 'sale', 3);
+    $workers = [campaignWorker(), campaignWorker(), campaignWorker()];
+    array_map(campaignTake(...), $workers);
+    $slice = hrtime(true) - 2_000_000_000;
+    $asked = fn (): array => array_map(fn (CampaignQueue $w): bool => $w->turnOver($slice, 30), $workers);
+
+    NamedJob::dispatch('customer 1');
+    expect($asked())->toBe([true, false, false]);
+    NamedJob::dispatch('customer 2');
+    expect($asked())->toBe([true, false, false]); // two wait, and two made way
+    campaignNextSlice();
+    expect($asked())->toBe([true, true, false]);
 });
 
 it('counts a job as waiting only once its delay is over', function (): void {

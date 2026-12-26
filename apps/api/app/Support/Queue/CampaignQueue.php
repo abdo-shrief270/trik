@@ -21,7 +21,7 @@ use RuntimeException;
  * <campaign>`), and a worker of `--queue=default` looks there when nothing is due on its own queues:
  *
  *  - **Customers first.** A run that has the worker asks turnOver() between two messages: after SLICE_SECONDS it ends as
- *    soon as something else waits, and goes on until its own time is up when nothing does. So a customer's message waits
+ *    soon as something else waits (as many runs as jobs wait), and goes on until its own time is up when nothing does. So a customer's message waits
  *    for one slice at most, and a campaign alone on the server is as fast as the workers are.
  *  - **Sellers share.** The next slice is for the seller who was served least recently, and of theirs the campaign that
  *    was, whatever the number of jobs, messages or campaigns.
@@ -207,17 +207,25 @@ final class CampaignQueue
         return null;
     }
 
+    /**
+     * Is something due that nobody has made way for? One job that waits needs one worker: those that made way in the last
+     * slice are counted, so the others go on sending.
+     */
     private function othersWait(): bool
     {
         return $this->serves !== [] && (int) $this->run(<<<'LUA'
-            for i = 4, #ARGV do
-                if due(ARGV[i]) then return 1 end
+            local made, waiting = tonumber(redis.call('get', KEYS[4]) or 0), 0
+            for i = 5, #ARGV do
+                waiting = waiting + math.max(redis.call('llen', prefix .. 'queues:' .. ARGV[i]), due(ARGV[i]) and 1 or 0)
             end
-            for _, lane in ipairs(redis.call('zrange', KEYS[1], 0, -1)) do
-                if lane ~= ARGV[3] and due(lane) then return 1 end
+            for _, lane in ipairs(waiting > made and {} or redis.call('zrange', KEYS[1], 0, -1)) do
+                if lane ~= ARGV[3] and due(lane) then waiting = waiting + 1 end
+                if waiting > made then break end
             end
-            return 0
-            LUA, [$this->lane ?? '', ...$this->serves]) === 1;
+            if waiting <= made then return 0 end
+            if redis.call('incr', KEYS[4]) == 1 then redis.call('pexpire', KEYS[4], ARGV[4]) end
+            return 1
+            LUA, [$this->lane ?? '', (int) (self::SLICE_SECONDS * 1000), ...$this->serves]) === 1;
     }
 
     private function tellSlow(): void
@@ -238,7 +246,8 @@ final class CampaignQueue
     }
 
     /**
-     * One step, atomic, on the queue's Redis. KEYS: the campaigns' queues, "WhatsApp is slow", who serves campaigns meanwhile.
+     * One step, atomic, on the queue's Redis. KEYS: the campaigns' queues, "WhatsApp is slow", who serves campaigns
+     * meanwhile, how many workers made way in the last slice.
      *
      * @param  list<int|string>  $args  ARGV[3] and on
      */
@@ -260,7 +269,7 @@ final class CampaignQueue
                 end
                 return false
             end
-            LUA."\n".$script, [self::LANES, self::LANES.':slow', self::LANES.':alone', self::LANES, now()->getTimestamp(), ...$args], 3]);
+            LUA."\n".$script, [self::LANES, self::LANES.':slow', self::LANES.':alone', self::LANES.':way', self::LANES, now()->getTimestamp(), ...$args], 4]);
         if ($result === false || $result === null) {
             throw new RuntimeException('The campaigns\' queues could not be read in Redis.');
         }

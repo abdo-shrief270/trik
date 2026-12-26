@@ -310,7 +310,7 @@ function useRedisQueue(): string
 {
     $name = 'test-'.Str::lower(Str::random(12));
     config(['queue.default' => 'redis', 'queue.connections.redis.queue' => $name, 'whatsapp.queue' => $name, 'ai.queue' => $name]);
-    Queue::connection('redis')->getConnection()->del('campaign-queues', 'campaign-queues:slow', 'campaign-queues:alone');
+    Queue::connection('redis')->getConnection()->del('campaign-queues', 'campaign-queues:slow', 'campaign-queues:alone', 'campaign-queues:way');
 
     return $name;
 }
