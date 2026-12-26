@@ -35,7 +35,8 @@ Choose **Last 7 days** or **Last 30 days**. Days are Cairo days, and today is in
 | **Press rate** | Presses as a share of the visits |
 
 **No named link** is everyone who typed the address, searched, or used a link without a name. **Other names** is what came
-after the first 100 names of a day: real links don't get there, a stranger's junk does.
+after the first 100 names of a day: a stranger sending made-up names can cause that. A link counted in the last 30 days still
+shows by its name; only a link on its first day can land here.
 
 The visitor's WhatsApp message says the name too: "Hi Trik, I found you through reel1". A press is not a message yet: some
 people press and don't send, and some delete the name.

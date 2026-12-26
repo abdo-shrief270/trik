@@ -22,8 +22,11 @@ final class SiteVisits
      */
     public const string SOURCE = '/^(?!.*\d{9})[a-z](?:[a-z0-9_-]{0,38}[a-z0-9])?$/D';
 
-    /** Names counted by themselves in a day; any more go under OTHER together, so nobody can fill the table with made-up links. */
+    /** Names in a day before new ones go under OTHER together, so nobody can fill the table with made-up links. */
     public const int SOURCES_A_DAY = 100;
+
+    /** A name counted in these last days (HQ's longest period) keeps its own row past the cap: made-up names don't hide the links in use. */
+    public const int KNOWN_FOR_DAYS = 30;
 
     /** Rows HQ lists; the totals always count every source. */
     public const int LISTED = 100;
@@ -35,8 +38,12 @@ final class SiteVisits
     private const string ZONE = 'Africa/Cairo';
 
     /**
-     * Adds to the day's totals, in one statement. Requests at the same moment may each bring a new name past the cap: a
-     * few rows more, no lock for every visitor.
+     * Adds to the day's totals, in one statement; the days before are only read for a name without a row today, past the
+     * cap. Requests at the same moment may each bring a new name past it: a few rows more, no lock for every visitor.
+     *
+     * The commit doesn't wait for the disk or a replica (synchronous_commit, for this one alone). Everybody adds to the same
+     * few rows, one after another: waiting made each hold its row for the length of a disk write, so a burst kept every worker
+     * of the API in that queue. A server that loses power loses the counts of its last moment.
      *
      * @param  key-of<self::EVENTS>  $event
      */
@@ -51,13 +58,15 @@ final class SiteVisits
                    case when e.source = ''
                           or exists (select 1 from platform_site_visits v where v.day = e.day and v.source = e.source)
                           or (select count(*) from platform_site_visits v where v.day = e.day and v.source not in ('', '*')) < cast(:cap as integer)
+                          or exists (select 1 from platform_site_visits v where v.source = e.source and v.day >= e.day - cast(:known as integer) and v.day < e.day)
                         then e.source else '*' end,
                    cast(:visits as integer), cast(:pages as integer), cast(:whatsapp as integer)
             from e
+            where set_config('synchronous_commit', 'off', true) = 'off'
             on conflict (day, source) do update
                set visits = t.visits + excluded.visits, pages = t.pages + excluded.pages, whatsapp = t.whatsapp + excluded.whatsapp
             SQL, [
-            'day' => now(self::ZONE)->toDateString(), 'source' => $source ?? self::DIRECT, 'cap' => self::SOURCES_A_DAY,
+            'day' => now(self::ZONE)->toDateString(), 'source' => $source ?? self::DIRECT, 'cap' => self::SOURCES_A_DAY, 'known' => self::KNOWN_FOR_DAYS - 1,
             'visits' => $add('visits'), 'pages' => $add('pages'), 'whatsapp' => $add('whatsapp'),
         ]);
     }

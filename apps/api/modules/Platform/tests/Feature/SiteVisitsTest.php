@@ -64,6 +64,9 @@ it('refuses anything but the three events as JSON, and ignores what else is sent
     svSend('visit', ['reel1'])->assertUnprocessable();
     // what another site could send from its visitors' browsers without a preflight
     test()->flushHeaders()->withHeaders(['User-Agent' => SV_PHONE])->post('/v1/site/events', ['event' => 'visit'])->assertStatus(415)->assertJsonPath('code', 'json-required');
+    foreach (['text/plain', 'text/plain;x=/json', 'multipart/form-data; x=+json', ''] as $type) {
+        test()->call('POST', '/v1/site/events', server: ['CONTENT_TYPE' => $type, 'HTTP_USER_AGENT' => SV_PHONE], content: '{"event":"visit"}')->assertStatus(415);
+    }
     expect(svRows())->toBe([]);
 
     test()->flushHeaders()->withHeaders(['User-Agent' => SV_PHONE])
@@ -92,6 +95,15 @@ it('still counts while the app is read-only for maintenance: the site is up, and
     expect(svRows())->toHaveCount(1);
 });
 
+it('never waits for the disk: everybody adds to the same few rows, and a burst must not hold the API\'s workers', function (): void {
+    Catalog::connection()->transaction(function (): void {
+        Catalog::connection()->statement("set local synchronous_commit = 'on'");
+        app(SiteVisits::class)->count('visit', 'reel1');
+        expect(Catalog::connection()->selectOne('show synchronous_commit', [], false)->synchronous_commit)->toBe('off');
+    });
+    expect(svRows())->toBe([now('Africa/Cairo')->toDateString().' reel1 1/1/0']);
+});
+
 it('puts the names past the day\'s cap together, and still counts the ones it knows', function (): void {
     $day = now('Africa/Cairo')->toDateString();
     Catalog::table('platform_site_visits')->insert(array_map(fn (int $i): array => ['day' => $day, 'source' => "junk{$i}", 'visits' => 1], range(1, SiteVisits::SOURCES_A_DAY - 1)));
@@ -102,6 +114,16 @@ it('puts the names past the day\'s cap together, and still counts the ones it kn
     expect($rows)->toHaveCount(SiteVisits::SOURCES_A_DAY + 2)
         ->and([$rows['last'], $rows['*'], $rows['junk7'], $rows['']])->toBe([2, 2, 2, 1])
         ->and(fn () => Catalog::transaction(fn () => Catalog::table('platform_site_visits')->insert(['day' => $day, 'source' => 'Not a name'])))->toThrow(QueryException::class);
+});
+
+it('keeps counting the links of the last weeks by name when a stranger fills the day with made-up ones', function (): void {
+    $this->travelTo('2026-12-26 12:00:00');
+    $junk = array_map(fn (int $i): array => ['day' => '2026-12-26', 'source' => "junk{$i}", 'visits' => 1], range(1, SiteVisits::SOURCES_A_DAY));
+    Catalog::table('platform_site_visits')->insert([...$junk, ['day' => '2026-11-27', 'source' => 'reel1', 'visits' => 9], ['day' => '2026-11-26', 'source' => 'old', 'visits' => 9]]);
+    foreach (['reel1', 'old', 'new'] as $source) {
+        svSend('visit', $source)->assertNoContent();
+    }
+    expect(Catalog::table('platform_site_visits')->where('day', '2026-12-26')->whereNotLike('source', 'junk%')->orderBy('source')->pluck('visits', 'source')->all())->toBe(['*' => 2, 'reel1' => 1]);
 });
 
 it('has a limit of its own, so a busy reel never keeps anybody from signing in', function (): void {

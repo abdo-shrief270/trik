@@ -2857,7 +2857,7 @@ export interface paths {
         put?: never;
         /**
          * Count a visit to the marketing site
-         * @description Public, no sign-in, no cookie: trik.chat adds to its own totals per Cairo day and link (#177). `visit` counts a visit and its first page, `page` another page, `whatsapp` a press on a WhatsApp button. Nothing about the visitor is stored: no address, user agent or id. A program (by its user agent) and a browser that sends `DNT: 1` or `Sec-GPC: 1` get the same 204 and are not counted. After 100 different sources in a day, new ones are counted together. JSON only. In production the site's own host passes this one address to the API, so the browser stays on its origin.
+         * @description Public, no sign-in, no cookie: trik.chat adds to its own totals per Cairo day and link (#177). `visit` counts a visit and its first page, `page` another page, `whatsapp` a press on a WhatsApp button. Nothing about the visitor is stored: no address, user agent or id. A program (by its user agent) and a browser that sends `DNT: 1` or `Sec-GPC: 1` get the same 204 and are not counted. After 100 different sources in a day, new ones are counted together, except those counted in the last 30 days. JSON only. In production the site's own host passes this one address to the API, so the browser stays on its origin.
          */
         post: operations["siteEvent"];
         delete?: never;
@@ -14076,7 +14076,7 @@ export interface components {
                 /** @description The link's name; null when `kind` isn't `link`. */
                 source: string | null;
                 /**
-                 * @description `direct`: a visit without a named link. `other`: the names past 100 in one day, together.
+                 * @description `direct`: a visit without a named link. `other`: new names past 100 in one day, together.
                  * @enum {string}
                  */
                 kind: "link" | "direct" | "other";

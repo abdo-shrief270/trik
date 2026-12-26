@@ -434,14 +434,16 @@ source and no other column (a test checks); the site's privacy page says exactly
 
 - **`POST /v1/site/events`** (public): `{event: visit | page | whatsapp, source: "reel1" | null}`. The site sends it to its own
   address and the edge passes that one path here (`infra/edge/Caddyfile`), so its CSP and our CORS stay as they are.
-  - JSON only (415 otherwise): a form post needs no preflight, and any site could send one from its visitors' browsers.
+  - JSON only (415 otherwise), by the type itself: a form or `text/plain; x=/json` needs no preflight, and any site could send
+    one from its visitors' browsers.
   - 204 whether it counted or not. Not counted: programs by their user agent, and `DNT: 1` or `Sec-GPC: 1`.
   - Its own limits, 120 a minute per address and 3,000 for everybody, not the app-wide one that signing in shares:
     mobile networks put many people behind one address. The limiter's key is a hash that lives a minute in Redis.
   - `SiteVisits::SOURCE` is the form of a name; `packages/contracts/site-source-names.json` holds the site, HQ and the API to
-    the same one. After `SOURCES_A_DAY` (100) names in a day, new ones are counted together as `*`.
+    the same one. After `SOURCES_A_DAY` (100) names in a day, new ones are counted together as `*`; a name counted in
+    the last 30 days keeps its own row, so a stranger's made-up names can hide a link only on its first day.
 - **`GET /v1/admin/site-visits?days=7|30`** (`platform.workspaces.view`): per source, most visits first. HQ › Reels and posts.
-- **What it can't promise:** anybody can post events, so a stranger can add to the numbers or use up a day's names. They are
+- **What it can't promise:** anybody can post events, so a stranger can add to the numbers or use up a day's new names. They are
   for choosing between reels, not for paying anyone.
 
 ## Announcements and maintenance mode (#434, ADR 0013 §8)
