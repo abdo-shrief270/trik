@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Modules\Confirmation\Application\Jobs\HandleReply;
 use Modules\Confirmation\Domain\ReplyAction;
 use Modules\Orders\Application\RecordOrder;
 use Modules\WhatsApp\Application\DeliveryKind;
@@ -67,7 +68,10 @@ it('does so, too, when the worker died after the next one had looked what waits'
         }
     });
     inWs($this->ws, fn () => ProcessWebhookEvents::dispatchSync($this->ws));
-    expect($died)->toBeTrue()->and(($this->left)())->toBe(0);
+    $queued = array_map(fn (string $payload): object => unserialize(json_decode($payload, true)['data']['command']), Queue::connection('redis')->getConnection()->lrange('queues:'.config('queue.connections.redis.queue'), 0, -1));
+    $replies = array_values(array_filter($queued, fn (object $job): bool => $job instanceof HandleReply));
+    // in the queue before the other one: a fast worker finds "confirm" first
+    expect($died)->toBeTrue()->and(($this->left)())->toBe(0)->and(array_column($replies, 'action'))->toBe([ReplyAction::Confirm, ReplyAction::Cancel]);
     queueWork();
     expect(($this->status)())->toBe('confirmed');
 });
