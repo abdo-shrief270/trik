@@ -6,6 +6,13 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Changed
+- **An import or an export no longer holds up messages, orders and live updates.** Jobs that take minutes (a store's first import, exports of orders, customers and data, a customers' file, the search
+  for duplicates, the media sweep) wait in a queue of their own, `long`, and at most half of the workers have one at a time. With two workers, two of them at once stopped everything else for as long as they
+  ran: a message that arrived meanwhile showed 20 seconds late behind two jobs of 20 seconds, and an import may take an hour. The other side of it: with two workers an export waits until another long job is done.
+  The workers' command stays as it is; HQ › Health has a row for the queue. **Going back to v1.13.0:** what waits in `long` stays there until this release is back.
+- An idle worker looks for work five times a second instead of once, so a message or an order shows about half a second sooner.
+
 ## [1.13.0] - not published yet
 
 The notes: `docs/releases/v1.13.0.md`.

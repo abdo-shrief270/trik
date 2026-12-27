@@ -28,7 +28,8 @@ not in the queue's depth; they come back by themselves, a reply after 10 minutes
    A worker restarting in a loop (memory, a fatal error) shows here. Restart: `docker compose up -d worker`.
 2. **Is it a burst?** A store backfill adds thousands of jobs. Watch the oldest age for 5 minutes: if it falls, wait. Campaigns are not
    the cause: they have queues of their own (`campaigns:*`, one row in HQ), which the same workers serve when `default` is empty, and make
-   way within a second (`App\Support\Queue\CampaignQueue`).
+   way within a second (`App\Support\Queue\CampaignQueue`). Nor are imports and exports that take minutes: they wait in `long`, and at most half
+   of the workers have one (`App\Support\Queue\LongQueue`); no alert watches that queue. More workers run more of them beside each other.
 3. **Is one job type failing and retrying?** HQ → Health → Failed jobs, by class. A job that throws on every attempt
    keeps its retries in the queue: fix or roll back the release ([`rollback.md`](rollback.md)), and see
    [`failed-jobs-alert.md`](failed-jobs-alert.md). Remember #478: a job queued without its workspace fails forever.

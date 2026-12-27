@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commerce\Application\Jobs;
 
+use App\Support\Queue\LongQueue;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -48,7 +49,7 @@ final class ImportShopifyBackfill implements ShouldBeUnique, ShouldQueue
         public readonly string $operationId,
         public readonly string $url,
     ) {
-        $this->onQueue((string) config('commerce.queue', 'default'));
+        $this->onQueue(LongQueue::name((string) config('commerce.queue', 'default')));
     }
 
     public function uniqueId(): string
