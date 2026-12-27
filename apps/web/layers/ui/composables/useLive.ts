@@ -18,6 +18,8 @@ export interface LiveOptions {
   when?: () => boolean
   /** Never two reads within so many milliseconds (a heavy report needs longer). */
   gap?: number
+  /** False: only for the area itself, not after a gap in the connection either. */
+  catchUp?: boolean
 }
 
 export function useLive(areas: string | readonly string[], read: () => unknown, opts: LiveOptions = {}): { changed: () => void } {
@@ -40,7 +42,7 @@ export function useLive(areas: string | readonly string[], read: () => unknown, 
   }, { gap: opts.gap, slow: opts.gap === undefined ? undefined : opts.gap * 3 })
 
   onLive((m) => {
-    if (m.type === 'resync') return feed.poke()
+    if (m.type === 'resync') return opts.catchUp === false ? undefined : feed.poke()
     const change = asChange(m.data)
     if (change && mine.has(change.area)) feed.poke(changeDelay(change))
   })

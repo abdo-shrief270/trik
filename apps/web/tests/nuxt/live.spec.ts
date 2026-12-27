@@ -120,6 +120,21 @@ describe('the live connection', () => {
     expect(heard).toEqual([])
   })
 
+  it('does not go round in circles when a changed role asks for another connection', async () => {
+    const renewed = vi.fn(renewLive)
+    const page = await mountSuspended(defineComponent(() => { useLive('access', renewed, { poll: 0, catchUp: false }); return () => h('i') }))
+    await openLive(target('g'))
+    last().up()
+    last().say({ type: 'changed', area: 'access' })
+    await tick(1000)
+    expect(renewed).toHaveBeenCalledTimes(1)
+    last().up() // the new one, and what was missed
+    await tick(20_000)
+    expect(renewed).toHaveBeenCalledTimes(1)
+    expect(heard).toContainEqual({ type: 'resync' })
+    page.unmount()
+  })
+
   it('reads its area again, only while somebody looks, and polls while the connection is away', async () => {
     const read = vi.fn()
     let on = true
