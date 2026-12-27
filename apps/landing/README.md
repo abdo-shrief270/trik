@@ -114,10 +114,25 @@ so, change it when it is.
 Every plan has every feature; they differ in orders, people, WhatsApp numbers and campaign messages a day (the page doesn't
 show the last one, the seller's Billing page does). No feature may read as belonging to a bigger plan, here or in `docs/guides`.
 
+## Search engines and share previews
+
+- **Per page** (`usePageSeo`): title, description and the picture a shared link shows. `app.vue` adds the canonical address and the links between
+  Arabic and English.
+- **`/sitemap.xml`** is written after `pnpm generate` (`modules/seo`) from the pages it has just made, each with the address, the languages and, for
+  a guide or a legal page, the date its own HTML says: a new page is in it by itself. `public/robots.txt` names it.
+- **Share pictures** (`public/og/<page>-<ar|en>.png`, 1200 × 630): one per page and language; the guides share the Help Center's and the
+  legal pages the home page's. They say the page's own headline, and the prices of `utils/plans.ts`. After a change of one of
+  those, draw them again and commit them (the unit test says when): `pnpm generate && pnpm og`. Neither CI nor the release's image has the
+  browser that draws them.
+- **Structured data** (`utils/schema.ts`): Organization, WebSite and SoftwareApplication on the home page; on `/pricing` the plans' prices
+  in EGP a month without VAT, and the page's own questions as FAQPage. Only what is true and on the page: no rating, no review, no number of customers.
+
+`pnpm test:site` checks all of it on the built site (CI too). Optional, once the release is live: in Google Search Console and Bing Webmaster Tools, add `trik.chat` (a DNS record
+proves it is yours) and submit `https://trik.chat/sitemap.xml`; `robots.txt` lets them find it without that too.
+
 ## Placeholders to settle
 
 - No public email address yet: contact goes through WhatsApp.
-- An Open Graph image (#176) is not in this app yet.
 
 The names, orders and numbers in the product pictures are sample data and say so. They show only what the site already
 claims: no courier or payment company, no other channel, no result rates.

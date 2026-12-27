@@ -15,6 +15,7 @@ const others = computed(() => FEATURE_SLUGS.filter((s) => s !== feature.value))
 usePageSeo('features', {
   title: `${t(`features.items.${feature.value}.title`)} · ${t('brand.name')}`,
   description: t(`features.items.${feature.value}.sub`),
+  image: feature.value,
 })
 </script>
 
