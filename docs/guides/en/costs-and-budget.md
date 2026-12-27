@@ -9,7 +9,7 @@ updated: 2026-12-23
 
 ## What it's for
 
-Meta charges for WhatsApp messages, and it bills you directly. Trik counts every delivered message at Meta's price, so
+Meta charges for WhatsApp messages, and it bills you directly: [Pay Meta for messages](./pay-meta.md) shows how to add your card. Trik counts every delivered message at Meta's price, so
 you can see what you are spending, set a budget, and know what a campaign will cost before you send it.
 
 All amounts are in **US dollars (USD)**, because Meta bills in USD. Trik also shows an amount in Egyptian pounds,
@@ -143,6 +143,7 @@ can fall on the other side. Meta's invoice is the one you pay.
 
 ## Related guides
 
+- [Pay Meta for messages](./pay-meta.md)
 - [Reports](./reports.md)
 - [Real profit per order](./profit.md)
 - [Campaigns and consent](./campaigns.md)
