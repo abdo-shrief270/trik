@@ -61,6 +61,9 @@ final class BroadcastRun
     /** How often it looks at the number's pauses, and at who waits for the worker. */
     private const float LOOK_SECONDS = 0.05;
 
+    /** What is begun is still called when somebody waits: less than handing it back costs, and the number's moments aren't lost. */
+    private const float LAST_CALLS_SECONDS = 0.2;
+
     /** What the last requests get to go out before the worker does something else. */
     private const float LEAVE_SECONDS = 0.25;
 
@@ -145,8 +148,12 @@ final class BroadcastRun
                 } elseif ($this->calls->open($id) === 0) {
                     break;
                 }
-                $this->calls->tick($this->begun === [] || $this->moments === [] ? 1.0 : $this->moments[0] - self::now());
-                $this->collect();
+                $this->wait();
+            }
+            // its time isn't up, somebody waits
+            for ($until = min(self::now() + self::LAST_CALLS_SECONDS, $this->started / 1e9 + $this->budget); $this->begun !== [] && self::now() < $until && ! $this->isPaused();) {
+                $this->call();
+                $this->wait();
             }
         } finally {
             $this->leave();
@@ -158,6 +165,13 @@ final class BroadcastRun
             // what others hold, or waits for its next try, has nobody else to come back for it
             default => $this->sends->nextIn($id),
         };
+    }
+
+    /** For the next moment or an answer, a few milliseconds at most. */
+    private function wait(): void
+    {
+        $this->calls->tick($this->begun === [] || $this->moments === [] ? 1.0 : $this->moments[0] - self::now());
+        $this->collect();
     }
 
     private static function now(): float
@@ -202,12 +216,13 @@ final class BroadcastRun
 
     private function begin(): void
     {
-        if ($this->begun !== [] || ! $this->more) {
-            return;
-        }
         $window = $this->window();
         $open = $this->calls->open($this->campaign->broadcastId);
         $step = min(self::MOST_BEGUN, (int) ceil($this->perSecond / 10));
+        // while half of the last ones are still to be called: their moments don't pass while the database works
+        if (! $this->more || count($this->begun) > intdiv(min($step, $window), 2)) {
+            return;
+        }
         $room = min($step, $window - $open, OpenCalls::MOST - $this->calls->open());
         // one costs the database as much as ten: with some room only
         if ($room < 1 || ($open > 0 && $room < min($step, intdiv($window, 4)))) {
@@ -221,19 +236,20 @@ final class BroadcastRun
         if (! $this->book($room)) {
             return;
         }
-        $this->begun = $this->sends->begin($this->campaign->broadcastId, $this->number->id, $room);
+        $sends = $this->sends->begin($this->campaign->broadcastId, $this->number->id, $room);
         $this->begunAt = self::now();
-        $this->more = count($this->begun) === $room;
+        $this->more = count($sends) === $room;
+
+        array_push($this->begun, ...$sends);
 
         // a customer blocked (#72) after the campaign was queued gets nothing: one query for all
-        $blocked = $this->begun === [] ? [] : array_flip($this->blocked->blockedAmong(array_map(fn (object $s): string => $s->contact_phone, $this->begun)));
-        foreach ($blocked === [] ? [] : $this->begun as $i => $send) {
-            if (isset($blocked[$send->contact_phone])) {
-                unset($this->begun[$i]);
+        $blocked = $sends === [] ? [] : array_flip($this->blocked->blockedAmong(array_map(fn (object $s): string => $s->contact_phone, $sends)));
+        if ($blocked !== []) {
+            foreach (array_filter($this->begun, fn (object $s): bool => isset($blocked[$s->contact_phone])) as $send) {
                 $this->add(['send' => $send, 'result' => 'failed', 'error' => DrainBroadcast::BLOCKED]);
             }
+            $this->begun = array_values(array_filter($this->begun, fn (object $s): bool => ! isset($blocked[$s->contact_phone])));
         }
-        $this->begun = array_values($this->begun);
     }
 
     /** Books the number's next moments for $count calls; false: not now. */
@@ -254,7 +270,7 @@ final class BroadcastRun
             return false;
         }
         $first = self::now() + $given['wait'];
-        $this->moments = array_map(fn (int $i): float => $first + $i * $given['gap'], range(0, $count - 1));
+        array_push($this->moments, ...array_map(fn (int $i): float => $first + $i * $given['gap'], range(0, $count - 1)));
 
         return true;
     }
