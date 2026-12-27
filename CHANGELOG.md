@@ -72,10 +72,16 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   every other one for ten seconds per event, and a job that hung on it six times was stopped half-way. An address that gets no answer, or says "not now" (429, 502, 503, 504), now rests for a minute
   with what waits for it and what happens meanwhile (a test or "send again" goes at once); one that is slow to answer comes after the others. A store's address gets its events in order whatever the number of workers (developers' addresses did already). The first retry comes after one minute,
   not up to two. No setting, no migration.
+
+## [1.13.1] - not published yet
+
+v1.13.0 with one correction. The notes: `docs/releases/v1.13.1.md`.
+
+### Fixed
 - **Work that meets a database outage goes on correctly, or stops with an error.** A connection that was opened again while PostgreSQL was still starting could lack the workspace it worked for, and what it wrote
   was lost without an error. Such a connection isn't used any more: it is opened again with its workspace, or the work stops with an error. No setting and no migration.
 
-## [1.13.0] - not published yet
+## [1.13.0] - 2026-12-27
 
 The notes: `docs/releases/v1.13.0.md`.
 
