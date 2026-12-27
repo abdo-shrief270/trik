@@ -11,6 +11,11 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   (`biz_opaque_callback_data`) and Meta gives it back with each receipt: the campaign's send becomes delivered or read, with its cost, and a single message that WhatsApp already reported on isn't sent a second
   time. Laravel and the Go dispatcher alike; numbers on Meta only, 360dialog doesn't document the field. No migration and no setting.
 
+### Changed
+- **The seller app's browser tests run on every change of `apps/web`** (#183, part): the 20 tests of the inbox, its templates and its order form, in Chromium against the built app, beside the other
+  checks. The one that failed on `main` asked for what the app gave up on purpose: a reply refused because the 24-hour window just closed now has to stay in the chat as "Not sent", and
+  to go out under the same key when the customer writes again. What isn't covered: `docs/frontend/browser-tests.md`.
+
 ### Fixed
 - **Trik HQ counts a shop's orders up to 1,000** on its Summary and Start tabs ("1,000+" beyond), instead of all of them on every open. `more` says so in `GET /v1/admin/workspaces/{workspace}/start`; when the first order
   was confirmed is said up to there.

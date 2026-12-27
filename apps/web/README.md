@@ -8,6 +8,7 @@ Nuxt 4.7, Vue 3.5, TypeScript 5.9, Tailwind CSS. Arabic (RTL) and English from d
 pnpm install
 pnpm dev                   # http://localhost:3000 (the API on :8080; see apps/api)
 pnpm lint && pnpm typecheck && pnpm test
+pnpm generate && E2E_BUILD=1 pnpm test:e2e   # the browser tests, as in CI (docs/frontend/browser-tests.md)
 pnpm api:types             # after any change to packages/contracts/openapi/trik.v1.yaml (CI checks it)
 ```
 
