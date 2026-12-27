@@ -27,8 +27,8 @@ right.
 
 Have ready:
 
-- a Visa or Mastercard. Meta doesn't take American Express or digital payments such as PayPal, and takes cards only in the countries it
-  supports: its page lists them;
+- a Visa or Mastercard. Meta doesn't take American Express or digital payments such as PayPal, and takes cards only from businesses in
+  [the countries on its list](https://www.facebook.com/business/help/419761233006366). Egypt, Saudi Arabia, the UAE and Kuwait are on it;
 - the right to manage payments for the account your number is on. Its owner has it; anybody else asks the owner;
 - your tax details: Meta may ask for them.
 
@@ -56,23 +56,31 @@ country of the customer's number.
 | Message | What Meta charges |
 |---|---|
 | What a customer sends you | Nothing |
-| Your replies within 24 hours of the customer's last message, without a template | The first 1,000 a month are free on each number. After them, each one has a price. What you don't use doesn't move to the next month |
+| Your replies within 24 hours of the customer's last message, without a template | The first 1,000 a month are free on each number. After them, each one has a price (since 1 October 2026). What you don't use doesn't move to the next month |
 | **Utility** templates: an order confirmation, a shipping update | Each one, also when the customer wrote within the last 24 hours (since 1 October 2026) |
 | **Authentication** templates: login codes | Each one |
 | **Marketing** templates: offers and campaigns | Each one |
 | Everything you send a customer who came from an ad that opens WhatsApp on their phone, once you answered within 24 hours | Nothing, for as long as Meta keeps that free time open: up to 7 days. The ad itself isn't free |
 
+**About the days after an ad:**
+
+- They were 72 hours until Meta changed its page on 28 September 2026. Meta says "up to 7 days" and doesn't say what ends them sooner, so
+  don't count on the last ones.
+- They make messages free. They don't make the 24 hours longer: after those, only a template goes out.
+- The inbox in Trik still counts 72 hours, so later than that it can show **Paid reply** for one that Meta doesn't charge. The cost report
+  follows what Meta says about each message.
+
 The prices change, so they aren't in this guide. Find them in Trik, in **Settings** › **Message costs** under **What Meta charges** (if reports are on
 for you), or on [Meta's page](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing).
 
 **The currency** is chosen when the account is made and can't be changed later. Meta has 16, US dollars, Saudi riyals and UAE dirhams among
-them. The Egyptian pound isn't one.
+them. The Egyptian pound isn't one. Trik counts in US dollars, at Meta's prices in dollars, whatever currency your account is in.
 
 ## What happens without a payment method
 
 | You want to send | Without a payment method |
 |---|---|
-| A template: order confirmations, reminders, campaigns | It doesn't go. Meta says a missing payment method is the likely reason when templates can't be sent |
+| A template: order confirmations, reminders, campaigns | It doesn't go. Meta asks for a payment method before you send, and says a missing one is the likely reason when templates can't be sent |
 | A reply within 24 hours | It is delivered while the number has free replies left this month. After the first 1,000, it isn't |
 
 Meta's pages don't agree on whether your customers' messages reach you in the meantime: one asks for the payment method before you "send and receive". So
@@ -118,6 +126,8 @@ Read on 27 December 2026:
 
 - [How to add a credit card to your messaging account](https://www.facebook.com/business/help/488291839463771): the steps above.
 - [Pricing on the WhatsApp Business Platform](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing): what is charged, what is free, the prices.
+- [WhatsApp changelog](https://developers.facebook.com/documentation/business-messaging/whatsapp/changelog): 28 September 2026, the free time after an ad.
+- [Supported countries](https://www.facebook.com/business/help/419761233006366): where Meta takes a card.
 - [Support for clients of a partner](https://developers.facebook.com/documentation/business-messaging/whatsapp/solution-providers/support/business-customer-support/): the
   messages a card can meet, and how to reach Meta.
 - [About billing for your WhatsApp Business account](https://www.facebook.com/business/help/2225184664363779): this one still describes the time before 1 October 2026 (all replies
