@@ -7,6 +7,13 @@ const { list } = useCopy()
 const problems = computed(() => list<{ title: string; body: string }>('problem.items'))
 // "WhatsApp-first order operations · Egypt first": two lines beside the mark
 const eyebrow = computed(() => t('hero.eyebrow').split(' · '))
+
+const { siteUrl } = useRuntimeConfig().public
+useSchema(() => [
+  organization(siteUrl),
+  website(siteUrl),
+  softwareApplication(siteUrl, { description: t('hero.sub'), features: FEATURE_SLUGS.map((s) => t(`features.items.${s}.title`)) }),
+])
 </script>
 
 <template>
