@@ -70,7 +70,7 @@ final class LabProvider implements WhatsAppProvider
         return true;
     }
 
-    public function send(PhoneNumber $to, OutgoingMessage $message, ?string $replyToMessageId = null): SendResult
+    public function send(PhoneNumber $to, OutgoingMessage $message, ?string $replyToMessageId = null, ?string $rowId = null): SendResult
     {
         if ($message instanceof TemplateMessage && ! $this->hasApproved($message)) {
             throw new ProviderRequestFailed("(#132001) Template name does not exist in the translation: {$message->name} ({$message->language})", retryable: false, httpStatus: 404, providerCode: '132001');

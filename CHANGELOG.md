@@ -6,6 +6,15 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Added
+- **"It may have arrived" is settled when WhatsApp reports on it.** A message whose answer never came had no id, so its receipts matched nothing. Now Trik's own id of the message goes along with it
+  (`biz_opaque_callback_data`) and Meta gives it back with each receipt: the campaign's send becomes delivered or read, with its cost, and a single message that WhatsApp already reported on isn't sent a second
+  time. Laravel and the Go dispatcher alike; numbers on Meta only, 360dialog doesn't document the field. No migration and no setting.
+
+### Fixed
+- **Trik HQ counts a shop's orders up to 1,000** on its Summary and Start tabs ("1,000+" beyond), instead of all of them on every open. `more` says so in `GET /v1/admin/workspaces/{workspace}/start`; when the first order
+  was confirmed is said up to there.
+
 ## [1.13.0] - not published yet
 
 The notes: `docs/releases/v1.13.0.md`.

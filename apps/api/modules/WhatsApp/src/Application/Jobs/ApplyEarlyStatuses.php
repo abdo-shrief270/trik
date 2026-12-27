@@ -11,6 +11,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\DB;
+use Modules\WhatsApp\Application\LateReceipts;
 use Modules\WhatsApp\Application\Reactions;
 use Modules\WhatsApp\Application\WebhookBatchProcessor;
 
@@ -23,7 +24,9 @@ use Modules\WhatsApp\Application\WebhookBatchProcessor;
  * all of them every minute while any are left (so what never gets a message is looked at about LIFE_MINUTES times).
  *
  * Once each: a status is deleted in the transaction that applies it, and two runs never take the same one. What has no
- * message after LIFE_MINUTES never will: it wasn't sent by Trik, or the process that sent it died with its id.
+ * message after LIFE_MINUTES never will: it wasn't sent by Trik, or it is about a second copy of a message.
+ *
+ * Before that LateReceipts gives a message that was given up without an answer its id, when one of these statuses names it.
  */
 final class ApplyEarlyStatuses implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
@@ -58,9 +61,10 @@ final class ApplyEarlyStatuses implements ShouldBeUniqueUntilProcessing, ShouldQ
         return 'whatsapp-early-statuses:'.($this->all ? 'all:' : '').$this->workspaceId;
     }
 
-    public function handle(WebhookBatchProcessor $processor, Reactions $reactions, TenantContext $context): void
+    public function handle(WebhookBatchProcessor $processor, Reactions $reactions, TenantContext $context, LateReceipts $late): void
     {
-        $context->run($this->workspaceId, function () use ($processor, $reactions): void {
+        $context->run($this->workspaceId, function () use ($processor, $reactions, $late): void {
+            $late->match(); // committed before the look at them, so they are applied in this very run
             $until = hrtime(true) + self::RUN_SECONDS * 1_000_000_000;
             $last = null;
             do {

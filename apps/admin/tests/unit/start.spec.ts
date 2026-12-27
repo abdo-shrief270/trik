@@ -7,7 +7,7 @@ import en from '../../i18n/locales/en.json'
 
 const f = (feature: string, group: StartFeature['group'], over: Partial<StartFeature> = {}): StartFeature => ({ feature, group, stores: [...START_STORES], on: false, why: null, detail: null, reason: null, ends_at: null, paused: false, can_turn_on: true, ...over })
 const FEATURES = [f('commerce', 'connect', { stores: ['easyorders', 'woocommerce', 'custom'] }), f('commerce_woocommerce', 'connect', { stores: ['woocommerce'] }), f('own_meta_app', 'connect'), f('risk', 'confirm'), f('campaigns', 'grow')]
-const s = (id: StartStep['id'], over: Partial<StartStep> = {}): StartStep => ({ id, optional: id === 'team' || id === 'two_factor', state: 'todo', waits_for: null, at: null, phone: null, platforms: [], count: null, last_at: null, note: null, ...over })
+const s = (id: StartStep['id'], over: Partial<StartStep> = {}): StartStep => ({ id, optional: id === 'team' || id === 'two_factor', state: 'todo', waits_for: null, at: null, phone: null, platforms: [], count: null, more: false, last_at: null, note: null, ...over })
 
 describe('the starting set', () => {
   it('is what the API says for each kind of shop, by group', () => {

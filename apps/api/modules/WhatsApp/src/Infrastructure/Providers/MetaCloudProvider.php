@@ -13,6 +13,7 @@ use Modules\WhatsApp\Application\Exceptions\UnsupportedCapability;
 use Modules\WhatsApp\Domain\Capability;
 use Modules\WhatsApp\Domain\NumberInfo;
 use Modules\WhatsApp\Domain\Provider;
+use Modules\WhatsApp\Domain\SendTag;
 
 /**
  * Meta Cloud API: through Trik's own Meta app (after Tech Provider approval, #336; the access token is the business
@@ -39,6 +40,12 @@ final class MetaCloudProvider extends CloudApiProvider
             Capability::NumberInfo,
             Capability::TemplateEdits,
         ];
+    }
+
+    /** https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/status: "Only included if message sent with biz_opaque_callback_data". */
+    protected function tag(string $rowId): array
+    {
+        return ['biz_opaque_callback_data' => SendTag::of($rowId)];
     }
 
     /**

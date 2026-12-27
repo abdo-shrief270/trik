@@ -61947,13 +61947,16 @@ components:
           type:
           - integer
           - 'null'
-          description: '`store`: orders that came in from stores. `first_order`: orders confirmed. `team`: members, or while `pending` the open invitations.'
+          description: '`store`: orders that came in from stores. `first_order`: orders confirmed. Both are counted up to 1,000 (`more`). `team`: members, or while `pending` the open invitations.'
+        more:
+          type: boolean
+          description: There are more than `count`. `first_order` then has no `at`.
         last_at:
           type:
           - string
           - 'null'
           format: date-time
-          description: '`store`: when the last order came in from a store.'
+          description: '`store`: when the last order came in from a store. Null, too, when there are `more` and none of the shop''s newest 1,000 orders came from one.'
         note:
           type:
           - string
@@ -61974,6 +61977,7 @@ components:
       - phone
       - platforms
       - count
+      - more
       - last_at
       - note
     AdminStartFeature:

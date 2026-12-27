@@ -306,7 +306,33 @@ describe('the steps', function (): void {
             ->and(strtotime((string) $steps['store']['last_at']))->toBe(strtotime('2026-12-24T10:00:00Z'))
             ->and($steps['first_order'])->toMatchArray(['state' => 'done', 'count' => 2])
             ->and(strtotime((string) $steps['first_order']['at']))->toBe(strtotime('2026-12-23T11:00:00Z'))
-            ->and($response->getContent())->not->toContain('Laila')->not->toContain($this->owner['user']->email);
+            ->and($response->getContent())->not->toContain('Laila')->not->toContain($this->owner['user']->email)
+            ->and([$steps['store']['more'], $steps['first_order']['more']])->toBe([false, false]);
+    });
+
+    it('counts no further than 1,000 orders, however many a shop has', function (): void {
+        startShop()->assertOk();
+        $copies = fn (string $id, int $n, string $source) => inWs($this->ws, function () use ($id, $n, $source): void {
+            $columns = implode(', ', array_map(fn (object $c): string => '"'.$c->column_name.'"', DB::select("select column_name from information_schema.columns where table_schema = 'public' and table_name = 'orders_orders' and is_generated = 'NEVER' and column_name not in ('id', 'external_id', 'placed_at')")));
+            DB::statement("insert into orders_orders (id, external_id, placed_at, {$columns}) select uuidv7(), '{$source}-' || i, placed_at + i * interval '1 minute', {$columns} from orders_orders, generate_series(1, ?) i where id = ?", [$n, $id]);
+        });
+        [$store, $chat] = inWs($this->ws, function (): array {
+            Store::query()->create(['platform' => Platform::EasyOrders, 'shop_domain' => 'dar-salma.example.test', 'scopes' => '', 'status' => StoreStatus::Active, 'installed_at' => now(), 'backfill' => ['status' => 'done']]);
+
+            return [Order::factory()->confirmed()->create(['source' => 'easyorders', 'placed_at' => CarbonImmutable::parse('2026-12-01T10:00:00Z')])->id,
+                Order::factory()->create(['source' => 'chat', 'external_id' => null, 'placed_at' => CarbonImmutable::parse('2026-12-10T10:00:00Z')])->id];
+        });
+        $copies($store, 999, 'easyorders');
+        $steps = startSteps(paAs($this->admin)->getJson($this->url));
+        expect($steps['store'])->toMatchArray(['count' => 1000, 'more' => false])->and($steps['first_order'])->toMatchArray(['count' => 1000, 'more' => false])->and($steps['first_order']['at'])->not->toBeNull();
+
+        inWs($this->ws, fn () => Order::factory()->confirmed()->create(['source' => 'easyorders', 'placed_at' => CarbonImmutable::parse('2026-12-05T10:00:00Z')]));
+        $steps = startSteps(paAs($this->admin)->getJson($this->url));
+        expect($steps['store'])->toMatchArray(['count' => 1000, 'more' => true])->and(strtotime((string) $steps['store']['last_at']))->toBe(strtotime('2026-12-05T10:00:00Z'))
+            ->and($steps['first_order'])->toMatchArray(['state' => 'done', 'count' => 1000, 'more' => true, 'at' => null]);
+
+        $copies($chat, 1000, 'chat'); // the newest 1,000 are the shop's own
+        expect(startSteps(paAs($this->admin)->getJson($this->url))['store'])->toMatchArray(['count' => 1000, 'more' => true, 'last_at' => null]);
     });
 });
 

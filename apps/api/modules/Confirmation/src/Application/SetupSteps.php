@@ -25,7 +25,7 @@ use Modules\Workspaces\Application\WorkspaceLocale;
  * here), `unknown` (WhatsApp didn't answer, or for staff wasn't asked: `not_asked`), and for a member `no_access` (their role may not see it) and `needs_email` (the API
  * answers only people whose email is confirmed).
  *
- * @phpstan-type Step array{id: string, optional: bool, state: string, waits_for: string|null, at: string|null, phone: string|null, platforms: list<string>, count: int|null, last_at: string|null, note: string|null}
+ * @phpstan-type Step array{id: string, optional: bool, state: string, waits_for: string|null, at: string|null, phone: string|null, platforms: list<string>, count: int|null, more: bool, last_at: string|null, note: string|null}
  */
 final class SetupSteps
 {
@@ -104,7 +104,7 @@ final class SetupSteps
                 },
             };
             $whatsapp = $step === SetupStep::WhatsApp ? $found['state'] : $whatsapp;
-            $steps[$id] = ['id' => $id, 'optional' => $step->optional(), 'waits_for' => null, 'at' => null, 'phone' => null, 'platforms' => [], 'count' => null, 'last_at' => null, 'note' => null, ...$found];
+            $steps[$id] = ['id' => $id, 'optional' => $step->optional(), 'waits_for' => null, 'at' => null, 'phone' => null, 'platforms' => [], 'count' => null, 'more' => false, 'last_at' => null, 'note' => null, ...$found];
         }
         foreach ($steps as $id => $step) {
             $steps[$id]['waits_for'] = $step['state'] === 'off' ? 'features' : ($step['state'] === 'todo' ? $this->waitsFor($id, $steps, $workspaceId) : null);
@@ -166,8 +166,8 @@ final class SetupSteps
     }
 
     /**
-     * @param  array{confirmed: int, first_confirmed_at: string|null, from_stores: int, last_from_store_at: string|null}|null  $orders  for staff only
-     * @return array{state: string, at?: string|null, platforms?: list<string>, count?: int|null, last_at?: string|null, note?: string|null}
+     * @param  array{confirmed: int, confirmed_more: bool, first_confirmed_at: string|null, from_stores: int, from_stores_more: bool, last_from_store_at: string|null}|null  $orders  for staff only
+     * @return array{state: string, at?: string|null, platforms?: list<string>, count?: int|null, more?: bool, last_at?: string|null, note?: string|null}
      */
     private function store(string $workspaceId, ?array $orders): array
     {
@@ -177,7 +177,7 @@ final class SetupSteps
             return $this->locale->withoutStore($workspaceId) ? ['state' => 'done', 'note' => 'without_store'] : ['state' => 'todo'];
         }
 
-        return ['state' => 'done', 'at' => $stores['since'], 'platforms' => $stores['platforms'], 'count' => $orders['from_stores'] ?? null, 'last_at' => $orders['last_from_store_at'] ?? null];
+        return ['state' => 'done', 'at' => $stores['since'], 'platforms' => $stores['platforms'], 'count' => $orders['from_stores'] ?? null, 'more' => $orders['from_stores_more'] ?? false, 'last_at' => $orders['last_from_store_at'] ?? null];
     }
 
     /** @return array{state: string, at?: string|null} */
@@ -189,8 +189,8 @@ final class SetupSteps
     }
 
     /**
-     * @param  array{confirmed: int, first_confirmed_at: string|null, from_stores: int, last_from_store_at: string|null}|null  $orders  for staff only
-     * @return array{state: string, at?: string|null, count?: int|null}
+     * @param  array{confirmed: int, confirmed_more: bool, first_confirmed_at: string|null, from_stores: int, from_stores_more: bool, last_from_store_at: string|null}|null  $orders  for staff only
+     * @return array{state: string, at?: string|null, count?: int|null, more?: bool}
      */
     private function firstOrder(?array $orders): array
     {
@@ -198,7 +198,7 @@ final class SetupSteps
             return ['state' => $this->orders->hasConfirmed() ? 'done' : 'todo'];
         }
 
-        return ['state' => $orders['confirmed'] > 0 ? 'done' : 'todo', 'at' => $orders['first_confirmed_at'], 'count' => $orders['confirmed']];
+        return ['state' => $orders['confirmed'] > 0 ? 'done' : 'todo', 'at' => $orders['first_confirmed_at'], 'count' => $orders['confirmed'], 'more' => $orders['confirmed_more']];
     }
 
     /** @return array{state: string, at: string|null, count: int} */

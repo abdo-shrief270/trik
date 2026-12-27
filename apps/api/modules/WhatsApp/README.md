@@ -106,8 +106,12 @@ Go dispatcher writes outcomes in batches. Such a status matches no row. It is ke
   sends from that number: a single message in the last 3 hours, or a campaign with sends waiting or that moved in the last 10 minutes. Otherwise one statement
   per batch finds that out and nothing is written. What was kept and has no message after 10 minutes (`LIFE_MINUTES`) is deleted, right after a last look.
 - **Kept:** the number, WhatsApp's message id (it encodes the customer's phone, as in the raw deliveries), times, price category and error. No phone or text of its own.
-- **Not covered:** when a process dies with the id (the send is `send-outcome-unknown`), nothing links the status to its message. The same for an outcome that
-  takes longer than 10 minutes to be stored.
+- **When the answer never came** (a timeout, a worker killed with it; a campaign gives such a send up as `send-outcome-unknown`), the status says itself whose it is: Trik sends the id of its own row along
+  (`biz_opaque_callback_data`, `Domain\SendTag`; Laravel and the Go dispatcher alike), and Meta puts it into every status of that message
+  ([reference](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/status)). A status with it that has no message is always kept, and
+  `LateReceipts` gives a message that **failed without an id** WhatsApp's id and counts it as sent; from there the statuses move it on to delivered or read, with its cost and the campaign's counters. A single
+  message is asked for by its own job before it is sent **again**: one that WhatsApp reported on isn't. Only in its own workspace, and from the number that sent it.
+  Meta alone: 360dialog doesn't document the field, so its numbers go without it, and nothing links the status to the message there. Meta's page doesn't say which statuses carry it; a `failed` one is read the same way if it does.
 
 Measured on 2026-12-25 on the shared server (one worker, batches of 500 campaign statuses, 6,000 a run): about 2,750 a second before and
 2,650 after for messages with an id (the runs differ by more than that); 2,400 when every one is early, then 3,400 a second in the job; looking at 6,000 that have no message takes 70 ms.
@@ -325,7 +329,7 @@ by the seller's app, and Trik checked them with its own app's secret (401).
   connected, throttled, or the API's own error with a 5xx or a code worth a retry. `packages/contracts/fixtures/whatsapp-send-answers.json` holds this and the Go dispatcher to the same answers.
   **Order confirmations, replies and everything else through `SendOutgoingMessage` are sent again** after the same answers, as ever: one that never arrives is worse there than one that arrives twice.
 - **An outage doesn't use up a campaign** (`CampaignHold`): after eight failures in a row the number's campaigns wait 2 seconds, then each message is a probe and each failed one doubles the wait, up to a minute.
-- A receipt can't put such a send right, in PHP or in Go: only the answer that never came would have told WhatsApp's id for it.
+- **On Meta a receipt puts such a send right**, in PHP and in Go: see "Statuses that come before their message". On 360dialog it stays "may have arrived".
 
 ### Campaigns through the Go dispatcher (`Application/Dispatcher`, ADR 0017)
 
