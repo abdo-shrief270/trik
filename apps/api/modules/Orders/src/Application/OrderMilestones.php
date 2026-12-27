@@ -35,14 +35,15 @@ final class OrderMilestones
     {
         $workspace = $this->tenant->require();
         $stores = array_values(array_filter(array_map(static fn (OrderSource $s): string => $s->value, OrderSource::cases()), static fn (string $s): bool => $s !== OrderSource::Chat->value));
-        // each part reads one range of an index and stops: orders_orders_board_idx, and the unique (workspace_id, source, external_id)
-        $fromStores = implode(' union all ', array_fill(0, count($stores), '(select placed_at from orders_orders where workspace_id = ? and source = ? limit ?)'));
+        // each part reads one range of an index and stops: orders_orders_board_idx, and the unique (workspace_id, source, external_id). The order is the
+        // index's: without it PostgreSQL may read the table from its start until it has found enough, past the orders of all other shops
+        $fromStores = implode(' union all ', array_fill(0, count($stores), '(select placed_at from orders_orders where workspace_id = ? and source = ? order by external_id limit ?)'));
         $bindings = [$workspace, BoardStage::Confirmed->value, self::COUNTED + 1];
         foreach ($stores as $source) {
             array_push($bindings, $workspace, $source, self::COUNTED + 1);
         }
         $row = DB::selectOne(
-            'with c as materialized (select confirmed_at from orders_orders where workspace_id = ? and stage = ? limit ?),'
+            'with c as materialized (select confirmed_at from orders_orders where workspace_id = ? and stage = ? order by placed_at desc, id desc limit ?),'
             ." s as materialized (select placed_at from ({$fromStores}) t limit ?)"
             .' select (select count(*) from c) as confirmed, (select min(confirmed_at) from c) as first_confirmed_at,'
             .' (select count(*) from s) as from_stores, (select max(placed_at) from s) as last_from_store_at',
