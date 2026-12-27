@@ -151,6 +151,18 @@ describe('a write tells its area by itself', function (): void {
         ["insert into inbox_notes (body) values ('update orders_orders set x')", ['inbox_notes']],
     ]);
 
+    it('on every way this connection runs one', function (): void {
+        // a new way to run a statement (one that keeps its plan, one that copies rows) that doesn't tell would leave lists standing still
+        $class = new ReflectionClass(TrikPostgresConnection::class);
+        $lines = (array) file((string) $class->getFileName());
+        $ways = array_filter($class->getMethods(), fn (ReflectionMethod $m): bool => $m->getDeclaringClass()->getName() === TrikPostgresConnection::class
+            && preg_match('/\$this->run\(|parent::(select|statement|affectingStatement)\(/', implode('', array_slice($lines, (int) $m->getStartLine() - 1, (int) $m->getEndLine() - (int) $m->getStartLine() + 1))) === 1);
+        expect(array_map(fn (ReflectionMethod $m): string => $m->getName(), $ways))->toContain('select', 'statement', 'affectingStatement');
+        foreach ($ways as $m) {
+            expect(implode('', array_slice($lines, (int) $m->getStartLine() - 1, (int) $m->getEndLine() - (int) $m->getStartLine() + 1)))->toContain('Live::wrote(self::written(');
+        }
+    });
+
     it('whatever wrote it, after the commit and only for its workspace', function (): void {
         $mine = ownerWithWorkspace();
         $this->rt->live = [];

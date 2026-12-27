@@ -33,6 +33,10 @@ time, at most every five seconds during a burst; not while the tab is hidden (th
 Centrifugo's history didn't fill; and every minute only while there is no connection. A screen never sets a timer of its own beside it.
 When live updates have been away for ten seconds, a quiet line above the page says so (`AppBanners`).
 
+**A read nobody asked for never takes anything away.** While it runs, and when it gets no answer (a lost network, a release, too many requests), the
+screen keeps what it has: `refreshQuietly([key])` for a `useAsyncData` key (Nuxt alone empties it), and in a reader of your own an error only where
+nothing is shown yet. Let the failure be thrown: `useLive` then tries again by itself after 5, 10, 20… seconds.
+
 **What begins or ends by the clock** (a planned announcement, a planned release) is written by nobody at that moment:
 `platform:features-tick` looks a minute ahead and queues a job for that very second (`Platform\Application\Turning`).
 

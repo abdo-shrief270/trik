@@ -14,6 +14,9 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - **The seller app's browser tests run on every change of `apps/web`** (#183, part): the 20 tests of the inbox, its templates and its order form, in Chromium against the built app, beside the other
   checks. The one that failed on `main` asked for what the app gave up on purpose: a reply refused because the 24-hour window just closed now has to stay in the chat as "Not sent", and
   to go out under the same key when the customer writes again. What isn't covered: `docs/frontend/browser-tests.md`.
+- **trik.chat for search engines and shared links** (#176): `sitemap.xml` with every page in Arabic and English, `robots.txt`, a picture of its own for each page when its link is shared (the prices on the
+  pricing page's), and structured data: who Trik is, the plans' prices in EGP, and the pricing page's questions. Only what the pages say: no ratings, no invented numbers. No setting and no owner's step;
+  telling Google Search Console about the sitemap is optional (`apps/landing/README.md`).
 - **Announcements, maintenance mode and features reach open screens within a second or two**, without a reload: publishing, ending, a planned beginning or end, a feature turned on or
   off for one shop or for all, a workspace suspended or active again. Announcements took up to five minutes until now, features a reload. The API only says "this changed"
   (`Live`, `docs/architecture/notes/2026-12-live-updates.md`) on two channels every member is on; the app reads it again. No migration, no setting. With the next Ansible run Centrifugo also
@@ -33,6 +36,9 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - The app says quietly when live updates are away for more than ten seconds, and asks every minute until they are back.
 
 ### Fixed
+- **The seller app's first page no longer stays white when one of its scripts doesn't arrive** on a weak connection: it says "We can't reach Trik" with **Try again**, in Arabic or English, at once when a
+  script failed and after 20 seconds when nothing came. It is a few lines inside the page itself, so it needs nothing that could be missing too. The same when the file with the
+  app's texts is the lost one: until now the app opened with the names of its texts on the buttons (`auth.signIn`).
 - **Lists that stood still while a lot was going on:** a screen waited for the end of a burst of updates before it read again, and during a campaign or an import there was none. It now reads at
   least every two seconds.
 - After the device slept, a dead connection is noticed at once instead of after up to half a minute. A connection refused once (an answer 503 during a deploy) is asked for again; until now live

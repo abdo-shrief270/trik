@@ -35,6 +35,8 @@ jobs:
       # The deployable artifact: a static site in .output/public, with a made-up number and the count's address as the edge sets it.
       - run: pnpm generate
         env: { NUXT_PUBLIC_WHATSAPP_NUMBER: "201000000000", NUXT_PUBLIC_SITE_EVENTS_URL: /v1/site/events }
+      - name: What search engines and share previews get (canonical addresses, languages, pictures, structured data, sitemap, robots)
+        run: pnpm test:site
       - name: In a browser, a link's name reaches the WhatsApp buttons and the visit is counted
         run: pnpm test:browser
       - name: Every page was prerendered in both languages
