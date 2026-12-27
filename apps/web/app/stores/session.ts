@@ -137,6 +137,20 @@ export const useSessionStore = defineStore('session', {
       if (w) w.badges = { ...w.badges, ...badges }
     },
 
+    /** The workspace changed (its name, suspended or active again): the live area `workspace`. */
+    async recheck(): Promise<void> {
+      const id = this.workspaceId
+      if (!id) return
+      const was = this.suspended
+      const { response } = await useApi().GET('/workspace/permissions', { params: inWorkspace() }) // a 423 sets `suspended` (useApi)
+      if (this.workspaceId !== id) return
+      if (was && response.ok) {
+        this.suspended = false
+        void refreshNuxtData()
+      }
+      await this.load()
+    },
+
     selectWorkspace(id: string): void {
       this.suspended = false // learnt again from the next response
       this.workspaceId = id

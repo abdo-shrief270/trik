@@ -84,6 +84,10 @@ watch(() => route.path, async () => {
 // The page fades in and rises 6 px; the rail, the tabs and the notices stay still.
 usePageMotion(main, () => route.path)
 
+// What every page stands on: which features are on, and whether the workspace is suspended (area `workspace`).
+useLive('features', () => refreshNuxtData(`features:${session.workspaceId}`), { poll: 300_000 })
+useLive('workspace', () => session.recheck(), { poll: 300_000 })
+
 // Badges arrive live (badges.updated on user:{id}); poll only while live updates aren't flowing.
 onRealtime((e) => {
   if (e.type === 'badges.updated') session.setBadges(e.workspace_id, { unread: e.unread, assigned_to_me: e.assigned_to_me })

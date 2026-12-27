@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Everything Trik has to tell the user above the page, in one region: a suspended workspace (#423), maintenance and
- * announcements (#434), billing (#149, #150), an unverified email, and this device being offline. Suspension, maintenance, incidents and the
+ * announcements (#434), billing (#149, #150), an unverified email, this device being offline, and live updates being away. Suspension, maintenance, incidents and the
  * billing notice always show; otherwise the most
  * urgent notice shows on one row. The others wait behind "+N".
  * On a phone a notice is cut at two lines until it is opened. To add a kind of notice, add it to `banners` (and to
@@ -32,6 +32,7 @@ const banners = computed<Banner[]>(() => [
     action: billing.value.action ? { label: t(`billing.banner.action.${billing.value.action.key}`), to: billing.value.action.to } : undefined,
   }] : []),
   ...notices.visible.map((a) => ({ id: `a:${a.id}`, kind: a.tone, text: pick(a.body_ar, a.body_en), dismissible: a.tone !== 'incident' })),
+  ...(online.value && liveAway.value ? [{ id: 'live', kind: 'live' as const, text: t('shell.liveAway') }] : []),
   ...(session.user && !session.user.email_verified ? [{ id: 'verify', kind: 'verify' as const, text: t('verify.banner', { email: session.user.email }) }] : []),
 ])
 
@@ -55,12 +56,8 @@ async function resend() {
   }
 }
 
-let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => {
-  notices.load().catch(() => {})
-  timer = setInterval(() => document.visibilityState === 'visible' && notices.load().catch(() => {}), 300_000)
-})
-onBeforeUnmount(() => clearInterval(timer))
+onMounted(() => void notices.load().catch(() => {}))
+useLive('notices', () => notices.load())
 </script>
 
 <template>

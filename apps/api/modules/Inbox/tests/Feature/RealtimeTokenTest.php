@@ -30,7 +30,7 @@ it('gives a signed, short-lived token for the person and the workspace inbox', f
 
     $claims = rtClaims((string) $res->json('data.token'));
     expect($claims['sub'])->toBe($owner['user']->id)
-        ->and($claims['channels'])->toBe(["user:{$owner['user']->id}", "inbox:{$owner['workspace']}"])
+        ->and($claims['channels'])->toBe(["user:{$owner['user']->id}", 'workspace:everyone', "workspace:{$owner['workspace']}", "inbox:{$owner['workspace']}"])
         ->and($claims['exp'] - $claims['iat'])->toBe(600)
         ->and($res->json('data.expires_at'))->toBe($claims['exp'])
         ->and($res->json('data.channels'))->toBe($claims['channels']);
@@ -47,7 +47,7 @@ it('leaves out the inbox channel for someone who can see neither conversations n
     expect($a['channels'])->toContain("inbox:{$owner['workspace']}");
 
     $l = rtClaims((string) inboxAs($limited['headers'])->postJson('/v1/realtime/token')->assertOk()->json('data.token'));
-    expect($l['channels'])->toBe(["user:{$limited['user']->id}"]);
+    expect($l['channels'])->toBe(["user:{$limited['user']->id}", 'workspace:everyone', "workspace:{$owner['workspace']}"]);
 });
 
 it('refuses another workspace, and anyone signed out', function (): void {

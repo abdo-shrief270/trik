@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support\Features;
 
 use App\Support\Cache\Generational;
+use App\Support\Realtime\Live;
 use App\Support\Sharding\Catalog;
 use Carbon\CarbonImmutable;
 
@@ -100,6 +101,7 @@ final class Registry
     {
         Memo::forgetAround(self::NAME);
         Generational::invalidate(self::NAME, self::ID);
+        Live::everyone('features');
     }
 
     /** @return Raw */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Inbox\Http\Controllers;
 
 use App\Support\Realtime\ConnectionToken;
+use App\Support\Realtime\Live;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,10 +23,17 @@ final class RealtimeTokenController
     public function __invoke(Request $request, TenantContext $context): JsonResponse
     {
         $userId = (string) $request->user()?->getAuthIdentifier();
-        $channels = [Channels::user($userId)];
+        $workspace = $context->require();
+        $channels = [Channels::user($userId), Live::EVERYONE, Live::channel($workspace)];
 
         if (Gate::allows('inbox.conversations.view') || Gate::allows('orders.orders.view')) {
-            $channels[] = Channels::inbox($context->require());
+            $channels[] = Channels::inbox($workspace);
+        }
+        // the parts of the workspace this person's role can see (config/live.php)
+        foreach ((array) config('live.areas') as $area => $permissions) {
+            if ($permissions !== null && Gate::any($permissions)) {
+                $channels[] = Live::channel($workspace, (string) $area);
+            }
         }
 
         $token = ConnectionToken::issue($userId, $channels);
