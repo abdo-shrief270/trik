@@ -1,6 +1,4 @@
 /** Pure helpers for live updates (app/composables/useRealtime.ts), kept apart so they can be tested. */
-import { getCurrentScope, onScopeDispose } from 'vue'
-
 export type RealtimeEvent =
   | { type: 'conversation.updated'; id: string; status: string; assignee_id: string | null; unread_count: number; last_message_at: string; priority?: string; snoozed_until?: string | null; team_id?: string | null; /** An earlier message came late: it belongs at this time in the thread, not at its end. */ late_message_at?: string }
   // team and hours (#86, #231): someone's status changed; a customer has waited past the response target
@@ -57,12 +55,5 @@ export function asEvent(data: unknown): RealtimeEvent | null {
   return data as RealtimeEvent
 }
 
-/** Runs `fn` once, `ms` after the last call (a burst of updates becomes one refetch). */
-export function settle(fn: () => unknown, ms = 400): () => void {
-  let t: ReturnType<typeof setTimeout> | undefined
-  if (getCurrentScope()) onScopeDispose(() => clearTimeout(t))
-  return () => {
-    clearTimeout(t)
-    t = setTimeout(fn, ms)
-  }
-}
+// the timing helpers are shared with Trik HQ
+export { settle } from '../../layers/ui/utils/live'

@@ -76,6 +76,7 @@
     },
     "profile": "Profile and settings",
     "offline": "You are offline. Trik reconnects by itself; what you see may be out of date until then.",
+    "liveAway": "Live updates are paused. Trik is reconnecting, and checks for news every minute until then.",
     "command": {
       "open": "Search and commands",
       "jump": "Jump to",

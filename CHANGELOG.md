@@ -6,6 +6,20 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Changed
+- **Announcements, maintenance mode and features reach open screens within a second or two**, without a reload: publishing, ending, a planned beginning or end, a feature turned on or
+  off for one shop or for all, a workspace suspended or active again. Announcements took up to five minutes until now, features a reload. The API only says "this changed"
+  (`Live`, `docs/architecture/notes/2026-12-live-updates.md`) on two channels every member is on; the app reads it again. No migration, no setting. With the next Ansible run Centrifugo also
+  keeps these messages for five minutes (`centrifugo.json`); until then the app reads what it shows again after every reconnect.
+- The app says quietly when live updates are away for more than ten seconds, and asks every minute until they are back.
+
+### Fixed
+- **Lists that stood still while a lot was going on:** a screen waited for the end of a burst of updates before it read again, and during a campaign or an import there was none. It now reads at
+  least every two seconds.
+- After the device slept, a dead connection is noticed at once instead of after up to half a minute. A connection refused once (an answer 503 during a deploy) is asked for again; until now live
+  updates stayed off until a reload.
+- While Centrifugo doesn't answer, requests and jobs no longer wait a second each for it.
+
 ## [1.13.0] - not published yet
 
 The notes: `docs/releases/v1.13.0.md`.

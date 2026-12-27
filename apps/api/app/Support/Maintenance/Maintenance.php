@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support\Maintenance;
 
 use App\Support\Cache\Generational;
+use App\Support\Realtime\Live;
 use App\Support\Sharding\Catalog;
 use Illuminate\Support\Carbon;
 use Throwable;
@@ -55,6 +56,7 @@ final class Maintenance
     public static function invalidate(): void
     {
         Generational::invalidate(self::NAME, self::ID);
+        Live::everyone('notices');
     }
 
     /** The name callers used before generations: the same as invalidate(). */
