@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application\Sending;
 
+use Closure;
 use Illuminate\Database\DetectsConcurrencyErrors;
 use Illuminate\Database\DetectsLostConnections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Sleep;
+use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\BroadcastCounters;
 use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
 use Throwable;
@@ -33,8 +35,10 @@ final class BroadcastSends
     /** More than all drains, and the Go dispatcher when it was switched off, can have begun at a time. */
     private const int OLDEST = 2000;
 
-    /** Seconds between tries to write outcomes down while PostgreSQL is away: nobody else knows them. */
+    /** Seconds between tries while PostgreSQL is away. */
     private const array PATIENCE = [0.2, 0.5, 1.0, 2.0, 3.0, 3.0];
+
+    private bool $patient = false;
 
     /**
      * The campaign's next sends, oldest first, begun: they are this worker's, and count as attempted from now on. Never one that
@@ -72,12 +76,12 @@ final class BroadcastSends
         $rows = array_map(fn (object $s): array => ['id' => $s->id, 'at' => $s->created_at, 'attempt' => $s->attempts, 'error' => $s->error === null ? null : json_decode($s->error)], $sends);
         [$from, $to] = self::range($sends);
 
-        DB::update(
+        $this->patiently(fn (): int => DB::update(
             'update whatsapp_broadcast_sends s set attempts = s.attempts - 1, error = o.error, lease_until = null'
             .' from jsonb_to_recordset(?::jsonb) as o (id uuid, at timestamptz, attempt integer, error jsonb)'
             ." where s.id = o.id and s.created_at = o.at and s.created_at between ? and ? and s.status = 'queued' and s.attempts = o.attempt",
             [json_encode($rows, JSON_THROW_ON_ERROR), $from, $to],
-        );
+        ));
     }
 
     /**
@@ -91,28 +95,60 @@ final class BroadcastSends
     public function finish(string $broadcastId, array $outcomes): void
     {
         foreach (array_chunk($outcomes, 500) as $some) {
-            foreach ([...self::PATIENCE, null] as $pause) {
-                try {
-                    $this->write($broadcastId, $some);
-                    break;
-                } catch (Throwable $e) {
-                    if ($this->causedByLostConnection($e) || $this->causedByConcurrencyError($e)) {
-                        $pause === null ? throw $e : Sleep::for((int) ($pause * 1000))->milliseconds();
+            try {
+                $this->patiently(fn () => $this->write($broadcastId, $some));
+            } catch (Throwable $e) {
+                if ($this->isAway($e)) {
+                    throw $e;
+                }
+                if (count($some) === 1) {
+                    report($e); // a value PostgreSQL doesn't take: this one stays in doubt, the others don't
 
-                        continue;
-                    }
-                    if (count($some) === 1) {
-                        report($e); // a value PostgreSQL doesn't take: this one stays in doubt, the others don't
-
-                        break;
-                    }
-                    foreach ($some as $one) {
-                        $this->finish($broadcastId, [$one]);
-                    }
-                    break;
+                    continue;
+                }
+                foreach ($some as $one) {
+                    $this->finish($broadcastId, [$one]);
                 }
             }
         }
+    }
+
+    /**
+     * Does it, and again for ten seconds while PostgreSQL is away or starts. For what may be done twice, and is known here only. One
+     * inside another doesn't wait longer.
+     *
+     * @param  Closure(): mixed  $do
+     */
+    public function patiently(Closure $do): void
+    {
+        if ($this->patient) {
+            $do();
+
+            return;
+        }
+        $this->patient = true;
+        try {
+            foreach ([...self::PATIENCE, null] as $pause) {
+                try {
+                    $do();
+
+                    return;
+                } catch (Throwable $e) {
+                    if ($pause === null || ! $this->isAway($e)) {
+                        throw $e;
+                    }
+                    Sleep::for((int) ($pause * 1000))->milliseconds();
+                }
+            }
+        } finally {
+            $this->patient = false;
+        }
+    }
+
+    /** Laravel doesn't know what PostgreSQL says while it starts after a crash: "the database system is starting up" (57P03). */
+    private function isAway(Throwable $e): bool
+    {
+        return $this->causedByLostConnection($e) || $this->causedByConcurrencyError($e) || Str::contains($e->getMessage(), ['SQLSTATE[08', 'SQLSTATE[57P', 'the database system is']);
     }
 
     /**

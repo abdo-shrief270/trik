@@ -9,6 +9,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Http\Client\Events\RequestSending;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\WorkerOptions;
 use Illuminate\Support\Facades\DB;
@@ -67,10 +68,18 @@ beforeEach(function (): void {
     config(['cache.default' => 'redis']);
     app()->forgetInstance('cache.store');
     app()->forgetInstance(Repository::class);
-    Http::allowStrayRequests(['http://127.0.0.1:*']); // csGraph(), and never WhatsApp
+    Http::allowStrayRequests(['http://127.0.0.1:*']); // csGraph(), and never WhatsApp: another address is refused,
+    $this->elsewhere = [];                             // and fails the test
+    Event::listen(RequestSending::class, function (RequestSending $e): void {
+        $host = (string) parse_url($e->request->url(), PHP_URL_HOST);
+        $host === '127.0.0.1' || $this->elsewhere[] = $host;
+    });
     $this->graph = null;
 });
-afterEach(fn () => $this->graph?->stop());
+afterEach(function (): void {
+    $this->graph?->stop();
+    expect($this->elsewhere)->toBe([]);
+});
 
 /** @param array<string, mixed> $plan see graph-api.php */
 function csGraph(array $plan = ['ms' => 150]): GraphApi
@@ -137,6 +146,14 @@ function csMostInASecond(array $times): int
 
 describe('one run', function (): void {
     beforeEach(fn () => Queue::fake([DrainBroadcast::class]));
+
+    it('can\'t reach WhatsApp from here, should a test forget its server', function (): void {
+        $campaign = csCampaign(1);
+        csRun($campaign);
+        expect($this->elsewhere)->toBe(['graph.facebook.com'])->and(csSend($campaign, 1)->status)->toBe('queued')
+            ->and(json_decode(csSend($campaign, 1)->error, true)['message'])->toBe('The message could not be sent.'); // refused before it went out
+        $this->elsewhere = [];
+    });
 
     it('reaches the number\'s own rate, never passes it, and asks the database a few times for many messages', function (Provider $provider): void {
         $graph = csGraph(['ms' => 150]);
@@ -299,14 +316,14 @@ describe('one run', function (): void {
         'disconnected' => fn (array $c) => WhatsAppNumber::query()->whereKey($c['number']->id)->update(['status' => 'disconnected']),
     ]);
 
-    it('keeps the outcomes while PostgreSQL is away for a moment', function (): void {
+    it('keeps the outcomes while PostgreSQL is away for a moment, and while it starts again', function (string $says): void {
         csGraph(['ms' => 20]);
         $campaign = csCampaign(3);
         $sends = inWs($campaign['ws'], fn (): array => app(BroadcastSends::class)->begin($campaign['broadcast'], $campaign['number']->id, 3));
         $away = 2;
-        DB::beforeExecuting(function (string $sql) use (&$away): void {
-            if (str_starts_with($sql, 'with o as') && $away-- > 0) {
-                throw new RuntimeException('SQLSTATE[08006] server closed the connection unexpectedly');
+        DB::beforeExecuting(function (string $sql) use (&$away, $says): void {
+            if ((str_starts_with($sql, 'with o as') || str_contains($sql, 's.attempts - 1')) && $away-- > 0) {
+                throw new RuntimeException($says);
             }
         });
         // and a value it doesn't take costs only its own message
@@ -316,7 +333,15 @@ describe('one run', function (): void {
         expect(csCounts($campaign))->toBe(['queued' => 1, 'sent' => 2])->and(csSend($campaign, 2)->attempts)->toBe(1);
         inWs($campaign['ws'], fn () => app(BroadcastSends::class)->finish($campaign['broadcast'], $outcomes)); // written twice: counted once
         expect(csCounts($campaign))->toBe(['queued' => 1, 'sent' => 2]);
-    });
+
+        // nor is a customer lost who was never called
+        $away = 2;
+        inWs($campaign['ws'], fn () => app(BroadcastSends::class)->release([$sends[1]]));
+        expect(csSend($campaign, 2))->attempts->toBe(0)->lease_until->toBeNull();
+    })->with([
+        'lost' => 'SQLSTATE[HY000]: General error: 7 server closed the connection unexpectedly',
+        'starting' => 'SQLSTATE[08006] [7] connection to server at "postgres" (172.18.0.3), port 5432 failed: FATAL:  the database system is starting up',
+    ]);
 
     it('never lets an old outcome touch a newer attempt, and corrects one given up as unknown', function (): void {
         $campaign = csCampaign(2);
@@ -454,6 +479,12 @@ describe('in a worker', function (): void {
         ($this->work)();
         ($this->work)();
         expect(app(OpenCalls::class)->open())->toBe(2);
+        $away = 3; // PostgreSQL starts again just then
+        DB::beforeExecuting(function (string $sql) use (&$away): void {
+            if (str_contains($sql, 'set_config') && $away-- > 0) {
+                throw new RuntimeException('SQLSTATE[08006] [7] connection to server failed: FATAL:  the database system is starting up');
+            }
+        });
         for ($until = microtime(true) + 3; ! app(OpenCalls::class)->none() && microtime(true) < $until; usleep(20_000)) {
             event(new Looping('redis', $this->queue, new WorkerOptions));
         }
@@ -523,7 +554,7 @@ describe('a worker that is killed', function (): void {
     {
         $process = proc_open([PHP_BINARY, 'artisan', 'queue:work', 'redis', '--queue='.test()->queue, '--name=default', '--sleep=0.1', '--tries=3', '--max-time=60'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, base_path(), [
             ...getenv(), 'DB_DATABASE' => (string) config('database.connections.pgsql.database'), 'QUEUE_CONNECTION' => 'redis', 'CACHE_STORE' => 'redis', 'WHATSAPP_QUEUE' => test()->queue,
-            'META_GRAPH_URL' => test()->graph->url,
+            'META_GRAPH_URL' => test()->graph->url, 'D360_BASE_URL' => test()->graph->url,
         ]);
         expect($process)->not->toBeFalse();
         test()->workers->push($process);

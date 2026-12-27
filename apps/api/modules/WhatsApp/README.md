@@ -177,8 +177,8 @@ a loop that never waits for an answer:
    take the same send. Blocked customers are failed here (one query for all of them); nothing is begun for a disconnected number or a suspended workspace.
 2. **Call** each at its own moment on the number's clock (`SendRate::moments()`), over connections that are kept (curl_multi, `Sending\OpenCalls`). The **window**, how many calls may be open: the number's rate × the
    time WhatsApp takes to answer (measured, the last answers count most) × 1.5, at least 8 and **never more than 100 in a worker**: about 18 at 150 ms, 100 from about 0.9 seconds on. While WhatsApp fails it shrinks with each failure.
-3. **Write down** what came back, many outcomes and the counters in one transaction, a tenth of a second after the first at the latest (`Sending\BroadcastSends::finish()`). While PostgreSQL is away a run keeps them for ten
-   seconds. A value it doesn't take costs only its own message.
+3. **Write down** what came back, many outcomes and the counters in one transaction, a tenth of a second after the first at the latest (`Sending\BroadcastSends::finish()`). While PostgreSQL is away or starts again, a run and `SettleOpenCalls` keep them for ten
+   seconds, and so do sends that are handed back. A value it doesn't take costs only its own message.
 
 | What | How |
 |---|---|

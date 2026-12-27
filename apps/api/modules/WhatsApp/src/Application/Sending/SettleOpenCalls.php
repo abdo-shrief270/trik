@@ -16,6 +16,8 @@ use Throwable;
  * Writes down the answers to calls whose run is over: it made way for a customer's message while they were on their way (BroadcastRun).
  * Between two jobs, whatever they are, and before the worker ends. Each in its own workspace. It never throws: the worker's other
  * jobs don't depend on it.
+ *
+ * @phpstan-import-type Outcome from BroadcastSends
  */
 final class SettleOpenCalls
 {
@@ -51,7 +53,13 @@ final class SettleOpenCalls
             }
             foreach ($campaigns as $calls) {
                 try {
-                    $this->tenant->run($calls[0]->campaign->workspaceId, fn () => $this->write($calls));
+                    $outcomes = null;
+                    $this->sends->patiently(function () use ($calls, &$outcomes): void {
+                        $this->tenant->run($calls[0]->campaign->workspaceId, function () use ($calls, &$outcomes): void {
+                            $outcomes ??= array_map(Answers::read(...), $calls); // once: an answer counts once for its number
+                            $this->write($calls[0]->campaign, $outcomes);
+                        });
+                    });
                 } catch (Throwable $e) {
                     report($e); // in doubt: given up when their lease is over
                 }
@@ -62,11 +70,9 @@ final class SettleOpenCalls
         }
     }
 
-    /** @param non-empty-list<OpenCall> $calls of one campaign */
-    private function write(array $calls): void
+    /** @param list<Outcome> $outcomes */
+    private function write(CampaignRef $campaign, array $outcomes): void
     {
-        $campaign = $calls[0]->campaign;
-        $outcomes = array_map(Answers::read(...), $calls);
         $this->sends->finish($campaign->broadcastId, $outcomes);
         // its run may have been the campaign's last: somebody has to come back
         $waits = array_column(array_filter($outcomes, fn (array $o): bool => $o['result'] === 'retry'), 'wait');
