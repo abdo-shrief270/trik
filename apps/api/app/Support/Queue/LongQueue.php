@@ -52,7 +52,7 @@ final class LongQueue
     {
         $events->listen(WorkerStarting::class, static function (WorkerStarting $e): void {
             if (config("queue.connections.{$e->connectionName}.driver") === 'redis') {
-                $e->workerOptions->sleep = min($e->workerOptions->sleep, self::IDLE_SECONDS);
+                data_set($e->workerOptions, 'sleep', min($e->workerOptions->sleep, self::IDLE_SECONDS)); // documented as whole seconds; the worker sleeps parts of one, too
             }
         });
     }
