@@ -17,20 +17,22 @@ const loading = ref(true)
 const ready = ref(false) // the first answer arrived (or failed): the skeleton is over, and a retry never hides a form being typed in
 const { when } = useWhen()
 const desk = useDesk()
-async function load() {
-  loading.value = true
+async function load(how?: unknown) {
+  const quiet = how === 'quiet' // a live change: what is on the screen stays there meanwhile
+  if (!quiet) loading.value = true
   try {
     const res = await adminCall(() => api.GET('/admin/status/incidents'))
     items.value = res.data
     computedStates.value = res.computed as Computed
     failed.value = false
   } catch {
-    failed.value = true
+    if (!quiet) failed.value = true
   } finally {
     loading.value = false
     ready.value = true
   }
 }
+useLive('status', () => load('quiet'))
 onMounted(load)
 const stateTone = (s?: string) => (s === 'outage' ? 'bad' : s === 'degraded' ? 'warn' : s === 'maintenance' ? 'mute' : 'ok')
 /** What sellers see: the worse of the signals and what staff published (the API's own rule for an open incident or running maintenance). */

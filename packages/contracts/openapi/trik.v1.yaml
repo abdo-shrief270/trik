@@ -5896,6 +5896,49 @@ paths:
           description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself).'
         '401':
           description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
+  /admin/realtime/token:
+    post:
+      operationId: adminRealtimeToken
+      summary: Connect Trik HQ to live updates
+      tags:
+      - Admin
+      security:
+      - adminBearer: []
+      description: 'A Centrifugo connection token (JWT, 10 minutes) for this staff member, with one channel per area of HQ their role can see (`workspace:hq:{area}`). The messages are `{"type": "changed", "area": "desk"}` and say nothing else: read that screen again. Never a workspace''s own channels. An admin request sent with the header `X-Unattended: 1` (nobody has touched the page for a minute) doesn''t extend the 30 idle minutes of the session.'
+      responses:
+        '200':
+          description: The token
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - token
+                    - expires_at
+                    - channels
+                    properties:
+                      token:
+                        type: string
+                      expires_at:
+                        type: integer
+                        description: Unix time.
+                      channels:
+                        type: array
+                        items:
+                          type: string
+        '404':
+          description: 'Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself).'
+        '401':
+          description: '`admin-session-expired` (30 idle minutes or 8 hours): sign in again.'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: 'Real time is not configured (`realtime-unavailable`): keep polling.'
   /admin/step-up:
     post:
       operationId: adminStepUp
@@ -59127,7 +59170,7 @@ components:
           type:
           - string
           - 'null'
-          description: 'Why: greeting, order_created, asked_for_person, escalation_topic, prompt_injection, max_turns, window_closed, budget_reached, ai_unavailable, no_answer, no_approved_answer, ungrounded_numbers, ungrounded_policy, too_many_steps, unsupported_message, voice_note_unreadable, contact_blocked, no_consent, reply_truncated, person_typing, person_took_over, or the model''s hand-off reason.'
+          description: 'Why: greeting, order_created, asked_for_person, escalation_topic, prompt_injection, max_turns, window_closed, budget_reached, ai_unavailable, no_answer, no_approved_answer, ungrounded_numbers, ungrounded_policy, too_many_steps, unsupported_message, voice_note_unreadable, contact_blocked, no_consent, reply_truncated, interrupted (the agent stopped in the middle), person_typing, person_took_over, or the model''s hand-off reason.'
         cost_micros:
           type: integer
         rating:

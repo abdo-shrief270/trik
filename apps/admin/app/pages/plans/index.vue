@@ -19,19 +19,21 @@ const plans = ref<Listed[]>([])
 const totals = ref<{ workspaces: number; monthly_revenue: Record<string, number> } | null>(null)
 const loading = ref(true)
 const failed = ref(false)
-async function load() {
-  loading.value = true
+async function load(how?: unknown) {
+  const quiet = how === 'quiet' // a live change: what is on the screen stays there meanwhile
+  if (!quiet) loading.value = true
   try {
     const res = await adminCall(() => api.GET('/admin/billing/plans'))
     plans.value = res.data
     totals.value = res.meta ?? null
     failed.value = false
   } catch {
-    failed.value = true
+    if (!quiet) failed.value = true
   } finally {
     loading.value = false
   }
 }
+useLive(['plans', 'billing'], () => load('quiet'), { gap: 5_000 })
 onMounted(load)
 
 const n = (v: number) => formatNumber(v, locale.value)

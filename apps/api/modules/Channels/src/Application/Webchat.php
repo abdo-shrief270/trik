@@ -7,6 +7,7 @@ namespace Modules\Channels\Application;
 use App\Support\Features\Features;
 use App\Support\Http\Problem;
 use App\Support\Identity\UserLookup;
+use App\Support\Queue\StoredJobs;
 use App\Support\Realtime\ConnectionToken;
 use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
@@ -54,6 +55,7 @@ final class Webchat
         private readonly NumberDirectory $numbers,
         private readonly ConversationReader $conversations,
         private readonly UserLookup $users,
+        private readonly StoredJobs $jobs,
     ) {}
 
     public static function channel(string $visitorId): string
@@ -186,14 +188,20 @@ final class Webchat
         $identity = $this->identity($widget, $visitor, $ip, $name);
 
         return DB::transaction(function () use ($widget, $identity, $text): array {
-            $message = ChannelMessage::query()->create([
-                'account_id' => $widget->id, 'identity_id' => $identity->id, 'channel' => Channel::Webchat, 'direction' => 'in', 'type' => 'text',
-                'body' => ['text' => $text], 'status' => 'received', 'created_at' => now(),
-            ]);
-            Identity::query()->whereKey($identity->id)->update(['last_inbound_at' => $message->created_at, 'updated_at' => now()]);
-            $this->inbox->record($widget->workspace_id, [new ChannelActivity($identity->id, Channel::Webchat->value, 'in', $message->created_at->toDateTimeImmutable(), 'text', $text)]);
+            $sent = [];
+            // what it sets off (telling whose conversation it is) is kept with it
+            $this->jobs->with(function () use ($widget, $identity, $text, &$sent): void {
+                $message = ChannelMessage::query()->create([
+                    'account_id' => $widget->id, 'identity_id' => $identity->id, 'channel' => Channel::Webchat, 'direction' => 'in', 'type' => 'text',
+                    'body' => ['text' => $text], 'status' => 'received', 'created_at' => now(),
+                ]);
+                Identity::query()->whereKey($identity->id)->update(['last_inbound_at' => $message->created_at, 'updated_at' => now()]);
+                $this->inbox->record($widget->workspace_id, [new ChannelActivity($identity->id, Channel::Webchat->value, 'in', $message->created_at->toDateTimeImmutable(), 'text', $text)]);
 
-            return self::visitorMessage($message);
+                $sent[] = self::visitorMessage($message);
+            });
+
+            return $sent[0];
         });
     }
 

@@ -17,6 +17,7 @@ async function load() {
     failed.value = !f.value
   }
 }
+useLive('features', load)
 onMounted(load)
 watch(() => props.version, load)
 const list = (keys: string[]) => keys.map(w.name).join(' · ')

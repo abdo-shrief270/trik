@@ -9,20 +9,22 @@ const view = ref<ReturnType<typeof opsAlertLines> | null>(null)
 const failed = ref(false)
 const loading = ref(false)
 
-async function load() {
-  loading.value = true
-  failed.value = false
+async function load(how?: unknown) {
+  const quiet = how === 'quiet'
+  if (!quiet) loading.value = true
+  if (!quiet) failed.value = false
   try {
     const health = (await adminCall(() => useAdminApi().GET('/admin/health'))).data
     view.value = opsAlertLines(health.alerts, locale.value)
     useHqCounts().set('alerts', openAlerts(health))
   } catch {
-    failed.value = true
+    if (!quiet) failed.value = true
   } finally {
     loading.value = false
   }
 }
 onMounted(load)
+useLive('health', () => load('quiet'), { gap: 10_000 })
 
 const MAX = 2
 const count = (state: 'alert' | 'warn' | 'unknown') => view.value?.lines.filter((l) => l.state === state).length ?? 0

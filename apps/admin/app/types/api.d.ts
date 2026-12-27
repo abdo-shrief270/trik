@@ -1722,6 +1722,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/realtime/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect Trik HQ to live updates
+         * @description A Centrifugo connection token (JWT, 10 minutes) for this staff member, with one channel per area of HQ their role can see (`workspace:hq:{area}`). The messages are `{"type": "changed", "area": "desk"}` and say nothing else: read that screen again. Never a workspace's own channels. An admin request sent with the header `X-Unattended: 1` (nobody has touched the page for a minute) doesn't extend the 30 idle minutes of the session.
+         */
+        post: operations["adminRealtimeToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/step-up": {
         parameters: {
             query?: never;
@@ -20367,7 +20387,7 @@ export interface components {
             tools?: Record<string, never>[];
             /** @enum {string} */
             outcome?: "pending" | "replied" | "handed_off" | "skipped" | "failed";
-            /** @description Why: greeting, order_created, asked_for_person, escalation_topic, prompt_injection, max_turns, window_closed, budget_reached, ai_unavailable, no_answer, no_approved_answer, ungrounded_numbers, ungrounded_policy, too_many_steps, unsupported_message, voice_note_unreadable, contact_blocked, no_consent, reply_truncated, person_typing, person_took_over, or the model's hand-off reason. */
+            /** @description Why: greeting, order_created, asked_for_person, escalation_topic, prompt_injection, max_turns, window_closed, budget_reached, ai_unavailable, no_answer, no_approved_answer, ungrounded_numbers, ungrounded_policy, too_many_steps, unsupported_message, voice_note_unreadable, contact_blocked, no_consent, reply_truncated, interrupted (the agent stopped in the middle), person_typing, person_took_over, or the model's hand-off reason. */
             reason?: string | null;
             cost_micros?: number;
             /** @enum {integer|null} */
@@ -26121,6 +26141,55 @@ export interface operations {
             };
             /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself). */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminRealtimeToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            token: string;
+                            /** @description Unix time. */
+                            expires_at: number;
+                            channels: string[];
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired` (30 idle minutes or 8 hours): sign in again. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: components["responses"]["TooManyRequests"];
+            /** @description Real time is not configured (`realtime-unavailable`): keep polling. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

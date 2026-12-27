@@ -16,8 +16,9 @@ const total = ref(0)
 const pausedAt = ref<string | null>(null)
 const loading = ref(true)
 const failed = ref(false)
-async function load() {
-  loading.value = true
+async function load(how?: unknown) {
+  const quiet = how === 'quiet' // a live change: what is on the screen stays there meanwhile
+  if (!quiet) loading.value = true
   try {
     const res = (await adminCall(() => api.GET('/admin/features'))).data
     rows.value = res.features
@@ -26,11 +27,12 @@ async function load() {
     useHqCounts().set('features', res.features.length)
     failed.value = false
   } catch {
-    failed.value = true
+    if (!quiet) failed.value = true
   } finally {
     loading.value = false
   }
 }
+useLive('features', () => load('quiet'))
 onMounted(() => { load(); w.loadPlans() })
 
 const filters = reactive(noFilters())

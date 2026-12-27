@@ -79,7 +79,9 @@ never stale.
    again, 5 times, then a person takes it); a photo, sticker or file goes to a person;
 3. **the turn is claimed**: `ai_answers` is unique per inbound message, so a retry or a redelivery never answers twice;
    one turn at a time per conversation (`WithoutOverlapping` on the conversation: two quick messages never cross or
-   create two orders); a blocked customer (`contact_blocked`) or one who revoked consent (`no_consent`) is skipped, as the
+   create two orders). **A turn that stopped in the middle** (its worker was killed, or it broke) is found by the job when it comes back, after about a
+   minute: the agent doesn't think again (an order may exist already) but hands the chat to a person (`interrupted`) with the customer's words and what it had changed (`ai_actions`); also when the job's 15
+   minutes end first (`failed()`), and not when a person took the chat meanwhile (`skipped`, `person_took_over`). A blocked customer (`contact_blocked`) or one who revoked consent (`no_consent`) is skipped, as the
    team's auto-replies are: no model call, no tool;
 4. **guardrails in code, before any model call** (#261): a request for a person (Arabic dialects and English) or a topic
    from the seller's `escalation_topics` (Arabic prefixes folded: "واسترجاع" matches "استرجاع"), text aimed at the model
