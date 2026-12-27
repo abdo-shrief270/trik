@@ -19,7 +19,7 @@ export const LIVE_DATA: Readonly<Record<string, LiveData>> = {
   features: { still: OWN_EVENT },
   permissions: { areas: ['access'] },
   'workspace-settings': { areas: ['workspace'] },
-  setup: { areas: ['numbers', 'templates', 'stores', 'members', 'workspace', 'payments', 'couriers', 'orders'], gap: 5_000 },
+  setup: { areas: ['numbers', 'templates', 'stores', 'members', 'workspace', 'payments', 'couriers', 'orders'], gap: 15_000 },
   'setup-extra': { areas: ['payments', 'couriers'] },
   'setup-stores': { areas: ['stores'] },
   'setup-first-order': { areas: ['orders'] },
