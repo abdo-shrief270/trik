@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application;
 
+use App\Support\Database\Kept;
 use App\Support\Events\EventPublisher;
 use App\Support\Queue\BatchJobs;
 use App\Support\Queue\RecoveringRedisQueue;
@@ -50,7 +51,7 @@ final class Reactions
             return ['id' => null, 'jobs' => [], 'events' => []];
         }
         $id = (string) Str::uuid7();
-        DB::table('whatsapp_reactions')->insert(['workspace_id' => $this->tenant->require(), 'id' => $id, 'number_id' => $numberId, 'jobs' => json_encode($jobs, JSON_THROW_ON_ERROR)]);
+        Kept::affect('insert into whatsapp_reactions (workspace_id, id, number_id, jobs) values (?, ?, ?, ?)', [$this->tenant->require(), $id, $numberId, json_encode($jobs, JSON_THROW_ON_ERROR)]);
 
         return ['id' => $id, 'jobs' => $jobs, 'events' => []];
     }
@@ -71,7 +72,7 @@ final class Reactions
         }
         if ($made['id'] !== null) {
             $this->push($made['id'], $made['jobs']);
-            DB::table('whatsapp_reactions')->where('workspace_id', $this->tenant->require())->where('id', $made['id'])->delete();
+            Kept::affect('delete from whatsapp_reactions where workspace_id = ? and id = ?', [$this->tenant->require(), $made['id']]);
         }
     }
 

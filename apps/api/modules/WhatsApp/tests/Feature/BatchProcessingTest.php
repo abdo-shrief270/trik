@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Contracts\WebhookAdapter;
 use Modules\WhatsApp\Application\Events\BroadcastProgressed;
@@ -98,6 +99,44 @@ it('processes a backlog of deliveries with a fixed number of queries', function 
             ->and(WebhookEvent::query()->whereNull('processed_at')->count())->toBe(0);
     });
     Event::assertDispatchedTimes(MessageReceived::class, 120);
+});
+
+it('runs the same few statements for one message and for a hundred, and PostgreSQL plans none of them again', function (): void {
+    useRedisQueue(); // as in production: what the batch sets off is stored with it
+    $statements = [];
+    DB::listen(function ($query) use (&$statements): void {
+        if (! str_contains($query->sql, 'set_config')) { // the session's workspace: told to each database, one or two
+            $statements[] = $query->sql;
+        }
+    });
+    $n = 0;
+    $drain = function (int $messages) use (&$statements, &$n): array {
+        storeDeliveries($this->owner['workspace'], $this->number->id, array_map(function () use (&$n): array {
+            $n++;
+
+            return CloudApi::inboundText(messageId: "wamid.IN{$n}", from: '2010'.str_pad((string) ($n % 60), 8, '0', STR_PAD_LEFT));
+        }, range(1, $messages)));
+        $statements = [];
+        $this->ctx->run($this->owner['workspace'], fn () => app()->call([new ProcessWebhookEvents($this->owner['workspace']), 'handle']));
+
+        return $statements;
+    };
+    $drain(60); // the caches are warm now and every customer has a conversation
+    $one = $drain(1);
+    $many = $drain(100);
+
+    // A text that depends on the size, or a list written as (?, ?, …), is planned anew each time: that was two thirds of what PostgreSQL did for a message.
+    expect($many)->toBe($one)
+        // More than this is a cost for every message Trik receives, and most batches are of one. A new listener looks into a cache first, or
+        // joins a statement that is here already.
+        ->and(count($one))->toBeLessThanOrEqual(19);
+
+    // what isn't prepared here is planned for each batch: only what a plan kept from a small shop could make slow in a big one (KeptPlansTest),
+    // and a look whether the savepoint is still good (BatchJobs)
+    $values = fn (string $sql): string => (string) preg_replace('/\$\d+|\?/', '%', $sql);
+    $kept = array_map(fn (stdClass $p): string => $values($p->statement), $this->ctx->run($this->owner['workspace'], fn (): array => DB::select('select statement from pg_prepared_statements')));
+    expect(array_map(fn (string $sql): string => Str::before($sql, ' where'), array_values(array_diff(array_map($values, $one), $kept))))
+        ->toBe(['select id, customer_phone from confirmation_runs', 'select id, phone, merged_into_id from contacts_contacts', 'select 1']);
 });
 
 it('keeps the batch within its query budget with files: downloads are queued, never inline (#65)', function (): void {

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Confirmation\Application;
 
+use App\Support\Database\Kept;
 use App\Support\Http\Problem;
 use App\Support\Realtime\Realtime;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -168,17 +170,15 @@ final class AddressCapture
      * @param  list<array{message_id: string, phone: string}>  $inbound
      * @return list<string> the phones whose replies were taken (they are not a ladder answer)
      */
-    public function routeReplies(array $inbound): array
+    public static function routeReplies(array $inbound): array
     {
         if ($inbound === []) {
             return [];
         }
         $phones = array_values(array_unique(array_column($inbound, 'phone')));
-        $waiting = AddressRequest::query()
-            ->where('status', AddressRequestStatus::Awaiting)
-            ->whereIn('contact_phone', $phones)
-            ->orderBy('created_at')
-            ->pluck('id', 'contact_phone'); // the newest request per phone wins
+        // the status is part of the text: a kept plan can only use the index of the waiting ones when it knows it
+        $waiting = array_column(Kept::select("select id, contact_phone from confirmation_address_requests where workspace_id = ? and status = 'awaiting' and contact_phone = any(?::text[]) order by created_at",
+            [app(TenantContext::class)->require(), Kept::array($phones)]), 'id', 'contact_phone'); // the newest request per phone wins
         foreach ($inbound as $m) {
             $requestId = $waiting[$m['phone']] ?? null;
             if ($requestId !== null) {
@@ -186,7 +186,7 @@ final class AddressCapture
             }
         }
 
-        return array_values(array_map('strval', $waiting->keys()->all()));
+        return array_map('strval', array_keys($waiting));
     }
 
     /** The customer answered: read it, then save it, ask once more, or hand it to a person. */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Contacts\Application;
 
+use App\Support\Database\Kept;
 use App\Support\Privacy\PersonalDataMask;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -35,14 +36,15 @@ final class ContactDirectory
         }
 
         $workspace = $this->tenant->require();
-        $values = [];
-        $bindings = [];
+        $ids = [];
+        $names = [];
         ksort($phones); // a stable lock order between concurrent batches
 
-        foreach ($phones as $phone => $name) {
-            $values[] = '(?::uuid, ?::uuid, ?, ?, now(), now())';
-            array_push($bindings, (string) Str::uuid7(), $workspace, (string) $phone, $name === null ? null : Str::limit($name, 250, ''));
+        foreach ($phones as $name) {
+            $ids[] = (string) Str::uuid7();
+            $names[] = $name === null ? null : Str::limit($name, 250, '');
         }
+        $bindings = [$workspace, Kept::array($ids), Kept::array(array_map('strval', array_keys($phones))), Kept::array($names)];
 
         // erased customers' "do not message" tombstones (owner decision 2026-12-18), looked up in the same statement (the
         // webhook drain's statement count stays the same): their sealed forms under every tombstone key, computed here
@@ -58,9 +60,10 @@ final class ContactDirectory
         // transaction the contact would be visible, and reachable by a campaign, for the moment between the two
         // statements, and lost its opt-out for good if the process died there. Inside the caller's transaction (the
         // webhook drain) nothing is added: no savepoint, the same statement count.
-        $write = function () use ($values, $bindings, $hashes): array {
-            $written = DB::select(
-                'with w as (insert into contacts_contacts (id, workspace_id, phone, name, created_at, updated_at) values '.implode(', ', $values)
+        $write = function () use ($bindings, $hashes): array {
+            $written = Kept::select(
+                'with w as (insert into contacts_contacts (id, workspace_id, phone, name, created_at, updated_at)'
+                .' select g.id, ?::uuid, g.phone, g.name, now(), now() from unnest(?::uuid[], ?::text[], ?::text[]) with ordinality as g (id, phone, name, place) order by g.place'
                 .' on conflict (workspace_id, phone) do update set name = excluded.name, updated_at = now()'
                 .' where contacts_contacts.name is null and excluded.name is not null'
                 .' returning id, phone, name, (xmax = 0) as inserted)'
@@ -102,8 +105,9 @@ final class ContactDirectory
     private function redirected(array $phones): array
     {
         $out = [];
-        foreach (Contact::withMerged()->whereIn('phone', $phones)->get(['id', 'phone', 'merged_into_id']) as $c) {
-            $out[$c->phone] = $c->merged_into_id ?? $c->id;
+        // planned each time: a plan kept from a small shop could read all of a big one's contacts (Kept)
+        foreach (DB::select('select id, phone, merged_into_id from contacts_contacts where workspace_id = ? and phone = any(?::text[])', [$this->tenant->require(), Kept::array($phones)]) as $c) {
+            $out[(string) $c->phone] = (string) ($c->merged_into_id ?? $c->id);
         }
 
         return $out;
