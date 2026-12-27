@@ -112,8 +112,9 @@ it('says yes when the queue is away: the delivery is stored, and the sweep wakes
     Exceptions::assertReportedCount(1);
 });
 
-it('costs one statement, whichever workspace, and never says which it is', function (): void {
+it('costs one statement, without opening a workspace', function (): void {
     Queue::fake();
+    ($this->take)(($this->wrote)('A')); // with several shards the first one asks each of them where the number is (ShardRouter)
     $statements = [];
     DB::listen(function ($query) use (&$statements): void {
         $statements[] = $query->sql;
