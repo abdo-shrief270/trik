@@ -38,6 +38,12 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   in the edge's image, no Ansible run), with a channel per area the role can see. It reads again only what changed, as every admin request is a row in the audit log, and a page nobody touches no
   longer keeps its session alive.
 - The app says quietly when live updates are away for more than ten seconds, and asks every minute until they are back.
+- **An import or an export no longer holds up messages, orders and live updates.** Jobs that take minutes (a store's first import, exports of orders, customers and data, a customers' file, the search
+  for duplicates, the media sweep) wait in a queue of their own, `long`, and at most half of the workers have one at a time. With two workers, two of them at once stopped everything else for as long as they
+  ran: a message that arrived meanwhile showed 20 seconds late behind two jobs of 20 seconds, and an import may take an hour. The other side of it: with two workers an export waits until another long job is done.
+  The workers' command stays as it is; HQ › Health has a row for the queue. An alert tells
+  when something has waited there for 3 hours. **Going back to v1.13.0:** it doesn't read `long`; one command has what waits there done (`docs/runbooks/rollback.md`).
+- An idle worker looks for work five times a second instead of once, so a message or an order shows about half a second sooner.
 
 ### Fixed
 - **The seller app's first page no longer stays white when one of its scripts doesn't arrive** on a weak connection: it says "We can't reach Trik" with **Try again**, in Arabic or English, at once when a
