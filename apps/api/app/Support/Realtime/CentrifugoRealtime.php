@@ -16,8 +16,8 @@ final class CentrifugoRealtime implements Realtime
 
     private const int COMMANDS_PER_CALL = 500;
 
-    /** hrtime, seconds; belongs to the process, never to a workspace */
-    private float $restsUntil = 0.0;
+    /** hrtime, seconds. Of the process, whatever workspace or request (under Octane each request has an instance of its own) */
+    private static float $restsUntil = 0.0;
 
     // The Http facade, not an injected factory: this is a singleton, and under Octane (and in tests)
     // the factory behind the facade is per request.
@@ -36,7 +36,7 @@ final class CentrifugoRealtime implements Realtime
     /** @param list<array<string, array<string, mixed>>> $commands */
     private function send(array $commands): void
     {
-        if ($commands === [] || hrtime(true) / 1e9 < $this->restsUntil) {
+        if ($commands === [] || hrtime(true) / 1e9 < self::$restsUntil) {
             return;
         }
 
@@ -50,10 +50,16 @@ final class CentrifugoRealtime implements Realtime
             }
         } catch (Throwable $e) {
             if ($e instanceof ConnectionException) {
-                $this->restsUntil = hrtime(true) / 1e9 + self::REST_SECONDS;
+                self::$restsUntil = hrtime(true) / 1e9 + self::REST_SECONDS;
             }
             report($e);
         }
+    }
+
+    /** Tries again at once (tests: one that let it fail must not silence the next). */
+    public static function awake(): void
+    {
+        self::$restsUntil = 0.0;
     }
 
     /**
