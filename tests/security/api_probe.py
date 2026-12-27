@@ -3004,8 +3004,8 @@ r2 = call("GET", "/v1/public/me", dkey)
 check("a revoked developer key stops working at once", r.status_code == 204 and r2.status_code == 401, f"{r.status_code} {r2.status_code}")
 r = call("GET", "/v1/track/" + "A" * 59)
 check("a forged order-tracking token shows nothing", r.status_code == 404, f"{r.status_code} {r.text[:120]}")
-codes = [call("GET", "/v1/track/" + f"{i:059d}").status_code for i in range(25)]
-check("guessing order-tracking tokens ends at 20 a minute", codes[0] == 404 and codes[-1] == 429 and codes.count(404) <= 20, codes)
+codes = [call("GET", "/v1/track/" + f"{i:059d}").status_code for i in range(305)]
+check("guessing order-tracking tokens ends at 300 a minute", codes[0] == 404 and codes[-1] == 429 and codes.count(404) <= 300, codes[-10:])
 r = requests.get(BASE + "/v1/public/openapi.json", headers={"Origin": "https://evil.example"}, timeout=30)
 check("the public OpenAPI document is readable from any site, without credentials",
       r.status_code == 200 and r.headers.get("Access-Control-Allow-Origin") == "*" and r.headers.get("Access-Control-Allow-Credentials") is None, dict(r.headers))

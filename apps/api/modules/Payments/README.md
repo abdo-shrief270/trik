@@ -124,9 +124,10 @@ door (a deposit; from the order's cash to collect), deadline, paid time and amou
 never typed on Trik's pages). Nothing personal. Unknown, malformed, switched off (`payment_links` and `deposit_links`)
 or suspended: the same 404; `Cache-Control: no-store`.
 
-Its limits (`App\Http\Middleware\CustomerLink`, the tracking page too): 60 reads a minute of one link, 1,200 of one address, and 20 wrong
+Its limits (`App\Http\Middleware\CustomerLink`, the tracking page too): 60 reads a minute of one link, 1,200 of one address, and 300 wrong
 links a minute of one address; after those, a link that address hasn't opened in the last hour is refused before it is looked up. So a hundred
-customers behind one mobile network's address read their pages, and a guesser learns about 20 tokens a minute (there are 62^40).
+customers behind one mobile network's address read their pages, and a guesser learns about 300 tokens a minute
+(there are 62^40). Not fewer: above it nobody behind that address opens a new page, and one phone must not reach it by the way.
 
 **In messages (flag `customer_pages`).** `PaymentPage::url($link)` is the page's address (`FRONTEND_URL/pay/<token>`), used by
 `LinkMessages` and `DepositMessages` (reminders too). The token is made from the link's id with APP_KEY, so it is never

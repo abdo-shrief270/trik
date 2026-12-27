@@ -7,6 +7,7 @@ namespace App\Http\Middleware;
 use Closure;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response;
@@ -29,7 +30,9 @@ final class CustomerLink
     public function handle(Request $request, Closure $next, string $name, string $wrong, string $perLink = '0'): Response
     {
         $address = (string) $request->ip();
-        $link = $name.':'.hash('sha256', $request->path()); // the token is a secret: never in a key
+        // the token as the route reads it, not the path: that spells one token in many ways (%41 is A). It is a secret: never in a key
+        $route = $request->route();
+        $link = $name.':'.hash('sha256', $route instanceof Route ? $route->uri().'|'.implode('/', array_map(strval(...), $route->originalParameters())) : $request->path());
         $known = "customer-link-known:{$link}:{$address}";
         $guesses = "customer-link-wrong:{$name}:{$address}";
 
