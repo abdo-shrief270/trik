@@ -188,7 +188,7 @@ waits for the running one, but it doesn't pass the signal on, and a minute's com
 aren't done after 10 s, the command that was running is cut in the middle, and the rest of that minute is skipped. All of them read what is due from the
 database, so the next minute does it. What was cut leaves its `withoutOverlapping` mark standing: until v1.12.0 for 24 hours, in which that command
 didn't run at all (campaigns, confirmations, payments…); now for the minutes in `App\Support\Scheduling\Overlap` (5 for the every-minute ones). A mark that is standing already keeps its day, and
-the deploy that brings this may leave one itself (the scheduler it stops is the old one). So **once, right after that deploy**, as `deploy` in `/srv/trik`:
+the deploy that brings this may leave one itself (the scheduler it stops is the old one). So **once, right after that deploy** (v1.13.0), as `deploy` in `/srv/trik/infra/production`:
 `docker compose exec -T scheduler php artisan schedule:clear-cache` (it names each mark it takes away; a command that is just running may get a second run
 beside it, which does no harm). A `stop_grace_period` of a minute for `scheduler` would let the minute end; it needs `--tags app`, and isn't set yet.
 

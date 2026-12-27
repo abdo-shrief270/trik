@@ -6,6 +6,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+## [1.13.0] - not published yet
+
+The notes: `docs/releases/v1.13.0.md`.
+
 ### Added
 - **Which reel or post brings people to WhatsApp** (#177). A link such as `trik.chat/?r=reel1` names its reel; the visitor's WhatsApp message says it ("Hi Trik, I found you through reel1"), and
   Trik HQ › Reels and posts makes the links and shows visits, pages, WhatsApp presses and their rate for 7 and 30 days. The site counts by itself, as daily totals: no cookie, no address,
@@ -69,7 +73,7 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   message and queued right after; before, a worker killed in between left the message in the inbox and nobody did the rest. When one part of Trik fails on a message, the others still get
   theirs. One small new table (`whatsapp_reactions`), safe while the release before serves.
 
-## [1.12.0] - not published yet
+## [1.12.0] - 2026-12-26
 
 The notes: `docs/releases/v1.12.0.md`.
 
