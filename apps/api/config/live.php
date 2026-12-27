@@ -123,7 +123,7 @@ return [
         // rules on a form: never replaced under the person who is typing
         'confirmation_settings' => null, 'risk_settings' => null, 'analytics_digest_preferences' => null, 'analytics_report_schedules' => null,
         // the machine room: what sellers see of it is written to a table above in the same transaction
-        'whatsapp_webhook_events' => null, 'whatsapp_inbound_keys' => null, 'whatsapp_broadcast_sends' => null, 'whatsapp_number_pace' => null, 'whatsapp_early_statuses' => null,
+        'queue_stored_jobs' => null, 'whatsapp_webhook_events' => null, 'whatsapp_inbound_keys' => null, 'whatsapp_broadcast_sends' => null, 'whatsapp_number_pace' => null, 'whatsapp_early_statuses' => null,
         'commerce_webhook_events' => null, 'commerce_order_versions' => null, 'commerce_customers' => null, 'commerce_carts' => null, 'commerce_sheet_rows' => null,
         'commerce_order_writes' => null, 'commerce_product_pictures' => null, 'selling_discount_redemptions' => null, 'selling_carts' => null, 'selling_shopper_taps' => null,
         'confirmation_order_codes' => null, 'couriers_order_messages' => null, 'couriers_suggestions' => null, 'contacts_optout_tombstones' => null,
