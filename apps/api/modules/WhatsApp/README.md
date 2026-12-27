@@ -81,10 +81,15 @@ prunes keys and complains if rows ever land in a `_default` partition.
 ## How a webhook flows
 
 1. The controller finds the workspace with a narrow `SECURITY DEFINER` function (no cross-workspace reads),
-   activates it, verifies the signature/secret, stores the raw payload and answers `200`.
+   activates it, verifies the signature/secret, stores the raw payload and answers `200`. What Meta sends to Trik's own address
+   takes a **short way** (`MetaIntake`): the API's worker (`bin/frankenphp-worker.php`) asks it before a request is built, and it stores the
+   delivery with one statement (`whatsapp_webhook_accept`, a narrow definer function: it finds the workspace by the number and gives back only
+   its id). It only ever says yes: a wrong signature, too many of them, a body that is too large and an account's news go the usual way, which knows
+   how to refuse. `WHATSAPP_SHORT_INTAKE=false` turns it off.
 2. `ProcessWebhookEvents` drains a workspace's pending deliveries **500 at a time**: customers' messages one batch at a
    time per number, statuses beside them in any order (see "Message order"). A batch costs a fixed number of queries whatever its size: one de-duplication insert,
-   one message insert, one `UPDATE … FROM (VALUES …)` per table for statuses.
+   one message insert, one `UPDATE … FROM (VALUES …)` per table for statuses. For messages the texts of the statements are fixed, too, so the
+   session keeps their plans (see "What a message costs").
 3. A delivery that fails is tried twice at once, then again on its own (30 seconds later, then minutes), and the rest go through; after 5 attempts it is parked.
 4. Events: `MessageReceived` / `MessageStatusChanged` per conversation message,
    `BroadcastProgressed` per broadcast per batch (never per campaign message).
@@ -117,6 +122,42 @@ Go dispatcher writes outcomes in batches. Such a status matches no row. It is ke
 
 Measured on 2026-12-25 on the shared server (one worker, batches of 500 campaign statuses, 6,000 a run): about 2,750 a second before and
 2,650 after for messages with an id (the runs differ by more than that); 2,400 when every one is early, then 3,400 a second in the job; looking at 6,000 that have no message takes 70 ms.
+
+### What a message costs
+
+Most batches are of one or two messages, so what counts is what a batch costs whatever its size. Measured on 2026-12-27 with batches of about 1.6 messages, per message:
+
+| | Before | Now |
+|---|---|---|
+| Statements, accepting it and the drain together | 19.3 | 13.4 |
+| Trips to PostgreSQL | 52 | 13.4 |
+| Plans made | 16 | about 2 (the statements that have nothing to plan) |
+| Laravel, accepting it | 4 statements, the whole framework | 1 statement, before a request is built |
+| PostgreSQL for a receipt (batches of about 10) | 2.2 ms, a third of it planning | 1.0 ms |
+| PostgreSQL's CPU, planning alone | 11.6 ms, 4.0 ms | 4.0 ms, 0.3 ms |
+| The API's CPU; the worker's | 6.6 ms; 9.1 ms | 3.3 ms; 4.0 ms |
+
+(A shared, busy server with small limits: compare the columns, not the milliseconds. What a real run carries is in [ADR 0017](../../../../docs/architecture/adr/0017-go-services-first-step.md).)
+
+Where it went, and what keeps it there:
+
+- **One trip for a query** (`ATTR_DISABLE_PREPARES`, `config/database.php`): PDO prepared, executed and deallocated each one.
+- **Kept plans** (`App\Support\Database\Kept`): planning a statement on a partitioned table with row-level security took longer than running it. A kept statement has one
+  text: lists go in as one array or JSON value, columns by name, the status in a partial index's condition as a literal. A plan is at most 30 seconds old, because it is
+  made for the table as it was (this month's part is empty on its first day).
+- **A plan is made for the shop that is active at that moment**, and a worker serves them all. One made in an empty shop read all of a big one's sends for each receipt (300 ms instead of 13).
+  So the receipts' updates and the campaigns' counters keep a plan for each workspace, and the look-ups of contacts and of open confirmations are planned each time. `KeptPlansTest` runs the drain in an empty shop, then in a big one, and
+  counts the rows PostgreSQL reads.
+- **The session is told its workspace only when that changed**, never trusting what a transaction set.
+- **Live updates:** one call to Centrifugo for a batch on a connection that stays open, and the badges only when they changed.
+- **A listener isn't built for nothing.** Building the confirmation engine took 0.7 ms for each batch. A listener of `MessagesLogged`, `MessageReceived` or `CustomersWrote` is a static method or a closure
+  that looks first whether there is anything to do.
+- `BatchProcessingTest` fails when one message costs another statement, another number of them than a hundred do, or one that is planned each time. The load test's table says what an event costs, in numbers that
+  don't depend on the machine.
+
+What was tried and didn't pay: fewer btree indexes (an index costs a message a few microseconds; the two on `whatsapp_webhook_events` that hold only what waits, and those of `whatsapp_messages`, all have a reader),
+row-level security itself (about 5 µs a statement once its plan is kept), opcache and its compiler for the workers. What is left in PostgreSQL is mostly the writing itself: about 4.5 kB of WAL and 27 records for a message, a third of
+the message insert for the words' search index (GIN), and `inbox_conversations`, whose `last_message_at` is in two or three indexes, so its update can't be HOT.
 
 ## Message order
 
@@ -174,7 +215,7 @@ A new job that answers a customer implements `InOrder` with `WaitsItsTurn` (`Job
 
 Measured on 2026-12-25 on the shared server (one worker, batches of 500, existing conversations): 1,400 messages a second (365 ms a batch, two thirds of it in
 PostgreSQL), 4,400 statuses a second (115 ms, 70% in PostgreSQL), 2,300 of the usual mix (three statuses to a message). Before: 500, 1,400 and 850; most of
-that time went into building listeners that had nothing to do.
+that time went into building listeners that had nothing to do. On 2026-12-27, with kept plans, 6,000 waiting messages took one worker 2.5 s instead of 3.4 s.
 
 ## Broadcasts
 
@@ -233,7 +274,7 @@ Workers must listen on `WHATSAPP_QUEUE` (default `default`); the campaigns' queu
 **Go in front (ADR 0017), off in production.** `services/webhook-intake` and `services/message-writer` can take step 1 over for Trik's own Meta address:
 the writer stores deliveries through `whatsapp_ingest_store()` (checks that the number is the workspace's, connected and on Trik's app; a second try stores
 nothing), and `php artisan whatsapp:wake` queues `ProcessWebhookEvents` for the workspaces that function names with `NOTIFY`. From step 2 on nothing
-changes. `only_statuses` marks deliveries with nothing but statuses. A change to `WebhookController::splitByNumber()`, `meta()` or its limits changes
+changes. `only_statuses` marks deliveries with nothing but statuses. A change to `MetaDelivery::split()`, `meta()` or its limits changes
 the Go intake and `packages/contracts/fixtures/meta-webhook.json` with it: `MetaWebhookFixtureTest` holds both to the file.
 
 ## HTTP API (`/v1`, signed in, `X-Workspace-Id` required)

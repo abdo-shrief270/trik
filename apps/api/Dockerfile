@@ -29,10 +29,11 @@ ENV APP_ENV=production \
     LOG_CHANNEL=stderr
 WORKDIR /app
 COPY --from=vendor /app /app
-# Octane copies its FrankenPHP worker into public/ on start, which www-data can't write: install it now.
+# Octane copies its FrankenPHP worker into public/ on start, which www-data can't write: install ours now (Octane's, and a short way
+# in for Meta's deliveries).
 # FrankenPHP's embedded Caddy keeps its state in /data and /config, which must be writable too.
 RUN php artisan package:discover --ansi \
- && cp vendor/laravel/octane/src/Commands/stubs/frankenphp-worker.php public/frankenphp-worker.php \
+ && cp bin/frankenphp-worker.php public/frankenphp-worker.php \
  && chown -R www-data:www-data storage bootstrap/cache /data/caddy /config/caddy
 USER www-data
 EXPOSE 8080
