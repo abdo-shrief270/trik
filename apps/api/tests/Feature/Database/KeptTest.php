@@ -158,10 +158,13 @@ describe('the session\'s workspace', function (): void {
                 throw new RuntimeException('a listener of the queries');
             }
         });
-        expect(fn () => ($this->tell)($this->b))->toThrow(RuntimeException::class)->and(($this->workspace)())->toBe($this->b);
-        $fails = false;
-        ($this->tell)($this->a); // not "it has that already"
-        expect(($this->workspace)())->toBe($this->a);
+        // in a transaction the session stays (outside of one it is given up, and with it what is known about it)
+        $this->db->transaction(function () use (&$fails): void {
+            expect(fn () => ($this->tell)($this->b))->toThrow(RuntimeException::class)->and(($this->workspace)())->toBe($this->b);
+            $fails = false;
+            ($this->tell)($this->a); // not "it has that already"
+            expect(($this->workspace)())->toBe($this->a);
+        });
     });
 
     it('is told again to a session that opened while PostgreSQL was coming back', function (string $why): void {
