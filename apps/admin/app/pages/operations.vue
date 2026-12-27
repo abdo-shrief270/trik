@@ -10,13 +10,14 @@ useHead({ title: () => `${t('nav.operations')} · Trik HQ` })
 const ops = ref<Ops | null>(null)
 const failed = ref(false)
 const loading = ref(false)
-async function load() {
-  loading.value = true
-  failed.value = false
+async function load(how?: unknown) {
+  const quiet = how === 'quiet'
+  if (!quiet) loading.value = true
+  if (!quiet) failed.value = false
   try {
     ops.value = (await adminCall(() => useAdminApi().GET('/admin/operations'))).data
   } catch {
-    failed.value = true
+    if (!quiet) failed.value = true
   } finally {
     loading.value = false
   }
@@ -28,6 +29,8 @@ async function loadHealth() {
   try { health.value = (await adminCall(() => useAdminApi().GET('/admin/health'))).data } catch { /* the lines that need it say "not known" */ }
 }
 onMounted(loadHealth)
+// backups and releases are files the server's scripts write: read again with the health's news, every minute
+useLive('health', () => Promise.all([load('quiet'), loadHealth()]), { gap: 15_000 })
 
 const { ago, when } = useWhen()
 const session = useAdminSession()

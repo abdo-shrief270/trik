@@ -12,13 +12,14 @@ useHead({ title: () => `${t('nav.users')} · Trik HQ` })
 const q = ref('')
 const filter = ref('')
 const searched = ref('')
-const { items, next, loading, loadingMore, failed, load, more } = useCursorList<Row>(async (cursor) => {
+const { items, next, loading, loadingMore, failed, load, more, refresh } = useCursorList<Row>(async (cursor) => {
   const term = q.value.trim()
   const res = await adminCall(() => useAdminApi().GET('/admin/users', { params: { query: { per_page: 50, ...(term ? { q: term } : {}), ...(filter.value ? { filter: filter.value as 'locked' } : {}), ...(cursor ? { cursor } : {}) } } }))
   searched.value = term
   return res
 })
 onMounted(() => load())
+useLive('users', refresh, { gap: 10_000, when: () => q.value.trim() === searched.value })
 watch(filter, () => load())
 function clear() {
   q.value = ''

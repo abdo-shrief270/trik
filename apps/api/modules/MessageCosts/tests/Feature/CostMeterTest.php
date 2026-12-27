@@ -151,22 +151,12 @@ it('never costs the webhook batch its messages when the cost statement fails', f
         ->and(inWs($this->ws, fn () => (int) DB::table('message_costs_daily')->value('billable')))->toBe(2_147_483_647);
 });
 
-it('pushes a change ping without amounts after a delivery', function (): void {
-    $published = [];
-    app()->instance(Realtime::class, new class($published) implements Realtime
-    {
-        public function __construct(private array &$sink) {}
-
-        public function publish(array $messages): void
-        {
-            array_push($this->sink, ...$messages);
-        }
-    });
+it('tells who may see reports that the meter moved, without amounts', function (): void {
     [$id] = mcSend($this->number, ['201011111111'], template: true);
+    app()->instance(Realtime::class, $rt = new RecordingRealtime);
     deliver($this->number, mcStatus($id, 'delivered', ['billable' => true, 'category' => 'utility']));
 
-    expect(collect($published)->where('data.type', 'message_costs.changed')->values()->all())
-        ->toBe([['channel' => 'inbox:'.$this->ws, 'data' => ['type' => 'message_costs.changed']]]);
+    expect($rt->live)->toContain(['channel' => "workspace:{$this->ws}:costs", 'data' => ['type' => 'changed', 'area' => 'costs']]);
 });
 
 describe('budget', function (): void {

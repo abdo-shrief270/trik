@@ -39,7 +39,7 @@ async function load(background = false) {
   const asked = id.value
   const at = written
   try {
-    const res = (await adminCall(() => api.GET('/admin/desk/tickets/{ticket}', { params: { path: { ticket: asked } } }))).data
+    const res = (await adminCall(() => api.GET('/admin/desk/tickets/{ticket}', { params: { path: { ticket: asked } } }), false, background)).data
     if (asked !== id.value) return // another ticket was opened meanwhile
     if (at === written) ticket.value = res
     failed.value = false
@@ -72,9 +72,8 @@ onMounted(async () => {
     // the assignee list stays empty: the ticket itself is readable
   }
 })
-let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => (timer = setInterval(() => document.visibilityState === 'visible' && !body.value && load(true), 30_000)))
-onBeforeUnmount(() => clearInterval(timer))
+// the seller answered, a colleague took it: shown at once, the reply being written stays as it is
+useLive(['desk', 'support_access'], () => load(true), { gap: 2_000, poll: 30_000 })
 
 const problem = (e: unknown) => (e instanceof ApiError ? (Object.values(e.problem.errors ?? {})[0]?.[0] ?? e.problem.detail ?? t('errors.generic')) : t('errors.generic'))
 /** Is this ticket still the one on screen? */

@@ -26,6 +26,14 @@ async function load(more = false) {
 }
 watch(open, (v) => { if (v) { list.value = []; correcting.value = null; void load() } })
 const correcting = ref<string | null>(null)
+// new answers to look at; not while one is being corrected
+useLive('ai', async () => {
+  if (loading.value) return
+  const res = await call(useApi().GET('/ai/answers', { params: { ...inWorkspace(), query: { outcome: 'replied', review_status: 'pending', per_page: 20 } } }))
+  if (correcting.value) return
+  if (list.value.length <= res.data.length) next.value = res.meta?.next_cursor ?? null
+  list.value = firstPageOver(list.value, res.data, !!res.meta?.next_cursor)
+}, { gap: 5_000, when: () => !!open.value && !correcting.value })
 const corrected = ref('')
 const learn = ref(true)
 const { busy, run } = useSettingsAction()

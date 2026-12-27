@@ -2,21 +2,11 @@ import { commentAccounts, commentQuery, mergeComments, moveRule, nextPosition, s
 
 /**
  * The comments inbox (W16): the queue, one open comment and its answers, and the comment rules.
- * Comments have no live event (the Channels module publishes none for them), so the queue and the open comment are
- * refreshed on a slow poll while the tab is visible, and after every action.
+ * The queue and the open comment follow the live area `comments`, and every action.
  */
 const asError = (e: unknown) => (e instanceof ApiError ? e : new ApiError(toProblem(0, null)))
 
-/** Runs `fn` every `ms` while the tab is visible. */
-function useVisiblePoll(fn: () => unknown, ms: number) {
-  let timer: ReturnType<typeof setInterval> | undefined
-  onMounted(() => {
-    timer = setInterval(() => document.visibilityState === 'visible' && fn(), ms)
-  })
-  onBeforeUnmount(() => clearInterval(timer))
-}
-
-/** The queue for a set of filters: cursor pages, refreshed every 20 s without losing the loaded pages. */
+/** The queue for a set of filters: cursor pages, read again when a comment came or changed without losing the loaded pages. */
 export function useCommentList(filters: Ref<CommentFilters>, opts: { enabled?: () => boolean; keep?: () => string | null } = {}) {
   const items = ref<ChannelComment[]>([])
   const next = ref<string | null>(null)
@@ -95,8 +85,7 @@ export function useCommentList(filters: Ref<CommentFilters>, opts: { enabled?: (
 
   watch(() => useSessionStore().workspaceId, () => (total.value = null))
   watch([() => JSON.stringify(filters.value), () => useSessionStore().workspaceId, on], reload, { immediate: true })
-  useVisiblePoll(refresh, 20_000)
-  onRealtime((e) => e.type === 'resync' && void refresh())
+  useLive('comments', refresh, { poll: 20_000, when: on })
 
   return { items, hasMore: computed(() => !!next.value), loading, loadingMore, moreFailed, error, total, reload, loadMore, refresh, patchLocal }
 }
@@ -139,7 +128,7 @@ export function useComment(id: Ref<string | null>, seed: (id: string) => Channel
     comment.value = id.value ? seed(id.value) ?? null : null
     void load(!!comment.value)
   }, { immediate: true })
-  useVisiblePoll(() => comment.value && void load(true), 20_000)
+  useLive('comments', () => load(true), { poll: 20_000, when: () => !!comment.value })
 
   // One attempt per answer: the same text tried again after a network or gateway failure keeps its Idempotency-Key.
   const answer = useAttempt(async (key: string, cid: string, mode: 'public' | 'private', text: string) => {

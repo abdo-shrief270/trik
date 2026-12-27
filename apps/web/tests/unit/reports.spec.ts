@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { helpTopicForPath } from '../../app/utils/help'
 import { toProblem } from '../../app/utils/problem'
-import { asEvent } from '../../app/utils/realtime'
 import { featureForPath, navLabel, reportsHome, settingsNav, shellNav } from '../../app/utils/shell'
 import ar from '../../i18n/locales/ar.json'
 import en from '../../i18n/locales/en.json'
@@ -360,11 +359,6 @@ describe('reports in the shell', () => {
     expect(helpTopicForPath('/results')).toBe('results')
     expect(helpTopicForPath('/settings/message-costs')).toBe('costs-and-budget')
     expect(helpTopicForPath('/settings/report-emails')).toBe('reports-email')
-  })
-
-  it('hears the cost hints from the live channel', () => {
-    expect(asEvent({ type: 'message_costs.changed' })?.type).toBe('message_costs.changed')
-    expect(asEvent({ type: 'message_costs.budget_alert', scope: 'total', level: 80 })?.type).toBe('message_costs.budget_alert')
   })
 })
 

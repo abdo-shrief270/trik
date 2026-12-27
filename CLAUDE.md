@@ -139,7 +139,9 @@ Agents never move tasks between columns. When finished: tick their subtasks, pos
     flag; `docs/runbooks/outbox.md`); a new contract needs a producer in `EventContractsTest`.
   - In-transaction, set-based listeners are allowed only where documented (e.g. `WhatsApp\MessagesLogged` → inbox).
   - Real time goes through `App\Support\Realtime\Realtime` (Centrifugo, best effort, after commit): `inbox:{workspace}`
-    and `user:{id}` channels.
+    and `user:{id}` channels. "This area changed, read it again" is `App\Support\Realtime\Live`: every write to a table of `config/live.php` tells its area after
+    the commit by itself (a new table must be listed there), a burst is two messages. The screen: `LIVE_DATA` for `useAsyncData`,
+    `useLive('area', refresh)` for the rest; no timers or channels beside it (`docs/architecture/notes/2026-12-live-updates.md`).
 - **Feature flags:** `feature:<name>` middleware, config `trik.features.*` (`all` | `none` | workspace ids). v2: one
   resolver (`App\Support\Features\Features::decide()`: emergency off, override, lab, the feature's rule from HQ, config)
   with dates evaluated when read; a feature without a rule behaves exactly as before (Platform README).
@@ -164,6 +166,7 @@ Agents never move tasks between columns. When finished: tick their subtasks, pos
   (`BoardStage::of`) and keep a test that both agree.
 - **A killed worker's job runs again** after its own time (`$timeout`, else 60 s) and 5 seconds, not after an hour (`RecoveringRedisQueue`): a job reads the
   state it finds, and a lock or claim it leaves must end by then or be its own to take back. A new scheduled command gets its time in `Support\Scheduling\Overlap`.
+- **A job that may take minutes** goes to `LongQueue::name()` (at most half of the workers have one): on `default`, two of them stop every message, order and live update.
 - **Mail and other slow I/O never run inside a request:** notifications are queued (`afterCommit`).
 - **Operational alerts never use the queue:** `platform:watch` sends them synchronously from the scheduler, and
   `PLATFORM_ALERT_URL` is an external dead man's switch (the one exception to "notifications are queued").

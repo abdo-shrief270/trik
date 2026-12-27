@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Contacts\Application\Jobs;
 
+use App\Support\Queue\LongQueue;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -22,7 +23,10 @@ final class BuildContactExport implements ShouldQueue
 
     public int $timeout = 1800;
 
-    public function __construct(public readonly string $exportId) {}
+    public function __construct(public readonly string $exportId)
+    {
+        $this->onQueue(LongQueue::name());
+    }
 
     public function handle(ContactExports $exports): void
     {

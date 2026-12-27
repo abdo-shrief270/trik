@@ -1722,6 +1722,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/realtime/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect Trik HQ to live updates
+         * @description A Centrifugo connection token (JWT, 10 minutes) for this staff member, with one channel per area of HQ their role can see (`workspace:hq:{area}`). The messages are `{"type": "changed", "area": "desk"}` and say nothing else: read that screen again. Never a workspace's own channels. An admin request sent with the header `X-Unattended: 1` (nobody has touched the page for a minute) doesn't extend the 30 idle minutes of the session.
+         */
+        post: operations["adminRealtimeToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/step-up": {
         parameters: {
             query?: never;
@@ -2029,7 +2049,7 @@ export interface paths {
         put?: never;
         /**
          * Connect to real-time updates
-         * @description A Centrifugo connection token (JWT, 10 minutes) for the current workspace. The server subscribes the connection to `user:{id}` (`badges.updated` for every workspace) and, for someone who can see conversations or orders here, `inbox:{workspace}` (`conversation.updated` (with `team_id`, and `late_message_at` when an earlier message came late: refetch from that time), `conversation.response_overdue` (id, assignee_id, team_id, due_at; #231), `agent.status_changed` (user_id, status, source, at, open_count, capacity; #86, #553), `order.updated`, `confirmation.escalated`). Clients cannot subscribe to anything else. Ask again before it expires and when switching workspace; someone removed from the workspace gets 403 and drops off. Messages are hints to refetch from the API, never the data itself. 503 `realtime-unavailable` when real time is not configured (keep polling). 30 per minute.
+         * @description A Centrifugo connection token (JWT, 10 minutes) for the current workspace. The server subscribes the connection to `user:{id}` (`badges.updated` for every workspace) and, for someone who can see conversations and orders here, `inbox:{workspace}` (who can see only one of the two gets that half: `inbox:{workspace}:chats` or `orders:{workspace}`) (`conversation.updated` (with `team_id`, and `late_message_at` when an earlier message came late: refetch from that time), `conversation.response_overdue` (id, assignee_id, team_id, due_at; #231), `agent.status_changed` (user_id, status, source, at, open_count, capacity; #86, #553), `order.updated`, `confirmation.escalated`). Everybody signed in is also on `workspace:everyone`, and every member on `workspace:{id}`; the parts of the workspace this person's role can see have a channel each, `workspace:{id}:{area}`. These carry `{"type": "changed", "area": "features"}` and nothing else about what changed: read that part of the API again (`again`: it is part of a burst, look once more after so many milliseconds; `spread`: everyone hears it at once, so ask at a random moment within so many milliseconds). On `user:{id}` the areas are `access` (this persons role or permissions here changed: read them again and ask for a new token) and `support` (Trik answered a request). Clients cannot subscribe to anything else. Ask again before it expires and when switching workspace; someone removed from the workspace gets 403 and drops off. Messages are hints to refetch from the API, never the data itself. 503 `realtime-unavailable` when real time is not configured (keep polling). 30 per minute.
          */
         post: operations["realtimeToken"];
         delete?: never;
@@ -17355,7 +17375,7 @@ export interface components {
             /** Format: date-time */
             updated_at: string | null;
         };
-        /** @description Spend today and this month (#133), read from counters kept as messages are delivered. Real time: `message_costs.changed` on `inbox:{workspace}` (no amounts) after each webhook batch that delivered messages. */
+        /** @description Spend today and this month (#133), read from counters kept as messages are delivered. Real time: the area `costs` (no amounts) after webhook batches that delivered messages. */
         MessageCostMeter: {
             /** @enum {string} */
             currency: "USD";
@@ -26121,6 +26141,55 @@ export interface operations {
             };
             /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself). */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminRealtimeToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            token: string;
+                            /** @description Unix time. */
+                            expires_at: number;
+                            channels: string[];
+                        };
+                    };
+                };
+            };
+            /** @description `admin-session-expired` (30 idle minutes or 8 hours): sign in again. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found: everything short of staff with two-step sign-in, through Cloudflare Access, with an admin session (the admin API does not advertise itself). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: components["responses"]["TooManyRequests"];
+            /** @description Real time is not configured (`realtime-unavailable`): keep polling. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

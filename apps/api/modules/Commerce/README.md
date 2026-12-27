@@ -383,7 +383,7 @@ webhooks' delivery job keeps its own sending for now (`App\Support\Webhooks\Webh
   up to 1 MB (a 2xx over it still counts as delivered; anything else is `response-too-large` or `http-<status>`). 10-second timeout, retries
   after 1 min, 5 min, 30 min, 2 h, 6 h, 12 h, then failed; redirects never followed; the address is checked again
   (SSRF) on every attempt. A delivery log with replay and a test ping. Deliveries are queued after commit and claimed
-  with `SKIP LOCKED`; `commerce:sweep` wakes due deliveries and prunes them after 30 days.
+  with `SKIP LOCKED`, one worker at a time per endpoint (`App\Support\Webhooks\AddressTurns`); `commerce:sweep` wakes due deliveries and prunes them after 30 days.
 - Guide for developers: `docs/guides/{en,ar}/custom-store-api.md`.
 
 ## Consent bound to the browser (#564 review)
