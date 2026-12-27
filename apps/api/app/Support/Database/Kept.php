@@ -14,6 +14,15 @@ use Illuminate\Support\Facades\DB;
  * **What may be kept:** a fixed text, so lists go in as one array or JSON value (`= any(?::uuid[])`, `jsonb_to_recordset(?::jsonb)`), never as
  * `(?, ?, …)`; the columns by name, never `*` (a migration that adds one would break the statement); and one good plan for all values. Leave
  * out what needs its values to be planned well (a list with filters, a search).
+ *
+ * **One plan for every shop.** PostgreSQL reads the session's workspace while it plans, too, to guess how many rows row-level security leaves. A plan made
+ * while an empty shop was active finds "all rows of this workspace" the cheapest way, and is then used for the biggest shop: a receipt took 300 ms instead
+ * of 13. So keep one plan for all (select(), affect()) only where no index that starts with the workspace fits the statement half: an insert, a
+ * lookup by an id, a partial index of what waits. Where one does, use selectFor(), a plan per workspace, or leave it to be planned each time.
+ * `KeptPlansTest` runs the drain in an empty shop, then in a big one, and counts the rows PostgreSQL reads.
+ *
+ * No range whose ends are bindings beside an index that would fit it (`created_at >= ?`): a kept plan guesses it holds a two-hundredth of the table. With
+ * `now() - interval '…'` in the text it knows better.
  * PostgreSQL keeps a plan only when one made for the values at hand doesn't look much cheaper: `select generic_plans, custom_plans from
  * pg_prepared_statements` says what it did.
  *
@@ -34,6 +43,21 @@ final class Kept
 
         /** @var list<\stdClass> */
         return $db instanceof TrikPostgresConnection ? $db->selectKept($sql, $bindings) : $db->select($sql, $bindings, false);
+    }
+
+    /**
+     * With a plan for each of $for (a workspace): for many executions in few workspaces, as a campaign's receipts. For few in many it is worse than
+     * planning each time.
+     *
+     * @param  list<mixed>  $bindings
+     * @return list<\stdClass>
+     */
+    public static function selectFor(string $for, string $sql, array $bindings = [], ?Connection $db = null): array
+    {
+        $db ??= DB::connection();
+
+        /** @var list<\stdClass> */
+        return $db instanceof TrikPostgresConnection ? $db->selectKept($sql, $bindings, $for) : $db->select($sql, $bindings, false);
     }
 
     /**

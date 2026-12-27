@@ -6,6 +6,7 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Contracts\WebhookAdapter;
 use Modules\WhatsApp\Application\Events\BroadcastProgressed;
@@ -127,10 +128,12 @@ it('runs the same few statements for one message and for a hundred, and PostgreS
         // joins a statement that is here already.
         ->and(count($one))->toBeLessThanOrEqual(19);
 
-    // what isn't prepared here is planned for each batch
+    // what isn't prepared here is planned for each batch: only what a plan kept from a small shop could make slow in a big one (KeptPlansTest),
+    // and a look whether the savepoint is still good (BatchJobs)
     $values = fn (string $sql): string => (string) preg_replace('/\$\d+|\?/', '%', $sql);
     $kept = array_map(fn (stdClass $p): string => $values($p->statement), $this->ctx->run($this->owner['workspace'], fn (): array => DB::select('select statement from pg_prepared_statements')));
-    expect(array_values(array_diff(array_map($values, $one), $kept)))->toBe(['select 1']); // is the savepoint still good? (BatchJobs)
+    expect(array_map(fn (string $sql): string => Str::before($sql, ' where'), array_values(array_diff(array_map($values, $one), $kept))))
+        ->toBe(['select id, customer_phone from confirmation_runs', 'select id, phone, merged_into_id from contacts_contacts', 'select 1']);
 });
 
 it('keeps the batch within its query budget with files: downloads are queued, never inline (#65)', function (): void {

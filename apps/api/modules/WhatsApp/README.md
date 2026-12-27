@@ -127,6 +127,7 @@ Most batches are of one or two messages, so what counts is what a batch costs wh
 | Trips to PostgreSQL | 52 | 13.4 |
 | Plans made | 16 | about 2 (the statements that have nothing to plan) |
 | Laravel, accepting it | 4 statements, the whole framework | 1 statement, before a request is built |
+| PostgreSQL for a receipt (batches of about 10) | 2.2 ms, a third of it planning | 1.0 ms |
 | PostgreSQL's CPU, planning alone | 11.6 ms, 4.0 ms | 4.0 ms, 0.3 ms |
 | The API's CPU; the worker's | 6.6 ms; 9.1 ms | 3.3 ms; 4.0 ms |
 
@@ -138,6 +139,9 @@ Where it went, and what keeps it there:
 - **Kept plans** (`App\Support\Database\Kept`): planning a statement on a partitioned table with row-level security took longer than running it. A kept statement has one
   text: lists go in as one array or JSON value, columns by name, the status in a partial index's condition as a literal. A plan is at most 30 seconds old, because it is
   made for the table as it was (this month's part is empty on its first day).
+- **A plan is made for the shop that is active at that moment**, and a worker serves them all. One made in an empty shop read all of a big one's sends for each receipt (300 ms instead of 13).
+  So the receipts' updates keep a plan for each workspace, and the look-ups of contacts and of open confirmations are planned each time. `KeptPlansTest` runs the drain in an empty shop, then in a big one, and
+  counts the rows PostgreSQL reads.
 - **The session is told its workspace only when that changed**, never trusting what a transaction set.
 - **Live updates:** one call to Centrifugo for a batch on a connection that stays open, and the badges only when they changed.
 - **A listener isn't built for nothing.** Building the confirmation engine took 0.7 ms for each batch. A listener of `MessagesLogged`, `MessageReceived` or `CustomersWrote` is a static method or a closure

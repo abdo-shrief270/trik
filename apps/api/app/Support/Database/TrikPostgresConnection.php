@@ -33,7 +33,7 @@ class TrikPostgresConnection extends PostgresConnection
     private const string WRITES = '/^\s*(?:with\b.*\b(?:insert|update|delete|merge)\b|insert\b|update\b|delete\b|merge\b|call\b)'
         .'|\bfor\s+(?:no\s+key\s+)?(?:update|share)\b|\bfor\s+key\s+share\b|pg_(?:try_)?advisory|\bnextval\s*\(|\bsetval\s*\(/is';
 
-    /** Kept statements of a session, at most: their texts are fixed, so it never gets near. */
+    /** Kept statements of a session, at most; the ones used longest ago go first. */
     private const int KEPT = 100;
 
     /**
@@ -118,15 +118,16 @@ class TrikPostgresConnection extends PostgresConnection
      * Runs a statement that this session prepares once, on the primary (Kept says for which).
      *
      * @param  list<mixed>  $bindings
+     * @param  string  $for  a plan of its own for each of these (Kept::selectFor)
      * @return list<\stdClass>
      */
-    public function selectKept(string $query, array $bindings = []): array
+    public function selectKept(string $query, array $bindings = [], string $for = ''): array
     {
-        return $this->run($query, $bindings, function (string $query, array $bindings): array {
+        return $this->run($query, $bindings, function (string $query, array $bindings) use ($for): array {
             if ($this->pretending()) {
                 return [];
             }
-            $statement = $this->executeKept($query, $bindings);
+            $statement = $this->executeKept($query, $bindings, $for);
             $rows = array_values($statement->fetchAll(PDO::FETCH_OBJ));
             $statement->closeCursor(); // the statement stays, its rows don't
 
@@ -154,29 +155,31 @@ class TrikPostgresConnection extends PostgresConnection
     }
 
     /** @param array<array-key, mixed> $bindings */
-    private function executeKept(string $query, array $bindings, bool $again = false): PDOStatement
+    private function executeKept(string $query, array $bindings, string $for = '', bool $again = false): PDOStatement
     {
         $pdo = $this->getPdo();
         if ($pdo !== $this->keptOn) {
             [$this->kept, $this->keptOn] = [[], $pdo];
         }
-        [$statement, $since] = $this->kept[$query] ?? [null, 0];
+        $key = $for.'|'.$query;
+        [$statement, $since] = $this->kept[$key] ?? [null, 0];
+        unset($this->kept[$key]);
         if ($statement === null || hrtime(true) - $since > self::KEPT_SECONDS * 1_000_000_000) {
-            unset($this->kept[$query]);
-            if (count($this->kept) >= self::KEPT) {
-                array_shift($this->kept);
-            }
-            $this->kept[$query] = [$statement = $pdo->prepare($query, [Pgsql::ATTR_DISABLE_PREPARES => false]), hrtime(true)];
+            [$statement, $since] = [$pdo->prepare($query, [Pgsql::ATTR_DISABLE_PREPARES => false]), hrtime(true)];
+        }
+        $this->kept[$key] = [$statement, $since]; // last used, last to go
+        if (count($this->kept) > self::KEPT) {
+            array_shift($this->kept);
         }
         $this->bindValues($statement, $this->prepareBindings($bindings));
         try {
             $statement->execute();
         } catch (PDOException $e) {
-            unset($this->kept[$query]);
+            unset($this->kept[$key]);
             // "cached plan must not change result type": a migration changed a column it returns. Prepared again it is good; inside
             // a transaction that has to wait for the next try
             if (! $again && $e->getCode() === '0A000' && ! $pdo->inTransaction()) {
-                return $this->executeKept($query, $bindings, again: true);
+                return $this->executeKept($query, $bindings, $for, again: true);
             }
 
             throw $e;

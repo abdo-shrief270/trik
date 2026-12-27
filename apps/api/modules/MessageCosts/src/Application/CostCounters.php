@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\MessageCosts\Application;
 
+use App\Support\Database\Kept;
 use App\Support\Realtime\Realtime;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -45,17 +46,16 @@ final class CostCounters
             $groups[$key] = ($groups[$key] ?? 0) + 1;
         }
 
-        $values = [];
-        $bindings = [];
+        $rows = [];
         foreach ($groups as $key => $n) {
             [$number, $slot, $category, $market, $source, $broadcast, $free] = explode('|', $key);
-            $values[] = '(?::uuid, ?::timestamptz, ?, ?, ?, ?::uuid, ?, ?::int)';
-            array_push($bindings, $number, Carbon::createFromTimestampUTC((int) $slot)->toIso8601String(), $category, $market, $source,
-                $broadcast === '' ? null : $broadcast, $free === '' ? null : $free, $n);
+            $rows[] = [$number, Carbon::createFromTimestampUTC((int) $slot)->toIso8601String(), $category, $market, $source,
+                $broadcast === '' ? null : $broadcast, $free === '' ? null : $free, (string) $n];
         }
+        $columns = array_map(fn (int $i): string => Kept::array(array_column($rows, $i)), range(0, 7));
 
         $ws = $event->workspaceId;
-        $row = self::isolated(fn (): mixed => DB::selectOne(sprintf(self::SQL, implode(', ', $values)), [...$bindings, $ws, $ws, $ws, $ws, $ws, $ws]));
+        $row = self::isolated(fn (): mixed => Kept::select(self::SQL, [...$columns, $ws, $ws, $ws, $ws, $ws, $ws])[0] ?? null);
         if ($row === false) {
             return; // reported: the batch goes on uncounted
         }
@@ -155,10 +155,12 @@ final class CostCounters
 
     /**
      * One statement: price the groups, add them to the daily and broadcast counters, and read the month's spend beside
-     * the budget (only when the workspace has one). Bindings: the values, then the workspace six times.
+     * the budget (only when the workspace has one). Bindings: an array for each column of `v`, then the workspace six times.
      */
     private const string SQL = <<<'SQL'
-        with v (number_id, at, category, market, source, broadcast_id, free_reason, n) as (values %s),
+        with v as (
+            select * from unnest(?::uuid[], ?::timestamptz[], ?::text[], ?::text[], ?::text[], ?::uuid[], ?::text[], ?::int[]) as v (number_id, at, category, market, source, broadcast_id, free_reason, n)
+        ),
         z as (select coalesce((select timezone from workspaces where id = ?::uuid), 'Africa/Cairo') as tz),
         p as (
             select v.*, (v.at at time zone z.tz)::date as day,

@@ -83,6 +83,19 @@ describe('a kept statement', function (): void {
         expect(($this->prepared)())->toHaveCount(1)->and(array_keys(($this->prepared)()))->not->toBe($first);
     });
 
+    it('has a plan of its own for each workspace when asked, and drops the ones used longest ago', function (): void {
+        foreach (['a', 'b', 'a'] as $workspace) {
+            Kept::selectFor($workspace, 'select 1 as n', [], $this->db);
+        }
+        expect(($this->prepared)())->toHaveCount(2);
+        foreach (range(1, 120) as $i) {
+            Kept::selectFor("shop {$i}", 'select 1 as n', [], $this->db);
+            Kept::select('select 2 as n', [], $this->db); // used all the time: never dropped
+        }
+        $prepared = ($this->prepared)();
+        expect($prepared)->toHaveCount(100)->and(array_keys($prepared, 'select 2 as n', true))->toHaveCount(1);
+    });
+
     it('doesn\'t hold a closed session open, and works on the next one', function (): void {
         $pid = Kept::select('select pg_backend_pid() as pid', [], $this->db)[0]->pid;
         $this->db->disconnect();

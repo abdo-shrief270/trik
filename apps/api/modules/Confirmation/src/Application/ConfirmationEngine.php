@@ -357,7 +357,7 @@ final class ConfirmationEngine
         if ($phones === [] || ! EnsureFeatureEnabled::enabled('confirmation_ladder', app(TenantContext::class)->id())) {
             return;
         }
-        $runs = array_column(Kept::select("select id, customer_phone from confirmation_runs where workspace_id = ? and status = 'sent' and customer_phone = any(?::text[])",
+        $runs = array_column(DB::select("select id, customer_phone from confirmation_runs where workspace_id = ? and status = 'sent' and customer_phone = any(?::text[])",
             [app(TenantContext::class)->require(), Kept::array($phones)]), 'customer_phone', 'id');
         if ($runs === [] || ! (bool) ConfirmationSettings::current()->section('ladder')['stop_on_reply']) {
             return;

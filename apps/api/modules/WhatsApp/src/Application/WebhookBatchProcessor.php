@@ -344,17 +344,13 @@ final class WebhookBatchProcessor
         }
 
         $unmatched = $reduced;
-        $values = [];
-        $bindings = [];
-        foreach ($reduced as $r) {
-            $values[] = '(?::uuid, ?, ?::timestamptz, ?::timestamptz, ?::timestamptz, ?::timestamptz, ?::jsonb)';
-            array_push($bindings, $r['number_id'], $r['id'], $r['sent'], $r['delivered'], $r['read'], $r['failed'], $r['errors'] === null ? null : json_encode($r['errors'], JSON_THROW_ON_ERROR));
-        }
+        $bindings = array_map(fn (string $column): string => Kept::array(array_column($reduced, $column)), ['number_id', 'id', 'sent', 'delivered', 'read', 'failed']);
+        $bindings[] = Kept::array(array_map(fn (array $r): ?string => $r['errors'] === null ? null : json_encode($r['errors'], JSON_THROW_ON_ERROR), $reduced));
 
         $events = [];
         $delivered = [];
 
-        foreach ($this->update('whatsapp_messages', $values, $bindings, $unmatched, "and t.direction = 'out'", 't.id', ', t.contact_phone, t.type, t.automatic, t.sent_by') as $row) {
+        foreach ($this->update($workspaceId, 'whatsapp_messages', $bindings, $unmatched, "and t.direction = 'out'", 't.id', ', t.contact_phone, t.type, t.automatic, t.sent_by') as $row) {
             $events[] = new MessageStatusChanged($row['workspace_id'], $row['number_id'], $row['id'], $row['provider_message_id'], MessageStatus::from($row['new_status']));
             if (self::deliveredNow($row)) {
                 $source = $row['automatic'] === '1' ? 'automatic' : ($row['sent_by'] !== '' ? 'agent' : 'api');
@@ -364,7 +360,7 @@ final class WebhookBatchProcessor
 
         $progress = [];
         $counters = new BroadcastCounters;
-        foreach ($this->update('whatsapp_broadcast_sends', $values, $bindings, $unmatched, '', 't.broadcast_id as id', ', t.contact_phone') as $row) {
+        foreach ($this->update($workspaceId, 'whatsapp_broadcast_sends', $bindings, $unmatched, '', 't.broadcast_id as id', ', t.contact_phone') as $row) {
             $progress[$row['id']][$row['new_status']] = ($progress[$row['id']][$row['new_status']] ?? 0) + 1;
             $counters->move($row['id'], $row['old_status'], $row['new_status']);
             if (self::deliveredNow($row)) {
@@ -431,21 +427,28 @@ final class WebhookBatchProcessor
      * Then each is found again by its key, not by its place (ctid): a row that another worker changed while this one
      * waited has moved.
      *
-     * @param  list<string>  $values
-     * @param  list<mixed>  $bindings
+     * PostgreSQL keeps the plan, one for each workspace (Kept). So the arrays go through a `select`: a plan for just these would always look cheaper. And the window is
+     * written with now(): with its ends as bindings PostgreSQL guesses that hardly anything is in it, and reads the whole month of the workspace instead
+     * of looking up each id (25 times slower with 12,000 sends). Months outside the window are left out when it runs.
+     *
+     * @param  list<string>  $bindings  an array for each column of `v`
      * @param  array<string, StatusRow>  $unmatched  loses those this table has a message for, moved or not
      * @param  string  $extraColumns  more columns to return (`, t.a, t.b`), as strings
      * @return list<array<string, string>> id, workspace_id, number_id, provider_message_id, old_status, new_status and the extra columns
      */
-    private function update(string $table, array $values, array $bindings, array &$unmatched, string $extraWhere, string $idColumn, string $extraColumns = ''): array
+    private function update(string $workspaceId, string $table, array $bindings, array &$unmatched, string $extraWhere, string $idColumn, string $extraColumns = ''): array
     {
+        $window = sprintf("t.created_at >= now() - interval '%d days' and t.created_at < now() + interval '1 day'", self::STATUS_WINDOW_DAYS); // no message is from tomorrow
         $sql = <<<SQL
-            with v (number_id, provider_message_id, sent_at, delivered_at, read_at, failed_at, errors) as (values %s),
+            with v as (
+                select * from unnest((select ?::uuid[]), (select ?::text[]), (select ?::timestamptz[]), (select ?::timestamptz[]), (select ?::timestamptz[]), (select ?::timestamptz[]), (select ?::jsonb[]))
+                    as v (number_id, provider_message_id, sent_at, delivered_at, read_at, failed_at, errors)
+            ),
             locked as materialized (
                 select t.id, t.created_at, v.sent_at, v.delivered_at, v.read_at, v.failed_at, v.errors
                 from {$table} t join v on t.number_id = v.number_id and t.provider_message_id = v.provider_message_id
                 where t.provider_message_id is not null
-                  and t.created_at >= ?::timestamptz and t.created_at < ?::timestamptz
+                  and {$window}
                   {$extraWhere}
                 order by t.id
                 for no key update of t
@@ -467,15 +470,12 @@ final class WebhookBatchProcessor
                 updated_at = now()
             from locked v
             where t.id = v.id and t.created_at = v.created_at
-              and t.created_at >= ?::timestamptz and t.created_at < ?::timestamptz
+              and {$window}
             returning {$idColumn}, t.workspace_id, t.number_id, t.provider_message_id, old.status as old_status, new.status as new_status{$extraColumns}
             SQL;
 
         $changed = [];
-        // no message is from tomorrow: with both ends given as values, months that can't have one aren't even planned
-        $window = [now()->subDays(self::STATUS_WINDOW_DAYS)->toIso8601String(), now()->addDay()->toIso8601String()];
-
-        foreach (DB::select(sprintf($sql, implode(', ', $values)), [...$bindings, ...$window, ...$window]) as $row) {
+        foreach (Kept::selectFor($workspaceId, $sql, $bindings) as $row) {
             $r = array_map(fn (mixed $v): string => is_scalar($v) ? (string) $v : '', (array) $row);
             unset($unmatched[$r['number_id'].'|'.$r['provider_message_id']]);
 

@@ -105,7 +105,8 @@ final class ContactDirectory
     private function redirected(array $phones): array
     {
         $out = [];
-        foreach (Kept::select('select id, phone, merged_into_id from contacts_contacts where workspace_id = ? and phone = any(?::text[])', [$this->tenant->require(), Kept::array($phones)]) as $c) {
+        // planned each time: a plan kept from a small shop could read all of a big one's contacts (Kept)
+        foreach (DB::select('select id, phone, merged_into_id from contacts_contacts where workspace_id = ? and phone = any(?::text[])', [$this->tenant->require(), Kept::array($phones)]) as $c) {
             $out[(string) $c->phone] = (string) ($c->merged_into_id ?? $c->id);
         }
 

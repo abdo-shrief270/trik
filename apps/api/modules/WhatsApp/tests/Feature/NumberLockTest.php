@@ -53,6 +53,17 @@ function nlNote(string $number, string $doing, int $silentFor = 0): void
     nlLocks()->command('set', [nlKey($number), "session:somebody-else:{$doing}", ['px' => (NumberLock::SECONDS - $silentFor) * 1000]]);
 }
 
+/** Takes a number that a session which was just closed had: PostgreSQL needs a moment to end it. */
+function nlTakeSoon(string $number): ?NumberLock
+{
+    $until = microtime(true) + 5;
+    while (($lock = NumberLock::take($number)) === null && microtime(true) < $until) {
+        usleep(10_000);
+    }
+
+    return $lock;
+}
+
 describe('the lock', function (): void {
     beforeEach(function (): void {
         nlRedis();
@@ -74,10 +85,7 @@ describe('the lock', function (): void {
         expect(NumberLock::take($this->id))->toBeNull();
 
         $this->another->disconnect(); // killed: its session ends, and the lock with it
-        $until = microtime(true) + 5;
-        while (($lock = NumberLock::take($this->id)) === null && microtime(true) < $until) {
-            usleep(10_000);
-        }
+        $lock = nlTakeSoon($this->id);
         expect($lock)->not->toBeNull()
             ->and(NumberLock::take($this->id))->toBeNull(); // not twice in one process either
         nlLocks()->del(nlKey($this->id)); // Redis lost it: the session still has it
@@ -94,7 +102,7 @@ describe('the lock', function (): void {
         $this->another->disconnect();
         $old->release();
 
-        $new = NumberLock::take($this->id);
+        $new = nlTakeSoon($this->id);
         expect($new)->not->toBeNull()->and(Cache::lock('whatsapp-drain:'.$this->id, 75)->get())->toBeFalse()
             ->and(nlLocks()->pttl(nlKey($this->id)))->toBeGreaterThan(70_000);
         $new->committing();
