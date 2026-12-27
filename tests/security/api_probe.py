@@ -3541,7 +3541,7 @@ for base, extra in [("/v1/inbox/views", {}), ("/v1/order-views", {"kind": "order
     listed = base + ("?kind=" + extra["kind"] if extra else "")
     r = pcall("POST", base, R2_AG["token"], A["ws"], {"name": f"shared-{uuid.uuid4().hex[:6]}", "filters": {}, "shared": True, "user_id": A["id"], "workspace_id": R2_OUT["ws"], **extra})
     V_SHARED = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
-    row = sql(f"select user_id || ' ' || workspace_id from {'orders_saved_views' if extra else 'inbox_saved_views'} where id = '{V_SHARED}'")
+    row = data_sql(f"select user_id || ' ' || workspace_id from {'orders_saved_views' if extra else 'inbox_saved_views'} where id = '{V_SHARED}'")
     check(f"{what}: a view is its maker's, whatever the body says", r.status_code == 201 and row == f"{R2_AG['id']} {A['ws']}", f"{r.status_code} {row}")
     r = pcall("POST", base, R2_AG["token"], A["ws"], {"name": f"private-{uuid.uuid4().hex[:6]}", "filters": {}, **extra})
     V_PRIVATE = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
