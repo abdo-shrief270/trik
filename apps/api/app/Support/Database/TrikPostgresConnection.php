@@ -85,7 +85,8 @@ class TrikPostgresConnection extends PostgresConnection
 
     /**
      * The tables this SQL writes to. The statement's own name is at its start (an insert can be megabytes long: only that is
-     * read); one that begins with `with` is read through.
+     * read); one that begins with `with` is read through. One that names a table it hardly ever changes says itself what it tells, right after
+     * that word: `with /* live: table, table *\/ …` (none: nothing), and calls Live::wrote() when it did.
      *
      * @return list<string>
      */
@@ -93,6 +94,9 @@ class TrikPostgresConnection extends PostgresConnection
     {
         if (preg_match('/^\s*(?:'.self::WRITTEN.')/i', $query, $m) === 1) {
             return [strtolower($m[1])];
+        }
+        if (preg_match('~^\s*with\s*/\*\s*live:([a-z0-9_, ]*)\*/~', $query, $m) === 1) {
+            return array_values(array_filter(array_map(trim(...), explode(',', $m[1])), fn (string $table): bool => $table !== ''));
         }
         if (preg_match('/^\s*with\b/i', $query) !== 1 || preg_match_all('/\b(?:'.self::WRITTEN.')/i', $query, $m) < 1) {
             return [];

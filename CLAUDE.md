@@ -132,6 +132,8 @@ Agents never move tasks between columns. When finished: tick their subtasks, pos
     `WhatsApp\Application\Reactions`), and the jobs are stored with it, so a killed worker loses none. Their listeners therefore only queue jobs and
     write rows on the workspace's shard: no HTTP call, no mail, no live update outside `DB::afterCommit()`, nothing a rollback can't undo, and
     no `ShouldBeUnique` job unless something else queues it again (a killed worker leaves its lock). With `sync` (tests) they run after the commit.
+  - A job that a stored row needs (a message to send) goes with `App\Support\Queue\StoredJobs::dispatch()` in the row's transaction, not `dispatch()->afterCommit()`: a process killed right after the commit loses that. The
+    job must not be unique, looks at the state it finds, and decides itself when it is too late.
   - Events with a contract (`packages/contracts/events`) implement
     `OutboxEvent` and are also written with `Outbox::record()` **inside** the change's transaction (#29; the `outbox`
     flag; `docs/runbooks/outbox.md`); a new contract needs a producer in `EventContractsTest`.

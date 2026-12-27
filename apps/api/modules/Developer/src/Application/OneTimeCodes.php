@@ -9,6 +9,7 @@ use App\Support\Developer\ApiCaller;
 use App\Support\Http\Problem;
 use App\Support\Messaging\SmsSender;
 use App\Support\Privacy\PersonalDataMask;
+use App\Support\Queue\StoredJobs;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
@@ -46,6 +47,7 @@ final class OneTimeCodes
         private readonly NumberDirectory $numbers,
         private readonly BlockedNumbers $blocked,
         private readonly SmsSender $sms,
+        private readonly StoredJobs $jobs,
     ) {}
 
     /**
@@ -88,7 +90,7 @@ final class OneTimeCodes
             $message = self::message($t['name'], $t['language'], $code, $components);
         }
 
-        $row = DB::transaction(function () use ($id, $phone, $code, $channel, $data, $caller, $bySms): OtpCode {
+        $row = DB::transaction(function () use ($id, $phone, $code, $channel, $data, $caller, $bySms, $message, $numberId, $components): OtpCode {
             // one sender at a time per phone, so the limits hold under concurrent requests
             DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['developer-otp:'.$phone->digits]);
             $recent = OtpCode::query()->where('phone', $phone->digits)->where('created_at', '>', now()->subHour())
@@ -101,23 +103,25 @@ final class OneTimeCodes
                 throw self::tooMany(3600, 'otp-phone-limit', 'Too many codes were sent to this number in the last hour.');
             }
 
-            return OtpCode::query()->create([
+            $row = OtpCode::query()->create([
                 'id' => $id, 'key_id' => $caller->keyId, 'phone' => $phone->digits, 'code_hash' => OneTimeCode::hash(self::pepper(), $id, $code),
                 'channel' => $channel, 'language' => ($data['language'] ?? 'ar') === 'en' ? 'en' : 'ar', 'sms_fallback' => $channel === 'whatsapp' && $bySms && (bool) ($data['sms_fallback'] ?? false), 'sandbox' => $caller->sandbox,
                 'status' => 'pending', 'attempts' => 0, 'max_attempts' => (int) config('developer.otp.max_attempts', 5),
                 'expires_at' => now()->addSeconds((int) config('developer.otp.ttl_seconds', 600)),
             ]);
-        });
-
-        if (! $caller->sandbox) {
-            if ($message !== null && $numberId !== null) {
-                $masked = self::message($message->name, $message->language, str_repeat('•', strlen($code)), $components);
-                $sent = $this->sender->secret($numberId, $phone, $message, $masked, $caller->keyId);
-                $row->update(['message_id' => $sent->id]);
-            } else {
-                SendCodeBySms::dispatch($row->workspace_id, $row->id, $phone->digits, $code)->afterCommit();
+            // with the code, so that a code that is stored is always sent; and never after its life
+            if (! $caller->sandbox) {
+                if ($message !== null && $numberId !== null) {
+                    $masked = self::message($message->name, $message->language, str_repeat('•', strlen($code)), $components);
+                    $sent = $this->sender->secret($numberId, $phone, $message, $masked, $caller->keyId, $row->expires_at);
+                    $row->update(['message_id' => $sent->id]);
+                } else {
+                    $this->jobs->dispatch(new SendCodeBySms($row->workspace_id, $row->id, $phone->digits, $code));
+                }
             }
-        }
+
+            return $row;
+        });
         Log::info('developer.otp_sent', ['otp' => $row->id, 'channel' => $channel, 'sandbox' => $caller->sandbox]);
 
         return self::present($row);
@@ -167,7 +171,7 @@ final class OneTimeCodes
         if (! $this->sms->usable()) {
             return; // the first code stays valid: its message may still arrive
         }
-        $sms = DB::transaction(function () use ($messageId): ?array {
+        $sent = DB::transaction(function () use ($messageId): ?string {
             $row = OtpCode::query()->where('message_id', $messageId)->where('status', 'pending')->lockForUpdate()->first();
             if ($row === null || ! $row->sms_fallback || $row->fell_back_at !== null || $row->expires_at->isPast()) {
                 return null;
@@ -176,12 +180,12 @@ final class OneTimeCodes
             $row->update(['code_hash' => OneTimeCode::hash(self::pepper(), $row->id, $code), 'channel' => 'sms', 'fell_back_at' => now(), 'attempts' => 0,
                 'expires_at' => now()->addSeconds((int) config('developer.otp.ttl_seconds', 600))]);
 
-            return [$row, $code];
+            $this->jobs->dispatch(new SendCodeBySms($row->workspace_id, $row->id, $row->phone, $code));
+
+            return $row->id;
         });
-        if ($sms !== null) {
-            [$row, $code] = $sms;
-            SendCodeBySms::dispatch($row->workspace_id, $row->id, $row->phone, $code);
-            Log::info('developer.otp_sms_fallback', ['otp' => $row->id]);
+        if ($sent !== null) {
+            Log::info('developer.otp_sms_fallback', ['otp' => $sent]);
         }
     }
 
