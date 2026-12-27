@@ -36,7 +36,8 @@ async function load(how?: unknown) {
     if (mine === run) loading.value = false
   }
 }
-useLive(['workspaces', 'billing', 'channels'], () => load('quiet'), { gap: 15_000 })
+// the API keeps these numbers for five minutes: no use in asking more often
+useLive(['workspaces', 'billing', 'channels'], () => load('quiet'), { gap: 300_000 })
 // the workspaces that need a look: the newest few with a reason
 const look = ref<Row[] | null>(null)
 const lookFailed = ref(false)
