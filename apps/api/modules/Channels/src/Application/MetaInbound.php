@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Channels\Application;
 
 use App\Support\Features\Features;
+use App\Support\Queue\StoredJobs;
 use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -21,8 +22,8 @@ use Modules\Inbox\Application\RecordChannelActivity;
 /**
  * Processes one stored Meta delivery (#81, #82, #274) inside its workspace: the people (identities, with their names
  * read once from Meta), the messages (once each: Meta redelivers, and echoes of what Trik sent find their row), read and
- * delivery receipts, and comments (queued for their rules). Messages and their conversations are written in one
- * transaction; Meta is only asked for names, outside it.
+ * delivery receipts, and comments (queued for their rules). All of a delivery is written in one transaction, with the jobs it sets off (StoredJobs)
+ * and the note that it is done, so a killed worker leaves all of it or nothing; Meta is only asked for names, before it.
  */
 final class MetaInbound
 {
@@ -32,42 +33,79 @@ final class MetaInbound
         private readonly MetaClients $clients,
         private readonly Comments $comments,
         private readonly Posts $posts,
+        private readonly StoredJobs $jobs,
     ) {}
 
-    public function process(MetaEvent $event): string
+    /** Marks the delivery `done` or `ignored`. Safe to run again: one that is no longer pending is left alone. */
+    public function process(MetaEvent $event): void
     {
         $account = Account::query()->find($event->account_id);
         if ($account === null || $account->status !== 'active' || ! Features::enabled($account->kind->value, $account->workspace_id)) {
-            return 'ignored';
+            $this->done($event, 'ignored');
+
+            return;
         }
         $entry = $event->payload['entry'] ?? null;
         if (! is_array($entry)) {
-            return 'ignored';
+            $this->done($event, 'ignored');
+
+            return;
         }
         $parsed = MetaWebhook::parse($account->kind->value, $entry, $account->ownIds());
 
-        if ($parsed['messages'] !== []) {
-            $this->messages($account, $parsed['messages']);
-        }
-        if ($parsed['receipts'] !== []) {
-            $this->receipts($account, $parsed['receipts']);
-        }
-        if ($parsed['posts'] !== []) {
-            $this->posts->remember($account, $parsed['posts']); // before the comments: they are read with their post
-        }
-        if ($parsed['comments'] !== []) {
-            $this->comments->ingest($account, $parsed['comments']);
-        }
-
-        return 'done';
+        $people = $parsed['messages'] === [] ? [] : $this->people($account, $parsed['messages'], $event->attempts > 1);
+        DB::transaction(function () use ($event, $account, $parsed, $people): void {
+            if (MetaEvent::query()->whereKey($event->id)->where('status', 'pending')->lockForUpdate()->doesntExist()) {
+                return;
+            }
+            $this->jobs->with(function () use ($event, $account, $parsed, $people): void {
+                if ($parsed['messages'] !== []) {
+                    $this->messages($account, $parsed['messages'], $people);
+                }
+                if ($parsed['receipts'] !== []) {
+                    $this->receipts($account, $parsed['receipts']);
+                }
+                if ($parsed['posts'] !== []) {
+                    $this->posts->remember($account, $parsed['posts']); // before the comments: they are read with their post
+                }
+                if ($parsed['comments'] !== []) {
+                    $this->comments->ingest($account, $parsed['comments']);
+                }
+                $this->done($event, 'done');
+            });
+        }, attempts: 3);
     }
 
-    /** @param list<InboundMessage> $messages */
-    private function messages(Account $account, array $messages): void
+    private function done(MetaEvent $event, string $status): void
+    {
+        // a statement, not the model: the transaction may run again after a deadlock
+        MetaEvent::query()->whereKey($event->id)->update(['status' => $status, 'processed_at' => now(), 'error' => null]);
+    }
+
+    /**
+     * Who wrote (or was written to), with the names of the new ones; when it is tried again, of those the first try left without one.
+     *
+     * @param  list<InboundMessage>  $messages
+     * @return array<string, array{id: string, created: bool}>
+     */
+    private function people(Account $account, array $messages, bool $again): array
     {
         $people = $this->identities->ensure($account, array_map(fn (InboundMessage $m): string => $m->customerId, $messages));
+        if ($again && $people !== []) {
+            $nameless = DB::table('channels_identities')->whereIn('id', array_column($people, 'id'))->whereNull('name')->whereNull('username')->pluck('id')->all();
+            $people = array_map(fn (array $p): array => ['id' => $p['id'], 'created' => $p['created'] || in_array($p['id'], $nameless, true)], $people);
+        }
         $this->names($account, $people);
 
+        return $people;
+    }
+
+    /**
+     * @param  list<InboundMessage>  $messages
+     * @param  array<string, array{id: string, created: bool}>  $people
+     */
+    private function messages(Account $account, array $messages, array $people): void
+    {
         DB::transaction(function () use ($account, $messages, $people): void {
             $values = [];
             $bindings = [];

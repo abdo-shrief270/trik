@@ -34,6 +34,9 @@ use Throwable;
  */
 final class AgentTools
 {
+    /** The tools that change something: a person who takes over needs to know about them. */
+    public const array CHANGES = ['confirm_order', 'cancel_order', 'edit_order', 'create_order'];
+
     public function __construct(
         private readonly OrderReader $orders,
         private readonly ManageOrder $manage,

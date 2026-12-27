@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Inbox\Application;
 
+use App\Support\Queue\BatchJobs;
 use App\Support\Realtime\Realtime;
 use DateTimeImmutable;
-use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Inbox\Application\Events\AssignedCustomersWrote;
@@ -23,7 +23,7 @@ use Modules\Inbox\Application\Events\AssignedCustomersWrote;
  */
 final class RecordChannelActivity
 {
-    public function __construct(private readonly Realtime $realtime, private readonly BadgeCounts $badges, private readonly Dispatcher $events) {}
+    public function __construct(private readonly Realtime $realtime, private readonly BadgeCounts $badges, private readonly BatchJobs $batch) {}
 
     /**
      * @param  list<ChannelActivity>  $messages
@@ -145,13 +145,14 @@ final class RecordChannelActivity
             ]];
         }
 
-        DB::afterCommit(function () use ($events, $assignees, $workspaceId): void {
+        DB::afterCommit(function () use ($events): void {
             $this->realtime->publish($events);
             $this->badges->push();
-            if ($assignees !== []) {
-                $this->events->dispatch(new AssignedCustomersWrote($workspaceId, $assignees));
-            }
         });
+        if ($assignees !== []) {
+            // kept with the messages when the caller keeps what they set off (StoredJobs::with), else after the commit
+            $this->batch->afterwards(new AssignedCustomersWrote($workspaceId, $assignees));
+        }
 
         return $ids;
     }
