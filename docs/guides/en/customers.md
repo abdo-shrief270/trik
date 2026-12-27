@@ -29,11 +29,12 @@ or an admin if you need the full numbers."
 1. Open **Customers**.
 2. Type in **Search customers**: a name (2 letters or more), or a phone number or its start (at least 4 digits;
    010…, +20… and Arabic digits all work). Roles that see numbers partly hidden search by name only.
-3. To narrow the list, tick a filter in the side panel: **Tier**, **Risk flags**, **Marketing messages** or
-   **Utility messages** (**Opted in**, **Opted out** or **Not recorded**), or **Blocked only**. On a smaller screen or a
-   phone, choose **Filters** first; the phone also has quick chips for the tiers and **Blocked**.
-4. To see customers with one tag, choose **Tag** above the list.
-5. The filters that are on show next to the search box: choose one to take it off, or **Clear filters**.
+3. To narrow the list, choose filters in the side panel (on a smaller screen or a phone, choose **Filters** first): **Tier**,
+   **Risk flags**, **Marketing messages** or **Utility messages** (**Opted in**, **Opted out** or **Not recorded**),
+   **Tags**, or **Blocked only**. They add up; each takes one choice, and another one replaces it. Under a phone's search
+   box, the tiers, **Any flag** and **Blocked only** are one press away.
+4. A filter typed in the search box is offered under it: type "vip" and choose **Tier: VIP**.
+5. The filters that are on show under the search box: choose one to take it off, or **Clear all**.
 6. Choose a row. On a computer, the customer opens beside the list with **Open chat** and **Profile**; on a phone, the
    row opens the profile.
 
@@ -41,8 +42,8 @@ Each row shows the customer's tier, their **Orders**, the **Delivered** and **Re
 so you can spot a VIP or a customer who refuses at the door without opening the profile. A name search looks through
 the 200 newest matches.
 
-If you build [segments](./segments.md), **Save as segment** above the list keeps the filters you set as a group that
-updates itself.
+If you build [segments](./segments.md), **Save as segment** (on a phone, at the top of **Filters**) keeps the filters you set
+as a group that updates itself. On a phone your segments are tabs with a star; each opens its own list.
 
 ## Add a customer by hand
 

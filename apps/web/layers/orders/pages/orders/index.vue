@@ -4,7 +4,7 @@ import { HANDOFF_MAX, ORDER_STATUSES, handoffErrors, hasLabel, itemsSummary, mer
 import type { TableColumn } from '../../../ui/components/UiTable.vue'
 import type { SideItem } from '../../../ui/components/UiSideGroup.vue'
 import type { DateRange } from '../../../ui/utils/daterange'
-import { COURIERS_MAX, PAYMENTS, SOURCES, courierChoices, looksLikePhone, noOrderFilters, orderFilterCount, orderFiltersFrom, orderFiltersTo, orderSearchTerm, ordersQuery, type OrderFilters, type OrderSource, type Payment, type ProfitSign } from '../../utils/list'
+import { COURIERS_MAX, PAYMENTS, SOURCES, courierChoices, looksLikePhone, noOrderFilters, orderFiltersFrom, orderFiltersTo, orderSearchTerm, ordersQuery, type OrderFilters, type ProfitSign } from '../../utils/list'
 import { phoneFromQuery } from '../../../contacts/utils/contacts'
 
 type Order = components['schemas']['Order']
@@ -34,9 +34,6 @@ const status = computed({
   set: (s: string) => setFilters({ status: ORDER_STATUSES.find((x) => x === s) ?? null }),
 })
 const needsFix = computed({ get: () => filters.value.fix, set: (v: boolean) => setFilters({ fix: v }) })
-const payment = computed({ get: () => filters.value.payment as string[], set: (v: string[]) => setFilters({ payment: v as Payment[] }) })
-const courier = computed({ get: () => filters.value.courier, set: (v: string[]) => setFilters({ courier: v }) })
-const profitSign = computed({ get: () => (filters.value.profit ? [filters.value.profit as string] : []), set: (v: string[]) => setFilters({ profit: (v[0] as ProfitSign | undefined) ?? null }) })
 const placed = computed<DateRange | null>({
   get: () => (filters.value.from && filters.value.to ? { from: filters.value.from, to: filters.value.to } : null),
   set: (r) => setFilters({ from: r?.from ?? null, to: r?.to ?? null }),
@@ -150,22 +147,50 @@ const statusItems = computed<SideItem[]>(() => {
     ...ORDER_STATUSES.map((s) => ({ key: s, label: t(`order.status.${s}`), active: status.value === s, count: c?.[s] ?? null, tone: s === 'returned' && (c?.returned ?? 0) > 0 ? 'danger' as const : undefined })),
   ]
 })
-const paymentOptions = computed(() => PAYMENTS.map((p) => ({ value: p, label: t(`orders.pay.${p}`), count: counts.value?.payment[p] })))
-const courierOptions = computed(() => courierChoices(counts.value?.courier, filters.value.courier))
-const profitOptions = computed(() => (['profitable', 'loss'] as const).map((p) => ({ value: p, label: t(`orders.profitSign.${p}`), count: counts.value?.profit?.[p], dot: p === 'loss' ? 'bg-danger' : undefined })))
-/** The stores orders came from: only the ones that have any, and the chosen one. */
+/** The stores orders came from: only the ones that have any, and the chosen ones. */
 const storeOptions = computed(() => SOURCES.filter((s) => (counts.value?.source[s] ?? 0) > 0 || filters.value.source.includes(s)))
 const sourceName = (s: string) => t(`board.source.${s}`)
-const storeNow = computed(() => filters.value.source.map(sourceName).join(listJoin.value))
-const pickStore = (s: OrderSource) => setFilters({ source: filters.value.source.includes(s) ? filters.value.source.filter((x) => x !== s) : [...filters.value.source, s] })
 const listJoin = computed(() => (locale.value === 'ar' ? '، ' : ', '))
 
-const filterCount = computed(() => orderFilterCount(filters.value))
-const filtered = computed(() => filterCount.value > 0 || status.value !== 'all' || !!term.value)
-function clearFilters() {
-  typed.value = settled.value = ''
-  setFilters(noOrderFilters())
+// ---- the filters: in the side panel, in a phone's sheet, and as chips above the list ----
+const placedFilter = usePlacedFilter(placed, () => today.value, () => t('orders.filter.placed'))
+const fields = computed<FilterField[]>(() => [
+  placedFilter.field.value,
+  { id: 'payment', title: t('orders.filter.payment'), many: true, options: PAYMENTS.map((p) => ({ value: p, label: t(`orders.pay.${p}`), count: counts.value?.payment[p] })) },
+  { id: 'courier', title: t('orders.filter.courier'), many: true, max: COURIERS_MAX, options: courierChoices(counts.value?.courier, filters.value.courier) },
+  { id: 'source', title: t('orders.filter.store'), many: true, options: storeOptions.value.length > 1 || filters.value.source.length ? storeOptions.value.map((s) => ({ value: s, label: sourceName(s), count: counts.value?.source[s] })) : [] },
+  { id: 'profit', title: t('orders.filter.profit'), many: false, options: seesProfit.value ? (['profitable', 'loss'] as const).map((p) => ({ value: p, label: t(`orders.profitSign.${p}`), count: counts.value?.profit?.[p], dot: p === 'loss' ? 'bg-danger' : undefined })) : [] },
+  { id: 'also', title: t('orders.filter.also'), many: true, options: [{ value: 'fix', label: t('orders.needsFix') }], hint: t('orders.needsFixHint') },
+].filter((f) => f.options.length))
+const chosen = computed<Chosen>(() => ({
+  placed: [placedFilter.value.value], payment: filters.value.payment, courier: filters.value.courier, source: filters.value.source,
+  profit: query.value.profit ? [query.value.profit] : [], also: needsFix.value ? ['fix'] : [],
+}))
+const applied = computed(() => appliedFilters(fields.value, chosen.value))
+/** On a wider screen the dates have their own button beside the chips. */
+const chips = computed(() => applied.value.filter((a) => filterOf(a.id).field !== 'placed'))
+const quick = computed(() => shortcuts(fields.value, chosen.value, [['placed', 'today'], ['payment', 'deposit'], ['also', 'fix'], ['placed', 'yesterday']]))
+function press(id: string, value: string) {
+  const field = fields.value.find((f) => f.id === id)
+  if (id === 'placed') placedFilter.press(value)
+  else if (id === 'also') needsFix.value = !needsFix.value
+  else if (id === 'profit') setFilters({ profit: filters.value.profit === value ? null : value as ProfitSign })
+  else if (field) setFilters({ [id]: pressValue(chosen.value[id] ?? [], value, field) })
 }
+const pressId = (id: string) => press(filterOf(id).field, filterOf(id).value)
+/** A chip's ×; "q" is what was searched for, which an empty list names too. */
+const remove = (id: string) => (id === 'q' ? clearSearch() : filterOf(id).field === 'placed' ? press('placed', 'any') : pressId(id))
+const sheet = ref(false)
+const clearSearch = () => { typed.value = settled.value = '' }
+/** The status stays: it is the list's one choice, not a filter. */
+const clearFilters = () => setFilters({ ...noOrderFilters(), status: filters.value.status })
+const narrowing = computed(() => [...applied.value, ...(term.value ? [{ id: 'q', label: `"${term.value}"` }] : [])])
+function clearAll() {
+  clearSearch()
+  clearFilters()
+}
+const tabs = computed(() => statusItems.value.map((i) => ({ id: i.key, label: i.label, count: i.count ?? undefined })))
+/** How many orders the filters leave ("9 orders"); empty until it is known. */
 const summaryLine = computed(() => {
   if (!counts.value) return ''
   const n = counts.value.total
@@ -253,21 +278,13 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
 </script>
 
 <template>
-  <UiFrame v-model:side-open="sideOpen" :title="t('nav.orders')" :side-label="t('board.filters')">
+  <UiFrame v-model:side-open="sideOpen" :title="t('nav.orders')" :side-label="t(tablet ? 'board.filters' : 'orders.menu')">
     <template #side>
       <UiButton v-if="can('orders.orders.create')" block to="/orders/new"><UiIcon name="plus" :size="16" />{{ t('orders.create') }}</UiButton>
-      <div class="mt-3.5 flex min-h-7 items-center justify-between px-2">
-        <p class="font-semibold">{{ t('board.filters') }}</p>
-        <button v-if="filtered" type="button" class="relative text-caption font-medium text-indigo hit-44 hover:underline" @click="clearFilters">{{ t('board.reset') }}</button>
-      </div>
-      <UiSideGroup :title="t('orders.status')" :items="statusItems" collapsible @select="(k) => (status = k)" />
-      <SideChecks v-model="payment" :title="t('orders.filter.payment')" :options="paymentOptions" data-filter="payment" />
-      <SideChecks v-if="courierOptions.length" v-model="courier" :title="t('orders.filter.courier')" :options="courierOptions" :max="COURIERS_MAX" data-filter="courier" />
-      <SideChecks v-if="seesProfit" v-model="profitSign" one :title="t('orders.filter.profit')" :options="profitOptions" data-filter="profit" />
-      <div class="mt-3.5 px-2">
-        <UiCheckbox v-model="needsFix" :label="t('orders.needsFix')" :description="t('orders.needsFixHint')" />
-        <p class="mt-1 ps-7"><UiHelp :title="t('help.needsFix.title')" :text="t('help.needsFix.body')" :href="helpUrl('address-capture', locale)" /></p>
-      </div>
+      <UiSideGroup class="mt-3.5" :title="t('orders.status')" :items="statusItems" collapsible @select="(k) => (status = k)" />
+      <UiFilterSide v-if="tablet" :fields="fields" :chosen="chosen" @press="press" @clear="clearFilters">
+        <p class="mt-1 px-2"><UiHelp :title="t('help.needsFix.title')" :text="t('help.needsFix.body')" :href="helpUrl('address-capture', locale)" /></p>
+      </UiFilterSide>
       <UiSideGroup v-if="canReturns" class="mt-3.5" :title="t('orders.after')" :items="[{ key: 'returns', label: t('returns.title'), icon: 'undo', to: '/orders/returns', mark: mark('couriers') }]" />
       <UiSideGroup v-if="canProducts" :title="t('board.also')" :items="[{ key: 'products', label: t('products.title'), icon: 'box', to: '/products', mark: mark('chat_commerce') }]" />
     </template>
@@ -277,6 +294,7 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
       <div class="ms-auto flex items-center gap-2">
         <UiHelp :title="t('nav.orders')" :text="t('orders.help')" :href="helpUrl('orders', locale)" />
         <UiButton v-if="canExport" size="sm" variant="secondary" class="max-md:hidden" aria-haspopup="dialog" data-export-open @click="exporting = true"><UiIcon name="download" :size="14" />{{ t('customers.export.action') }}</UiButton>
+        <UiButton v-if="canExport" size="sm" variant="ghost" class="md:hidden" icon="download" :label="t('customers.export.action')" aria-haspopup="dialog" @click="exporting = true" />
         <UiButton v-if="canShip" size="sm" variant="secondary" @click="shipReady"><UiIcon name="truck" :size="14" />{{ t('orders.ship.ready') }}</UiButton>
         <UiButton v-if="can('orders.orders.create')" size="sm" to="/orders/new" class="desk:hidden"><UiIcon name="plus" :size="14" />{{ t('orders.create') }}</UiButton>
       </div>
@@ -284,29 +302,16 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
 
     <UiProblemState v-if="permsLoaded && !can('orders.orders.view')" kind="permission" centered class="m-gutter" :title="t('board.denied.title')" :body="t('board.denied.body')" />
 
-    <div v-else class="flex min-h-full flex-col gap-3 py-4 md:px-gutter">
-      <div class="flex flex-wrap items-start gap-2 px-gutter md:px-0">
-        <UiSearchField v-model="typed" class="w-full md:w-80" :label="t('orders.search')" :placeholder="t('orders.search')" :debounce="350" :hint="searchHint" @search="settled = $event" />
-        <div class="flex min-w-0 flex-wrap items-center gap-2 md:min-h-9">
-          <UiDateRange v-model="placed" clearable :label="t('orders.filter.placed')" :today="today" :max="today" />
-          <UiMenu v-if="storeOptions.length > 1 || storeNow" :label="t('orders.filter.store')" width="w-56" data-store-filter>
-            <template #trigger="{ toggle, attrs }"><UiFilterChip :label="t('orders.filter.store')" :value="storeNow || t('orders.filter.allStores')" :active="!!storeNow" v-bind="attrs" @click="toggle" @clear="setFilters({ source: [] })" /></template>
-            <template #default="{ close }">
-              <UiMenuItem :checked="!storeNow" @click="setFilters({ source: [] }); close()">{{ t('orders.filter.allStores') }}</UiMenuItem>
-              <UiMenuItem v-for="s in storeOptions" :key="s" :checked="filters.source.includes(s)" @click="pickStore(s); close()">
-                {{ sourceName(s) }}<template v-if="counts && !filters.source.includes(s)" #end><span class="text-caption text-muted tabular-nums">{{ formatNumber(counts.source[s], locale) }}</span></template>
-              </UiMenuItem>
-            </template>
-          </UiMenu>
-          <UiFilterChip v-if="filters.payment.length" :label="t('orders.filter.payment')" :value="filters.payment.length === 1 ? t(`orders.pay.${filters.payment[0]}`) : formatNumber(filters.payment.length, locale)" active clearable @clear="setFilters({ payment: [] })" @click="sideOpen = true" />
-          <UiFilterChip v-if="filters.courier.length" :label="t('orders.filter.courier')" :value="filters.courier.length === 1 ? filters.courier[0] : formatNumber(filters.courier.length, locale)" active clearable @clear="setFilters({ courier: [] })" @click="sideOpen = true" />
-          <UiFilterChip v-if="query.profit" :label="t(`orders.profitSign.${query.profit}`)" active clearable @clear="setFilters({ profit: null })" @click="sideOpen = true" />
-          <UiFilterChip v-if="needsFix" :label="t('orders.needsFix')" active clearable @clear="needsFix = false" @click="needsFix = false" />
-          <UiFilterChip v-if="status !== 'all'" :label="t('orders.statusCol')" :value="t(`order.status.${status}`)" active clearable @clear="status = 'all'" @click="sideOpen = true" />
-          <button v-if="filterCount > 1" type="button" class="relative text-caption font-medium text-indigo hit-44 hover:underline" @click="clearFilters">{{ t('ui.filters.clear') }}</button>
-          <UiButton v-if="canExport" size="sm" variant="ghost" class="md:hidden" aria-haspopup="dialog" @click="exporting = true"><UiIcon name="download" :size="14" />{{ t('customers.export.action') }}</UiButton>
-        </div>
+    <div v-else class="flex min-h-full flex-col gap-3 pb-4 md:px-gutter md:pt-4">
+      <UiTabs v-if="!tablet" id="orders-status" v-model="status" class="px-gutter" :label="t('orders.status')" :tabs="tabs" data-status-tabs />
+      <div class="flex flex-col gap-2.5 px-gutter md:px-0">
+        <UiFilterSearch v-model="typed" class="w-full md:w-96" :fields="fields" :chosen="chosen" :label="t('orders.search')" :placeholder="t('orders.search')" :debounce="350" :hint="searchHint" @search="settled = $event" @press="press" />
+        <UiFilterBar v-if="!tablet" button :applied="applied" :shortcuts="quick" :total="summaryLine" @open="sheet = true" @remove="remove" @press="pressId" @clear="clearFilters" />
+        <UiFilterBar v-else :applied="chips" @remove="remove" @clear="clearFilters"><UiDateRange v-model="placed" clearable :label="t('orders.filter.placed')" :today="today" :max="today" /></UiFilterBar>
       </div>
+      <UiFilterSheet v-if="!tablet" v-model="sheet" :fields="fields" :chosen="chosen" :done="summaryLine ? t('ui.filters.show', { count: summaryLine }) : t('shell.filters.done')" @press="press" @clear="clearFilters">
+        <section class="mt-3.5"><h3 class="pb-1.5 text-caption font-semibold">{{ t('ui.dateRange.other') }}</h3><UiDateRange v-model="placed" clearable :label="t('orders.filter.placed')" :today="today" :max="today" /></section>
+      </UiFilterSheet>
 
       <UiBulkBar v-if="selected.length && canShip" class="sticky top-0 z-sticky md:rounded-card md:border md:border-line" :count="selected.length" @clear="selected = []">
         <UiButton size="sm" :loading="handoff.running.value" :disabled="!shippable.length" @click="shipPicked"><UiIcon name="truck" :size="14" />{{ t('orders.ship.n', { n: shippable.length }) }}</UiButton>
@@ -315,80 +320,83 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
         <template v-else-if="shippable.length < selected.length" #note>{{ t('orders.ship.onlyReady', { n: shippable.length, total: selected.length }) }}</template>
       </UiBulkBar>
 
-      <OrderCards v-if="!tablet && rows.length" v-model:selected="selected" :selecting="canShip && selected.length > 0" :rows="rows" :city="city" :profit="seesProfit" :total="counts?.total ?? null" :has-more="!!next" :loading-more="loading && rows.length > 0" @load-more="loadMore" />
-      <UiTable
-        v-else
-        v-model:selected="selected"
-        :class="tablet ? '' : 'mx-gutter'"
-        :caption="status === 'all' ? t('orders.all') : t(`order.status.${status}`)"
-        :columns="columns"
-        :rows="rows"
-        stack
-        :stack-below="760"
-        :selectable="canShip"
-        :row-label="(o) => t('board.rowLabel', { n: orderNo(o.number) })"
-        :loading="waiting || (loading && !rows.length)"
-        :error="!!error"
-        :skeleton-rows="8"
-        :row-to="(o) => `/orders/${o.id}`"
-        :loaded="rows.length"
-        :total="counts?.total ?? null"
-        :has-more="!!next"
-        :loading-more="loading && rows.length > 0"
-        @load-more="loadMore"
-      >
-        <template #cell-order="{ row: o }">
-          <bdi dir="ltr">#{{ orderNo(o.number) }}</bdi>
-        </template>
-        <template #cell-placed="{ row: o }"><span class="text-muted">{{ when.cell(o.placed_at) }}</span><span class="block text-caption text-muted">{{ t(`board.source.${o.source ?? 'chat'}`) }}</span></template>
-        <template #cell-customer="{ row: o }">
-          <span class="flex items-center gap-2 stacked:justify-end">
-            <UiAvatar :id="o.contact_id" :name="o.customer?.name || '?'" size="xs" class="max-2xl:hidden stacked:hidden" />
-            <span class="min-w-0">
-              <span class="block font-medium"><bdi class="inline-block max-w-44 truncate align-bottom unstacked:max-w-36" :dir="o.customer?.name ? 'auto' : 'ltr'">{{ o.customer?.name || formatPhone(o.customer?.phone) }}</bdi></span>
-              <span class="block text-caption text-muted"><bdi class="inline-block max-w-40 truncate align-bottom unstacked:max-w-36">{{ summary(o).titles.join(locale === 'ar' ? '، ' : ', ') }}</bdi><template v-if="summary(o).more"> +{{ summary(o).more }}</template></span>
+      <div class="contents" v-bind="tablet ? {} : { 'id': tabPanelId('orders-status', status), 'role': 'tabpanel', 'aria-labelledby': tabDomId('orders-status', status) }">
+        <OrderCards v-if="!tablet && rows.length" v-model:selected="selected" :selecting="canShip && selected.length > 0" :rows="rows" :city="city" :profit="seesProfit" :total="counts?.total ?? null" :has-more="!!next" :loading-more="loading && rows.length > 0" @load-more="loadMore" />
+        <UiTable
+          v-else
+          v-model:selected="selected"
+          :class="tablet ? '' : 'mx-4 sm:mx-5'"
+          :caption="status === 'all' ? t('orders.all') : t(`order.status.${status}`)"
+          :columns="columns"
+          :rows="rows"
+          stack
+          :stack-below="760"
+          :selectable="canShip"
+          :row-label="(o) => t('board.rowLabel', { n: orderNo(o.number) })"
+          :loading="waiting || (loading && !rows.length)"
+          :error="!!error"
+          :skeleton-rows="8"
+          :row-to="(o) => `/orders/${o.id}`"
+          :loaded="rows.length"
+          :total="counts?.total ?? null"
+          :has-more="!!next"
+          :loading-more="loading && rows.length > 0"
+          @load-more="loadMore"
+        >
+          <template #cell-order="{ row: o }">
+            <bdi dir="ltr">#{{ orderNo(o.number) }}</bdi>
+          </template>
+          <template #cell-placed="{ row: o }"><span class="text-muted">{{ when.cell(o.placed_at) }}</span><span class="block text-caption text-muted">{{ t(`board.source.${o.source ?? 'chat'}`) }}</span></template>
+          <template #cell-customer="{ row: o }">
+            <span class="flex items-center gap-2 stacked:justify-end">
+              <UiAvatar :id="o.contact_id" :name="o.customer?.name || '?'" size="xs" class="max-2xl:hidden stacked:hidden" />
+              <span class="min-w-0">
+                <span class="block font-medium"><bdi class="inline-block max-w-44 truncate align-bottom unstacked:max-w-36" :dir="o.customer?.name ? 'auto' : 'ltr'">{{ o.customer?.name || formatPhone(o.customer?.phone) }}</bdi></span>
+                <span class="block text-caption text-muted"><bdi class="inline-block max-w-40 truncate align-bottom unstacked:max-w-36">{{ summary(o).titles.join(locale === 'ar' ? '، ' : ', ') }}</bdi><template v-if="summary(o).more"> +{{ summary(o).more }}</template></span>
+              </span>
             </span>
-          </span>
-        </template>
-        <template #cell-city="{ row: o }"><bdi class="text-soft">{{ city(o) || '—' }}</bdi></template>
-        <template #cell-amount="{ row: o }"><bdi class="whitespace-nowrap font-medium">{{ formatMoney(o.total, locale) }}</bdi><span v-if="!roomy" class="block text-caption text-muted">{{ t(`orders.pay.${paymentKind(o)}`) }}</span></template>
-        <template #cell-payment="{ row: o }">{{ t(`orders.pay.${paymentKind(o)}`) }}</template>
-        <template #cell-status="{ row: o }">
-          <span class="inline-flex flex-wrap items-center gap-1 stacked:justify-end">
-            <OrderStatusChip :status="o.status" />
-            <UiChip v-if="o.address?.needs_fix || o.next_action === 'fix_address'" tone="warn" icon="alert">{{ t('orders.needsFix') }}</UiChip>
-            <UiChip v-if="o.change_request?.status === 'pending'" tone="info">{{ t('ops.change.badge') }}</UiChip>
-            <DeliveryChip :status="o.delivery?.status" :order-status="o.status" />
-          </span>
-          <span v-if="!roomy && o.delivery?.courier" class="mt-0.5 block text-caption text-muted"><span class="sr-only">{{ t('orders.courier') }}: </span><bdi>{{ o.delivery.courier }}</bdi></span>
-        </template>
-        <template #cell-courier="{ row: o }"><bdi :class="o.delivery?.courier ? '' : 'text-muted'">{{ o.delivery?.courier || '—' }}</bdi></template>
-        <template #cell-profit="{ row: o }"><NetProfit :profit="o.net_profit" below /></template>
+          </template>
+          <template #cell-city="{ row: o }"><bdi class="text-soft">{{ city(o) || '—' }}</bdi></template>
+          <template #cell-amount="{ row: o }"><bdi class="whitespace-nowrap font-medium">{{ formatMoney(o.total, locale) }}</bdi><span v-if="!roomy" class="block text-caption text-muted">{{ t(`orders.pay.${paymentKind(o)}`) }}</span></template>
+          <template #cell-payment="{ row: o }">{{ t(`orders.pay.${paymentKind(o)}`) }}</template>
+          <template #cell-status="{ row: o }">
+            <span class="inline-flex flex-wrap items-center gap-1 stacked:justify-end">
+              <OrderStatusChip :status="o.status" />
+              <UiChip v-if="o.address?.needs_fix || o.next_action === 'fix_address'" tone="warn" icon="alert">{{ t('orders.needsFix') }}</UiChip>
+              <UiChip v-if="o.change_request?.status === 'pending'" tone="info">{{ t('ops.change.badge') }}</UiChip>
+              <DeliveryChip :status="o.delivery?.status" :order-status="o.status" />
+            </span>
+            <span v-if="!roomy && o.delivery?.courier" class="mt-0.5 block text-caption text-muted"><span class="sr-only">{{ t('orders.courier') }}: </span><bdi>{{ o.delivery.courier }}</bdi></span>
+          </template>
+          <template #cell-courier="{ row: o }"><bdi :class="o.delivery?.courier ? '' : 'text-muted'">{{ o.delivery?.courier || '—' }}</bdi></template>
+          <template #cell-profit="{ row: o }"><NetProfit :profit="o.net_profit" below /></template>
 
-        <template #error>
-          <UiErrorState :message="t(problemMessageKey(error!.problem))" :request-id="error?.problem.requestId" :retrying="loading" support-to="/support" @retry="reload" />
-        </template>
-        <template #empty>
-          <UiEmptyState v-if="filtered" variant="filtered" :title="t('orders.empty.filtered')" :body="t('orders.empty.filteredBody')">
-            <UiButton variant="secondary" size="sm" @click="clearFilters">{{ t('ui.filters.clear') }}</UiButton>
-          </UiEmptyState>
-          <UiEmptyState
-            v-else
-            variant="first-run"
-            art="parcel"
-            :title="t('orders.empty.title')"
-            :body="t('orders.empty.body')"
-            :steps="[t('orders.empty.step1'), t('orders.empty.step2')]"
-            :learn-more-href="helpUrl('orders', locale)"
-            :learn-more-label="t('orders.empty.guide')"
-          >
-            <SetupHint :needs="['store']">
-              <UiButton v-if="can('commerce.stores.manage')" to="/settings/stores" size="sm">{{ t('orders.empty.connect') }}</UiButton>
-            </SetupHint>
-            <UiButton v-if="can('orders.orders.create')" to="/orders/new" variant="secondary" size="sm"><UiIcon name="plus" :size="14" />{{ t('orders.new') }}</UiButton>
-          </UiEmptyState>
-        </template>
-      </UiTable>
+          <template #error>
+            <UiErrorState :message="t(problemMessageKey(error!.problem))" :request-id="error?.problem.requestId" :retrying="loading" support-to="/support" @retry="reload" />
+          </template>
+          <template #empty>
+            <UiFilterNone v-if="narrowing.length" :title="t('orders.empty.filtered')" :applied="narrowing" @remove="remove" @clear="clearAll" />
+            <UiEmptyState v-else-if="status !== 'all'" :title="t('orders.empty.status')" :body="t('orders.empty.statusBody')">
+              <UiButton variant="secondary" size="sm" @click="status = 'all'">{{ t('orders.all') }}</UiButton>
+            </UiEmptyState>
+            <UiEmptyState
+              v-else
+              variant="first-run"
+              art="parcel"
+              :title="t('orders.empty.title')"
+              :body="t('orders.empty.body')"
+              :steps="[t('orders.empty.step1'), t('orders.empty.step2')]"
+              :learn-more-href="helpUrl('orders', locale)"
+              :learn-more-label="t('orders.empty.guide')"
+            >
+              <SetupHint :needs="['store']">
+                <UiButton v-if="can('commerce.stores.manage')" to="/settings/stores" size="sm">{{ t('orders.empty.connect') }}</UiButton>
+              </SetupHint>
+              <UiButton v-if="can('orders.orders.create')" to="/orders/new" variant="secondary" size="sm"><UiIcon name="plus" :size="14" />{{ t('orders.new') }}</UiButton>
+            </UiEmptyState>
+          </template>
+        </UiTable>
+      </div>
       <OrderExportsDialog v-if="canExport" v-model="exporting" kind="orders" :body="query" :chips="exportChips" :focus="exportId" />
     </div>
   </UiFrame>

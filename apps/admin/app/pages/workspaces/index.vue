@@ -7,6 +7,7 @@ type Detail = components['schemas']['AdminWorkspace']
 
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const session = useAdminSession()
 const { ago, num, day, count } = useWhen()
 const w = useFeatureWords()
@@ -14,7 +15,10 @@ useHead({ title: () => `${t('nav.workspaces')} · Trik HQ` })
 
 const STATES = ['trial', 'trial_ended', 'active', 'past_due', 'cancelled', 'expired', 'no_plan', 'suspended', 'lab'] as const
 const q = ref('')
-const filters = reactive({ plan: '', state: '', look: route.query.look === '1', lab: false })
+const wide = useMediaQuery(FRAME_QUERY.tablet)
+const asked = (v: unknown) => (typeof v === 'string' ? v.slice(0, 40) : '')
+// the filters live in the address; what is searched for (a member's email, a number) never does
+const filters = reactive({ plan: asked(route.query.plan), state: STATES.find((s) => s === route.query.state && s !== 'lab') ?? '', look: route.query.look === '1', lab: route.query.lab === '1' })
 const searched = ref('')
 const { items, next, loading, loadingMore, failed, load, more, refresh } = useCursorList<Row>(async (cursor) => {
   const term = q.value.trim()
@@ -26,16 +30,47 @@ const { items, next, loading, loadingMore, failed, load, more, refresh } = useCu
 })
 onMounted(() => { load(); w.loadPlans() })
 useLive(['workspaces', 'billing', 'channels'], refresh, { gap: 10_000, when: () => q.value.trim() === searched.value })
-watch(filters, () => load())
-const filtered = computed(() => !!(searched.value || filters.plan || filters.state || filters.look))
-function clear() {
+watch(filters, () => {
+  void router.replace({ query: { ...route.query, plan: filters.plan || undefined, state: filters.state || undefined, look: filters.look ? '1' : undefined, lab: filters.lab ? '1' : undefined } })
+  load()
+})
+const { counts } = useHqCounts()
+/** The ready views (one at a time): two of them are a state, so another state chosen in the filters leaves them. */
+const VIEWS = { all: '', look: '', trial: 'trial', due: 'past_due' } as const
+type View = keyof typeof VIEWS
+const viewState = computed(() => filters.state === 'trial' || filters.state === 'past_due')
+const view = computed({
+  get: (): string => (filters.look ? 'look' : filters.state === 'trial' ? 'trial' : filters.state === 'past_due' ? 'due' : 'all'),
+  set: (v: string | undefined) => Object.assign(filters, { look: v === 'look', state: VIEWS[v as View] || (viewState.value ? '' : filters.state) }),
+})
+const tabs = computed(() => [{ id: 'all', label: t('ff.all') }, { id: 'look', label: t('workspaces.needsLook') }, { id: 'trial', label: t('workspaces.onTrial') }, { id: 'due', label: t('workspaces.states.past_due') }])
+const fields = computed<FilterField[]>(() => [
+  { id: 'plan', title: t('billing.plan'), many: false, options: [...w.plans.value.filter((p) => p.key !== 'trial').map((p) => ({ value: p.key, label: w.plan(p.key) })), { value: 'none', label: t('workspaces.noPlan') }] },
+  { id: 'state', title: t('workspaces.state'), many: false, options: STATES.filter((s) => s !== 'lab' && s !== 'trial' && s !== 'past_due').map((s) => ({ value: s, label: t(`workspaces.states.${s}`) })) },
+  { id: 'lab', title: t('workspaces.also'), many: true, options: [{ value: 'lab', label: t('workspaces.includeLab') }] },
+])
+const chosen = computed<Chosen>(() => ({ plan: filters.plan ? [filters.plan] : [], state: filters.state && !viewState.value ? [filters.state] : [], lab: filters.lab ? ['lab'] : [] }))
+const applied = computed(() => appliedFilters(fields.value, chosen.value))
+const quick = computed(() => shortcuts(fields.value, chosen.value, [['plan', 'growth'], ['state', 'trial_ended'], ['lab', 'lab']]))
+function press(id: string, value: string) {
+  if (id === 'lab') filters.lab = !filters.lab
+  else if (id === 'plan' || id === 'state') Object.assign(filters, { [id]: filters[id] === value ? '' : value })
+}
+const pressId = (id: string) => (id === 'q' ? clearSearch() : press(filterOf(id).field, filterOf(id).value))
+const clear = () => Object.assign(filters, { plan: '', state: viewState.value ? filters.state : '', lab: false })
+function clearSearch() {
   q.value = ''
-  Object.assign(filters, { plan: '', state: '', look: false })
   load()
 }
-const { counts } = useHqCounts()
-const planOptions = computed(() => [...w.plans.value.filter((p) => p.key !== 'trial').map((p) => ({ value: p.key, label: w.plan(p.key) })), { value: 'none', label: t('workspaces.noPlan') }])
-const stateOptions = computed(() => STATES.filter((s) => s !== 'lab').map((s) => ({ value: s, label: t(`workspaces.states.${s}`) })))
+const sheet = ref(false)
+/** What an empty list names: the filters, and the search. */
+const narrowing = computed(() => [...applied.value, ...(searched.value ? [{ id: 'q', label: `"${searched.value}"` }] : [])])
+function clearAll() {
+  q.value = ''
+  view.value = 'all'
+  clear()
+  load()
+}
 const stateTone = (s: Row['state']) => (({ active: 'ok', trial: 'info', past_due: 'warn', suspended: 'bad', lab: 'warn' } as const)[s as 'active'] ?? 'mute')
 const daysLeft = (iso?: string | null) => (iso ? Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 86_400_000)) : null)
 const stateWord = (r: Row) => (r.state === 'trial' && daysLeft(r.trial_ends_at) !== null ? t('workspaces.trialLeft', { n: num(daysLeft(r.trial_ends_at)) }, daysLeft(r.trial_ends_at)!) : t(`workspaces.states.${r.state}`))
@@ -73,15 +108,14 @@ const no2fa = computed(() => detail.value?.members.filter((m) => !m.two_factor).
 <template>
   <UiFrame v-model:aside-open="panel" :title="t('nav.workspaces')" :aside-label="t('workspaces.name')">
     <template #topbar><HqSub><template v-if="counts.workspaces">{{ t('workspaces.count', { n: num(counts.workspaces) }, counts.workspaces) }} · </template>{{ t('workspaces.sub') }}</HqSub></template>
-    <HqFilterBar :label="t('ff.filters')">
-      <UiSearchField v-model="q" class="w-full md:w-72" :label="t('workspaces.search')" :placeholder="t('workspaces.searchHint')" @search="load()" />
-      <HqFilter v-model="filters.plan" :label="t('billing.plan')" :options="planOptions" />
-      <HqFilter v-model="filters.state" :label="t('workspaces.state')" :options="stateOptions" />
-      <UiFilterChip :label="t('workspaces.needsLook')" add :active="filters.look" :aria-pressed="filters.look" @click="filters.look = !filters.look" @clear="filters.look = false" />
-      <template #end><UiSwitch v-model="filters.lab" :label="t('workspaces.includeLab')" /></template>
-    </HqFilterBar>
+    <UiTabs id="workspaces-view" v-model="view" class="px-gutter" :label="t('workspaces.views')" :tabs="tabs" />
+    <div class="flex shrink-0 flex-col gap-2.5 border-b border-line px-gutter py-3">
+      <UiSearchField v-model="q" class="w-full md:w-96" :label="t('workspaces.search')" :placeholder="t('workspaces.searchHint')" @search="load()" />
+      <UiFilterBar button :wrap="wide" :applied="applied" :shortcuts="quick" @open="sheet = true" @remove="pressId" @press="pressId" @clear="clear" />
+    </div>
+    <UiFilterSheet v-model="sheet" :fields="fields" :chosen="chosen" :done="t('workspaces.show')" @press="press" @clear="clear" />
 
-    <div class="min-w-0">
+    <div :id="tabPanelId('workspaces-view', view)" class="min-w-0" role="tabpanel" :aria-labelledby="tabDomId('workspaces-view', view)">
       <HqTable
         :caption="t('nav.workspaces')" :columns="columns" :rows="items" :stack-below="680" clickable :current="picked?.id" class="md:rounded-none md:border-x-0 md:border-t-0"
         :loading="loading" :error="failed" :loaded="items.length" :has-more="!!next && !loading" :loading-more="loadingMore" @load-more="more" @row-click="pick"
@@ -97,9 +131,8 @@ const no2fa = computed(() => detail.value?.members.filter((m) => !m.two_factor).
         <template #cell-orders_30d="{ row }">{{ num(row.orders_30d) }}</template>
         <template #cell-activity="{ row }">{{ ago(row.last_active_at) }}</template>
         <template #empty>
-          <UiEmptyState v-if="filtered" variant="filtered" :title="t('workspaces.none')" :body="searched ? t('states.empty.searchBody', { q: searched }) : t('ff.noneBody')">
-            <UiButton variant="secondary" @click="clear">{{ t('states.empty.clearSearch') }}</UiButton>
-          </UiEmptyState>
+          <UiFilterNone v-if="narrowing.length" :title="t('workspaces.none')" :applied="narrowing" @remove="pressId" @clear="clearAll" />
+          <UiEmptyState v-else-if="view !== 'all'" :title="t('workspaces.noneInView')"><UiButton variant="secondary" size="sm" @click="view = 'all'">{{ t('workspaces.showAll') }}</UiButton></UiEmptyState>
           <UiEmptyState v-else icon="store" :title="t('states.empty.workspacesTitle')" :body="t('states.empty.workspacesBody')" />
         </template>
         <template #error><UiErrorState :message="t('states.error.list')" :retrying="loading" @retry="load()" /></template>

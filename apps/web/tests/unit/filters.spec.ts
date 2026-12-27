@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appliedFilters, filterOf, pressValue, searchFields, shortcuts, shownOptions, type FilterField } from '../../layers/ui/utils/filters'
+import { appliedFilters, filterOf, pressValue, searchFields, shortcuts, shownOptions, typedFilters, type FilterField } from '../../layers/ui/utils/filters'
 
 const fields: FilterField[] = [
   { id: 'channel', title: 'القناة', many: true, options: [{ value: 'whatsapp', label: 'WhatsApp', count: 4 }, { value: 'instagram', label: 'إنستجرام', count: 0 }] },
@@ -35,6 +35,9 @@ describe('chips', () => {
     const wanted = [['channel', 'whatsapp'], ['channel', 'instagram'], ['tag', 't2'], ['order', 'x']] as const
     expect(shortcuts(fields, {}, wanted)).toEqual([{ id: 'channel:whatsapp', label: 'WhatsApp', count: 4 }, { id: 'channel:instagram', label: 'إنستجرام', count: 0 }, { id: 'tag:t2', label: 'Wholesale' }])
     expect(shortcuts(fields, { channel: ['whatsapp'], tag: ['t:1'] }, wanted).map((s) => s.id)).toEqual(['channel:instagram'])
+    // "any" of a field that always has one is no choice yet
+    expect(shortcuts(fields, { sort: ['newest'] }, [['sort', 'oldest']])).toHaveLength(1)
+    expect(shortcuts(fields, { sort: ['oldest'] }, [['sort', 'newest']])).toEqual([])
   })
 })
 
@@ -49,5 +52,19 @@ describe('long lists', () => {
     expect(searchFields(fields, 'القناه')[0]!.options).toHaveLength(2)
     expect(searchFields(fields, 'zzz')).toEqual([])
     expect(searchFields(fields, ' ')).toHaveLength(3)
+  })
+})
+
+describe('a filter typed in the search box', () => {
+  const offer = (text: string, chosen = {}) => typedFilters(fields, chosen, text).map((o) => [o.field.id, o.option.value, o.rest])
+  it('is offered by its first letters, and its word leaves the box', () => {
+    expect(offer('منى whats')).toEqual([['channel', 'whatsapp', 'منى']])
+    expect(offer('oldest WHOLESALE')).toEqual([['tag', 't2', 'oldest'], ['sort', 'oldest', 'WHOLESALE']])
+  })
+  it('not from two letters, nor when it is on, nor the first of a field that always has one', () => {
+    expect(offer('wh')).toEqual([])
+    expect(offer('whatsapp', { channel: ['whatsapp'] })).toEqual([])
+    expect(offer('newest')).toEqual([])
+    expect(offer('01012345678')).toEqual([])
   })
 })

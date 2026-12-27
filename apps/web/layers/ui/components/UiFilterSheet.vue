@@ -28,7 +28,7 @@ const count = computed(() => props.on ?? appliedFilters(props.fields, props.chos
       <span class="flex min-w-0 flex-1 items-center justify-between gap-2"><strong class="text-title font-semibold">{{ t('ui.filters.title') }}</strong><slot name="action" /></span>
     </template>
     <UiSearchField v-if="many" v-model="find" :label="t('ui.filters.find')" :placeholder="t('ui.filters.find')" />
-    <UiFilterGroup v-for="f in shown" :key="f.id" look="chips" :limit="find.trim() ? 40 : 8" :field="f" :chosen="chosen[f.id]" @press="$emit('press', f.id, $event)">
+    <UiFilterGroup v-for="f in shown" :key="f.id" look="chips" :limit="find.trim() ? 40 : 8" :field="find.trim() ? { ...f, limit: undefined } : f" :chosen="chosen[f.id]" @press="$emit('press', f.id, $event)">
       <template #option="{ option }"><slot name="option" :field="f" :option="option" /></template>
     </UiFilterGroup>
     <p v-if="find.trim() && !shown.length" class="mt-4 text-muted" role="status">{{ t('ui.filters.findNone') }}</p>

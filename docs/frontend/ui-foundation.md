@@ -283,8 +283,9 @@ what is. Write the fields once in the page and give them to the parts:
 |---|---|---|
 | `UiSideGroup` | side panel | The single choice: the queue, the status. One current row |
 | `UiFilterSide` | side panel, under it | "Filters, they add up", "Clear all", the fields with counts |
-| `UiFilterBar` | above the list | What is on, as chips to take off. With `button` (a phone): "Filters" with its number, the chips, the daily shortcuts, the result's size and "Clear all" |
+| `UiFilterBar` | above the list | What is on, as chips to take off. With `button` (a phone; with `wrap`, HQ): "Filters" with its number, the chips, the daily shortcuts, the result's size and "Clear all" |
 | `UiFilterSheet` | a phone | The same fields as chips in a sheet, with a search and a button that shows the result |
+| `UiFilterSearch` | the list's search box | A word that is a filter's value, offered as that filter under the box |
 | `UiFilterNone` | the empty list | Which filters are on, a button to take each of the last ones off |
 
 - Fields add up (AND); the values of one field are alternatives (OR). `many: true` is a square mark (a real checkbox);
@@ -294,7 +295,8 @@ what is. Write the fields once in the page and give them to the parts:
 - `pressValue()` is what a press does, `appliedFilters()` the chips, `shortcuts()` the ones worth offering now.
 - A count beside a value is a promise: leave it out (`null`) when the list would not show that many.
 - The state lives in the address, so a tick navigates. `UiFrame`'s folded side panel stays open on a tick and closes on a link.
-- The inbox is the example: `layers/inbox/composables/useInboxFilters.ts`.
+- `usePlacedFilter()` is the field "Placed": any time, today, yesterday, the last 7 days, or the dates of a `UiDateRange`.
+- The inbox (`layers/inbox/composables/useInboxFilters.ts`) and the orders page are the examples.
 
 ## Motion
 

@@ -31,7 +31,7 @@ cancel here; marketers and read-only members can only look.
 
 The number next to each tab is how many orders it holds. **Needs a call** turns red when it isn't empty.
 
-On a computer the tabs are in the side panel under **Queue**; on a phone they are chips at the top.
+On a computer the tabs are in the side panel under **Queue**; on a phone they are at the top, above the list.
 
 <a id="read-a-row"></a>
 
@@ -142,18 +142,20 @@ On a computer you can work the board without the mouse (when you are not typing 
 
 ## Filter the board
 
-The filters are in the side panel (on a phone or tablet, the button at the start of the top bar opens it):
+The filters are under **Queue** in the side panel (on a tablet, **Filters** in the top bar opens it; on a phone, choose
+**Filters** under the tabs). They add up with each other and with the tab you are in:
 
+- **Placed**: **Today**, **Yesterday**, **Last 7 days**, or any other days with the button in the top bar;
 - **Refusal risk**: **High**, **Medium** or **Low**. The numbers next to them follow your own flag line
   ([Refusal risk](./refusal-risk.md)). **Low** can't be combined with the others;
-- **Governorate**: the five with the most orders still to confirm. The others are under **Another governorate**;
+- **Governorate**: the ones with the most orders still to confirm come first; **Show all** has the others;
 - **Owner**: **Everyone**, **Mine** or **Nobody yet**;
 - **Min amount** and **Max amount**.
 
-**Refusal risk** and **Governorate** show how many orders each choice has. **Placed**, above the list, keeps the orders
-of the days you pick.
+**Refusal risk** and **Governorate** show how many orders still to confirm each choice has, while no filter is on.
 
-The filters apply to every tab. **Clear filters** (or **Reset** in the side panel) removes them.
+What is on shows above the list: choose one to take it off, or **Clear all**. The filters apply to every tab, and are in the
+page's address, so you can keep a link to them.
 
 ## Download the list
 
@@ -175,9 +177,9 @@ The **Timeline** of an order lists everything that happened: "Confirmation sent 
 
 No order has arrived. Connect your store (**Connect a store**) or create an order by hand (**New order**).
 
-### "No orders match these filters."
+### "No orders match these filters"
 
-A filter hides them. Choose **Clear filters**.
+The line under it says which filters are on. Take one off, or choose **Clear all**.
 
 ### Orders stay in "New"
 

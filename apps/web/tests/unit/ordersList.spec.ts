@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { courierChoices, exportErrorKey, looksLikePhone, noOrderFilters, orderFilterCount, orderFiltersFrom, orderFiltersTo, orderSearchTerm, ordersQuery } from '../../layers/orders/utils/list'
+import { courierChoices, exportErrorKey, looksLikePhone, noOrderFilters, orderFiltersFrom, orderFiltersTo, orderSearchTerm, ordersQuery } from '../../layers/orders/utils/list'
 
 const sees = { profit: true }
 describe('the orders list\'s filters', () => {
   it('go to the address and come back the same', () => {
     const f = { ...noOrderFilters(), status: 'confirmed' as const, fix: true, payment: ['cod' as const], courier: ['Bosta', 'Mylerz'], source: ['chat' as const], from: '2026-12-01', to: '2026-12-02', profit: 'loss' as const }
     expect(orderFiltersFrom(orderFiltersTo(f))).toEqual(f)
-    expect(orderFilterCount(f)).toBe(6)
     expect(Object.values(orderFiltersTo(noOrderFilters())).every((v) => v === undefined)).toBe(true)
   })
   it('leaves out what is malformed', () => {

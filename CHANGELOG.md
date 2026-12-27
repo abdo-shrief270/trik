@@ -11,6 +11,9 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   everything under **Filters** is a tick box that adds to the others and to the queue; a second press takes it off. What is on shows as chips above the list, with **Clear all**; an empty list says which
   filters are on and offers to take one off. On a phone the queues and saved views are tabs, and all filters are in one sheet with a search. A square mark takes several choices, a round one takes one
   (order, teammate, team, tag and number, until the API takes a list). The numbers beside the filters hide while they would not match the list. Old links and saved views open as before.
+- **The same filters on orders, confirmations, customers and the workspaces of Trik HQ.** The status, the stage or the view is the one choice (tabs on a phone); the filters add up under it and show as chips with
+  **Clear all**, which leaves the status as it is. On a phone every filter is in one sheet. Orders get **Placed** (today, yesterday, last 7 days) and **Store** among the filters, confirmations every governorate, customers their
+  tags. A filter typed in the search of orders or customers is offered under the box. The confirmation board's filters and HQ's are now in the page's address, so Back and a kept link open the same list.
 
 ### Fixed
 - **The side panel on a tablet closed at every tick**, so two filters needed two trips. It stays open until a queue or a page is chosen.

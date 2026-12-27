@@ -35,6 +35,7 @@ const demoFields = computed<FilterField[]>(() => [
 const demoChosen = ref<Record<string, string[]>>({ channel: ['whatsapp'], who: ['karim'] })
 const demoApplied = computed(() => appliedFilters(demoFields.value, demoChosen.value))
 const demoSheet = ref(false)
+const demoText = ref('')
 const demoPress = (id: string, value: string) => { demoChosen.value = { ...demoChosen.value, [id]: pressValue(demoChosen.value[id] ?? [], value, demoFields.value.find((f) => f.id === id)!) } }
 const demoRemove = (id: string) => demoPress(filterOf(id).field, filterOf(id).value)
 const modal = ref(false)
@@ -247,6 +248,7 @@ function reload() {
         <div class="grid gap-6 md:grid-cols-[15rem_1fr]">
           <UiFilterSide :fields="demoFields" :chosen="demoChosen" @press="demoPress" @clear="demoChosen = {}" />
           <div>
+            <UiFilterSearch v-model="demoText" class="mb-3" :fields="demoFields" :chosen="demoChosen" :label="L('دوّر، أو اكتب فلتر', 'Search, or type a filter')" :placeholder="L('دوّر، أو اكتب فلتر', 'Search, or type a filter')" @press="demoPress" />
             <UiFilterBar button :applied="demoApplied" :shortcuts="shortcuts(demoFields, demoChosen, [['channel', 'whatsapp'], ['who', 'karim']])" :total="L('4 محادثات', '4 conversations')" @open="demoSheet = true" @remove="demoRemove" @press="demoRemove" @clear="demoChosen = {}" />
             <UiFilterNone class="mt-3" :title="L('مفيش محادثات بالفلاتر دي', 'No conversations match these filters')" :applied="demoApplied" @remove="demoRemove" @clear="demoChosen = {}" />
           </div>

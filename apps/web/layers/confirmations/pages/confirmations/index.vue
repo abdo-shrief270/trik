@@ -3,12 +3,12 @@ import { resendConfirmation, useOpsError } from '../../../orders/composables/use
 import type { CancelReasonCode } from '../../../orders/utils/orders'
 import type { BoardOrder } from '../../composables/useBoard'
 import { useBoard, useGovernorates } from '../../composables/useBoard'
-import { RISK_BANDS, STAGES, activeFilters, confirmBlock, countsWithPinned, eligibleFor, emptyFilters, isStage, splitForConfirm, toggleBand, withPinned, type BoardFilters, type BulkAction } from '../../utils/board'
+import { RISK_BANDS, STAGES, boardFiltersFrom, boardFiltersTo, confirmBlock, countsWithPinned, eligibleFor, emptyFilters, isStage, splitForConfirm, toggleBand, withPinned, type BoardFilters, type BulkAction } from '../../utils/board'
 import type { SideItem } from '../../../ui/components/UiSideGroup.vue'
 import type { DateRange } from '../../../ui/utils/daterange'
 
 // The confirmation board (W3, W8): the queue and filters in the side panel, orders with bulk actions, and the open
-// order in the end panel. The stage lives in the URL (?stage=). Confirming plays the signature (M6): the request
+// order in the end panel. The stage and the filters live in the URL (`boardFiltersTo()`). Confirming plays the signature (M6): the request
 // goes out at the press, the row keeps its Trik'd chip for a moment, then leaves.
 const { t, te, locale } = useI18n()
 const route = useRoute()
@@ -21,10 +21,13 @@ const { timeZone, currency, currencyKnown } = useWorkspaceSettings()
 const governorates = useGovernorates()
 useHead({ title: () => `${t('nav.confirmations')} · ${t('brand.name')}` })
 
-const filters = ref<BoardFilters>(emptyFilters(isStage(route.query.stage) ? route.query.stage : 'new'))
-watch(() => filters.value.stage, (stage) => router.replace({ query: { ...route.query, stage } }))
-// A link from Home or the rail changes the address, not the filter: follow it.
-watch(() => route.query.stage, (s) => { if (isStage(s) && s !== filters.value.stage) filters.value = { ...filters.value, stage: s } })
+const filters = ref<BoardFilters>(boardFiltersFrom(route.query))
+watch(filters, (f) => router.replace({ query: { ...route.query, ...boardFiltersTo(f) } }), { deep: true })
+// Back, or a link from Home or the rail, changes the address: the board follows it.
+watch(() => route.query, (q) => {
+  const asked = boardFiltersFrom(q)
+  if (route.path === '/confirmations' && JSON.stringify(asked) !== JSON.stringify(filters.value)) filters.value = asked
+})
 // The open queue in numbers: risk bands, cities, deposits collected today (GET /confirmation/summary).
 const { data: summary, changed: summaryChanged } = useLiveCounts({
   key: () => (permsLoaded.value && can('orders.orders.view') && enabled('orders') ? 'board' : null),
@@ -59,19 +62,22 @@ const firstConfirm = useFirstConfirm()
 // ---- the side panel ----
 const sideOpen = ref(false)
 const stageItems = computed<SideItem[]>(() => STAGES.map((s) => ({ key: s, label: t(`board.stage.${s}`), count: counts.value[s] ?? 0, tone: s === 'needs_call' && (counts.value[s] ?? 0) > 0 ? 'danger' : 'default', active: s === filters.value.stage })))
+/** The numbers beside the risk and the cities are of every order still to confirm: hidden while a filter is on, or in a stage that is past that. */
+const counted = computed(() => !Object.values({ ...boardFiltersTo(filters.value), stage: undefined }).some(Boolean) && ['new', 'awaiting_customer', 'needs_call'].includes(filters.value.stage))
 /** The three bands with the seller's own limits in their names, and how many orders still to confirm each has. */
 const riskOptions = computed(() => {
   const [high, medium] = [bands.value?.high_from ?? 60, bands.value?.medium_from ?? 40]
   const range = { high: t('board.band.from', { n: high }), medium: t('board.band.between', { from: medium, to: high - 1 }), low: t('board.band.under', { n: medium }) }
-  return RISK_BANDS.map((b) => ({ value: b, label: `${t(`board.risk.${b}`)} ${range[b]}`, count: summary.value?.risk?.[b], dot: { high: 'bg-danger', medium: 'bg-risk-medium', low: 'bg-success' }[b] }))
+  return RISK_BANDS.map((b) => ({ value: b, label: `${t(`board.risk.${b}`)} ${range[b]}`, count: counted.value ? summary.value?.risk?.[b] : null, dot: { high: 'bg-danger', medium: 'bg-risk-medium', low: 'bg-success' }[b] }))
 })
 // the risk score turned off while its filter was on: the filter's boxes are gone, and the API refuses the whole list with it
 watch(() => enabled('risk'), (on) => { if (!on && filters.value.risk.length) filters.value = { ...filters.value, risk: [] } })
-const risk = computed({ get: () => filters.value.risk as string[], set: (v: string[]) => (filters.value = { ...filters.value, risk: toggleBand(filters.value.risk, v) }) })
-/** The cities with the most orders still to confirm, one press away; every other one is in the list under them. */
+/** The cities with the most orders still to confirm first; every other one after them. */
 const TOP_CITIES = 5
-const cityOptions = computed(() => (summary.value?.governorates ?? []).filter((g) => g.code).slice(0, TOP_CITIES).map((g) => ({ value: g.code as string, label: governorates.nameOf(g.code) ?? (g.code as string), count: g.count })))
-const city = computed({ get: () => (filters.value.governorate ? [filters.value.governorate] : []), set: (v: string[]) => (filters.value = { ...filters.value, governorate: v[0] ?? '' }) })
+const cityOptions = computed(() => {
+  const top = (summary.value?.governorates ?? []).filter((g) => g.code).slice(0, TOP_CITIES).map((g) => ({ value: g.code as string, label: governorates.nameOf(g.code) ?? (g.code as string), count: counted.value ? g.count : null }))
+  return [...top, ...governorates.options.value.filter((g) => !top.some((x) => x.value === g.value))]
+})
 /** Deposits that came in today, per currency. Null where deposits are off. */
 const deposits = computed(() => {
   const list = summary.value?.deposits_today
@@ -79,21 +85,58 @@ const deposits = computed(() => {
   const orders = list.reduce((n, d) => n + d.orders, 0)
   return { value: list.length ? list.map((d) => formatMoney(d, locale.value)).join(' + ') : formatMoney({ amount: 0, currency: currency.value }, locale.value), hint: t(`orders.count.${pluralForm(orders, locale.value)}`, { n: formatNumber(orders, locale.value) }) }
 })
-const ownerItems = computed<SideItem[]>(() => ([['', 'ownerAll'], ['me', 'ownerMe'], ['unassigned', 'ownerNone']] as const).map(([key, label]) => ({ key: key || 'all', label: t(`board.${label}`), active: filters.value.owner === key })))
 const setStage = (s: string) => { if (isStage(s)) filters.value = { ...filters.value, stage: s } }
-const filterCount = computed(() => activeFilters(filters.value, currencyKnown.value ? currency.value : null))
-function clearFilters() {
-  filters.value = emptyFilters(filters.value.stage)
-}
-const stageChip = chipModel(computed({ get: () => filters.value.stage as string, set: setStage }))
-const stageChips = computed(() => STAGES.map((s) => ({ id: s, label: t(`board.stage.${s}`), count: counts.value[s] ?? 0 })))
-
 // "Placed": one range instead of two date fields
 const placed = computed<DateRange | null>({
   get: () => (filters.value.from && filters.value.to ? { from: filters.value.from, to: filters.value.to } : null),
   set: (r) => (filters.value = { ...filters.value, from: r?.from ?? '', to: r?.to ?? '' }),
 })
 const today = computed(() => todayIn(timeZone.value))
+
+// ---- the filters: in the side panel, in a phone's sheet, and as chips above the list ----
+const placedFilter = usePlacedFilter(placed, () => today.value, () => t('orders.filter.placed'))
+const fields = computed<FilterField[]>(() => [
+  placedFilter.field.value,
+  { id: 'gov', title: t('board.governorate'), many: false, limit: TOP_CITIES, options: cityOptions.value },
+  { id: 'risk', title: t('board.minRisk'), many: true, options: enabled('risk') ? riskOptions.value : [], hint: t('board.riskAlone') },
+  { id: 'owner', title: t('board.owner'), many: false, required: true, options: [{ value: 'all', label: t('board.ownerAll') }, { value: 'me', label: t('board.ownerMe') }, { value: 'unassigned', label: t('board.ownerNone') }] },
+].filter((f) => f.options.length))
+const chosen = computed<Chosen>(() => ({ placed: [placedFilter.value.value], gov: filters.value.governorate ? [filters.value.governorate] : [], risk: filters.value.risk, owner: [filters.value.owner || 'all'] }))
+/** The amounts as the query has them: what can't be read as money is no filter. */
+const amounts = computed(() => {
+  const { min_total: min, max_total: max } = board.query.value
+  const money = (amount?: number) => (amount === undefined ? '' : formatMoney({ amount, currency: currency.value }, locale.value))
+  if (min === undefined) return max === undefined ? '' : t('board.amountTo', { max: money(max) })
+  return max === undefined ? t('board.amountFrom', { min: money(min) }) : `${money(min)} – ${money(max)}`
+})
+const applied = computed(() => [...appliedFilters(fields.value, chosen.value, (_, v) => governorates.nameOf(v) ?? v), ...(amounts.value ? [{ id: 'amount', label: amounts.value }] : [])])
+/** On a wider screen the dates have their own button in the top bar. */
+const chips = computed(() => applied.value.filter((a) => filterOf(a.id).field !== 'placed'))
+const quick = computed(() => shortcuts(fields.value, chosen.value, [['placed', 'today'], ...cityOptions.value.slice(0, 1).map((c) => ['gov', c.value] as const), ['risk', 'high'], ['owner', 'me']]))
+function press(id: string, value: string) {
+  const f = filters.value
+  if (id === 'placed') placedFilter.press(value)
+  else if (id === 'gov') filters.value = { ...f, governorate: f.governorate === value ? '' : value }
+  else if (id === 'risk') filters.value = { ...f, risk: toggleBand(f.risk, pressValue(f.risk, value, { many: true })) }
+  else if (id === 'owner') filters.value = { ...f, owner: value === 'me' || value === 'unassigned' ? value : '' }
+}
+const pressId = (id: string) => press(filterOf(id).field, filterOf(id).value)
+function remove(id: string) {
+  const { field } = filterOf(id)
+  if (field === 'amount') filters.value = { ...filters.value, minTotal: '', maxTotal: '' }
+  else if (field === 'placed') press('placed', 'any')
+  else if (field === 'owner') press('owner', 'all')
+  else pressId(id)
+}
+const clearFilters = () => (filters.value = emptyFilters(filters.value.stage))
+const sheet = ref(false)
+const stageTab = computed({ get: () => filters.value.stage as string, set: (s: string | undefined) => s && setStage(s) })
+const tabs = computed(() => STAGES.map((s) => ({ id: s, label: t(`board.stage.${s}`), count: counts.value[s] ?? 0 })))
+/** How many orders the list has, once all of them are here (the API counts a stage, not a filtered one). */
+const total = computed(() => {
+  const n = rows.value.length
+  return !board.hasMore.value && !board.loading.value && !board.error.value && n ? t(`orders.count.${pluralForm(n, locale.value)}`, { n: formatNumber(n, locale.value) }) : ''
+})
 
 // ---- the numbers above the list: the confirmation report for the period (today unless a range is picked) ----
 const canReport = computed(() => permsLoaded.value && can('analytics.reports.view'))
@@ -153,14 +196,14 @@ const exportChips = computed(() => {
     ...(q.risk || q.min_risk ? f.risk.map((b) => t('board.riskChip', { level: t(`board.risk.${b}`) })) : []),
     ...(f.owner ? [t(f.owner === 'me' ? 'board.ownerMe' : 'board.ownerNone')] : []),
     ...(q.governorate ? [governorates.nameOf(q.governorate) ?? q.governorate] : []),
-    ...(q.min_total !== undefined || q.max_total !== undefined ? [`${q.min_total === undefined ? '' : formatMoney({ amount: q.min_total, currency: currency.value }, locale.value)} – ${q.max_total === undefined ? '' : formatMoney({ amount: q.max_total, currency: currency.value }, locale.value)}`.trim()] : []),
+    ...(amounts.value ? [amounts.value] : []),
     ...(placed.value ? [`${formatDate(placed.value.from, locale.value, 'medium')} – ${formatDate(placed.value.to, locale.value, 'medium')}`] : []),
   ]
 })
 
 // Why the list is empty decides what it says: filters hide it, nothing has ever arrived, or the queue is done.
 const emptyKind = computed<'filtered' | 'first-run' | 'done' | 'default'>(() => {
-  if (filterCount.value) return 'filtered'
+  if (applied.value.length) return 'filtered'
   if (STAGES.every((s) => !(board.counts.value[s] ?? 0))) return 'first-run'
   return ['new', 'awaiting_customer', 'needs_call'].includes(filters.value.stage) ? 'done' : 'default'
 })
@@ -362,31 +405,20 @@ useShortcuts({
     board.toggle(o.id)
   },
   '/': () => {
-    if (!desk.value) return void (sideOpen.value = true)
-    document.querySelector<HTMLElement>('#board-filters select, #board-filters input')?.focus()
+    if (phone.value) sheet.value = true
+    else if (!desk.value) sideOpen.value = true
+    else document.querySelector<HTMLElement>('[data-filters-side] input')?.focus()
   },
 })
 </script>
 
 <template>
-  <UiFrame v-model:side-open="sideOpen" v-model:aside-open="asideOpen" :title="t('nav.confirmations')" :side-label="t('board.filters')" :aside-label="t('board.panel.label')">
+  <UiFrame v-model:side-open="sideOpen" v-model:aside-open="asideOpen" :title="t('nav.confirmations')" :side-label="t(phone ? 'board.menu' : 'board.filters')" :aside-label="t('board.panel.label')">
     <template #side>
-      <div class="flex min-h-7 items-center justify-between px-2">
-        <p class="font-semibold">{{ t('board.filters') }}</p>
-        <button v-if="filterCount" type="button" class="relative text-caption font-medium text-indigo hit-44 hover:underline" @click="clearFilters">{{ t('board.reset') }}</button>
-      </div>
       <UiSideGroup :title="t('board.queue')" :items="stageItems" collapsible @select="setStage" />
-      <SideChecks v-if="enabled('risk')" v-model="risk" :title="t('board.minRisk')" :options="riskOptions" data-filter="risk" />
-      <SideChecks v-if="cityOptions.length" v-model="city" one :title="t('board.governorate')" :options="cityOptions" data-filter="city" />
-      <UiSideGroup :title="t('board.owner')" :items="ownerItems" collapsible @select="(k) => (filters.owner = (k === 'all' ? '' : k) as BoardFilters['owner'])" />
-      <section id="board-filters" class="mt-3.5 space-y-3 px-2" :aria-label="t('board.more')">
-        <UiSelect v-model="filters.governorate" :label="t(cityOptions.length ? 'board.otherGovernorate' : 'board.governorate')" :options="[{ value: '', label: t('board.anyGovernorate') }, ...governorates.options.value]" />
-        <CurrencyNotice />
-        <div class="grid grid-cols-2 gap-2">
-          <UiInput v-model="filters.minTotal" :label="t('board.minTotal')" inputmode="decimal" dir="ltr" :disabled="!currencyKnown" />
-          <UiInput v-model="filters.maxTotal" :label="t('board.maxTotal')" inputmode="decimal" dir="ltr" :disabled="!currencyKnown" />
-        </div>
-      </section>
+      <UiFilterSide v-if="!phone" :fields="fields" :chosen="chosen" :on="applied.length" @press="press" @clear="clearFilters">
+        <BoardAmounts v-model="filters" class="px-2" :known="currencyKnown" />
+      </UiFilterSide>
       <UiSideGroup
         class="mt-3.5"
         :title="t('board.also')"
@@ -399,7 +431,7 @@ useShortcuts({
     </template>
 
     <template #topbar>
-      <UiDateRange v-model="placed" clearable :label="t('board.placed')" :today="today" :max="today" />
+      <UiDateRange v-if="!phone" v-model="placed" clearable :label="t('board.placed')" :today="today" :max="today" />
       <div class="ms-auto flex items-center gap-2">
         <UiButton v-if="callQueueOn" to="/confirmations/calls" variant="secondary" size="sm"><UiIcon name="call" :size="14" />{{ t('calls.title') }}<UiBadge v-if="callsDue" tone="alert" :count="callsDue" /></UiButton>
         <UiButton v-if="canExport" variant="secondary" size="sm" class="max-md:hidden" aria-haspopup="dialog" data-export-open @click="exporting = true"><UiIcon name="download" :size="14" />{{ t('customers.export.action') }}</UiButton>
@@ -421,11 +453,17 @@ useShortcuts({
         <UiKpi v-if="deposits" :label="t('board.kpi.deposits')" :value="deposits.value" :hint="deposits.hint" data-kpi-deposits />
       </div>
 
-      <UiFilterChips v-if="phone" v-model="stageChip" class="px-gutter" :label="t('board.queue')" :chips="stageChips" />
-
-      <div v-if="filterCount || !phone" class="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 px-gutter text-caption md:px-0">
-        <h2 class="font-semibold text-ink max-md:sr-only">{{ t(`board.stage.${filters.stage}`) }}</h2>
-        <button v-if="filterCount" type="button" class="relative font-medium text-indigo hit-44 hover:underline" @click="clearFilters">{{ t('board.clear', { n: filterCount }) }}</button>
+      <template v-if="phone">
+        <UiTabs id="board-stage" v-model="stageTab" class="-mt-4 px-gutter" :label="t('board.queue')" :tabs="tabs" data-status-tabs />
+        <UiFilterBar class="px-gutter" button :applied="applied" :shortcuts="quick" :total="total" @open="sheet = true" @remove="remove" @press="pressId" @clear="clearFilters" />
+        <UiFilterSheet v-model="sheet" :fields="fields" :chosen="chosen" :on="applied.length" :done="total ? t('ui.filters.show', { count: total }) : t('shell.filters.done')" @press="press" @clear="clearFilters">
+          <section class="mt-3.5"><h3 class="pb-1.5 text-caption font-semibold">{{ t('ui.dateRange.other') }}</h3><UiDateRange v-model="placed" clearable :label="t('orders.filter.placed')" :today="today" :max="today" /></section>
+          <BoardAmounts v-model="filters" :known="currencyKnown" />
+        </UiFilterSheet>
+      </template>
+      <div v-else class="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1.5 text-caption">
+        <h2 class="font-semibold text-ink">{{ t(`board.stage.${filters.stage}`) }}</h2>
+        <UiFilterBar :applied="chips" @remove="remove" @clear="clearFilters" />
         <p class="ms-auto flex items-center gap-1.5 text-muted max-desk:hidden" aria-hidden="true">
           <UiKbd>J</UiKbd><UiKbd>K</UiKbd>{{ t('board.keys.move') }}<UiKbd>X</UiKbd>{{ t('board.keys.select') }}<UiKbd>C</UiKbd>{{ t('board.keys.confirm') }}<UiKbd>?</UiKbd>
         </p>
@@ -447,7 +485,7 @@ useShortcuts({
         <template v-if="bulkNote" #note>{{ bulkNote }}</template>
       </UiBulkBar>
 
-      <div ref="list" class="contents">
+      <div ref="list" class="contents" v-bind="phone ? { 'id': tabPanelId('board-stage', filters.stage), 'role': 'tabpanel', 'aria-labelledby': tabDomId('board-stage', filters.stage) } : {}">
         <BoardCards
           v-if="phone && rows.length"
           :rows="rows"
@@ -471,7 +509,7 @@ useShortcuts({
         />
         <BoardTable
           v-else
-          :class="phone ? 'mx-gutter' : ''"
+          :class="phone ? 'mx-4 sm:mx-5' : ''"
           :rows="rows"
           :stage="filters.stage"
           :selected="board.selected.value"
@@ -496,9 +534,7 @@ useShortcuts({
             <UiErrorState :message="explain(board.error.value)" :request-id="board.error.value?.problem.requestId" :retrying="board.loading.value" support-to="/support" @retry="board.reload()" />
           </template>
           <template #empty>
-            <UiEmptyState v-if="emptyKind === 'filtered'" variant="filtered" :title="t('board.emptyFiltered')" :body="t('board.emptyFilteredBody')">
-              <UiButton variant="secondary" size="sm" @click="clearFilters">{{ t('board.clear', { n: filterCount }) }}</UiButton>
-            </UiEmptyState>
+            <UiFilterNone v-if="emptyKind === 'filtered'" :title="t('board.emptyFiltered')" :applied="applied" @remove="remove" @clear="clearFilters" />
             <UiEmptyState
               v-else-if="emptyKind === 'first-run'"
               variant="first-run"
