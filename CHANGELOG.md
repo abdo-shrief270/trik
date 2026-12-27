@@ -6,6 +6,19 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Added
+- **Filters that add up, the API's part.** In the inbox `order`, `assignee`, `team`, `tag` and `number` take several values, comma-separated, as `channel` and `priority` did: any of them within one filter, all the
+  filters together (`me`, `unassigned` and `none` may stand among them). The orders list, its counts and its export have a **governorate** filter (several, and `none` for orders whose address names no
+  region), `GET /v1/orders/counts` counts the orders per governorate, and the confirmation board and its export take several governorates and several risk bands. One value means what it always did: old links and saved
+  views keep working. No migration, no setting. A saved view with several values shows an error in the previous release (after a rollback), never the wrong list.
+- **The inbox's numbers follow the filters, the API's part.** `GET /v1/inbox/counts` takes the list's own filters: `total` says how many conversations the list has, and channels, numbers, teammates and
+  order groups are each counted under the other filters but not their own. The queues stay whole. Without filters it answers as before, in a third of the time (55 ms instead of 150 at 11,000 open conversations): one read
+  instead of seven. No migration, no setting.
+- **Saved views can be shared with the team, the API's part**, in the inbox and now also for the orders list and the confirmation board (`/v1/order-views`). Everybody who may see the list sees a shared view, only the
+  person who saved it can change it, and owners and admins can also delete it (in the audit log). It holds the filters, never the conversations or orders: each person sees what their own permissions allow, and "assigned to me" is whoever opens it. A view with a search is never shared.
+  When its author leaves, a shared view stays; owners and admins can take it over. The orders list, its counts, the board and the exports also take `placed=today`, `yesterday` or
+  `last_7_days`, so a saved "today" is today. Two small migrations: a column with a constant default on `inbox_saved_views`, and the new table `orders_saved_views`.
+
 ### Changed
 - **The inbox's filters add up.** In the side panel only one could be on: WhatsApp, or awaiting confirmation, or a teammate. Now the queue is the one choice, saved views are under it, and
   everything under **Filters** is a tick box that adds to the others and to the queue; a second press takes it off. What is on shows as chips above the list, with **Clear all**; an empty list says which

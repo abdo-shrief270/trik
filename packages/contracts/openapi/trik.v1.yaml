@@ -2146,7 +2146,9 @@ paths:
         name: assignee
         schema:
           type: string
-        description: '`me`, `unassigned` or a user id'
+          maxLength: 800
+          example: me,unassigned
+        description: '`me`, `unassigned` or a user id. Several values, comma-separated (up to 20): any of them.'
       - in: query
         name: unread
         schema:
@@ -2156,8 +2158,8 @@ paths:
         name: tag
         schema:
           type: string
-          format: uuid
-        description: Only conversations with this tag
+          maxLength: 800
+        description: 'Only conversations with this tag (its id). Several values, comma-separated (up to 20): any of them.'
       - in: query
         name: priority
         schema:
@@ -2200,7 +2202,8 @@ paths:
         name: team
         schema:
           type: string
-        description: A team id, or `none` (no team) (#84)
+          maxLength: 800
+        description: 'A team id, or `none` (no team) (#84). Several values, comma-separated (up to 20): any of them.'
       - in: query
         name: overdue
         schema:
@@ -2210,8 +2213,8 @@ paths:
         name: number
         schema:
           type: string
-          format: uuid
-        description: Only the conversations on this WhatsApp number (#267)
+          maxLength: 800
+        description: 'Only the conversations on this WhatsApp number (its id, #267). Several values, comma-separated (up to 20): any of them. With `channel`, it chooses among the WhatsApp conversations and leaves the other channels asked for alone: `number={id}&channel=instagram` is that number''s and Instagram''s.'
       - in: query
         name: channel
         required: false
@@ -2223,15 +2226,9 @@ paths:
         name: order
         schema:
           type: string
-          enum:
-          - none
-          - any
-          - awaiting_confirmation
-          - awaiting_deposit
-          - high_risk
-          - no_reply
-          - delivery_issue
-        description: 'By the customer''s open order (W1), also through the customer a Messenger, Instagram or website chat person is linked to: `any`, `none` (no open order), or what it waits for: `awaiting_confirmation`, `awaiting_deposit`, `high_risk` (still to confirm, at or over the seller''s own refusal-risk limit; 422 where `risk` is off), `no_reply` (nobody answered the confirmation), `delivery_issue` (the courier''s last attempt failed). Needs `orders.orders.view`: 403 `orders-not-visible` without it.'
+          maxLength: 800
+          example: awaiting_confirmation,no_reply
+        description: 'By the customer''s open order (W1), also through the customer a Messenger, Instagram or website chat person is linked to: `any`, `none` (no open order), or what it waits for: `awaiting_confirmation`, `awaiting_deposit`, `high_risk` (still to confirm, at or over the seller''s own refusal-risk limit; 422 where `risk` is off), `no_reply` (nobody answered the confirmation), `delivery_issue` (the courier''s last attempt failed). Several values, comma-separated: an open order in any of the groups, or (`none`) no open order. Needs `orders.orders.view`: 403 `orders-not-visible` without it.'
       - in: query
         name: sort
         schema:
@@ -2242,7 +2239,7 @@ paths:
           default: newest
         description: '`oldest_waiting`: only the conversations a customer waits in for a person, the longest wait first. A cursor belongs to the sort it came from.'
       x-permission: inbox.conversations.view
-      description: Requires the `inbox.conversations.view` permission in the workspace. Filters combine (and). Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: Requires the `inbox.conversations.view` permission in the workspace. Different filters combine (and); the values of one filter are alternatives (or). Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
         '200':
           description: Conversations
@@ -2280,8 +2277,113 @@ paths:
       summary: Every number of the inbox's side panel in one call (W1)
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - open
+          - closed
+          - all
+          default: open
+      - in: query
+        name: assignee
+        schema:
+          type: string
+          maxLength: 800
+          example: me,unassigned
+        description: '`me`, `unassigned` or a user id. Several values, comma-separated (up to 20): any of them.'
+      - in: query
+        name: unread
+        schema:
+          type: boolean
+        description: Only conversations with unread customer messages
+      - in: query
+        name: tag
+        schema:
+          type: string
+          maxLength: 800
+        description: 'Only conversations with this tag (its id). Several values, comma-separated (up to 20): any of them.'
+      - in: query
+        name: priority
+        schema:
+          type: string
+        description: 'Comma-separated priorities: `none`, `low`, `high`, `urgent`'
+      - in: query
+        name: snoozed
+        schema:
+          type: string
+          enum:
+          - exclude
+          - only
+          - include
+          default: exclude
+        description: Snoozed conversations are hidden by default; `only` lists them (the Snoozed view)
+      - in: query
+        name: mentioned
+        schema:
+          type: boolean
+        description: Only conversations where a note mentions you (the Mentions view)
+      - in: query
+        name: contact_id
+        schema:
+          type: string
+          format: uuid
+        description: The contact's conversation (blocked or not)
+      - in: query
+        name: blocked
+        schema:
+          type: boolean
+        description: Only the conversations of blocked contacts (#72); by default they are left out
+      - in: query
+        name: q
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 100
+        description: 'Search the customer''s name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`, #85) and the text of their messages of the last 180 days (#69), and the name or username of Messenger, Instagram and website chat people (or the customer they are linked to), Arabic letter forms and diacritics ignored. Each result then carries `match`: where it matched, with a plain-text snippet of the newest matching message (#548).'
+      - in: query
+        name: team
+        schema:
+          type: string
+          maxLength: 800
+        description: 'A team id, or `none` (no team) (#84). Several values, comma-separated (up to 20): any of them.'
+      - in: query
+        name: overdue
+        schema:
+          type: boolean
+        description: Only conversations a person still has to answer, past their response target (#231)
+      - in: query
+        name: number
+        schema:
+          type: string
+          maxLength: 800
+        description: 'Only the conversations on this WhatsApp number (its id, #267). Several values, comma-separated (up to 20): any of them. With `channel`, it chooses among the WhatsApp conversations and leaves the other channels asked for alone: `number={id}&channel=instagram` is that number''s and Instagram''s.'
+      - in: query
+        name: channel
+        required: false
+        schema:
+          type: string
+          maxLength: 60
+        description: 'Comma-separated channels (WP26): whatsapp, messenger, instagram, webchat.'
+      - in: query
+        name: order
+        schema:
+          type: string
+          maxLength: 800
+          example: awaiting_confirmation,no_reply
+        description: 'By the customer''s open order (W1), also through the customer a Messenger, Instagram or website chat person is linked to: `any`, `none` (no open order), or what it waits for: `awaiting_confirmation`, `awaiting_deposit`, `high_risk` (still to confirm, at or over the seller''s own refusal-risk limit; 422 where `risk` is off), `no_reply` (nobody answered the confirmation), `delivery_issue` (the courier''s last attempt failed). Several values, comma-separated: an open order in any of the groups, or (`none`) no open order. Needs `orders.orders.view`: 403 `orders-not-visible` without it.'
+      - in: query
+        name: sort
+        schema:
+          type: string
+          enum:
+          - newest
+          - oldest_waiting
+          default: newest
+        description: '`oldest_waiting`: only the conversations a customer waits in for a person, the longest wait first. A cursor belongs to the sort it came from.'
       x-permission: inbox.conversations.view
-      description: 'Requires the `inbox.conversations.view` permission in the workspace. Kept `meta.refresh_after` seconds for the whole team. There is no event of its own: ask again on `conversation.updated`, `order.updated` and `badges.updated` of the real-time channels, and once more `refresh_after` seconds after the last one. Returns 404 where the inbox is not rolled out yet (feature flag).'
+      description: 'Requires the `inbox.conversations.view` permission in the workspace. Without filters: the whole panel. With the list''s own filters: `channels`, `numbers`, `teammates` and `orders` follow them, each under all the other filters but not its own (`number` and `channel` are one), and `total` is how many conversations the list has. `queues` and `comments` never follow them. Filtering by `order` needs `orders.orders.view` (403 `orders-not-visible`), as in the list. Kept `meta.refresh_after` seconds for the whole team (5; 10 with filters). There is no event of its own: ask again on `conversation.updated`, `order.updated` and `badges.updated` of the real-time channels, and once more `refresh_after` seconds after the last one. Returns 404 where the inbox is not rolled out yet (feature flag).'
       responses:
         '200':
           description: Counts
@@ -2311,6 +2413,10 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /inbox/conversations/{conversation}:
     get:
       operationId: getConversation
@@ -2684,6 +2790,13 @@ paths:
           format: uuid
         description: Only orders of this branch (#291).
       - in: query
+        name: governorate
+        schema:
+          type: string
+          maxLength: 1200
+          example: C,GZ
+        description: 'Region codes, comma-separated (up to 30): any of them. An Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). `none`: the orders whose address names no region Trik knows. Gulf addresses carry the code here and in `region`.'
+      - in: query
         name: payment
         schema:
           type: string
@@ -2701,6 +2814,15 @@ paths:
           type: string
           example: shopify,chat
         description: 'Comma-separated stores: `chat`, `shopify`, `easyorders`, `woocommerce`, `custom`'
+      - in: query
+        name: placed
+        schema:
+          type: string
+          enum:
+          - today
+          - yesterday
+          - last_7_days
+        description: When the order was placed, in days that move with the calendar (the workspace's time zone; `last_7_days` ends today). Instead of `placed_from` and `placed_to`, never with them (422).
       - in: query
         name: placed_from
         schema:
@@ -2952,6 +3074,13 @@ paths:
           format: uuid
         description: Only orders of this branch (#291).
       - in: query
+        name: governorate
+        schema:
+          type: string
+          maxLength: 1200
+          example: C,GZ
+        description: 'Region codes, comma-separated (up to 30): any of them. An Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). `none`: the orders whose address names no region Trik knows. Gulf addresses carry the code here and in `region`.'
+      - in: query
         name: payment
         schema:
           type: string
@@ -2969,6 +3098,15 @@ paths:
           type: string
           example: shopify,chat
         description: 'Comma-separated stores: `chat`, `shopify`, `easyorders`, `woocommerce`, `custom`'
+      - in: query
+        name: placed
+        schema:
+          type: string
+          enum:
+          - today
+          - yesterday
+          - last_7_days
+        description: When the order was placed, in days that move with the calendar (the workspace's time zone; `last_7_days` ends today). Instead of `placed_from` and `placed_to`, never with them (422).
       - in: query
         name: placed_from
         schema:
@@ -3020,6 +3158,187 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /order-views:
+    get:
+      operationId: listOrderViews
+      summary: 'Saved views of the orders list or the confirmation board: yours, and those the team shares'
+      tags:
+      - Orders
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - orders
+          - board
+          default: orders
+        description: Which list the views are of
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. Yours by name, then the shared ones of others by name. Returns 404 where orders are not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: Views
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OrderView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createOrderView
+      summary: Save a view of the orders list or the confirmation board
+      tags:
+      - Orders
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              - filters
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - orders
+                  - board
+                  default: orders
+                name:
+                  type: string
+                  maxLength: 60
+                filters:
+                  $ref: '#/components/schemas/OrderViewFilters'
+                shared:
+                  type: boolean
+                  description: Share it with everybody in the workspace; false by default
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. Names are unique per person and list (409 `view-exists`); up to 20 views each per list (422 `too-many-views`), and 50 shared ones per list in a workspace (422 `too-many-shared-views`). Filters are checked like the list's. Returns 404 where orders are not rolled out yet (feature flag).
+      responses:
+        '201':
+          description: The view
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /order-views/{view}:
+    patch:
+      operationId: updateOrderView
+      summary: Change a saved view of the orders
+      tags:
+      - Orders
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: view
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 60
+                filters:
+                  $ref: '#/components/schemas/OrderViewFilters'
+                shared:
+                  type: boolean
+                  description: Share it, or stop sharing it
+      x-permission: orders.orders.view
+      description: 'Requires the `orders.orders.view` permission in the workspace. Its author only (403 `not-your-view` for a shared view of somebody else, 404 for a private one). A shared view whose author left the workspace: whoever has `workspace.members.manage`; it becomes theirs. Returns 404 where orders are not rolled out yet (feature flag).'
+      responses:
+        '200':
+          description: The view
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteOrderView
+      summary: Delete a saved view of the orders
+      tags:
+      - Orders
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: view
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: orders.orders.view
+      description: 'Requires the `orders.orders.view` permission in the workspace. Its author, or, for a shared view, whoever has `workspace.members.manage` (owners and admins), at any time: written to the audit log. Otherwise 403 `not-your-view`, and 404 for somebody else''s private view. Returns 404 where orders are not rolled out yet (feature flag).'
+      responses:
+        '204':
+          description: Done
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /orders/exports:
     get:
       tags:
@@ -3111,6 +3430,13 @@ paths:
                   type: string
                   example: shopify,chat
                   description: 'Comma-separated stores: `chat`, `shopify`, `easyorders`, `woocommerce`, `custom`'
+                placed:
+                  type: string
+                  enum:
+                  - today
+                  - yesterday
+                  - last_7_days
+                  description: When the order was placed, in days that move with the calendar (the workspace's time zone; `last_7_days` ends today). Instead of `placed_from` and `placed_to`, never with them (422).
                 placed_from:
                   type: string
                   format: date
@@ -3144,8 +3470,9 @@ paths:
                   description: '`me`, `unassigned` or a user id'
                 governorate:
                   type: string
-                  maxLength: 8
-                  description: 'Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`.'
+                  maxLength: 1200
+                  example: C,GZ
+                  description: 'Region codes, comma-separated (up to 30): any of them. An Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). `none`: the orders whose address names no region Trik knows. Gulf addresses carry the code here and in `region`.'
                 min_total:
                   type: integer
                   minimum: 0
@@ -3158,11 +3485,9 @@ paths:
                   maximum: 100
                 risk:
                   type: string
-                  enum:
-                  - high
-                  - medium
-                  - low
-                  description: 'The refusal-risk band, relative to the seller''s own limit: `high` from it up, `medium` in the 20 points under it, `low` below. 422 where `risk` is off.'
+                  maxLength: 800
+                  example: high,medium
+                  description: 'The refusal-risk bands, comma-separated (any of them), relative to the seller''s own limit: `high` from it up, `medium` in the 20 points under it, `low` below. An order without a score is in none. 422 where `risk` is off.'
       x-permission: orders.orders.export
       description: 'Requires `orders.orders.export` (owners and admins). `kind: orders` takes the list''s filters, `kind: board` the board''s (the other kind''s are ignored). Built in the queue, at most `ORDERS_EXPORTS_MAX_ROWS` (200,000) rows; the requester is emailed a link to the orders page, where they download it signed in; the file is deleted after `ORDERS_EXPORTS_TTL_HOURS` (72), or at once when a customer of the workspace is erased. Cells a spreadsheet would run as a formula are quoted. Phones are in clear, and net profit is there, only while the requester may see them when it is built. At most `ORDERS_EXPORTS_PER_DAY` (5) a day: 429 `export-limit`. Audited. Returns 404 where `order_exports` is off (feature flag, none in production by default).'
       responses:
@@ -4274,8 +4599,9 @@ paths:
         name: governorate
         schema:
           type: string
-          maxLength: 8
-        description: 'Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`.'
+          maxLength: 1200
+          example: C,GZ
+        description: 'Region codes, comma-separated (up to 30): any of them. An Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). `none`: the orders whose address names no region Trik knows. Gulf addresses carry the code here and in `region`.'
       - in: query
         name: min_total
         schema:
@@ -4296,11 +4622,18 @@ paths:
         name: risk
         schema:
           type: string
+          maxLength: 800
+          example: high,medium
+        description: 'The refusal-risk bands, comma-separated (any of them), relative to the seller''s own limit: `high` from it up, `medium` in the 20 points under it, `low` below. An order without a score is in none. 422 where `risk` is off.'
+      - in: query
+        name: placed
+        schema:
+          type: string
           enum:
-          - high
-          - medium
-          - low
-        description: 'The refusal-risk band, relative to the seller''s own limit: `high` from it up, `medium` in the 20 points under it, `low` below. 422 where `risk` is off.'
+          - today
+          - yesterday
+          - last_7_days
+        description: When the order was placed, in days that move with the calendar (the workspace's time zone; `last_7_days` ends today). Instead of `placed_from` and `placed_to`, never with them (422).
       - in: query
         name: placed_from
         schema:
@@ -15406,13 +15739,13 @@ paths:
   /inbox/views:
     get:
       operationId: listInboxViews
-      summary: Your saved views
+      summary: 'Saved views: yours, and those the team shares'
       tags:
       - Inbox
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       x-permission: inbox.conversations.view
-      description: Requires the `inbox.conversations.view` permission in the workspace. Only your own, by name. Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: Requires the `inbox.conversations.view` permission in the workspace. Yours by name, then the shared ones of others by name. Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
         '200':
           description: Views
@@ -15463,8 +15796,11 @@ paths:
                   - newest
                   - oldest_waiting
                   description: The list's `sort`; `newest` by default
+                shared:
+                  type: boolean
+                  description: 'Share it with everybody in the workspace; false by default. Not with a search (`q`): 422 `search-not-shareable`.'
       x-permission: inbox.conversations.view
-      description: Requires the `inbox.conversations.view` permission in the workspace. Names are unique per person (409 `view-exists`); up to 20 views (422 `too-many-views`). Filters are checked like the list's. Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: Requires the `inbox.conversations.view` permission in the workspace. Names are unique per person (409 `view-exists`); up to 20 views each (422 `too-many-views`), and 50 shared ones in a workspace (422 `too-many-shared-views`). Filters are checked like the list's. Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
         '201':
           description: The view
@@ -15521,8 +15857,11 @@ paths:
                   - newest
                   - oldest_waiting
                   description: The list's `sort`
+                shared:
+                  type: boolean
+                  description: Share it, or stop sharing it
       x-permission: inbox.conversations.view
-      description: Requires the `inbox.conversations.view` permission in the workspace. Your own only (404 otherwise). Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: 'Requires the `inbox.conversations.view` permission in the workspace. Its author only (403 `not-your-view` for a shared view of somebody else, 404 for a private one). A shared view whose author left the workspace: whoever has `workspace.members.manage`; it becomes theirs. Returns 404 where the inbox is not rolled out yet (feature flag).'
       responses:
         '200':
           description: The view
@@ -15561,7 +15900,7 @@ paths:
           type: string
           format: uuid
       x-permission: inbox.conversations.view
-      description: Requires the `inbox.conversations.view` permission in the workspace. Your own only. Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: 'Requires the `inbox.conversations.view` permission in the workspace. Its author, or, for a shared view, whoever has `workspace.members.manage` (owners and admins), at any time: written to the audit log. Otherwise 403 `not-your-view`, and 404 for somebody else''s private view. Returns 404 where the inbox is not rolled out yet (feature flag).'
       responses:
         '204':
           description: Done
@@ -39584,6 +39923,7 @@ components:
       - courier
       - source
       - profit
+      - governorate
       properties:
         total:
           type: integer
@@ -39677,6 +40017,19 @@ components:
                 type: integer
           - type: 'null'
           description: Null for people who may not see profit.
+        governorate:
+          type: array
+          description: 'Every region with orders, the most orders first; `code` is what the `governorate` filter takes (`none`: the address names no region Trik knows)'
+          items:
+            type: object
+            required:
+            - code
+            - count
+            properties:
+              code:
+                type: string
+              count:
+                type: integer
     OrderExport:
       title: OrderExport
       type: object
@@ -40554,9 +40907,11 @@ components:
     InboxCounts:
       title: InboxCounts
       type: object
-      description: 'The inbox''s side panel in numbers (W1). Each number is the list''s own under the same filter: open conversations, snoozed and blocked ones left out (`snoozed` counts the snoozed).'
+      description: 'The inbox''s side panel in numbers (W1). Each number is the list''s own under the same filter: without filters open conversations, snoozed and blocked ones left out (`snoozed` counts the snoozed). Exact, however large: show 999+ from 1,000 up.'
       required:
       - queues
+      - total
+      - partial
       - channels
       - numbers
       - teammates
@@ -40582,6 +40937,13 @@ components:
               type: integer
             snoozed:
               type: integer
+          description: Each queue as a whole, whatever filters are sent
+        total:
+          type: integer
+          description: How many conversations the list has with these filters (its whole length, not a page)
+        partial:
+          type: boolean
+          description: 'More than 50,000 conversations before the counted filters: `total`, `channels`, `numbers`, `teammates` and `orders` are "at least" (show a + after them). Never without filters.'
         channels:
           type: object
           required:
@@ -49226,11 +49588,15 @@ components:
           - all
         assignee:
           type: string
+          maxLength: 800
+          example: me,unassigned
+          description: As the list's `assignee`
         unread:
           type: boolean
         tag:
           type: string
-          format: uuid
+          maxLength: 800
+          description: As the list's `tag`
         priority:
           type: string
           description: 'Comma-separated: none, low, high, urgent'
@@ -49247,25 +49613,24 @@ components:
           maxLength: 100
         team:
           type: string
-          description: A team id, or `none` (#84)
+          maxLength: 800
+          description: As the list's `team`
         overdue:
           type: boolean
           description: Past the response target (#231)
         number:
           type: string
-          format: uuid
-          description: The WhatsApp number (#267)
+          maxLength: 800
+          description: As the list's `number`
         order:
           type: string
-          enum:
-          - none
-          - any
-          - awaiting_confirmation
-          - awaiting_deposit
-          - high_risk
-          - no_reply
-          - delivery_issue
-          description: As the list's `order` filter (W1)
+          maxLength: 800
+          example: awaiting_confirmation,no_reply
+          description: As the list's `order`
+        channel:
+          type: string
+          maxLength: 60
+          description: As the list's `channel`
     InboxView:
       title: InboxView
       type: object
@@ -49274,7 +49639,14 @@ components:
       - name
       - filters
       - sort
-      description: A saved list view of one team member.
+      - shared
+      - author_id
+      - mine
+      - can_change
+      - can_delete
+      - author_left
+      - usable
+      description: 'A saved view of the inbox: yours, or one the team shares. It holds the filters, never conversations: the list applies them with your own permissions, and `me` is you.'
       properties:
         id:
           type: string
@@ -49295,6 +49667,27 @@ components:
           - newest
           - oldest_waiting
           description: The list's `sort`
+        shared:
+          type: boolean
+          description: Everybody in the workspace who sees the list sees it
+        author_id:
+          type: string
+          format: uuid
+          description: Who saved it
+        mine:
+          type: boolean
+        can_change:
+          type: boolean
+          description: May you rename it, change its filters or stop sharing it? Its author; for a shared view whose author left the workspace, whoever has `workspace.members.manage` (owners and admins).
+        can_delete:
+          type: boolean
+          description: May you delete it? Its author, and for a shared view, at any time, whoever has `workspace.members.manage` (owners and admins).
+        author_left:
+          type: boolean
+          description: Its author is no longer in the workspace. Changing it makes it yours.
+        usable:
+          type: boolean
+          description: 'False: one of its filters is not for you (orders, profit, or a feature that is off here), and the list would refuse it. Show it as unavailable, or not at all.'
     InboxBulkResult:
       title: InboxBulkResult
       type: object
@@ -62139,6 +62532,156 @@ components:
       - features
       - steps
       - connections
+    OrderViewFilters:
+      title: OrderViewFilters
+      type: object
+      additionalProperties: false
+      description: 'The filters of GET /orders (`kind: orders`) or GET /orders/board (`kind: board`), saved; each kind takes its own and refuses the other''s. No search, phone or customer. Send them back to the list as they are.'
+      properties:
+        status:
+          type: string
+          enum:
+          - new
+          - confirming
+          - awaiting_deposit
+          - confirmed
+          - ready_to_ship
+          - shipped
+          - delivered
+          - returned
+          - cancelled
+          description: As the list's `status`
+        needs_address_fix:
+          type: boolean
+          description: As the list's `needs_address_fix`
+        branch_id:
+          type: string
+          format: uuid
+          description: As the list's `branch_id`
+        payment:
+          type: string
+          example: cod,deposit
+          description: As the list's `payment`
+        courier:
+          type: string
+          maxLength: 610
+          description: As the list's `courier`
+        source:
+          type: string
+          example: shopify,chat
+          description: As the list's `source`
+        governorate:
+          type: string
+          maxLength: 1200
+          example: C,GZ
+          description: As the list's `governorate`
+        profit:
+          type: string
+          enum:
+          - profitable
+          - loss
+          description: As the list's `profit`
+        placed:
+          type: string
+          enum:
+          - today
+          - yesterday
+          - last_7_days
+          description: As the list's `placed`
+        placed_from:
+          type: string
+          format: date
+          description: As the list's `placed_from`
+        placed_to:
+          type: string
+          format: date
+          description: As the list's `placed_to`
+        stage:
+          type: string
+          enum:
+          - new
+          - awaiting_customer
+          - needs_call
+          - confirmed
+          - cancelled
+          description: As the board's `stage`
+        owner:
+          type: string
+          description: As the board's `owner`
+        risk:
+          type: string
+          maxLength: 800
+          example: high,medium
+          description: As the board's `risk`
+        min_risk:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: As the board's `min_risk`
+        min_total:
+          type: integer
+          minimum: 0
+          description: As the board's `min_total`
+        max_total:
+          type: integer
+          minimum: 0
+          description: As the board's `max_total`
+    OrderView:
+      title: OrderView
+      type: object
+      description: 'A saved view of the orders list or the confirmation board: yours, or one the team shares. It holds the filters, never orders: the list applies them with your own permissions, and `me` is you.'
+      required:
+      - id
+      - kind
+      - name
+      - filters
+      - shared
+      - author_id
+      - mine
+      - can_change
+      - can_delete
+      - author_left
+      - usable
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - orders
+          - board
+        name:
+          type: string
+          maxLength: 60
+        filters:
+          $ref: '#/components/schemas/OrderViewFilters'
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        shared:
+          type: boolean
+          description: Everybody in the workspace who sees the list sees it
+        author_id:
+          type: string
+          format: uuid
+          description: Who saved it
+        mine:
+          type: boolean
+        can_change:
+          type: boolean
+          description: May you rename it, change its filters or stop sharing it? Its author; for a shared view whose author left the workspace, whoever has `workspace.members.manage` (owners and admins).
+        can_delete:
+          type: boolean
+          description: May you delete it? Its author, and for a shared view, at any time, whoever has `workspace.members.manage` (owners and admins).
+        author_left:
+          type: boolean
+          description: Its author is no longer in the workspace. Changing it makes it yours.
+        usable:
+          type: boolean
+          description: 'False: one of its filters is not for you (orders, profit, or a feature that is off here), and the list would refuse it. Show it as unavailable, or not at all.'
 webhooks:
   storeOrderChanged:
     post:

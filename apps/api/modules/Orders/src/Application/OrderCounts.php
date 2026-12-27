@@ -14,8 +14,8 @@ use Modules\Orders\Infrastructure\Models\Order;
 use stdClass;
 
 /**
- * The numbers next to the orders list's filters (W5): how many orders each status, payment, courier, store and profit
- * sign holds, each counted under all the other filters (so choosing one never empties its own list). One grouped query
+ * The numbers next to the orders list's filters (W5): how many orders each status, payment, courier, store, profit sign and
+ * governorate holds, each counted under all the other filters (so choosing one never empties its own list). One grouped query
  * for all of them over the workspace's orders, kept CACHE_SECONDS: the list itself never waits for it.
  */
 final class OrderCounts
@@ -54,6 +54,7 @@ final class OrderCounts
             'courier' => [],
             'source' => array_fill_keys(array_map(fn (OrderSource $s): string => $s->value, OrderSource::cases()), 0),
             'profit' => ['profitable' => 0, 'loss' => 0],
+            'governorate' => [],
         ];
         $total = 0;
         foreach ($this->groups(array_diff_key($filters, $wanted), $profit) as $row) {
@@ -68,6 +69,7 @@ final class OrderCounts
             }
         }
         arsort($counts['courier']);
+        arsort($counts['governorate']);
         $couriers = array_slice($counts['courier'], 0, self::COURIERS, true);
 
         return [
@@ -77,6 +79,8 @@ final class OrderCounts
             'courier' => array_map(fn (string|int $name, int $n): array => ['courier' => (string) $name, 'count' => $n], array_keys($couriers), array_values($couriers)),
             'source' => $counts['source'],
             'profit' => $profit ? $counts['profit'] : null,
+            // every region with orders, the most first; `none`: the address names none. The code is what the filter takes.
+            'governorate' => array_map(fn (string|int $code, int $n): array => ['code' => (string) $code, 'count' => $n], array_keys($counts['governorate']), array_values($counts['governorate'])),
         ];
     }
 
@@ -92,7 +96,8 @@ final class OrderCounts
             ->select(['status', 'courier', 'source'])
             ->selectRaw("case when payment_method <> 'cod' then 'prepaid' when deposit_status in ('requested', 'paid') then 'deposit' else 'cod' end as payment")
             ->selectRaw('count(*) as n')
-            ->groupBy('status', 'courier', 'source', 'payment');
+            ->selectRaw("coalesce(address->>'governorate', '".OrderRegions::NONE."') as governorate")
+            ->groupBy('status', 'courier', 'source', 'payment', 'governorate');
         if ($profit) {
             // an order whose profit isn't computed yet is neither
             $query->leftJoinSub($this->profits->signs(), 'p', 'p.order_id', '=', 'orders_orders.id')->addSelect('p.profit')->groupBy('p.profit');

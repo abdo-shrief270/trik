@@ -154,6 +154,12 @@ final class Identities
             ->whereColumn('channels_identities.id', $identityColumn)->whereExists($customer('channels_identities.contact_id'));
     }
 
+    /** Each person and the customer they are linked to (`id`, `contact_id`), for a join. */
+    public function linked(): Builder
+    {
+        return DB::table('channels_identities')->where('channels_identities.workspace_id', $this->tenant->require())->whereNotNull('contact_id')->select(['id', 'contact_id']);
+    }
+
     /** The customer a person is linked to (#81: linked by someone on the team, never automatically), or null. */
     public function linkedContact(string $identityId): ?string
     {

@@ -127,7 +127,7 @@ filters (one grouped query).
   and `BoardStage::of()` mirrors it in PHP (a test checks both for every combination).
 - Each order carries `waiting_seconds` (the ageing timer: since placed, or since it needed a call) and
   `owner_id` (`PATCH /orders/{id}` with `owner_id`).
-- Filters: `owner=me|unassigned|{id}`, `governorate`, `min_total`/`max_total`, `min_risk` (risk score, #115),
+- Filters: `owner=me|unassigned|{id}`, `governorate` and `risk` (both several, comma-separated), `min_total`/`max_total`, `min_risk` (risk score, #115),
   `placed_from`/`placed_to`.
 - Open columns show the longest-waiting first.
 - `needs_call` is set by the confirmation engine when nobody replies or the customer asks for a change, and
@@ -180,8 +180,9 @@ per-row form. `OrdersMergeStep` moves a merged customer's orders (and the folded
 
 | Method | Path | Permission |
 |---|---|---|
-| GET | `/orders?status=&contact_id=&needs_address_fix=1&phone=&payment=&courier=&source=&placed_from=&placed_to=&profit=&q=` | `orders.orders.view` (`profit`: also `profit.finance.read`) |
+| GET | `/orders?status=&contact_id=&needs_address_fix=1&phone=&governorate=&payment=&courier=&source=&placed=&placed_from=&placed_to=&profit=&q=` | `orders.orders.view` (`profit`: also `profit.finance.read`) |
 | GET | `/orders/counts` (the same filters) | `orders.orders.view` |
+| GET / POST | `/order-views?kind=orders\|board` (own and shared), PATCH `/order-views/{id}` (its author), DELETE (its author; a shared one also owners and admins) | `orders.orders.view` |
 | GET / POST | `/orders/exports` (Idempotency-Key), GET `/orders/exports/{id}/download` (flag `order_exports`) | `orders.orders.export` |
 | POST | `/orders` (create from chat, Idempotency-Key required) | `orders.orders.create` |
 | GET / PATCH | `/orders/{id}` | `orders.orders.view` / `orders.orders.update` |
@@ -197,9 +198,16 @@ Agents have all but the export (owners and admins).
 
 ## The list, its counts and exports (W3, W5)
 
-- **Filters** (`OrderListFilters`): payment (`deposit`: asked or paid; a waived one is plain `cod`), courier (any script), source, whole
+- **Filters** (`OrderListFilters`): payment (`deposit`: asked or paid; a waived one is plain `cod`), courier (any script), source, governorate, whole
   days in the workspace's time zone, profit sign, and `q`: number, tracking number, customer name, or phone prefix for
   people who see phones. Keyset pages on `(placed_at, id)`.
+- **Governorate** (`OrderRegions`, the list, its counts, the board and both exports alike): the codes on the address (`C`, `GZ`; `SA-01` where `gulf` is on), up to 30, comma-separated, and `none` for the
+  orders whose address names no region Trik knows (a store's free text nobody has read yet): they are in no city, so they have a value of their own. `orders_orders_governorate_idx` can't
+  serve it under row-level security (`->>` is not leakproof); the list walks the newest orders until the page is full: 5 ms for a common city, about 50 ms at 100,000 orders for one nobody ordered from.
+- **`placed=today|yesterday|last_7_days`** (`PlacedWithin`; the list, the counts, the board and both exports) instead of two dates: a saved view asks for "today", not for the day it was saved on.
+- **Saved views** (`orders_saved_views`, `/order-views`): the list's (`kind=orders`) or the board's (`kind=board`), own or shared with the team by the rules of Workspaces' `TeamViews`. Their filters are
+  the query itself, checked by the same rules; no search, phone or customer. `usable: false`: a profit or risk filter this person may not use.
+- **Bulk actions take order ids, never filters** (`confirmation/bulk`, `couriers/handoffs`, `couriers/labels`): what is ticked is what is touched.
 - **Net profit** comes from the Profit module through `App\Support\Profit\OrderProfits` (Profit depends on Orders, so
   Orders asks through the contract); absent for people who may not see it, null until computed.
 - **Counts** (`OrderCounts`): every facet under all the other filters, from one grouped query, cached 10 seconds.
@@ -209,7 +217,7 @@ Agents have all but the export (owners and admins).
   it holds (phones in clear, profit): 403 `export-not-visible`. The filters (they may hold a name or a phone) are emptied
   once the file is built, and an erasure or redaction deletes every export of the workspace at once. A failed, killed or
   lost build leaves no file (`BuildOrderExport::failed`), and the hourly command also deletes the files of deleted workspaces.
-- **Board**: `risk=high|medium|low` relative to the seller's limit (`App\Support\Risk\RiskThreshold`; `medium` is the 20
+- **Board**: `risk=high|medium|low` (several, comma-separated; an order without a score is in none) relative to the seller's limit (`App\Support\Risk\RiskThreshold`; `medium` is the 20
   points under it), and each row's `ladder` (Confirmation, through `App\Support\Orders\ConfirmationLadders`).
 - **Measured** at 100,000 orders in the workspace: the list and most filters 3–7 ms, `profit=loss` 45 ms, a name search
   14 ms, the counts about 135 ms uncached (one request computes, the others wait: `App\Support\Cache\BriefAnswer`).

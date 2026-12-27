@@ -24,22 +24,44 @@ final class OrderGroups
     public function __construct(private readonly TenantContext $tenant, private readonly RiskThreshold $threshold) {}
 
     /**
-     * The group's orders of one customer, for a correlated `exists`.
+     * One customer's orders in any of these groups, for a correlated `exists`.
      *
+     * @param  non-empty-list<OrderGroup>  $groups
      * @param  string  $contactColumn  the outer query's column with the customer's id, table included
      */
-    public function ofContact(OrderGroup $group, string $contactColumn): Builder
+    public function ofContact(array $groups, string $contactColumn): Builder
     {
-        $q = DB::table('orders_orders')->selectRaw('1')->where('orders_orders.workspace_id', $this->tenant->require())
-            ->whereColumn('orders_orders.contact_id', $contactColumn);
+        return DB::table('orders_orders')->selectRaw('1')->where('orders_orders.workspace_id', $this->tenant->require())
+            ->whereColumn('orders_orders.contact_id', $contactColumn)
+            ->where(function (Builder $q) use ($groups): void {
+                foreach (in_array(OrderGroup::Any, $groups, true) ? [OrderGroup::Any] : $groups as $group) { // any open order holds the rest
+                    $q->orWhereRaw(...$this->is($group));
+                }
+            });
+    }
 
+    /** The open orders: whose each is (`contact_id`), and a yes or no per group (orders_orders_list_idx). */
+    public function open(): Builder
+    {
+        $q = DB::table('orders_orders')->where('orders_orders.workspace_id', $this->tenant->require())->whereIn('status', self::OPEN)->select('contact_id');
+        foreach (OrderGroup::cases() as $group) {
+            [$sql, $bindings] = $this->is($group);
+            $q->selectRaw("{$sql} as \"{$group->value}\"", $bindings);
+        }
+
+        return $q;
+    }
+
+    /** @return array{0: literal-string, 1: list<int>} the group's condition on an order, and its bindings */
+    private function is(OrderGroup $group): array
+    {
         return match ($group) {
-            OrderGroup::Any => $q->whereIn('status', self::OPEN),
-            OrderGroup::AwaitingConfirmation => $q->whereIn('status', ['new', 'confirming']),
-            OrderGroup::AwaitingDeposit => $q->where('status', 'awaiting_deposit'),
-            OrderGroup::HighRisk => $q->whereIn('status', self::PENDING)->where('risk_score', '>=', $this->threshold->high()),
-            OrderGroup::NoReply => $q->whereIn('status', self::PENDING)->whereNotNull('needs_call_at')->where('needs_call_reason', 'no_reply'),
-            OrderGroup::DeliveryIssue => $q->where('status', 'shipped')->where('delivery_status', 'failed_attempt'),
+            OrderGroup::Any => ["status in ('".implode("', '", self::OPEN)."')", []],
+            OrderGroup::AwaitingConfirmation => ["status in ('new', 'confirming')", []],
+            OrderGroup::AwaitingDeposit => ["status = 'awaiting_deposit'", []],
+            OrderGroup::HighRisk => ["(status in ('".implode("', '", self::PENDING)."') and risk_score >= ?)", [$this->threshold->high()]],
+            OrderGroup::NoReply => ["(status in ('".implode("', '", self::PENDING)."') and needs_call_at is not null and needs_call_reason = 'no_reply')", []],
+            OrderGroup::DeliveryIssue => ["(status = 'shipped' and delivery_status = 'failed_attempt')", []],
         };
     }
 

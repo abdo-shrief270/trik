@@ -660,7 +660,7 @@ export interface paths {
         };
         /**
          * The inbox: conversations, newest activity first
-         * @description Requires the `inbox.conversations.view` permission in the workspace. Filters combine (and). Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Different filters combine (and); the values of one filter are alternatives (or). Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         get: operations["listConversations"];
         put?: never;
@@ -680,7 +680,7 @@ export interface paths {
         };
         /**
          * Every number of the inbox's side panel in one call (W1)
-         * @description Requires the `inbox.conversations.view` permission in the workspace. Kept `meta.refresh_after` seconds for the whole team. There is no event of its own: ask again on `conversation.updated`, `order.updated` and `badges.updated` of the real-time channels, and once more `refresh_after` seconds after the last one. Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Without filters: the whole panel. With the list's own filters: `channels`, `numbers`, `teammates` and `orders` follow them, each under all the other filters but not its own (`number` and `channel` are one), and `total` is how many conversations the list has. `queues` and `comments` never follow them. Filtering by `order` needs `orders.orders.view` (403 `orders-not-visible`), as in the list. Kept `meta.refresh_after` seconds for the whole team (5; 10 with filters). There is no event of its own: ask again on `conversation.updated`, `order.updated` and `badges.updated` of the real-time channels, and once more `refresh_after` seconds after the last one. Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         get: operations["inboxCounts"];
         put?: never;
@@ -821,6 +821,54 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/order-views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Saved views of the orders list or the confirmation board: yours, and those the team shares
+         * @description Requires the `orders.orders.view` permission in the workspace. Yours by name, then the shared ones of others by name. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        get: operations["listOrderViews"];
+        put?: never;
+        /**
+         * Save a view of the orders list or the confirmation board
+         * @description Requires the `orders.orders.view` permission in the workspace. Names are unique per person and list (409 `view-exists`); up to 20 views each per list (422 `too-many-views`), and 50 shared ones per list in a workspace (422 `too-many-shared-views`). Filters are checked like the list's. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        post: operations["createOrderView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/order-views/{view}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a saved view of the orders
+         * @description Requires the `orders.orders.view` permission in the workspace. Its author, or, for a shared view, whoever has `workspace.members.manage` (owners and admins), at any time: written to the audit log. Otherwise 403 `not-your-view`, and 404 for somebody else's private view. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        delete: operations["deleteOrderView"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a saved view of the orders
+         * @description Requires the `orders.orders.view` permission in the workspace. Its author only (403 `not-your-view` for a shared view of somebody else, 404 for a private one). A shared view whose author left the workspace: whoever has `workspace.members.manage`; it becomes theirs. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        patch: operations["updateOrderView"];
         trace?: never;
     };
     "/orders/exports": {
@@ -4735,14 +4783,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Your saved views
-         * @description Requires the `inbox.conversations.view` permission in the workspace. Only your own, by name. Returns 404 where the inbox is not rolled out yet (feature flag).
+         * Saved views: yours, and those the team shares
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Yours by name, then the shared ones of others by name. Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         get: operations["listInboxViews"];
         put?: never;
         /**
          * Save a view
-         * @description Requires the `inbox.conversations.view` permission in the workspace. Names are unique per person (409 `view-exists`); up to 20 views (422 `too-many-views`). Filters are checked like the list's. Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Names are unique per person (409 `view-exists`); up to 20 views each (422 `too-many-views`), and 50 shared ones in a workspace (422 `too-many-shared-views`). Filters are checked like the list's. Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         post: operations["createInboxView"];
         delete?: never;
@@ -4763,14 +4811,14 @@ export interface paths {
         post?: never;
         /**
          * Delete a saved view
-         * @description Requires the `inbox.conversations.view` permission in the workspace. Your own only. Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Its author, or, for a shared view, whoever has `workspace.members.manage` (owners and admins), at any time: written to the audit log. Otherwise 403 `not-your-view`, and 404 for somebody else's private view. Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         delete: operations["deleteInboxView"];
         options?: never;
         head?: never;
         /**
          * Change a saved view
-         * @description Requires the `inbox.conversations.view` permission in the workspace. Your own only (404 otherwise). Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Its author only (403 `not-your-view` for a shared view of somebody else, 404 for a private one). A shared view whose author left the workspace: whoever has `workspace.members.manage`; it becomes theirs. Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         patch: operations["updateInboxView"];
         trace?: never;
@@ -12432,6 +12480,11 @@ export interface components {
                 profitable: number;
                 loss: number;
             } | null;
+            /** @description Every region with orders, the most orders first; `code` is what the `governorate` filter takes (`none`: the address names no region Trik knows) */
+            governorate: {
+                code: string;
+                count: number;
+            }[];
         };
         /** OrderExport */
         OrderExport: {
@@ -12832,9 +12885,10 @@ export interface components {
         };
         /**
          * InboxCounts
-         * @description The inbox's side panel in numbers (W1). Each number is the list's own under the same filter: open conversations, snoozed and blocked ones left out (`snoozed` counts the snoozed).
+         * @description The inbox's side panel in numbers (W1). Each number is the list's own under the same filter: without filters open conversations, snoozed and blocked ones left out (`snoozed` counts the snoozed). Exact, however large: show 999+ from 1,000 up.
          */
         InboxCounts: {
+            /** @description Each queue as a whole, whatever filters are sent */
             queues: {
                 open: number;
                 mine: number;
@@ -12842,6 +12896,10 @@ export interface components {
                 mentions: number;
                 snoozed: number;
             };
+            /** @description How many conversations the list has with these filters (its whole length, not a page) */
+            total: number;
+            /** @description More than 50,000 conversations before the counted filters: `total`, `channels`, `numbers`, `teammates` and `orders` are "at least" (show a + after them). Never without filters. */
+            partial: boolean;
             channels: {
                 whatsapp: number;
                 messenger: number;
@@ -16395,9 +16453,13 @@ export interface components {
         InboxViewFilters: {
             /** @enum {string} */
             status?: "open" | "closed" | "all";
+            /**
+             * @description As the list's `assignee`
+             * @example me,unassigned
+             */
             assignee?: string;
             unread?: boolean;
-            /** Format: uuid */
+            /** @description As the list's `tag` */
             tag?: string;
             /** @description Comma-separated: none, low, high, urgent */
             priority?: string;
@@ -16405,24 +16467,23 @@ export interface components {
             snoozed?: "exclude" | "only" | "include";
             mentioned?: boolean;
             q?: string;
-            /** @description A team id, or `none` (#84) */
+            /** @description As the list's `team` */
             team?: string;
             /** @description Past the response target (#231) */
             overdue?: boolean;
-            /**
-             * Format: uuid
-             * @description The WhatsApp number (#267)
-             */
+            /** @description As the list's `number` */
             number?: string;
             /**
-             * @description As the list's `order` filter (W1)
-             * @enum {string}
+             * @description As the list's `order`
+             * @example awaiting_confirmation,no_reply
              */
-            order?: "none" | "any" | "awaiting_confirmation" | "awaiting_deposit" | "high_risk" | "no_reply" | "delivery_issue";
+            order?: string;
+            /** @description As the list's `channel` */
+            channel?: string;
         };
         /**
          * InboxView
-         * @description A saved list view of one team member.
+         * @description A saved view of the inbox: yours, or one the team shares. It holds the filters, never conversations: the list applies them with your own permissions, and `me` is you.
          */
         InboxView: {
             /** Format: uuid */
@@ -16436,6 +16497,22 @@ export interface components {
              * @enum {string}
              */
             sort: "newest" | "oldest_waiting";
+            /** @description Everybody in the workspace who sees the list sees it */
+            shared: boolean;
+            /**
+             * Format: uuid
+             * @description Who saved it
+             */
+            author_id: string;
+            mine: boolean;
+            /** @description May you rename it, change its filters or stop sharing it? Its author; for a shared view whose author left the workspace, whoever has `workspace.members.manage` (owners and admins). */
+            can_change: boolean;
+            /** @description May you delete it? Its author, and for a shared view, at any time, whoever has `workspace.members.manage` (owners and admins). */
+            can_delete: boolean;
+            /** @description Its author is no longer in the workspace. Changing it makes it yours. */
+            author_left: boolean;
+            /** @description False: one of its filters is not for you (orders, profit, or a feature that is off here), and the list would refuse it. Show it as unavailable, or not at all. */
+            usable: boolean;
         };
         /** InboxBulkResult */
         InboxBulkResult: {
@@ -21586,6 +21663,109 @@ export interface components {
                 ready: boolean;
             }[];
         };
+        /**
+         * OrderViewFilters
+         * @description The filters of GET /orders (`kind: orders`) or GET /orders/board (`kind: board`), saved; each kind takes its own and refuses the other's. No search, phone or customer. Send them back to the list as they are.
+         */
+        OrderViewFilters: {
+            /**
+             * @description As the list's `status`
+             * @enum {string}
+             */
+            status?: "new" | "confirming" | "awaiting_deposit" | "confirmed" | "ready_to_ship" | "shipped" | "delivered" | "returned" | "cancelled";
+            /** @description As the list's `needs_address_fix` */
+            needs_address_fix?: boolean;
+            /**
+             * Format: uuid
+             * @description As the list's `branch_id`
+             */
+            branch_id?: string;
+            /**
+             * @description As the list's `payment`
+             * @example cod,deposit
+             */
+            payment?: string;
+            /** @description As the list's `courier` */
+            courier?: string;
+            /**
+             * @description As the list's `source`
+             * @example shopify,chat
+             */
+            source?: string;
+            /**
+             * @description As the list's `governorate`
+             * @example C,GZ
+             */
+            governorate?: string;
+            /**
+             * @description As the list's `profit`
+             * @enum {string}
+             */
+            profit?: "profitable" | "loss";
+            /**
+             * @description As the list's `placed`
+             * @enum {string}
+             */
+            placed?: "today" | "yesterday" | "last_7_days";
+            /**
+             * Format: date
+             * @description As the list's `placed_from`
+             */
+            placed_from?: string;
+            /**
+             * Format: date
+             * @description As the list's `placed_to`
+             */
+            placed_to?: string;
+            /**
+             * @description As the board's `stage`
+             * @enum {string}
+             */
+            stage?: "new" | "awaiting_customer" | "needs_call" | "confirmed" | "cancelled";
+            /** @description As the board's `owner` */
+            owner?: string;
+            /**
+             * @description As the board's `risk`
+             * @example high,medium
+             */
+            risk?: string;
+            /** @description As the board's `min_risk` */
+            min_risk?: number;
+            /** @description As the board's `min_total` */
+            min_total?: number;
+            /** @description As the board's `max_total` */
+            max_total?: number;
+        };
+        /**
+         * OrderView
+         * @description A saved view of the orders list or the confirmation board: yours, or one the team shares. It holds the filters, never orders: the list applies them with your own permissions, and `me` is you.
+         */
+        OrderView: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "orders" | "board";
+            name: string;
+            filters: components["schemas"]["OrderViewFilters"];
+            /** Format: date-time */
+            created_at?: string | null;
+            /** @description Everybody in the workspace who sees the list sees it */
+            shared: boolean;
+            /**
+             * Format: uuid
+             * @description Who saved it
+             */
+            author_id: string;
+            mine: boolean;
+            /** @description May you rename it, change its filters or stop sharing it? Its author; for a shared view whose author left the workspace, whoever has `workspace.members.manage` (owners and admins). */
+            can_change: boolean;
+            /** @description May you delete it? Its author, and for a shared view, at any time, whoever has `workspace.members.manage` (owners and admins). */
+            can_delete: boolean;
+            /** @description Its author is no longer in the workspace. Changing it makes it yours. */
+            author_left: boolean;
+            /** @description False: one of its filters is not for you (orders, profit, or a feature that is off here), and the list would refuse it. Show it as unavailable, or not at all. */
+            usable: boolean;
+        };
     };
     responses: {
         /** @description Bad request */
@@ -23397,11 +23577,11 @@ export interface operations {
                 /** @description meta.next_cursor or meta.prev_cursor from the previous page */
                 cursor?: components["parameters"]["Cursor"];
                 status?: "open" | "closed" | "all";
-                /** @description `me`, `unassigned` or a user id */
+                /** @description `me`, `unassigned` or a user id. Several values, comma-separated (up to 20): any of them. */
                 assignee?: string;
                 /** @description Only conversations with unread customer messages */
                 unread?: boolean;
-                /** @description Only conversations with this tag */
+                /** @description Only conversations with this tag (its id). Several values, comma-separated (up to 20): any of them. */
                 tag?: string;
                 /** @description Comma-separated priorities: `none`, `low`, `high`, `urgent` */
                 priority?: string;
@@ -23415,16 +23595,16 @@ export interface operations {
                 blocked?: boolean;
                 /** @description Search the customer's name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`, #85) and the text of their messages of the last 180 days (#69), and the name or username of Messenger, Instagram and website chat people (or the customer they are linked to), Arabic letter forms and diacritics ignored. Each result then carries `match`: where it matched, with a plain-text snippet of the newest matching message (#548). */
                 q?: string;
-                /** @description A team id, or `none` (no team) (#84) */
+                /** @description A team id, or `none` (no team) (#84). Several values, comma-separated (up to 20): any of them. */
                 team?: string;
                 /** @description Only conversations a person still has to answer, past their response target (#231) */
                 overdue?: boolean;
-                /** @description Only the conversations on this WhatsApp number (#267) */
+                /** @description Only the conversations on this WhatsApp number (its id, #267). Several values, comma-separated (up to 20): any of them. With `channel`, it chooses among the WhatsApp conversations and leaves the other channels asked for alone: `number={id}&channel=instagram` is that number's and Instagram's. */
                 number?: string;
                 /** @description Comma-separated channels (WP26): whatsapp, messenger, instagram, webchat. */
                 channel?: string;
-                /** @description By the customer's open order (W1), also through the customer a Messenger, Instagram or website chat person is linked to: `any`, `none` (no open order), or what it waits for: `awaiting_confirmation`, `awaiting_deposit`, `high_risk` (still to confirm, at or over the seller's own refusal-risk limit; 422 where `risk` is off), `no_reply` (nobody answered the confirmation), `delivery_issue` (the courier's last attempt failed). Needs `orders.orders.view`: 403 `orders-not-visible` without it. */
-                order?: "none" | "any" | "awaiting_confirmation" | "awaiting_deposit" | "high_risk" | "no_reply" | "delivery_issue";
+                /** @description By the customer's open order (W1), also through the customer a Messenger, Instagram or website chat person is linked to: `any`, `none` (no open order), or what it waits for: `awaiting_confirmation`, `awaiting_deposit`, `high_risk` (still to confirm, at or over the seller's own refusal-risk limit; 422 where `risk` is off), `no_reply` (nobody answered the confirmation), `delivery_issue` (the courier's last attempt failed). Several values, comma-separated: an open order in any of the groups, or (`none`) no open order. Needs `orders.orders.view`: 403 `orders-not-visible` without it. */
+                order?: string;
                 /** @description `oldest_waiting`: only the conversations a customer waits in for a person, the longest wait first. A cursor belongs to the sort it came from. */
                 sort?: "newest" | "oldest_waiting";
             };
@@ -23459,7 +23639,39 @@ export interface operations {
     };
     inboxCounts: {
         parameters: {
-            query?: never;
+            query?: {
+                status?: "open" | "closed" | "all";
+                /** @description `me`, `unassigned` or a user id. Several values, comma-separated (up to 20): any of them. */
+                assignee?: string;
+                /** @description Only conversations with unread customer messages */
+                unread?: boolean;
+                /** @description Only conversations with this tag (its id). Several values, comma-separated (up to 20): any of them. */
+                tag?: string;
+                /** @description Comma-separated priorities: `none`, `low`, `high`, `urgent` */
+                priority?: string;
+                /** @description Snoozed conversations are hidden by default; `only` lists them (the Snoozed view) */
+                snoozed?: "exclude" | "only" | "include";
+                /** @description Only conversations where a note mentions you (the Mentions view) */
+                mentioned?: boolean;
+                /** @description The contact's conversation (blocked or not) */
+                contact_id?: string;
+                /** @description Only the conversations of blocked contacts (#72); by default they are left out */
+                blocked?: boolean;
+                /** @description Search the customer's name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`, #85) and the text of their messages of the last 180 days (#69), and the name or username of Messenger, Instagram and website chat people (or the customer they are linked to), Arabic letter forms and diacritics ignored. Each result then carries `match`: where it matched, with a plain-text snippet of the newest matching message (#548). */
+                q?: string;
+                /** @description A team id, or `none` (no team) (#84). Several values, comma-separated (up to 20): any of them. */
+                team?: string;
+                /** @description Only conversations a person still has to answer, past their response target (#231) */
+                overdue?: boolean;
+                /** @description Only the conversations on this WhatsApp number (its id, #267). Several values, comma-separated (up to 20): any of them. With `channel`, it chooses among the WhatsApp conversations and leaves the other channels asked for alone: `number={id}&channel=instagram` is that number's and Instagram's. */
+                number?: string;
+                /** @description Comma-separated channels (WP26): whatsapp, messenger, instagram, webchat. */
+                channel?: string;
+                /** @description By the customer's open order (W1), also through the customer a Messenger, Instagram or website chat person is linked to: `any`, `none` (no open order), or what it waits for: `awaiting_confirmation`, `awaiting_deposit`, `high_risk` (still to confirm, at or over the seller's own refusal-risk limit; 422 where `risk` is off), `no_reply` (nobody answered the confirmation), `delivery_issue` (the courier's last attempt failed). Several values, comma-separated: an open order in any of the groups, or (`none`) no open order. Needs `orders.orders.view`: 403 `orders-not-visible` without it. */
+                order?: string;
+                /** @description `oldest_waiting`: only the conversations a customer waits in for a person, the longest wait first. A cursor belongs to the sort it came from. */
+                sort?: "newest" | "oldest_waiting";
+            };
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
@@ -23488,6 +23700,8 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getConversation: {
@@ -23769,12 +23983,16 @@ export interface operations {
                 phone?: string;
                 /** @description Only orders of this branch (#291). */
                 branch_id?: string;
+                /** @description Region codes, comma-separated (up to 30): any of them. An Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). `none`: the orders whose address names no region Trik knows. Gulf addresses carry the code here and in `region`. */
+                governorate?: string;
                 /** @description Comma-separated: `cod` (all on delivery), `prepaid`, `deposit` (a deposit asked or paid, the rest on delivery) */
                 payment?: string;
                 /** @description Comma-separated couriers (up to 10, 60 characters each), as on the orders (`delivery.courier`, free text on orders from a store; `GET /orders/counts` lists the workspace's own) */
                 courier?: string;
                 /** @description Comma-separated stores: `chat`, `shopify`, `easyorders`, `woocommerce`, `custom` */
                 source?: string;
+                /** @description When the order was placed, in days that move with the calendar (the workspace's time zone; `last_7_days` ends today). Instead of `placed_from` and `placed_to`, never with them (422). */
+                placed?: "today" | "yesterday" | "last_7_days";
                 /** @description From this day, in the workspace's time zone */
                 placed_from?: string;
                 /** @description To the end of this day, in the workspace's time zone */
@@ -23920,12 +24138,16 @@ export interface operations {
                 phone?: string;
                 /** @description Only orders of this branch (#291). */
                 branch_id?: string;
+                /** @description Region codes, comma-separated (up to 30): any of them. An Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). `none`: the orders whose address names no region Trik knows. Gulf addresses carry the code here and in `region`. */
+                governorate?: string;
                 /** @description Comma-separated: `cod` (all on delivery), `prepaid`, `deposit` (a deposit asked or paid, the rest on delivery) */
                 payment?: string;
                 /** @description Comma-separated couriers (up to 10, 60 characters each), as on the orders (`delivery.courier`, free text on orders from a store; `GET /orders/counts` lists the workspace's own) */
                 courier?: string;
                 /** @description Comma-separated stores: `chat`, `shopify`, `easyorders`, `woocommerce`, `custom` */
                 source?: string;
+                /** @description When the order was placed, in days that move with the calendar (the workspace's time zone; `last_7_days` ends today). Instead of `placed_from` and `placed_to`, never with them (422). */
+                placed?: "today" | "yesterday" | "last_7_days";
                 /** @description From this day, in the workspace's time zone */
                 placed_from?: string;
                 /** @description To the end of this day, in the workspace's time zone */
@@ -23959,6 +24181,153 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listOrderViews: {
+        parameters: {
+            query?: {
+                /** @description Which list the views are of */
+                kind?: "orders" | "board";
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Views */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrderView"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createOrderView: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @default orders
+                     * @enum {string}
+                     */
+                    kind?: "orders" | "board";
+                    name: string;
+                    filters: components["schemas"]["OrderViewFilters"];
+                    /** @description Share it with everybody in the workspace; false by default */
+                    shared?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The view */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrderView"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteOrderView: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                view: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateOrderView: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                view: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    filters?: components["schemas"]["OrderViewFilters"];
+                    /** @description Share it, or stop sharing it */
+                    shared?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The view */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrderView"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -24033,6 +24402,11 @@ export interface operations {
                      */
                     source?: string;
                     /**
+                     * @description When the order was placed, in days that move with the calendar (the workspace's time zone; `last_7_days` ends today). Instead of `placed_from` and `placed_to`, never with them (422).
+                     * @enum {string}
+                     */
+                    placed?: "today" | "yesterday" | "last_7_days";
+                    /**
                      * Format: date
                      * @description Orders: a whole day in the workspace's time zone. Board: as on the board.
                      */
@@ -24056,16 +24430,19 @@ export interface operations {
                     stage?: "new" | "awaiting_customer" | "needs_call" | "confirmed" | "cancelled";
                     /** @description `me`, `unassigned` or a user id */
                     owner?: string;
-                    /** @description Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`. */
+                    /**
+                     * @description Region codes, comma-separated (up to 30): any of them. An Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). `none`: the orders whose address names no region Trik knows. Gulf addresses carry the code here and in `region`.
+                     * @example C,GZ
+                     */
                     governorate?: string;
                     min_total?: number;
                     max_total?: number;
                     min_risk?: number;
                     /**
-                     * @description The refusal-risk band, relative to the seller's own limit: `high` from it up, `medium` in the 20 points under it, `low` below. 422 where `risk` is off.
-                     * @enum {string}
+                     * @description The refusal-risk bands, comma-separated (any of them), relative to the seller's own limit: `high` from it up, `medium` in the 20 points under it, `low` below. An order without a score is in none. 422 where `risk` is off.
+                     * @example high,medium
                      */
-                    risk?: "high" | "medium" | "low";
+                    risk?: string;
                 };
             };
         };
@@ -24876,13 +25253,15 @@ export interface operations {
                 stage?: "new" | "awaiting_customer" | "needs_call" | "confirmed" | "cancelled";
                 /** @description `me`, `unassigned` or a user id */
                 owner?: string;
-                /** @description Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`. */
+                /** @description Region codes, comma-separated (up to 30): any of them. An Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). `none`: the orders whose address names no region Trik knows. Gulf addresses carry the code here and in `region`. */
                 governorate?: string;
                 min_total?: number;
                 max_total?: number;
                 min_risk?: number;
-                /** @description The refusal-risk band, relative to the seller's own limit: `high` from it up, `medium` in the 20 points under it, `low` below. 422 where `risk` is off. */
-                risk?: "high" | "medium" | "low";
+                /** @description The refusal-risk bands, comma-separated (any of them), relative to the seller's own limit: `high` from it up, `medium` in the 20 points under it, `low` below. An order without a score is in none. 422 where `risk` is off. */
+                risk?: string;
+                /** @description When the order was placed, in days that move with the calendar (the workspace's time zone; `last_7_days` ends today). Instead of `placed_from` and `placed_to`, never with them (422). */
+                placed?: "today" | "yesterday" | "last_7_days";
                 /** @description From this day, in the workspace's time zone (a date with a time is that moment) */
                 placed_from?: string;
                 /** @description To the end of this day, in the workspace's time zone (a date with a time is that moment) */
@@ -34299,6 +34678,8 @@ export interface operations {
                      * @enum {string}
                      */
                     sort?: "newest" | "oldest_waiting";
+                    /** @description Share it with everybody in the workspace; false by default. Not with a search (`q`): 422 `search-not-shareable`. */
+                    shared?: boolean;
                 };
             };
         };
@@ -34371,6 +34752,8 @@ export interface operations {
                      * @enum {string}
                      */
                     sort?: "newest" | "oldest_waiting";
+                    /** @description Share it, or stop sharing it */
+                    shared?: boolean;
                 };
             };
         };

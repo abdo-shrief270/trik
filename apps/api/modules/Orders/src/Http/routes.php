@@ -8,6 +8,7 @@ use Modules\Orders\Http\Controllers\ChangeRequestController;
 use Modules\Orders\Http\Controllers\ExportController;
 use Modules\Orders\Http\Controllers\OrderController;
 use Modules\Orders\Http\Controllers\TrackingController;
+use Modules\Orders\Http\Controllers\ViewController;
 use Modules\Orders\Http\PublicApi\PublicOrdersController;
 
 Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:orders'])->prefix('orders')->name('orders.')->group(function (): void {
@@ -36,6 +37,14 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:order
         Route::post('change-requests/{changeRequest}/reject', [ChangeRequestController::class, 'reject'])->whereUuid('changeRequest')
             ->middleware('can:orders.orders.update')->name('change-requests.reject');
     });
+});
+
+// saved views of the orders list and the confirmation board (not under orders/: `orders/views/{view}` would read as `orders/{order}/…`)
+Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:orders', 'can:orders.orders.view'])->prefix('order-views')->name('order-views.')->group(function (): void {
+    Route::get('/', [ViewController::class, 'index'])->name('index');
+    Route::post('/', [ViewController::class, 'store'])->name('store');
+    Route::patch('{view}', [ViewController::class, 'update'])->whereUuid('view')->name('update');
+    Route::delete('{view}', [ViewController::class, 'destroy'])->whereUuid('view')->name('destroy');
 });
 
 // The order-tracking page's data (#289): a signed token instead of a session; any site may read it (a widget).

@@ -31,13 +31,13 @@ final class ConversationController
      * The inbox list, newest activity first. Filters (ConversationFilters): status=open|closed|all (default open),
      * assignee=me|unassigned|{user id}, unread=1, tag, priority, snoozed=exclude|only|include, mentioned=1, q,
      * team={team id}|none (#84), overdue=1 (#231), order=any|none|{group} (W1). `sort=oldest_waiting` lists only the
-     * conversations a customer waits in, the longest wait first.
+     * conversations a customer waits in, the longest wait first. assignee, tag, priority, team, number, channel and order
+     * take several values, comma-separated.
      */
     public function index(Request $request, ConversationPresenter $presenter, ConversationFilters $filters, InboxLimits $limits, TenantContext $tenant, ContactDirectory $contacts, MessageHistory $messages): JsonResponse
     {
         /** @var array<string, mixed> $data */
-        $data = $request->validate([...ConversationFilters::rules(), 'sort' => ['sometimes', Rule::in(ConversationFilters::SORTS)]]);
-        ConversationFilters::check($data);
+        $data = $request->validate(self::listRules());
         $userId = self::userId($request);
 
         if (isset($data['q']) && trim((string) $data['q']) !== '') {
@@ -143,6 +143,12 @@ final class ConversationController
     public function read(string $conversation, ManageConversation $manage, ConversationPresenter $presenter): JsonResponse
     {
         return response()->json(['data' => $presenter->one($manage->markRead(Conversation::query()->findOrFail($conversation)))]);
+    }
+
+    /** @return array<string, mixed> the list's query, which the side panel's numbers take too */
+    public static function listRules(): array
+    {
+        return [...ConversationFilters::rules(), 'sort' => ['sometimes', Rule::in(ConversationFilters::SORTS)]];
     }
 
     public static function userId(Request $request): string

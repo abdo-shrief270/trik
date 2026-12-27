@@ -82,6 +82,8 @@ final class AuditActions
         'inbox.quick_reply_created' => ['ar' => 'إضافة رد سريع للفريق', 'en' => 'Team quick reply added'],
         'inbox.quick_reply_updated' => ['ar' => 'تعديل رد سريع للفريق', 'en' => 'Team quick reply changed'],
         'inbox.quick_reply_deleted' => ['ar' => 'حذف رد سريع للفريق', 'en' => 'Team quick reply deleted'],
+        'inbox.view_deleted' => ['ar' => 'حذف عرض محفوظ لحد من الفريق', 'en' => 'A teammate\'s shared inbox view deleted'],
+        'orders.view_deleted' => ['ar' => 'حذف عرض طلبات محفوظ لحد من الفريق', 'en' => 'A teammate\'s shared orders view deleted'],
         'inbox.tag_created' => ['ar' => 'إضافة وسم', 'en' => 'Tag added'],
         'inbox.tag_updated' => ['ar' => 'تعديل وسم', 'en' => 'Tag changed'],
         'inbox.tag_deleted' => ['ar' => 'حذف وسم', 'en' => 'Tag deleted'],
