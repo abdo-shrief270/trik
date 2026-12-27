@@ -158,7 +158,10 @@ a workspace whose channel flag is off gets `ignored`. `channels:prune-meta-event
 messages are inserted once each (`unique (account_id, provider_message_id)`: Meta redelivers, and the echo of a message
 Trik sent finds its row; an echo that arrives before Meta's answer to the send is dropped when the answer comes); text, attachments (https URLs only), Instagram **story replies** (`story_reply`) and **story
 mentions** (`story_mention`), shares, postbacks and reactions; read and delivery receipts move outbound statuses.
-Messages and their conversations are written in one transaction.
+A delivery is written in one transaction: messages, conversations, comments, the note that it is `done`, **and the jobs it sets off** (a comment's rules, telling the teammate it belongs to:
+`App\Support\Queue\StoredJobs`, the mechanism of WhatsApp's batches). So a worker killed at any moment leaves all of it or nothing, and what a killed one stored but didn't queue is queued by
+`queue:resume-stored` within a minute, once. The delivery's own job is stored with it, too (a request that dies before the queue has it), and so is what a website chat message sets off. A listener of
+`AssignedCustomersWrote` therefore runs inside that transaction: it only queues jobs and writes rows.
 
 ## Replying (the inbox)
 
@@ -173,6 +176,9 @@ characters, 1,000 on Instagram) and the same collision guard (`last_seen_message
   timeout: `meta-no-answer`), leaves `failed` / `send-outcome-unknown`; retryable refusals (rate limits, Meta down,
   a connection that never reached Meta) are tried again, others fail with Meta's reason (`token-invalid`,
   `recipient-unavailable`, `window-closed`).
+  Replies to one person leave **in the order they were written** (`Turns`): the next one waits until this one is sent or has failed; one that can't be sent for 10 minutes while another
+  waits is failed (`send-overtaken`). The sending is stored with the message (`App\Support\Queue\StoredJobs`): a process killed right after storing it, or a queue that is away, delays it by a minute at
+  most. Nothing is sent later than 2 hours after it was written (`send-too-late`).
 - **The website chat**: stored as `sent` and pushed to the visitor's channel (below).
 
 ## Meta client (`Application\Contracts\MetaMessagingClient`)

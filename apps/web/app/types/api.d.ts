@@ -20367,7 +20367,7 @@ export interface components {
             tools?: Record<string, never>[];
             /** @enum {string} */
             outcome?: "pending" | "replied" | "handed_off" | "skipped" | "failed";
-            /** @description Why: greeting, order_created, asked_for_person, escalation_topic, prompt_injection, max_turns, window_closed, budget_reached, ai_unavailable, no_answer, no_approved_answer, ungrounded_numbers, ungrounded_policy, too_many_steps, unsupported_message, voice_note_unreadable, contact_blocked, no_consent, reply_truncated, person_typing, person_took_over, or the model's hand-off reason. */
+            /** @description Why: greeting, order_created, asked_for_person, escalation_topic, prompt_injection, max_turns, window_closed, budget_reached, ai_unavailable, no_answer, no_approved_answer, ungrounded_numbers, ungrounded_policy, too_many_steps, unsupported_message, voice_note_unreadable, contact_blocked, no_consent, reply_truncated, interrupted (the agent stopped in the middle), person_typing, person_took_over, or the model's hand-off reason. */
             reason?: string | null;
             cost_micros?: number;
             /** @enum {integer|null} */

@@ -142,6 +142,15 @@ SIGKILL, out of memory, the server's restart: the worker says nothing, and its j
   stored already is complete: the next worker queues what it set off (`whatsapp_reactions`), and it queues nothing twice.
 - **Somebody comes back.** Whoever stores a delivery queues the drain's job and the same job once more with 3 seconds' delay (`ProcessWebhookEvents::wake()`, at most one per workspace). That
   second look queues the next one as long as something waits, so neither the next message nor `whatsapp:sweep` is needed. It takes only what nobody has tried yet.
+- **A message that is in the log is sent, or says why not.** The sending of a single message is stored with it (`App\Support\Queue\StoredJobs`, table `queue_stored_jobs`) and queued right after the commit. A process that is
+  killed in between (a request, a worker), or a Redis that is away, leaves the row: the customer's next message takes it along, before itself, and otherwise `queue:resume-stored` queues it within a minute. Once,
+  whoever finds it. **Too late** is decided by the job, whatever kept it (`send-too-late`, failed and never sent):
+
+  | Message | Not sent any more after |
+  |---|---|
+  | A one-time code | its life (10 minutes) |
+  | An answer by Trik itself: the welcome and away message, the AI agent's | 10 minutes: the chat has gone on, or the shop is open again |
+  | Everything else: a person's reply, order confirmations and reminders, deposit and payment links, delivery news, automations, the API | 2 hours, as `whatsapp:sweep` has it |
 - **What the batch set off isn't lost** (step 5 above). The jobs take their places in their customers' lines all together, before the first can run, so the second message's never comes before the first one's.
 - **Beside v1.12.0 and before** (a deploy, a rollback): a note in Redis is their lock, with its name and time, so the two never take the same number. A number whose worker of *that* release was
   killed still waits up to 75 s, and so does one of this release's for a worker of that one.
