@@ -7,6 +7,9 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 ## [Unreleased]
 
 ### Changed
+- **The seller app's browser tests run on every change of `apps/web`** (#183, part): the 20 tests of the inbox, its templates and its order form, in Chromium against the built app, beside the other
+  checks. The one that failed on `main` asked for what the app gave up on purpose: a reply refused because the 24-hour window just closed now has to stay in the chat as "Not sent", and
+  to go out under the same key when the customer writes again. What isn't covered: `docs/frontend/browser-tests.md`.
 - **Campaigns go out at the number's own rate from one worker.** A worker had one message on its way to WhatsApp at a time, about six a second; now it has as many as the number's rate and WhatsApp's answer time need
   (18 at 150 ms, 100 at most) and keeps an ordinary number at 76 a second, 95% of Meta's 80. The database gets a batch where it got a transaction for each message. Everything else stays: nobody
   gets a message twice, also when the worker is killed (what was on its way counts as "may have arrived" after 2 minutes), a cancel, a throttle or a suspension stops within a tenth of a second or so, and sellers take turns. For Meta and 360dialog. No
