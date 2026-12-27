@@ -37,6 +37,8 @@ async function loadTickets() {
   }
 }
 onMounted(() => { loadHistory(); loadTickets() })
+useLive('support_access', loadHistory, { gap: 2_000 })
+useLive('desk', loadTickets, { gap: 5_000 })
 /** The desk opens on this workspace's tickets: its search is kept in the tab, not in the address (a name is not for the history). */
 function deskFor() {
   useState('desk-view').value = 'all'

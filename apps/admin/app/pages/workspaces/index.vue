@@ -16,7 +16,7 @@ const STATES = ['trial', 'trial_ended', 'active', 'past_due', 'cancelled', 'expi
 const q = ref('')
 const filters = reactive({ plan: '', state: '', look: route.query.look === '1', lab: false })
 const searched = ref('')
-const { items, next, loading, loadingMore, failed, load, more } = useCursorList<Row>(async (cursor) => {
+const { items, next, loading, loadingMore, failed, load, more, refresh } = useCursorList<Row>(async (cursor) => {
   const term = q.value.trim()
   const res = await adminCall(() => useAdminApi().GET('/admin/workspaces', {
     params: { query: { per_page: 50, ...(term ? { q: term } : {}), ...(filters.lab ? { include_lab: true } : {}), ...(filters.plan ? { plan: filters.plan } : {}), ...(filters.state ? { state: filters.state as Row['state'] } : {}), ...(filters.look ? { needs_look: true } : {}), ...(cursor ? { cursor } : {}) } },
@@ -25,6 +25,7 @@ const { items, next, loading, loadingMore, failed, load, more } = useCursorList<
   return res
 })
 onMounted(() => { load(); w.loadPlans() })
+useLive(['workspaces', 'billing', 'channels'], refresh, { gap: 10_000, when: () => q.value.trim() === searched.value })
 watch(filters, () => load())
 const filtered = computed(() => !!(searched.value || filters.plan || filters.state || filters.look))
 function clear() {

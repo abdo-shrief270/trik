@@ -16,6 +16,14 @@ export function useShopStart(workspace: () => string) {
     }
   }
 
+  useLive(['workspaces', 'channels', 'features'], async () => {
+    if (!start.value || askingWhatsApp.value) return
+    const fresh = (await adminCall(() => api.GET('/admin/workspaces/{workspace}/start', { params: { path: { workspace: workspace() } } }), false, true)).data
+    // what WhatsApp said about the message when somebody asked is not asked again here
+    const asked = start.value.steps.find((s) => s.id === 'template')
+    start.value = { ...fresh, steps: fresh.steps.map((s) => (s.id === 'template' && s.note === 'not_asked' && asked ? asked : s)) }
+  }, { gap: 10_000 })
+
   /** Whether WhatsApp approved the message, when Trik doesn't know: asked with the shop's credentials, so only when somebody presses. */
   const askingWhatsApp = ref(false)
   async function askWhatsApp() {

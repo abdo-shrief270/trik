@@ -21,32 +21,36 @@ const days = ref('7')
 const periods = computed(() => ['7', '14', '30'].map((d) => ({ value: d, label: t('wa.lastDays', { n: d }, Number(d)) })))
 
 let run = 0
-async function load() {
+async function load(how?: unknown) {
+  const quiet = how === 'quiet' // a live change: what is on the screen stays there meanwhile
   if (!canView.value) return
   const mine = ++run
-  loading.value = true
+  if (!quiet) loading.value = true
   failed.value = false
   try {
     const res = (await adminCall(() => useAdminApi().GET('/admin/overview', { params: { query: { days: Number(days.value) } } }))).data
     if (mine === run) data.value = res
   } catch {
-    if (mine === run) failed.value = true
+    if (mine === run && !quiet) failed.value = true
   } finally {
     if (mine === run) loading.value = false
   }
 }
+useLive(['workspaces', 'billing', 'channels'], () => load('quiet'), { gap: 15_000 })
 // the workspaces that need a look: the newest few with a reason
 const look = ref<Row[] | null>(null)
 const lookFailed = ref(false)
-async function loadLook() {
+async function loadLook(how?: unknown) {
+  const quiet = how === 'quiet' // a live change: what is on the screen stays there meanwhile
   if (!canView.value) return
   lookFailed.value = false
   try {
     look.value = (await adminCall(() => useAdminApi().GET('/admin/workspaces', { params: { query: { needs_look: true, per_page: 5 } } }))).data
   } catch {
-    lookFailed.value = true
+    if (!quiet) lookFailed.value = true
   }
 }
+useLive('workspaces', () => loadLook('quiet'), { gap: 15_000 })
 const release = ref<string | null>(null)
 onMounted(() => {
   load()

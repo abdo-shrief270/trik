@@ -99,10 +99,21 @@ final class Live
         $transaction instanceof DatabaseTransactionRecord ? $transaction->addCallback($leave) : $leave();
     }
 
+    /** Something changed on Trik HQ's screens of this area. */
+    public static function staff(string $area): void
+    {
+        self::tell(self::staffChannel($area), ['area' => $area]);
+    }
+
+    public static function staffChannel(string $area): string
+    {
+        return 'workspace:hq:'.$area;
+    }
+
     /**
-     * These tables were written to in the active workspace: whichever areas they belong to (config/live.php) changed. Never fails
-     * the write. Not while the API answers a read: what a read writes down (a count it kept, a health it refreshed) would make every
-     * screen read again, and that read the next.
+     * These tables were written to: whichever areas they belong to (config/live.php) changed, in the active workspace and in Trik HQ.
+     * Never fails the write. Not while the API answers a read: what a read writes down (a count it kept, a health it refreshed)
+     * would make every screen read again, and that read the next.
      *
      * @param  list<string>  $tables
      */
@@ -112,12 +123,15 @@ final class Live
             return;
         }
         foreach ($tables as $table) {
-            $area = config("live.tables.{$table}");
-            if (! is_string($area) || app(Realtime::class) instanceof NullRealtime) {
+            [$area, $staff] = [config("live.tables.{$table}"), config("live.hq.tables.{$table}")];
+            if ((! is_string($area) && ! is_string($staff)) || app(Realtime::class) instanceof NullRealtime) {
                 continue;
             }
+            if (is_string($staff)) {
+                self::staff($staff);
+            }
             $workspaceId = app(TenantContext::class)->id();
-            if ($workspaceId !== null) {
+            if (is_string($area) && $workspaceId !== null) {
                 self::changed($workspaceId, $area);
             }
         }

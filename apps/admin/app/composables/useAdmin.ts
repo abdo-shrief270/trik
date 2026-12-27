@@ -79,6 +79,11 @@ export function useStepUp() {
   return { pending, ask, answer, fresh, mark, confirm }
 }
 
+/** When somebody last pressed, typed or scrolled here. */
+let touchedAt = Date.now()
+const UNATTENDED_MS = 60_000
+if (import.meta.client) for (const e of ['pointerdown', 'keydown', 'wheel', 'touchstart']) window.addEventListener(e, () => (touchedAt = Date.now()), { passive: true, capture: true })
+
 let client: Client<paths> | null = null
 
 export function useAdminApi(): Client<paths> {
@@ -89,6 +94,8 @@ export function useAdminApi(): Client<paths> {
     onRequest({ request }) {
       const { token } = useAdminSession()
       if (token.value) request.headers.set('Authorization', `Bearer ${token.value}`)
+      // a screen that reads by itself must not keep the session of somebody who left
+      if (Date.now() - touchedAt > UNATTENDED_MS) request.headers.set('X-Unattended', '1')
       return request
     },
   })
@@ -97,9 +104,10 @@ export function useAdminApi(): Client<paths> {
 
 /**
  * Runs an admin call and unwraps it: throws ApiError on failure. Signs out on an ended session; on step-up, asks for
- * a code, steps up, and retries the call once.
+ * a code, steps up, and retries the call once. `quiet`: a read nobody asked for (a live change); one that finds nothing any more
+ * is no reason to sign out, the next press says it.
  */
-export async function adminCall<T>(run: () => Promise<{ data?: T; error?: unknown; response: Response }>, retried = false): Promise<T> {
+export async function adminCall<T>(run: () => Promise<{ data?: T; error?: unknown; response: Response }>, retried = false, quiet = false): Promise<T> {
   let res: { data?: T; error?: unknown; response: Response }
   try {
     res = await run()
@@ -110,7 +118,7 @@ export async function adminCall<T>(run: () => Promise<{ data?: T; error?: unknow
 
   const problem = toProblem(res.response.status, res.error)
   const kind = failureKind(problem)
-  if (kind === 'signed-out') {
+  if (kind === 'signed-out' && !(quiet && problem.status === 404)) {
     useAdminSession().clear()
     await navigateTo('/sign-in')
   }

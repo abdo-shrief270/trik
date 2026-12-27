@@ -11,6 +11,7 @@ Everything goes through one Centrifugo connection per browser tab. The server pi
 | `inbox:{id}` | members who can see conversations and orders | events with ids (`conversation.updated`, `order.updated`, `message.status`…) |
 | `inbox:{id}:chats`, `orders:{id}` | members who can see only one of the two | that half of the same events (`LiveChannels::withCopies()`) |
 | `user:{id}` | that person, in every workspace | badges, notifications |
+| `workspace:hq:{area}` | Trik staff whose role can see that area of HQ (`POST /v1/admin/realtime/token`) | "this area changed", never in which workspace |
 
 **"This changed" (`App\Support\Realtime\Live`).** `{"type": "changed", "area": "features"}`: no id, no name, nobody's name. The screen
 reads the API again, which answers what that person may see. It is told after the commit of the outermost transaction, once per area.
@@ -34,6 +35,11 @@ When live updates have been away for ten seconds, a quiet line above the page sa
 
 **What begins or ends by the clock** (a planned announcement, a planned release) is written by nobody at that moment:
 `platform:features-tick` looks a minute ahead and queues a job for that very second (`Platform\Application\Turning`).
+
+**Trik HQ** has the same (`hq` in `config/live.php`, `useHqLive`), over its own address: the edge passes `trikhq.cloud/connection/websocket` to
+Centrifugo, behind Cloudflare Access. Every admin request is a row in the audit log, so HQ reads nothing by the clock while it is connected
+(only Health does: queues and memory are measured when they are asked for, every 15 seconds). A request made while nobody has touched the page for a
+minute says so (`X-Unattended`) and doesn't extend the session's 30 idle minutes. Pages read are rows as well, so they don't tell the area `audit`.
 
 **A role that changes** (`Live::accessChanged()`): the person's screens read what they may do again and ask for a new token, and Centrifugo takes
 their open connections off the channels the role no longer opens. An app that keeps its old token has it for ten minutes at most.
