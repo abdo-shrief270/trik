@@ -11,7 +11,7 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   method, from Meta's own pages as they were on 27 December 2026. Linked from the WhatsApp step of the setup and from Settings › Message costs; the setup step no longer says that replies are always free.
 
 ### Changed
-- **The same server takes at least twice as many customers' messages a second** without the Go services: a test machine with 4 CPUs went from about 280 to 750 (ADR 0017 has every run). A message took PostgreSQL 52 trips and 16 plans, now 13 and about 2; what Meta sends to
+- **The same server takes about twice as many customers' messages a second** without the Go services: a test machine with 4 CPUs went from about 280 to 750 (ADR 0017 has every run). A message took PostgreSQL 52 trips and 16 plans, now 13 and about 2; what Meta sends to
   Trik's own address is stored with one statement before a request is built for it, and the drain keeps its statements' plans, tells the browsers in one call on an open connection, and builds a listener only
   when it has something to do. Order, "nothing lost or doubled" and what a killed worker leaves behind are as before. One migration: a new function, which v1.13.0 doesn't know; both releases work beside each other.
   No Ansible run. `WHATSAPP_SHORT_INTAKE=false` (`app.env`) sends every delivery the usual way again.

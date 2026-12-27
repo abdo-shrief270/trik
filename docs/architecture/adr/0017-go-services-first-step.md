@@ -184,6 +184,9 @@ work, the last of each row of 300, 400 and 600 is the final one.
 
 - **The end of the same machine went from about 250 to 300 messages a second to about 750.** 600 were carried with an ack p99 of 14 ms in two of three runs; before, 200 were at the edge. In every run nothing was lost, doubled or out of order. On the rented
   server with 8 CPUs it wasn't measured again. Two runs at 300 had a p99 around half a second with half of the CPUs idle: the runner's disk or neighbours, as in one of 200 before.
+- **Measured again by the reviewer** (the same settings, 20 runs): 600 a second were carried in three of three runs (ack p99 14, 80, 88 ms), before 232 and 295 in two; 400 in four of four (22, 30 ms, 1.7, 2.2 s), before
+  261, 295 and once 383. CPU for 1,000 messages at 400 and more: 5.0 to 8.0 s, before 9.4 to 14.0; at 200: 7.8 to 9.4 s, before 11.7 to 16.8. **The slow answers are the runner's disk:** in runs that wrote down what PostgreSQL waited for, each
+  sample over 80 ms but two waited for one write of the WAL (up to 2.5 s, all sessions behind it), and runs without such a write had a p99 of 8 to 22 ms. Laravel before the change has the same. On a server it depends on the disk.
 - **CPU for a message, in the final state at 400 and 600 a second:** PostgreSQL 1.8 ms (before 4.0 to 6.1), the API 0.9 (3.2 to 5.2), the workers 1.5 (2.7 to 4.6). Per message, whatever the machine: about 2 plans instead of 8 to 12, planning
   0.1 ms instead of 2, WAL the same (4.6 kB, 27 records).
 - **With the Go services** (300 campaign messages, 900 receipts, 300 messages asked for) PostgreSQL's CPU for an event stayed within the spread of the runners: 0.9 to 1.3 ms before (three runs), 1.0 to 1.3 after (four). Planning fell from 0.35 to 0.45 ms an event to 0.07 in
