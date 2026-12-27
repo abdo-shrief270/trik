@@ -1,0 +1,178 @@
+[
+  {
+    "file": "home-ar.png",
+    "locale": "ar",
+    "brand": "تريك",
+    "eyebrow": "للبيّاعين على WhatsApp · مصر الأول",
+    "title": "كل طلب يتأكد\nقبل ما يتشحن.",
+    "sub": "WhatsApp بيديك علامتين. تريك بيضيف التالتة: كل طلب دفع عند الاستلام بيتأكد مع العميل في الشات قبل ما يخرج من المخزن."
+  },
+  {
+    "file": "features-ar.png",
+    "locale": "ar",
+    "brand": "تريك",
+    "eyebrow": "المنتج",
+    "title": "أكّده بتريك قبل ما تشحنه.",
+    "sub": "أربع أدوات شغالين كأنهم أداة واحدة، معمولين للفرق من شخص لـ50 شخص اللي بيبيعوا في الشات."
+  },
+  {
+    "file": "confirmation-ar.png",
+    "locale": "ar",
+    "brand": "تريك",
+    "eyebrow": "محرك التأكيد",
+    "title": "كل طلب دفع عند الاستلام بيتأكد في الشات.",
+    "sub": "كل طلب بياخد رسالة، بعدها تذكير، بعدها مكالمة. والباقي أكّده مرة واحدة."
+  },
+  {
+    "file": "risk-ar.png",
+    "locale": "ar",
+    "brand": "تريك",
+    "eyebrow": "خطر الرفض",
+    "title": "اعرف أنهي طلب هيرجع.",
+    "sub": "درجة وسبب لكل طلب. واطلب عربون بس لما يكون لازم."
+  },
+  {
+    "file": "inbox-ar.png",
+    "locale": "ar",
+    "brand": "تريك",
+    "eyebrow": "الصندوق المشترك",
+    "title": "كل الشاتات، كل الفريق، رقم واحد.",
+    "sub": "الفريق كله على رقم WhatsApp واحد، ومحادثة واحدة لكل عميل، والطلب جنب الشات."
+  },
+  {
+    "file": "stores-ar.png",
+    "locale": "ar",
+    "brand": "تريك",
+    "eyebrow": "ربط المتاجر",
+    "title": "كل الطلبات في مكان واحد، من أي حتة جت.",
+    "sub": "طلبات Shopify و⁦EasyOrders⁩ بتيجي جنب الطلبات اللي في الشات."
+  },
+  {
+    "file": "how-ar.png",
+    "locale": "ar",
+    "brand": "تريك",
+    "eyebrow": "إزاي بيشتغل",
+    "title": "شغال على رقمك في نفس اليوم.",
+    "sub": "من غير موبايل جديد، ومن غير أبلكيشن جديد لعملائك. هما بيكلموك على WhatsApp زي ما هما."
+  },
+  {
+    "file": "pricing-ar.png",
+    "locale": "ar",
+    "brand": "تريك",
+    "eyebrow": "الأسعار",
+    "title": "ادفع بالشهر، مش بالرسالة.",
+    "plans": [
+      {
+        "name": "البداية",
+        "price": "499 جنيه",
+        "per": "/ شهر"
+      },
+      {
+        "name": "النمو",
+        "price": "1,499 جنيه",
+        "per": "/ شهر"
+      },
+      {
+        "name": "المحترفين",
+        "price": "3,999 جنيه",
+        "per": "/ شهر"
+      }
+    ]
+  },
+  {
+    "file": "help-ar.png",
+    "locale": "ar",
+    "brand": "تريك",
+    "eyebrow": "مركز المساعدة",
+    "title": "نساعدك في إيه؟",
+    "sub": "أدلة خطوة بخطوة لكل شاشة في تريك، بنفس الكلام اللي في التطبيق."
+  },
+  {
+    "file": "home-en.png",
+    "locale": "en",
+    "brand": "Trik",
+    "eyebrow": "WhatsApp-first order operations · Egypt first",
+    "title": "Sent. Read.\nTrik'd.",
+    "sub": "WhatsApp gives you two ticks. Trik adds the third: every cash-on-delivery order is confirmed with the customer in the chat before it ships."
+  },
+  {
+    "file": "features-en.png",
+    "locale": "en",
+    "brand": "Trik",
+    "eyebrow": "The product",
+    "title": "Trik it before you ship it.",
+    "sub": "Four tools that work as one, built for teams of 1 to 50 who sell in the chat."
+  },
+  {
+    "file": "confirmation-en.png",
+    "locale": "en",
+    "brand": "Trik",
+    "eyebrow": "Confirmation engine",
+    "title": "Every COD order confirmed in the chat.",
+    "sub": "Every COD order gets a message, then a reminder, then a call. Confirm the rest in bulk."
+  },
+  {
+    "file": "risk-en.png",
+    "locale": "en",
+    "brand": "Trik",
+    "eyebrow": "Refusal risk",
+    "title": "Know which orders will come back.",
+    "sub": "A score with the reason for every order. Ask a deposit only where it matters."
+  },
+  {
+    "file": "inbox-en.png",
+    "locale": "en",
+    "brand": "Trik",
+    "eyebrow": "Shared inbox",
+    "title": "Every chat, every agent, one number.",
+    "sub": "The whole team on one WhatsApp number, one conversation per customer, the order beside the chat."
+  },
+  {
+    "file": "stores-en.png",
+    "locale": "en",
+    "brand": "Trik",
+    "eyebrow": "Store connectors",
+    "title": "Every order in one place, wherever it came from.",
+    "sub": "Shopify and EasyOrders orders land beside the ones taken in chat."
+  },
+  {
+    "file": "how-en.png",
+    "locale": "en",
+    "brand": "Trik",
+    "eyebrow": "How it works",
+    "title": "Live on your own number in an afternoon.",
+    "sub": "No new phone, no new app for your customers. They keep talking to you on WhatsApp."
+  },
+  {
+    "file": "pricing-en.png",
+    "locale": "en",
+    "brand": "Trik",
+    "eyebrow": "Pricing",
+    "title": "Pay per month, not per message.",
+    "plans": [
+      {
+        "name": "Starter",
+        "price": "EGP 499",
+        "per": "/ month"
+      },
+      {
+        "name": "Growth",
+        "price": "EGP 1,499",
+        "per": "/ month"
+      },
+      {
+        "name": "Pro",
+        "price": "EGP 3,999",
+        "per": "/ month"
+      }
+    ]
+  },
+  {
+    "file": "help-en.png",
+    "locale": "en",
+    "brand": "Trik",
+    "eyebrow": "Help Center",
+    "title": "How can we help?",
+    "sub": "Step-by-step guides to every screen of Trik, in the words the app uses."
+  }
+]

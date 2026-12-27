@@ -6,6 +6,11 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Added
+- **trik.chat for search engines and shared links** (#176): `sitemap.xml` with every page in Arabic and English, `robots.txt`, a picture of its own for each page when its link is shared (the prices on the
+  pricing page's), and structured data: who Trik is, the plans' prices in EGP, and the pricing page's questions. Only what the pages say: no ratings, no invented numbers. No setting and no owner's step;
+  telling Google Search Console about the sitemap is optional (`apps/landing/README.md`).
+
 ## [1.13.0] - not published yet
 
 The notes: `docs/releases/v1.13.0.md`.
