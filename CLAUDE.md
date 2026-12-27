@@ -166,6 +166,8 @@ Agents never move tasks between columns. When finished: tick their subtasks, pos
   (`BoardStage::of`) and keep a test that both agree.
 - **A killed worker's job runs again** after its own time (`$timeout`, else 60 s) and 5 seconds, not after an hour (`RecoveringRedisQueue`): a job reads the
   state it finds, and a lock or claim it leaves must end by then or be its own to take back. A new scheduled command gets its time in `Support\Scheduling\Overlap`.
+- **What runs for every message goes through `App\Support\Database\Kept`:** a fixed text (lists as one array or JSON value, columns by name), so PostgreSQL plans it once and not for each batch: planning was two
+  thirds of its work. A listener of a webhook batch looks whether it has anything to do before it is built. `BatchProcessingTest` counts the statements: don't raise its number, find another place.
 - **A job that may take minutes** goes to `LongQueue::name()` (at most half of the workers have one): on `default`, two of them stop every message, order and live update.
 - **Mail and other slow I/O never run inside a request:** notifications are queued (`afterCommit`).
 - **Operational alerts never use the queue:** `platform:watch` sends them synchronously from the scheduler, and
@@ -252,7 +254,7 @@ production; they are turned on in **HQ › Features**, not with `FEATURE_*` sett
 **v1.13.1 is next** (branch `release/v1.13.1`: v1.13.0 and one correction for database outages; notes in `docs/releases/v1.13.1.md`), then **v1.14.0** (from `main`; notes in `docs/releases/v1.14.0.md`): everything on
 the screen updates by itself, campaigns about six times as fast, long jobs in a queue of their own (`long`), stored messages always sent or marked failed. No Ansible run needed.
 
-**Measured on 2026-12-26** (8 CPUs, ADR 0017): about 2,300 events a second in comfort with the Go services, 5,000 at most; about 300 and 850 without them. Nothing was lost or out of order in any run. The peak of 15,000 isn't proven.
+**Measured on 2026-12-26** (8 CPUs, ADR 0017): about 2,300 events a second in comfort with the Go services, 5,000 at most; about 300 and 850 without them (since 2026-12-27 a message costs a third to half of that: on a 4-CPU runner the end went from about 280 to 750; not measured again on 8 CPUs). Nothing was lost or out of order in any run. The peak of 15,000 isn't proven.
 
 **Not set up in production yet:** a way for sellers to connect a WhatsApp number (Trik's own Meta app #336, 360dialog, or `own_meta_app`: `docs/integrations/own-meta-app.md`), and online payment (#149): the
 `billing` feature is off, and a payment made another way is entered in HQ › a workspace › Billing › Grant credit.

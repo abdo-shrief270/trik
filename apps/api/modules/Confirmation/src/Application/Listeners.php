@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Confirmation\Application;
 
+use App\Http\Middleware\EnsureFeatureEnabled;
 use App\Support\Tenancy\TenantContext;
 use Modules\Confirmation\Application\Jobs\HandleOrderCode;
 use Modules\Confirmation\Application\Jobs\HandleReply;
@@ -26,7 +27,7 @@ use Modules\WhatsApp\Domain\MessageStatus;
 /** Wires the engine to orders and to WhatsApp replies (both events arrive inside the workspace). */
 final class Listeners
 {
-    public function __construct(private readonly ConfirmationEngine $engine, private readonly AddressCapture $capture, private readonly ChangeFlow $changes, private readonly ShopperCodes $codes) {}
+    public function __construct(private readonly ConfirmationEngine $engine) {}
 
     /** A person approved a customer's change (#111): the customer hears about it, on the queue after commit. */
     public function orderChangeDecided(OrderChangeDecided $event): void
@@ -63,9 +64,10 @@ final class Listeners
     /**
      * Customers' texts and location pins, a whole webhook batch at once (in the drain's transaction, set-based: one
      * query for the batch): replies to an address request (#108) and the words of a change request (#111) get a job each. A stop word is not an address: no
-     * follow-up goes to someone who just asked us to stop (Contacts records the opt-out).
+     * follow-up goes to someone who just asked us to stop (Contacts records the opt-out). Static, and the engine is only built for who needs
+     * it: building it took longer than the rest of a small batch.
      */
-    public function messagesLogged(MessagesLogged $event): void
+    public static function messagesLogged(MessagesLogged $event): void
     {
         $inbound = [];
         $texts = [];
@@ -75,11 +77,14 @@ final class Listeners
                 $texts[] = ['message_id' => $m->messageId, 'text' => $m->type === 'text' ? $m->preview : null];
             }
         }
-        $yes = $this->codes->confirming($texts); // from the shop's thank-you page: an answer of its own, none of the below
+        $yes = array_any($texts, fn (array $m): bool => ShopperCodes::in($m['text']) !== null) ? app(ShopperCodes::class)->confirming($texts) : []; // from the shop's thank-you page: an answer of its own, none of the below
         $inbound = array_values(array_filter($inbound, fn (array $m): bool => ! in_array($m['message_id'], $yes, true)));
-        $taken = $this->capture->routeReplies(array_map(fn (array $m): array => ['message_id' => $m['message_id'], 'phone' => $m['phone']], $inbound));
-        $taken = [...$taken, ...$this->changes->routeReplies($inbound)]; // the words of a change request (#111)
-        $this->engine->routeCustomerTexts($inbound, $taken); // any other text stops the ladder's reminders (#194)
+        $taken = AddressCapture::routeReplies(array_map(fn (array $m): array => ['message_id' => $m['message_id'], 'phone' => $m['phone']], $inbound));
+        $taken = [...$taken, ...ChangeFlow::routeReplies($inbound)]; // the words of a change request (#111)
+        if ($inbound === [] || ! EnsureFeatureEnabled::enabled('confirmation_ladder', $event->workspaceId)) {
+            return;
+        }
+        app(ConfirmationEngine::class)->routeCustomerTexts($inbound, $taken); // any other text stops the ladder's reminders (#194)
     }
 
     /**

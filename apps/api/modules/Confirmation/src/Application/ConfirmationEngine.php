@@ -7,6 +7,7 @@ namespace Modules\Confirmation\Application;
 use App\Http\Middleware\EnsureFeatureEnabled;
 use App\Support\Billing\BillingGate;
 use App\Support\Contacts\BlockedNumbers;
+use App\Support\Database\Kept;
 use App\Support\Http\Problem;
 use App\Support\Realtime\Realtime;
 use App\Support\Tenancy\TenantContext;
@@ -356,8 +357,9 @@ final class ConfirmationEngine
         if ($phones === [] || ! EnsureFeatureEnabled::enabled('confirmation_ladder', app(TenantContext::class)->id())) {
             return;
         }
-        $runs = ConfirmationRun::query()->where('status', RunStatus::Sent)->whereIn('customer_phone', $phones)->pluck('customer_phone', 'id');
-        if ($runs->isEmpty() || ! (bool) ConfirmationSettings::current()->section('ladder')['stop_on_reply']) {
+        $runs = array_column(DB::select("select id, customer_phone from confirmation_runs where workspace_id = ? and status = 'sent' and customer_phone = any(?::text[])",
+            [app(TenantContext::class)->require(), Kept::array($phones)]), 'customer_phone', 'id');
+        if ($runs === [] || ! (bool) ConfirmationSettings::current()->section('ladder')['stop_on_reply']) {
             return;
         }
         $messages = array_column($inbound, 'message_id', 'phone'); // the customer's last one in the batch

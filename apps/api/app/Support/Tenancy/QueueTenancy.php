@@ -26,9 +26,12 @@ final class QueueTenancy
 
     public function register(QueueManager $queue, Dispatcher $events): void
     {
-        $queue->createPayloadUsing(fn (): array => $this->context->has()
-            ? [self::PAYLOAD_KEY => $this->context->id()]
-            : []);
+        $queue->createPayloadUsing(function (?string $connection, ?string $queue, array $payload): array {
+            $job = $payload['data']['command'] ?? null;
+            $workspace = $job instanceof CarriesWorkspace ? $job->workspaceId() : $this->context->id();
+
+            return $workspace === null ? [] : [self::PAYLOAD_KEY => $workspace];
+        });
 
         $events->listen(JobProcessing::class, function (JobProcessing $event): void {
             $this->stack[] = $this->context->id();

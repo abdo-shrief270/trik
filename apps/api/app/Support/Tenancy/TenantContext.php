@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Tenancy;
 
+use App\Support\Database\TrikPostgresConnection;
 use App\Support\Sharding\ShardDirectory;
 use App\Support\Sharding\Shards;
 use Illuminate\Database\Connection;
@@ -281,9 +282,19 @@ final class TenantContext
             return;
         }
 
+        $ours = $connection instanceof TrikPostgresConnection;
+        if ($ours && $connection->holds($bindings)) {
+            return; // a job runs inside the workspace the queue opened for it, and so on: nothing to say
+        }
+        if ($ours) {
+            $connection->nowHolds(null); // whatever happens from here on: not what it had before
+        }
         $failed = null;
         try {
             $connection->statement(self::SQL, $bindings);
+            if ($ours) {
+                $connection->nowHolds($bindings);
+            }
         } catch (Throwable $e) {
             if (self::giveUp($connection)) {
                 throw $e;
