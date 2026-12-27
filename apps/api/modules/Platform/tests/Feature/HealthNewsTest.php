@@ -8,6 +8,7 @@ use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Cache;
 use Modules\Platform\Application\PlatformAlerts;
+use Modules\Platform\Application\PlatformAudit;
 use Modules\Platform\Domain\AlertLevel;
 use Modules\Platform\Domain\PlatformRole;
 use Modules\Platform\Infrastructure\Models\AuditEvent;
@@ -83,10 +84,15 @@ it('counts an open Health or Operations screen as one view every 15 minutes, for
     expect([$rows('platform.health'), $rows('platform.operations')])->toBe([1, 1]);
     paAs($two)->getJson('/v1/admin/health')->assertOk();
     expect($rows('platform.health'))->toBe(2);
+    // the same session in another browser, or by somebody else behind Cloudflare Access, is another reader
+    foreach ([['User-Agent' => 'Other'], [PlatformAudit::ON_BEHALF_HEADER => 'somebody@trik.test']] as $i => $as) {
+        paAs($two)->withHeaders($as)->getJson('/v1/admin/health')->assertOk();
+        expect($rows('platform.health'))->toBe(3 + $i);
+    }
 
     $this->travel(16)->minutes();
     paAs($one)->getJson('/v1/admin/health')->assertOk();
-    expect($rows('platform.health'))->toBe(3);
+    expect($rows('platform.health'))->toBe(5);
 
     // everything else is a row each time: another page, and a refusal
     foreach (range(1, 2) as $_) {
@@ -96,5 +102,5 @@ it('counts an open Health or Operations screen as one view every 15 minutes, for
     foreach (range(1, 2) as $_) {
         paAs($support)->getJson('/v1/admin/health')->assertForbidden();
     }
-    expect($rows('platform.me'))->toBe(2)->and($rows('platform.health'))->toBe(5);
+    expect($rows('platform.me'))->toBe(2)->and($rows('platform.health'))->toBe(7);
 });

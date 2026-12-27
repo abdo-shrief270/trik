@@ -16,7 +16,7 @@ use Symfony\Component\HttpFoundation\Response;
  * Actions that change something also record their own event with before/after data inside their transaction.
  *
  * An open screen reads the state of the machines (MACHINES) again by itself, every 15 seconds on Health. That is one view, not 240 an hour:
- * one row per session, address and quarter of an hour. Decided here from what the server saw, never from what the browser says of itself; a
+ * one row per session, address, browser and quarter of an hour. Decided here from what the server saw, never from what the browser says of itself; a
  * refusal and any other page are always a row, and so is everything while the cache is away.
  */
 final class AuditAdminRequest
@@ -31,7 +31,9 @@ final class AuditAdminRequest
         $response = $next($request);
         $staff = app(StaffContext::class);
 
-        if ($staff->userId() !== null && ! $this->sameView($request, $response, $staff)) {
+        $view = $staff->userId() === null ? null : $this->view($request, $response, $staff);
+
+        if ($staff->userId() !== null && ($view === null || ! rescue(fn (): bool => Cache::has($view), false))) {
             $route = $request->route();
             app(PlatformAudit::class)->record(
                 'request',
@@ -42,20 +44,24 @@ final class AuditAdminRequest
                     'query' => array_intersect_key($request->query(), array_flip(['q', 'cursor', 'action', 'staff_user_id', 'workspace_id', 'target_type', 'target_id'])),
                 ],
             );
+            if ($view !== null) {
+                rescue(fn () => Cache::put($view, 1, self::VIEW_SECONDS)); // once the row is there: never a view without one
+            }
         }
 
         return $response;
     }
 
-    /** This session read the same page of the machines moments ago, and that is a row already. */
-    private function sameView(Request $request, Response $response, StaffContext $staff): bool
+    /** The page of the machines that this session looks at, or null: always a row. Whatever the row says of who reads belongs to it. */
+    private function view(Request $request, Response $response, StaffContext $staff): ?string
     {
         $route = $request->route();
         $name = is_object($route) ? (string) $route->getName() : '';
         if (! in_array($name, self::MACHINES, true) || $response->getStatusCode() !== 200 || $staff->tokenId() === null) {
-            return false;
+            return null;
         }
+        $reader = implode('|', [$request->ip(), $request->userAgent(), $request->header(PlatformAudit::ON_BEHALF_HEADER)]);
 
-        return (bool) rescue(fn (): bool => ! Cache::add("platform-audit-view:{$staff->tokenId()}:{$name}:{$request->ip()}", 1, self::VIEW_SECONDS), false);
+        return "platform-audit-view:{$staff->tokenId()}:{$name}:".hash('sha256', $reader);
     }
 }
