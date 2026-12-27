@@ -10,6 +10,11 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - **The guide "Pay Meta for messages"** (#137, part), in Arabic and English: how a seller adds a card at Meta, what is free and what costs money since 1 October 2026, and what stops without a payment
   method, from Meta's own pages as they were on 27 December 2026. Linked from the WhatsApp step of the setup and from Settings › Message costs; the setup step no longer says that replies are always free.
 
+### Changed
+- **The seller app's browser tests run on every change of `apps/web`** (#183, part): the 20 tests of the inbox, its templates and its order form, in Chromium against the built app, beside the other
+  checks. The one that failed on `main` asked for what the app gave up on purpose: a reply refused because the 24-hour window just closed now has to stay in the chat as "Not sent", and
+  to go out under the same key when the customer writes again. What isn't covered: `docs/frontend/browser-tests.md`.
+
 ## [1.13.0] - not published yet
 
 The notes: `docs/releases/v1.13.0.md`.
