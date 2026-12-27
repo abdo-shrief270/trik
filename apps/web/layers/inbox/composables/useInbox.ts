@@ -14,17 +14,15 @@ export type Note = components['schemas']['InboxNote']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
- * Runs `fn` every `ms` while the tab is visible and live updates aren't flowing; with them, every `liveMs` (a slow
- * safety net, e.g. for delivery ticks, which have no live event), or never when it's omitted.
+ * Runs `fn` every `ms` while the tab is visible and live updates aren't flowing.
  */
-function usePoll(fn: () => unknown, ms: number, liveMs?: number) {
+function usePoll(fn: () => unknown, ms: number) {
   let timer: ReturnType<typeof setInterval> | undefined
   let last = Date.now()
   onMounted(() => {
     timer = setInterval(() => {
       if (document.visibilityState !== 'visible') return
-      const every = realtimeConnected.value ? liveMs : ms
-      if (every === undefined || Date.now() - last < every) return
+      if (realtimeConnected.value || Date.now() - last < ms) return
       last = Date.now()
       fn()
     }, 1000)
@@ -374,7 +372,7 @@ export function useConversation(id: Ref<string | null>) {
     } catch (e) {
       if (id.value !== cid) return
       if (e instanceof ApiError && e.status === 403) ordersHidden.value = true
-      orders.value = []
+      if (ordersHidden.value || !orders.value) orders.value = [] // what is there stays there through a lost answer
     }
   }
 
@@ -412,9 +410,11 @@ export function useConversation(id: Ref<string | null>) {
   watch(() => [conversation.value?.id, conversation.value?.contact?.id ?? null] as const, ([cid, contact], [before, was]) => {
     if (cid && cid === before && contact !== was) void loadOrders(cid)
   })
-  usePoll(refresh, 5_000, 30_000)
+  usePoll(refresh, 5_000)
   const soon = settle(refresh, 250)
   const ordersSoon = settle(() => id.value && loadOrders(id.value))
+  // while hundreds of orders move at once (an import) they are not named one by one: now and then, in case one is this customer's
+  useLive('orders', () => id.value && loadOrders(id.value), { gap: 15_000, poll: 0, when: () => !!conversation.value?.contact })
   onRealtime((e) => {
     if (e.type === 'resync') return soon()
     if ((e.type === 'conversation.updated' || e.type === 'conversation.response_overdue') && e.id === id.value) {
@@ -425,6 +425,8 @@ export function useConversation(id: Ref<string | null>) {
     if ((e.type === 'note.created' || e.type === 'note.updated' || e.type === 'note.deleted') && e.conversation_id === id.value) soon()
     if (e.type === 'conversation.snooze_ended' && e.conversation_id === id.value) soon()
     if (e.type === 'tags.updated') soon()
+    // sent, delivered, read or failed: the ticks of a message that is on the screen
+    if (e.type === 'message.status' && messages.value.some((m) => e.ids.includes(m.id ?? ''))) soon()
     const contact = conversation.value?.contact?.id
     if ((e.type === 'order.updated' || e.type === 'confirmation.escalated' || e.type === 'review.unhappy') && contact && e.contact_id === contact) {
       ordersSoon()

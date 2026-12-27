@@ -169,6 +169,14 @@ function toggleLog(ep: Endpoint) {
   logFor.value = logFor.value === ep.id ? null : ep.id
   if (logFor.value) void loadLog(ep.id)
 }
+useLive('store_tools', async () => {
+  const endpoint = logFor.value
+  if (!endpoint || logLoading.value) return
+  const res = await call(useApi().GET('/commerce/stores/{store}/webhooks/{endpoint}/deliveries', { params: { ...inWorkspace(), path: { store: props.store.id, endpoint }, query: { per_page: 20 } } }))
+  if (logFor.value !== endpoint) return
+  if (log.value.length <= res.data.length) logNext.value = res.meta?.next_cursor ?? null
+  log.value = firstPageOver(log.value, res.data, !!res.meta?.next_cursor)
+}, { gap: 2_000, when: () => !!logFor.value })
 async function replay(ep: Endpoint, d: Delivery) {
   busy.value = `replay:${d.id}`
   try {

@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Support\Realtime;
 
+use App\Support\Authorization\WorkspacePermissions;
+use App\Support\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Database\DatabaseTransactionRecord;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 use WeakMap;
@@ -19,6 +22,8 @@ use WeakMap;
  *  - **A burst is two messages** per channel and area in WINDOW_SECONDS, however many workers write: the first change is
  *    told at once, the second says `again` (look once more when the window is over), and every other one is covered by
  *    that look. So an import of 10,000 orders is one message a second, and the last change is never missed.
+ *  - **Nobody has to remember it:** a write to a table of config/live.php tells its area by itself (wrote()). changed() is for what
+ *    isn't written inside the workspace, or isn't a table.
  *  - **Best effort**, like all of Realtime: a message that is lost is made up for when the app connects again.
  *
  * Every signed-in person is on EVERYONE (announcements, maintenance, features for all), every member on their workspace's channel.
@@ -33,6 +38,8 @@ final class Live
     public const int SPREAD_MS = 1500;
 
     private const int REMEMBERED = 500;
+
+    private const int IDS_AT_ONCE = 100;
 
     /** @var WeakMap<DatabaseTransactionRecord, array<string, array{0: string, 1: array<string, mixed>}>> told when this transaction commits */
     private WeakMap $waiting;
@@ -69,23 +76,95 @@ final class Live
         self::tell('user:'.$userId, ['area' => $area]);
     }
 
+    /**
+     * What this member may do in the workspace changed, or they are no longer in it: their screens read it again and ask for another
+     * token, and their open connections leave what the role no longer opens. (An app that doesn't ask keeps its old token for ten
+     * minutes at most.)
+     */
+    public static function accessChanged(string $userId, string $workspaceId): void
+    {
+        if (app(Realtime::class) instanceof NullRealtime) {
+            return;
+        }
+        self::person($userId, 'access');
+        $leave = static function () use ($userId, $workspaceId): void {
+            try {
+                $open = LiveChannels::of($workspaceId, app(WorkspacePermissions::class)->access($workspaceId, $userId));
+                app(Realtime::class)->leave($userId, array_values(array_diff(LiveChannels::all($workspaceId), $open)));
+            } catch (Throwable $e) {
+                report($e);
+            }
+        };
+        $transaction = app('db.transactions')->callbackApplicableTransactions()->first();
+        $transaction instanceof DatabaseTransactionRecord ? $transaction->addCallback($leave) : $leave();
+    }
+
+    /**
+     * These tables were written to in the active workspace: whichever areas they belong to (config/live.php) changed. Never fails
+     * the write. Not while the API answers a read: what a read writes down (a count it kept, a health it refreshed) would make every
+     * screen read again, and that read the next.
+     *
+     * @param  list<string>  $tables
+     */
+    public static function wrote(array $tables): void
+    {
+        if ($tables === [] || self::answersARead()) {
+            return;
+        }
+        foreach ($tables as $table) {
+            $area = config("live.tables.{$table}");
+            if (! is_string($area) || app(Realtime::class) instanceof NullRealtime) {
+                continue;
+            }
+            $workspaceId = app(TenantContext::class)->id();
+            if ($workspaceId !== null) {
+                self::changed($workspaceId, $area);
+            }
+        }
+    }
+
+    private static function answersARead(): bool
+    {
+        $request = app()->bound('request') ? app('request') : null;
+
+        // a job and a command have a request without a route
+        return $request instanceof Request && $request->route() !== null && $request->isMethodSafe() && $request->is('v1/*');
+    }
+
+    /**
+     * An event with ids for a channel that has events of its own: those of one transaction go out together after the commit, as
+     * `{"type": …, "ids": […]}`.
+     */
+    public static function these(string $channel, string $type, string $id): void
+    {
+        if (app(Realtime::class) instanceof NullRealtime) {
+            return;
+        }
+        app(self::class)->after('ids|'.$channel.'|'.$type, static function (?array $before) use ($channel, $type, $id): array {
+            $ids = $before === null ? [] : $before[1]['ids'];
+
+            return [$channel, ['type' => $type, 'ids' => [...$ids, $id]]];
+        });
+    }
+
     /** @param array<string, mixed> $data */
     private static function tell(string $channel, array $data): void
     {
         $realtime = app(Realtime::class);
         if (! $realtime instanceof NullRealtime) {
-            app(self::class)->afterCommit($channel, $data);
+            app(self::class)->after($channel.'|'.$data['area'], static fn (): array => [$channel, $data]);
         }
     }
 
-    /** @param array<string, mixed> $data */
-    private function afterCommit(string $channel, array $data): void
+    /**
+     * @param  Closure(array{0: string, 1: array<string, mixed>}|null): array{0: string, 1: array<string, mixed>}  $message  given what waits under this key already
+     */
+    private function after(string $key, Closure $message): void
     {
-        $key = $channel.'|'.$data['area'];
         // the outermost transaction, on whichever database: nothing is told before all of it is there
         $transaction = app('db.transactions')->callbackApplicableTransactions()->first();
         if (! $transaction instanceof DatabaseTransactionRecord) {
-            $this->publish([$key => [$channel, $data]]);
+            $this->publish([$key => $message(null)]);
 
             return;
         }
@@ -98,7 +177,7 @@ final class Live
             });
         }
         $told = $this->waiting[$transaction];
-        $told[$key] = [$channel, $data];
+        $told[$key] = $message($told[$key] ?? null);
         $this->waiting[$transaction] = $told;
     }
 
@@ -107,6 +186,13 @@ final class Live
     {
         $messages = [];
         foreach ($told as $key => [$channel, $data]) {
+            if (isset($data['ids'])) {
+                foreach (array_chunk((array) $data['ids'], self::IDS_AT_ONCE) as $ids) {
+                    $messages[] = ['channel' => $channel, 'data' => [...$data, 'ids' => $ids]];
+                }
+
+                continue;
+            }
             $again = $this->turn($key);
             if ($again !== null) {
                 $messages[] = ['channel' => $channel, 'data' => ['type' => 'changed', ...$data, ...($again > 0 ? ['again' => $again] : [])]];

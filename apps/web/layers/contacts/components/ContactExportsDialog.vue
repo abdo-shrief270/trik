@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { customerFilterChips, exportActive, exportTone, fileSize, type ContactExport, type CustomersQuery } from '../utils/customers'
+import { customerFilterChips, exportTone, fileSize, type ContactExport, type CustomersQuery } from '../utils/customers'
 
 /**
  * Export the contacts as a spreadsheet (#78, owners and admins): ask for one with the list's filters, see the last
@@ -16,27 +16,23 @@ const failed = ref<ApiError | null>(null)
 const requesting = ref(false)
 const notice = ref<{ tone: 'success' | 'danger' | 'warning'; text: string } | null>(null)
 const downloading = ref<string | null>(null)
-let timer: ReturnType<typeof setTimeout> | undefined
 let key = crypto.randomUUID()
 
 async function load() {
-  clearTimeout(timer)
   try {
     exports.value = (await call(useApi().GET('/contacts/exports', { params: inWorkspace() }))).data ?? []
     failed.value = null
-    // a file being built: look again shortly, while the dialog is open
-    if (open.value && exports.value.some((e) => exportActive(e.status))) timer = setTimeout(load, 5000)
   } catch (e) {
     failed.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
   }
 }
+// being built, ready, failed: it shows by itself while the dialog is open
+useLive('contact_exports', load, { poll: 10_000, when: () => open.value })
 watch(open, (v) => {
-  clearTimeout(timer)
   if (!v) return
   notice.value = null
   void load()
 }, { immediate: true })
-onBeforeUnmount(() => clearTimeout(timer))
 
 async function request() {
   if (requesting.value) return
@@ -47,8 +43,6 @@ async function request() {
     key = crypto.randomUUID()
     exports.value = [made, ...(exports.value ?? []).filter((e) => e.id !== made.id)]
     notice.value = { tone: 'success', text: t('customers.export.requested') }
-    clearTimeout(timer)
-    timer = setTimeout(load, 4000)
   } catch (e) {
     const text = !(e instanceof ApiError) ? t('errors.generic')
       : e.status === 429 ? t('customers.export.limit')

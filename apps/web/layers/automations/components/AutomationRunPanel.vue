@@ -23,10 +23,11 @@ async function load() {
     const data = (await call(useApi().GET('/automations/{automation}/runs/{run}', { params: { ...inWorkspace(), path: { automation: automation_id, run: id } } }))).data
     if (id === props.run.id) detail.value = data
   } catch {
-    if (id === props.run.id) error.value = true
+    if (id === props.run.id && !detail.value) error.value = true
   }
 }
 watch(() => props.run.id, () => { detail.value = null; void load() }, { immediate: true })
+useLive('automations', load, { gap: 3_000 })
 const when = useWhen()
 const at = (iso?: string | null) => when(iso, true)
 const text = (id: unknown) => (typeof id === 'string' && id ? id : null)

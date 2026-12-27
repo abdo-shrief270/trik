@@ -18,12 +18,9 @@ const MAX = 200
 const list = ref<Source[]>([])
 const loading = ref(true)
 const failed = ref(false)
-let timer: ReturnType<typeof setTimeout> | undefined
-let polls = 0
 async function load(quiet = false) {
   const ws = session.workspaceId
-  clearTimeout(timer)
-  if (!quiet) { loading.value = true; polls = 0 }
+  if (!quiet) loading.value = true
   failed.value = false
   try {
     const all: Source[] = []
@@ -36,7 +33,6 @@ async function load(quiet = false) {
     if (ws !== session.workspaceId) return
     list.value = all
     emit('count', all.length)
-    if (all.some((s) => s.status === 'pending') && polls++ < 20) timer = setTimeout(() => void load(true), 4000)
   } catch {
     failed.value = !quiet
   } finally {
@@ -44,15 +40,13 @@ async function load(quiet = false) {
   }
 }
 watch(() => session.workspaceId, () => { list.value = []; void load() }, { immediate: true })
-onBeforeUnmount(() => clearTimeout(timer))
+// being read, ready, failed: it shows by itself
+useLive('ai', () => load(true), { poll: 10_000 })
 
 const { busy, run, message } = useSettingsAction()
 const again = (s: Source) => run(`refresh:${s.id}`, async () => {
   const res = await call(useApi().POST('/ai/knowledge/{source}/refresh', { params: { ...inWorkspace(), path: { source: s.id! } } }))
   list.value = list.value.map((x) => (x.id === s.id ? res.data : x))
-  polls = 0
-  clearTimeout(timer)
-  timer = setTimeout(() => void load(true), 3000)
 }, t('ai.knowledge.reading'))
 async function remove(s: Source) {
   if (!(await confirm({ title: t('ai.knowledge.removeTitle', { name: s.title || s.question || '' }), body: t('ai.knowledge.removeBody'), confirmLabel: t('settingsUi.delete'), tone: 'danger' }))) return
@@ -97,9 +91,6 @@ async function add() {
     list.value = [res.data, ...list.value]
     emit('count', list.value.length)
     adding.value = null
-    polls = 0
-    clearTimeout(timer)
-    timer = setTimeout(() => void load(true), 3000)
   }, t('ai.knowledge.added'), (e) => {
     const code = e instanceof ApiError ? e.code : ''
     problem.value = te(`ai.knowledge.errors.${code}`) ? t(`ai.knowledge.errors.${code}`) : message(e)

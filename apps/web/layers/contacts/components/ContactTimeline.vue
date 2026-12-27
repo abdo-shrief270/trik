@@ -53,6 +53,16 @@ async function more() {
 }
 watch(() => [props.contactId, props.refreshKey], reload, { immediate: true })
 
+// something happened with this customer: the newest page again, under it what was read already stays
+useLive(['contacts', 'orders'], async () => {
+  const mine = run
+  if (loading.value || loadingMore.value) return
+  const r = await page()
+  if (mine !== run) return
+  if (events.value.length <= r.data.length) next.value = r.next
+  events.value = mergeTimeline(r.data, events.value)
+}, { gap: 5_000 })
+
 const TONE = { neutral: 'bg-surface-sunken text-muted', info: 'bg-info-bg text-info', success: 'bg-success-bg text-success', warning: 'bg-warning-bg text-warning', danger: 'bg-danger-bg text-danger' } as const
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 function title(e: TimelineEvent): string {

@@ -1603,6 +1603,11 @@ if r.status_code == 200:
     check("a real-time token only names your own channels (forged fields ignored)",
           claims["sub"] == B["id"] and {f"user:{B['id']}", "workspace:everyone", f"workspace:{B['ws']}", f"inbox:{B['ws']}"} <= set(claims["channels"])
           and all(c in (f"user:{B['id']}", "workspace:everyone") or c.split(":")[1] == B["ws"] for c in claims["channels"]), claims)
+    # a role hears nothing of a part of the workspace it can't see
+    r = call("POST", "/v1/realtime/token", AGENT["token"], A["ws"])
+    open_ = json.loads(_b64.urlsafe_b64decode(r.json()["data"]["token"].split(".")[1] + "=="))["channels"] if r.status_code == 200 else []
+    check("an agent's real-time token has no channel of money, campaigns or the developer tools", f"workspace:{A['ws']}:orders" in open_
+          and not [c for c in open_ if c.split(":")[-1] in ("billing", "campaigns", "costs", "profit", "developer", "store_tools", "settlements", "payments", "order_exports", "contact_exports")], open_)
 else:
     check("real-time tokens are refused cleanly when not configured", r.status_code == 503, f"{r.status_code} {r.text[:120]}")
 

@@ -57,7 +57,7 @@ const TRIES = 5
 export function createLiveFeed(read: () => unknown, opts: { soon?: number; gap?: number; slow?: number; now?: () => number } = {}) {
   const soon = opts.soon ?? 200
   const least = opts.gap ?? 1_000
-  const slow = Math.max(least, opts.slow ?? 3_000)
+  const slow = Math.max(least, opts.slow ?? 5_000)
   const now = opts.now ?? Date.now
   let gap = least
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -109,4 +109,21 @@ export function createLiveFeed(read: () => unknown, opts: { soon?: number; gap?:
       clearTimeout(timer)
     },
   }
+}
+
+/** A list's first page read again, over the rows that were there: what "Load more" brought stays where it is, what left goes. */
+export function firstPageOver<T extends { id?: string | null }>(have: readonly T[], fresh: readonly T[], more: boolean): T[] {
+  if (!more) return [...fresh]
+  const seen = new Set(fresh.map((x) => x.id))
+  return [...fresh, ...have.slice(fresh.length).filter((x) => !seen.has(x.id))]
+}
+
+const reading = new Map<string, Promise<unknown>>()
+/** One request for everybody who asks for the same thing at the same moment (a list several components share). */
+export function together<T>(key: string, read: () => Promise<T>): Promise<T> {
+  const running = reading.get(key)
+  if (running) return running as Promise<T>
+  const mine = read().finally(() => reading.delete(key))
+  reading.set(key, mine)
+  return mine
 }

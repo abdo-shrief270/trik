@@ -84,6 +84,16 @@ async function loadReviews(older = false) {
   }
 }
 watch([quality, who, () => session.workspaceId], () => void loadReviews(), { immediate: true })
+// a colleague reviewed a chat, or set a target
+useLive('quality', async () => {
+  void report.refresh()
+  const go = run
+  if (!quality.value || loading.value) return
+  const res = await call(useApi().GET('/team/quality/reviews', { params: { ...inWorkspace(), query: { per_page: 10, ...(who.value ? { agent_id: who.value } : {}) } } }))
+  if (go !== run) return
+  if (reviews.value.length <= res.data.length) next.value = res.meta.next_before
+  reviews.value = firstPageOver(reviews.value, res.data, !!res.meta.next_before)
+}, { gap: 5_000 })
 const whoOptions = computed(() => [{ value: '', label: t('reports.all') }, ...people.value.map((p) => ({ value: p.user_id, label: nameOf(p.user_id) }))])
 const listName = (id: string) => lists.value.find((c) => c.id === id)?.name ?? '–'
 const when = (iso: string) => (todayIn(timeZone.value, new Date(iso)) === today.value ? t('reports.quality.todayAt', { at: formatTime(iso, locale.value, timeZone.value) }) : formatDate(iso, locale.value, 'short', timeZone.value))

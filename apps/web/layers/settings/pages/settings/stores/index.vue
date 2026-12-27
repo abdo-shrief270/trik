@@ -40,14 +40,6 @@ const { data: stores, status, error, refresh } = useAsyncData(
   { default: () => [] as Store[], watch: [() => session.workspaceId] },
 )
 
-// keep the import progress fresh while one runs
-const busy = computed(() => stores.value.some((s) => backfillView(s.backfill).busy))
-let timer: ReturnType<typeof setInterval> | undefined
-watch(busy, (b) => {
-  clearInterval(timer)
-  if (b) timer = setInterval(() => refresh(), 8000)
-}, { immediate: true })
-onBeforeUnmount(() => clearInterval(timer))
 
 // back from Shopify or EasyOrders
 const arriving = ref<string | null>(null)

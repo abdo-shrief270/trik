@@ -132,14 +132,12 @@ async function run() {
   await go('done')
 }
 
-// ---- past imports (the last 20), read again while one is still running ----------------------------------------------
+// ---- past imports (the last 20), live: one that is still running moves on by itself ----------------------------------------------
 type Past = ImportReport & { created_at?: string | null; finished_at?: string | null; error?: string | null }
 const history = ref<Past[] | null>(null)
 const historyFailed = ref(false)
-let timer: ReturnType<typeof setTimeout> | undefined
 let gone = false
 async function loadHistory() {
-  clearTimeout(timer)
   if (gone || !mayImport.value) return
   const workspace = session.workspaceId
   try {
@@ -147,17 +145,15 @@ async function loadHistory() {
     if (gone || workspace !== session.workspaceId) return
     history.value = list
     historyFailed.value = false
-    if (history.value.some((i) => importActive(i.status))) timer = setTimeout(loadHistory, 5000)
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) unavailable.value = true
     if (gone || workspace !== session.workspaceId) return
     historyFailed.value = true
-    // one missed answer must not leave a running import "in progress" for good
-    if ([...(history.value ?? []), ...(result.value ? [result.value] : [])].some((i) => importActive(i.status))) timer = setTimeout(loadHistory, 15_000)
   }
 }
 watch(mayImport, loadHistory, { immediate: true })
-onBeforeUnmount(() => { gone = true; clearTimeout(timer) })
+useLive('contact_imports', loadHistory, { poll: 10_000 })
+onBeforeUnmount(() => { gone = true })
 // Another workspace (Ctrl+2, or the switcher): a file checked for one shop is never one click away from another's customers.
 watch(() => session.workspaceId, () => {
   startOver()

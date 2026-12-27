@@ -69,6 +69,14 @@ final class RecordingRealtime implements Realtime
     /** @var list<array{channel: string, data: array<string, mixed>}> the "this changed" messages (Live), beside the events */
     public array $live = [];
 
+    /** @var list<array{0: string, 1: list<string>}> who left which channels */
+    public array $left = [];
+
+    public function leave(string $userId, array $channels): void
+    {
+        $this->left[] = [$userId, $channels];
+    }
+
     public function publish(array $messages): void
     {
         foreach ($messages as $message) {

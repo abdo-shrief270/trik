@@ -55,6 +55,17 @@ async function reload() {
     if (mine === asked) loading.value = false
   }
 }
+/** The first page again under the rows that are there: another state, new counters, a new campaign. */
+async function refreshQuietly() {
+  if (loading.value || error.value) return
+  const mine = asked
+  const r = await page()
+  if (mine !== asked) return
+  if (r.next === null) next.value = null
+  else if (rows.value.length <= r.data.length) next.value = r.next
+  rows.value = firstPageOver(rows.value, r.data, r.next !== null)
+}
+useLive('campaigns', refreshQuietly)
 async function loadMore() {
   if (!next.value || loading.value) return
   const mine = asked
