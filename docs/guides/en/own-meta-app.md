@@ -29,7 +29,7 @@ Skip this if you have them.
 
 1. On developers.facebook.com choose **My Apps** › **Create App**, choose WhatsApp, and your business.
 2. In the app, open **WhatsApp** › **API Setup** and add your phone number. Meta sends it a code by SMS or call.
-3. In WhatsApp Manager, add a payment method: Meta bills messages to you.
+3. Add a payment method at Meta, which bills messages to you: [Pay Meta for messages](./pay-meta.md).
 
 Meta changes the words on these pages from time to time.
 
