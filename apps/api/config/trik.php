@@ -168,7 +168,8 @@ return [
         'hold_minutes' => 60,
         'reminder_minutes' => 60,
         // queue.lag.<queue>: how long the oldest job waiting on each queue the workers serve has waited
-        'queue_lag' => ['warn_seconds' => 150, 'alert_seconds' => 300, 'recover_seconds' => 120],
+        'queue_lag' => ['warn_seconds' => 150, 'alert_seconds' => 300, 'recover_seconds' => 120,
+            'long' => ['warn_seconds' => 7200, 'alert_seconds' => 10_800, 'recover_seconds' => 7200]], // imports and exports (LongQueue): one may take an hour
         // webhooks.backlog: stored deliveries not processed yet (parked ones, which gave up, aside), every shard
         'webhooks' => [
             'warn_seconds' => 300, 'alert_seconds' => 600, 'recover_seconds' => 300,

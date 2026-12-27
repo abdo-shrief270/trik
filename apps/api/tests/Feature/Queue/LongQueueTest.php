@@ -5,6 +5,10 @@ declare(strict_types=1);
 use App\Support\Queue\CampaignQueue;
 use App\Support\Queue\LongQueue;
 use App\Support\Queue\WatchTurns;
+use App\Support\Queue\WorkerSession;
+use App\Support\Sharding\Shards;
+use Illuminate\Contracts\Queue\Job;
+use Illuminate\Database\DatabaseManager;
 use Illuminate\Queue\Events\WorkerStarting;
 use Illuminate\Queue\WorkerOptions;
 use Illuminate\Support\Facades\Queue;
@@ -15,13 +19,24 @@ use Modules\Orders\Application\Jobs\BuildOrderExport;
 /*
  * Jobs that take minutes never take every worker (LongQueue).
  */
-/** Another worker process: a memory of its own, the same Redis. */
+/** Another worker process: a memory and a database session of its own, the same Redis. It ends when the returned closure is called with false. */
 function anotherWorker(): Closure
 {
     $queue = Queue::connection();
-    $worker = new CampaignQueue(app('queue'), new LongQueue(app('queue')));
+    $session = new WorkerSession($db = new DatabaseManager(app(), app('db.factory')), app(Shards::class));
+    $session->starts(60);
+    $worker = new CampaignQueue(app('queue'), new LongQueue(app('queue'), $session));
 
-    return fn () => $worker->next(fn (string $name, int $index = 0) => $queue->pop($name, $index), (string) config('whatsapp.queue'));
+    return function (bool $lives = true) use ($queue, $session, $worker, $db): ?Job {
+        if (! $lives) {
+            $db->purge(app(Shards::class)->catalog());
+
+            return null;
+        }
+        app()->instance(WorkerSession::class, $session); // the queue writes its name on the jobs it takes
+
+        return $worker->next(fn (string $name, int $index = 0) => $queue->pop($name, $index), (string) config('whatsapp.queue'));
+    };
 }
 
 it('puts what takes minutes apart, and leaves it where it was without Redis', function (): void {
@@ -69,11 +84,36 @@ it('lets half of the workers have one, and one alone always', function (): void 
     expect($taken)->toBe(2); // three of six
 });
 
+it('counts only workers that live: two that started again never both take one', function (): void {
+    useRedisQueue();
+    foreach ([anotherWorker(), anotherWorker()] as $before) { // a release, or the hour that a worker lives: both end, two others start
+        $before();
+        $before(false);
+    }
+    [$a, $b] = [anotherWorker(), anotherWorker()];
+    expect($a())->toBeNull()->and($b())->toBeNull();
+    BuildOrderExport::dispatch('one');
+    BuildOrderExport::dispatch('two');
+    expect($a()?->getQueue())->toBe('long')->and($b())->toBeNull();
+});
+
+it('goes on when the worker that had one was killed, also while that job still waits for its time to be over', function (): void {
+    useRedisQueue();
+    [$a, $b] = [anotherWorker(), anotherWorker()];
+    ImportShopifyBackfill::dispatch('w', 's', 'o', 'u');
+    BuildOrderExport::dispatch('x');
+    expect($a()?->getQueue())->toBe('long')->and($b())->toBeNull();
+    $a(false);
+    $this->travel(2)->seconds();
+    usleep(1_100_000); // it asks once a second while there is none for it
+    expect($b()?->resolveName())->toBe(BuildOrderExport::class);
+});
+
 it('does not wait for ever where there is always something else', function (): void {
     useRedisQueue();
     BuildOrderExport::dispatch('x');
     $queue = Queue::connection();
-    $long = new LongQueue(app('queue'));
+    $long = new LongQueue(app('queue'), app(WorkerSession::class));
     $pop = fn (string $name, int $index = 0) => $queue->pop($name, $index);
     expect($long->overdue($pop))->toBeNull();
     (new ReflectionProperty($long, 'asked'))->setValue($long, hrtime(true) / 1e9 - 11);
