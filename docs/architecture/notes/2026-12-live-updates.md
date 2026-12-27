@@ -18,7 +18,7 @@ reads the API again, which answers what that person may see. It is told after th
 **Nobody has to remember it.** `config/live.php` says for every table which area it belongs to, and `TrikPostgresConnection` tells the area
 of each write inside a workspace, whichever page, job, webhook or scheduled command it came from. A new table must be listed there
 (`LiveTablesTest`), with an area or with why it has none. What isn't written inside the workspace, or isn't a table, says so itself:
-`Live::changed($workspaceId, 'features')`, `Live::everyone('notices')`, `Live::person($userId, 'support')`. Not seen are writes the database
+`Live::changed($workspaceId, 'features')`, `Live::everyone('notices')`, `Live::person($userId, 'support')`. What a read (a GET of the API) writes down tells nothing, or a screen's own read would make it read again. Not seen are writes the database
 does by itself (triggers, `security definer` functions) and what other programs write: the Go dispatcher's counters show with the receipts.
 
 **A burst is two messages** per channel and area every two seconds, however many workers write. The first change is told at once. The

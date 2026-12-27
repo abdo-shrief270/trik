@@ -80,6 +80,8 @@ const STILL: Record<string, string> = {
   'layers/team/components/OwnQuality.vue': 'a month\'s reviews, read when the page opens',
   'layers/team/pages/reports/agents/quality.vue': 'a month\'s reviews, read when the page opens',
 }
+/** Reads by the clock, each with its reason. */
+const BY_THE_CLOCK: Record<string, string> = { 'app/composables/useShopperPage.ts': 'a shop\'s customer has no account and no live connection' }
 const LISTENS = /\buseLive\(|\buseLiveCounts\(|\bonRealtime\(/
 /** What is read inside useAsyncData, useReport or useCursorPages has its own rule. */
 const asksItself = (text: string): boolean => {
@@ -132,7 +134,7 @@ describe('every list and number on the screen is live, or says why not', () => {
   })
 
   it('has no reads by the clock beside the live connection', () => {
-    const polls = sources.filter(({ path, text }) => /setInterval\([^\n]*(?:refresh|load|reload)\(/.test(text) && !path.startsWith('layers/ui/')).map((f) => f.path)
+    const polls = sources.filter(({ path, text }) => /setInterval\([^\n]*(?:refresh|load|reload)\(/.test(text) && !path.startsWith('layers/ui/') && !BY_THE_CLOCK[path]).map((f) => f.path)
     expect(polls, 'useLive polls by itself while there is no connection').toEqual([])
   })
 })

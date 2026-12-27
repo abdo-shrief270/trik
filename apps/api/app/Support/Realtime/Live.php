@@ -8,6 +8,7 @@ use App\Support\Authorization\WorkspacePermissions;
 use App\Support\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Database\DatabaseTransactionRecord;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 use WeakMap;
@@ -100,12 +101,16 @@ final class Live
 
     /**
      * These tables were written to in the active workspace: whichever areas they belong to (config/live.php) changed. Never fails
-     * the write.
+     * the write. Not while the API answers a read: what a read writes down (a count it kept, a health it refreshed) would make every
+     * screen read again, and that read the next.
      *
      * @param  list<string>  $tables
      */
     public static function wrote(array $tables): void
     {
+        if ($tables === [] || self::answersARead()) {
+            return;
+        }
         foreach ($tables as $table) {
             $area = config("live.tables.{$table}");
             if (! is_string($area) || app(Realtime::class) instanceof NullRealtime) {
@@ -116,6 +121,14 @@ final class Live
                 self::changed($workspaceId, $area);
             }
         }
+    }
+
+    private static function answersARead(): bool
+    {
+        $request = app()->bound('request') ? app('request') : null;
+
+        // a job and a command have a request without a route
+        return $request instanceof Request && $request->route() !== null && $request->isMethodSafe() && $request->is('v1/*');
     }
 
     /**

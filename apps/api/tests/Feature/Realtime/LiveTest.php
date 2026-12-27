@@ -18,6 +18,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 /*
@@ -165,6 +166,22 @@ describe('a write tells its area by itself', function (): void {
         // system work outside a workspace, and a table that tells nothing
         DB::table('platform_whats_new')->count();
         inWs($mine['workspace'], fn () => DB::table('media_usage')->insertOrIgnore(['workspace_id' => $mine['workspace']]));
+        expect($this->rt->live)->toHaveCount(1);
+    });
+
+    it('says nothing when a screen only reads, whatever the read writes down', function (): void {
+        $mine = ownerWithWorkspace();
+        Route::middleware(['auth:sanctum', 'workspace'])->get('v1/test/reads', fn () => DB::table('commerce_collections')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => app(TenantContext::class)->id(), 'name' => 'Kept']));
+        Route::middleware(['auth:sanctum', 'workspace'])->post('v1/test/writes', fn () => DB::table('commerce_collections')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => app(TenantContext::class)->id(), 'name' => 'Made']));
+        $this->rt->live = [];
+        inboxAs($mine['headers'])->getJson('/v1/test/reads')->assertOk(); // else every screen would read again, and that read the next
+        expect($this->rt->live)->toBe([]);
+        inboxAs($mine['headers'])->postJson('/v1/test/writes')->assertOk();
+        expect(told($this->rt))->toBe([["workspace:{$mine['workspace']}:catalog", 'catalog', null]]);
+
+        foreach (['workspace/setup', 'crm/segments', 'whatsapp/numbers', 'orders/board', 'team/agents', 'inbox/conversations', 'auth/me'] as $page) {
+            inboxAs($mine['headers'])->getJson("/v1/{$page}")->assertOk();
+        }
         expect($this->rt->live)->toHaveCount(1);
     });
 

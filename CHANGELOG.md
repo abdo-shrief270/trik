@@ -18,6 +18,7 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   (an import, a campaign); the message holds no id and no name. A new table or a new screen without this fails a test. Forms are left alone while somebody types.
 - **A role hears only what it can see**: a channel per part of the shop, and somebody who sees only conversations or only orders gets that half of the inbox's events. A role that changes, or a member
   who is removed, takes effect on open screens at once, with the menu and the live channels.
+- A customer's page of an order or a payment link reads again every 15 seconds while it is open and something can still change; until now only when they came back to it.
 - The app says quietly when live updates are away for more than ten seconds, and asks every minute until they are back.
 
 ### Fixed
