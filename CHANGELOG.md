@@ -54,6 +54,8 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   address, so about the sixteenth saw "too busy". Now a minute allows 60 reads of one link and 1,200 of one address; wrong links are counted apart, 20 a minute per address, and above that a link the address hasn't
   opened is refused without looking it up. The same for chat links, campaign links and the website button (`CHAT_LINKS_PER_MINUTE` is 1,200 by default; 60 wrong codes a minute), where a campaign's customers met the same limit, and
   for opening the website chat (`WEBCHAT_SESSIONS_PER_MINUTE`, 300).
+- **Trik HQ no longer reads the health of the servers every minute on each open tab.** It is told when an alert or a scheduled task changes its state, and looks by itself every five minutes (Health: every 15 seconds,
+  as before). In the audit log an open Health or Operations page is one view, a row per session every 15 minutes, not one per read.
 - **An import of phone numbers that opted in doesn't get slower with every thousand** (`POST /v1/contacts/consent/imports`): for the numbers it had just created it read all consents of the shop, once per 1,000 numbers, until
   PostgreSQL had analysed the table. 50,000 new numbers took twice as long as they do now.
 - **The seller app's first page no longer stays white when one of its scripts doesn't arrive** on a weak connection: it says "We can't reach Trik" with **Try again**, in Arabic or English, at once when a

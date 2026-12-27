@@ -25,10 +25,7 @@ async function loadHealth(manual = false) {
   }
 }
 onMounted(() => loadHealth())
-const { changed } = useLive('health', () => loadHealth(), { gap: 5_000, poll: 15_000 })
-let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => (timer = setInterval(() => document.visibilityState === 'visible' && changed(), 15_000)))
-onBeforeUnmount(() => clearInterval(timer))
+useLive('health', () => loadHealth(), { gap: 5_000, every: 15_000 })
 
 const { ago, when, clock } = useWhen()
 // isolated left to right, so "9.4 GB" keeps its order inside an Arabic sentence

@@ -168,7 +168,7 @@ The goal: support can see exactly what the seller sees, to help them, **without 
 
 - **Stored:** partitioned monthly, kept 2 years.
 - **Append-only:** `trik_app` has `insert` only (no update or delete), and the owner connection prunes old partitions.
-- **Written in the same transaction** as the action it records. Reads are recorded too: one row per screen view.
+- **Written in the same transaction** as the action it records. Reads are recorded too: one row per screen view. An open screen that reads the state of the machines again by itself (Health, Operations) is one view: a row per session every 15 minutes, which the server decides (`AuditAdminRequest`).
 - **Visible in the admin UI** (`platform.audit.view`), with filters by staff, tenant and action.
 - **Alerts:** a support session start, break-glass, a staff change, a 2FA reset and a workspace deletion notify the owner (email now, Slack later).
 
