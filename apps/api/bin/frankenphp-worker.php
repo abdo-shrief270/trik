@@ -83,8 +83,9 @@ $takeIn = static function () use ($worker, &$lent): bool {
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['REQUEST_URI'] ?? '') !== MetaIntake::PATH) {
         return false;
     }
-    $app = $worker->application();
-    try {
+    $app = null;
+    try { // all of it: also when an update of Octane took away what is used here, the usual way answers
+        $app = $worker->application();
         if ($lent) { // given back as Octane gives them to the next request, only to the worker's own application
             $back = new RequestReceived($app, $app, $app->make('request'));
             foreach (Octane::prepareApplicationForNextOperation() as $listener) {
@@ -103,7 +104,7 @@ $takeIn = static function () use ($worker, &$lent): bool {
 
         return false; // the usual way tries again
     } finally {
-        $app->forgetScopedInstances();
+        $app?->forgetScopedInstances();
     }
     foreach (['Content-Type' => 'application/json', 'Cache-Control' => 'no-cache, private', 'X-Content-Type-Options' => 'nosniff', 'X-Frame-Options' => 'DENY', 'Referrer-Policy' => 'no-referrer', 'Cross-Origin-Resource-Policy' => 'same-site'] as $name => $value) {
         header("{$name}: {$value}");
