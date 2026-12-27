@@ -32,6 +32,12 @@ function asUser(array $who): TestCase
     return test()->flushHeaders()->withHeaders($who['headers']);
 }
 
+/** The channels that were told, HQ's own aside. @return list<string> */
+function sellersHeard(RecordingRealtime $rt): array
+{
+    return array_values(array_filter(array_column($rt->live, 'channel'), fn (string $c): bool => ! str_starts_with($c, 'workspace:hq:')));
+}
+
 function announce(array $staff, array $extra = []): array
 {
     return paAs($staff)->postJson('/v1/admin/announcements', [
@@ -43,7 +49,7 @@ describe('announcements (#434)', function (): void {
     it('tells the open screens at once, and only those it is for; one that begins or ends by itself, at that second', function (): void {
         app()->instance(Realtime::class, $rt = new RecordingRealtime);
         $told = function () use ($rt): array {
-            $channels = array_column($rt->live, 'channel');
+            $channels = sellersHeard($rt);
             $rt->live = [];
             foreach ($channels as $channel) { // the next one is not in the same burst
                 Cache::forget("live:{$channel}|notices");
@@ -52,7 +58,7 @@ describe('announcements (#434)', function (): void {
             return $channels;
         };
         $all = announce($this->engineer);
-        expect($rt->live)->toBe([['channel' => Live::EVERYONE, 'data' => ['type' => 'changed', 'area' => 'notices', 'spread' => Live::SPREAD_MS]]])
+        expect($rt->live)->toContain(['channel' => Live::EVERYONE, 'data' => ['type' => 'changed', 'area' => 'notices', 'spread' => Live::SPREAD_MS]])
             ->and($told())->toBe([Live::EVERYONE]);
         $this->travel(3)->seconds();
         paAs($this->engineer)->postJson("/v1/admin/announcements/{$all['id']}/end", ['reason' => 'done'])->assertOk();
@@ -80,7 +86,7 @@ describe('announcements (#434)', function (): void {
     it('tells every open screen that maintenance mode came or went', function (): void {
         app()->instance(Realtime::class, $rt = new RecordingRealtime);
         paAs($this->engineer)->putJson('/v1/admin/maintenance', ['enabled' => true, 'message_ar' => 'صيانة', 'message_en' => 'Maintenance', 'reason' => 'an upgrade'])->assertOk();
-        expect(array_column($rt->live, 'channel'))->toBe([Live::EVERYONE])->and($rt->live[0]['data']['area'])->toBe('notices');
+        expect(sellersHeard($rt))->toBe([Live::EVERYONE])->and(array_column($rt->live, 'channel'))->toContain('workspace:hq:announcements');
     });
 
     it('shows a banner to everyone, or only to the workspaces it names, between its start and end', function (): void {

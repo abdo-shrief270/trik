@@ -39,6 +39,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - **A role hears only what it can see**: a channel per part of the shop, and somebody who sees only conversations or only orders gets that half of the inbox's events. A role that changes, or a member
   who is removed, takes effect on open screens at once, with the menu and the live channels.
 - A customer's page of an order or a payment link reads again every 15 seconds while it is open and something can still change; until now only when they came back to it.
+- **Trik HQ follows changes too**: the desk and its tickets, announcements and maintenance, features and releases, incidents, deletions, alerts, workspaces, people, plans, staff, the audit log, the
+  lab, reels, and the numbers in the menu. The desk took up to 30 seconds, most of the rest a reload. HQ connects through its own address (`trikhq.cloud/connection/websocket`, behind Cloudflare Access;
+  in the edge's image, no Ansible run), with a channel per area the role can see. It reads again only what changed, as every admin request is a row in the audit log, and a page nobody touches no
+  longer keeps its session alive.
 - The app says quietly when live updates are away for more than ten seconds, and asks every minute until they are back.
 
 ### Fixed
@@ -58,6 +62,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - After the device slept, a dead connection is noticed at once instead of after up to half a minute. A connection refused once (an answer 503 during a deploy) is asked for again; until now live
   updates stayed off until a reload.
 - While Centrifugo doesn't answer, requests and jobs no longer wait a second each for it.
+- **Webhooks to developers' and stores' addresses go out within seconds even when another address is away.** They were sent one after the other: an address that didn't answer held up
+  every other one for ten seconds per event, and a job that hung on it six times was stopped half-way. An address that gets no answer, or says "not now" (429, 502, 503, 504), now rests for a minute
+  with what waits for it and what happens meanwhile (a test or "send again" goes at once); one that is slow to answer comes after the others. A store's address gets its events in order whatever the number of workers (developers' addresses did already). The first retry comes after one minute,
+  not up to two. No setting, no migration.
 - **Work that meets a database outage goes on correctly, or stops with an error.** A connection that was opened again while PostgreSQL was still starting could lack the workspace it worked for, and what it wrote
   was lost without an error. Such a connection isn't used any more: it is opened again with its workspace, or the work stops with an error. No setting and no migration.
 

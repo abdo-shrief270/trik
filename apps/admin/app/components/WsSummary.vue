@@ -22,12 +22,16 @@ const billing = ref<AdminBilling | null>(null)
 const billingFailed = ref(false)
 const events = ref<Event[] | null>(null)
 const eventsFailed = ref(false)
-onMounted(() => {
+function read(quiet = false) {
   const path = { path: { workspace: props.ws.id } }
-  adminCall(() => api.GET('/admin/workspaces/{workspace}/billing', { params: path })).then((r) => (billing.value = r.data)).catch(() => (billingFailed.value = true))
-  adminCall(() => api.GET('/admin/workspaces/{workspace}/timeline', { params: path })).then((r) => (events.value = r.data.slice(0, 6))).catch(() => (eventsFailed.value = true))
+  adminCall(() => api.GET('/admin/workspaces/{workspace}/billing', { params: path })).then((r) => (billing.value = r.data)).catch(() => (billingFailed.value = !quiet))
+  adminCall(() => api.GET('/admin/workspaces/{workspace}/timeline', { params: path })).then((r) => (events.value = r.data.slice(0, 6))).catch(() => (eventsFailed.value = !quiet))
+}
+onMounted(() => {
+  read()
   w.loadPlans()
 })
+useLive(['workspaces', 'billing', 'channels', 'features'], () => read(true), { gap: 10_000 })
 const sub = computed(() => billing.value?.subscription ?? null)
 const kind = (k: string) => (te(`timeline.kinds.${k}`) ? t(`timeline.kinds.${k}`) : k)
 const connections = computed(() => [

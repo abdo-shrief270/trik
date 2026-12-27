@@ -23,9 +23,10 @@ const data = ref<Releases | null>(null)
 const loading = ref(true)
 const failed = ref(false)
 let run = 0
-async function load() {
+async function load(how?: unknown) {
+  const quiet = how === 'quiet' // a live change: what is on the screen stays there meanwhile
   const mine = ++run
-  loading.value = true
+  if (!quiet) loading.value = true
   try {
     // the weeks on screen and what comes after them, in one answer (the API gives at most 120 days)
     const res = await adminCall(() => api.GET('/admin/features/releases', { params: { query: { from: fromCairoInput(`${from.value}T00:00`)!, to: fromCairoInput(`${addDays(from.value, 119)}T00:00`)! } } }))
@@ -34,11 +35,12 @@ async function load() {
     if (from.value <= today) useHqCounts().set('releases', upcoming.value.length)
     failed.value = false
   } catch {
-    if (mine === run) failed.value = true
+    if (mine === run && !quiet) failed.value = true
   } finally {
     if (mine === run) loading.value = false
   }
 }
+useLive('features', () => load('quiet'))
 onMounted(() => { load(); w.loadPlans() })
 watch(from, load)
 

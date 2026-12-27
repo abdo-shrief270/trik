@@ -151,7 +151,9 @@ $ok = abs(time() - (int) $ts) <= 300 && hash_equals($expected, $_SERVER['HTTP_TR
 Answer with any 2xx within 10 seconds. Anything else (an error, a timeout, a redirect: Trik never follows redirects) is
 retried after 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours and 12 hours, then marked failed. **Delivery log**
 shows every attempt with your server's answer; **Send again** sends a delivery again, and **Send a test** sends a
-`ping` event. **New secret** replaces the secret at once.
+`ping` event. **New secret** replaces the secret at once. Events come within seconds, in the order they happened. While your
+server doesn't answer, or says "not now" (429, 502, 503, 504), Trik waits a minute before it tries again, and the others wait with
+it. An event that failed twice may come after newer ones: `created_at` says when each happened.
 
 ## Limits and errors
 

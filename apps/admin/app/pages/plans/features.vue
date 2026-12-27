@@ -31,13 +31,14 @@ function reset() {
   ticks.value = Object.fromEntries(rows.value.map((r) => [r.feature, [...r.plans]]))
   limits.value = Object.fromEntries(plans.value.filter((p) => p.limits).map((p) => [p.key, Object.fromEntries(LIMITS.map((n) => [n, String(p.limits![n])])) as Record<LimitName, string>]))
 }
-async function load() {
-  loading.value = true
+async function load(how?: unknown) {
+  const quiet = how === 'quiet' // a live change: what is on the screen stays there meanwhile
+  if (!quiet) loading.value = true
   try {
     show((await adminCall(() => api.GET('/admin/features/plans'))).data)
     failed.value = false
   } catch {
-    failed.value = true
+    if (!quiet) failed.value = true
   } finally {
     loading.value = false
   }
@@ -69,6 +70,8 @@ const limitChanges = computed(() => plans.value.flatMap((p) => LIMITS.flatMap((n
 const outOfRange = (name: LimitName, v: number | null) => v === null || v < PLAN_BOUNDS[name][0] || v > PLAN_BOUNDS[name][1]
 const invalid = computed(() => limitChanges.value.filter((c) => outOfRange(c.name, c.to)).map((c) => `${c.plan}.${c.name}`))
 const total = computed(() => changes.value.length + limitChanges.value.length)
+// never under somebody's unsaved ticks: the API compares with what is there now when they save
+useLive('features', () => load('quiet'), { when: () => total.value === 0 })
 const losing = computed(() => changes.value.some((c) => !c.included))
 
 const keep = ref('renewal')

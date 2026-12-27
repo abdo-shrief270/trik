@@ -14,9 +14,13 @@ const { when, num } = useWhen()
 useHead({ title: () => `${t('nav.deletions')} · Trik HQ` })
 
 const filter = ref<Filter>('open')
-const { items, next, loading, loadingMore, failed, load, more } = useCursorList<Deletion>((cursor) =>
+const { items, next, loading, loadingMore, failed, load, more, refresh } = useCursorList<Deletion>((cursor) =>
   adminCall(() => api.GET('/admin/deletions', { params: { query: { status: filter.value, per_page: 50, ...(cursor ? { cursor } : {}) } } })))
 onMounted(() => load())
+useLive('deletions', async () => {
+  await refresh()
+  if (picked.value) picked.value = items.value.find((d) => d.id === picked.value?.id) ?? picked.value
+})
 watch(filter, () => { items.value = []; next.value = null; picked.value = null; load() })
 const dialog = ref<ActionRequest | null>(null)
 

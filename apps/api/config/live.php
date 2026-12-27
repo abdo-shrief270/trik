@@ -147,4 +147,48 @@ return [
         'addresses_districts' => null, 'message_costs_rates' => null,
         'billing_coupons' => null, 'billing_coupon_redemptions' => null, 'billing_contacts' => null, 'billing_plans' => null, 'billing_plan_prices' => null,
     ],
+    /*
+     * Trik HQ: the areas of its screens, on `workspace:hq:{area}` (a workspace's id is a UUID, so no seller's channel is ever one
+     * of these), for staff whose role has one of the permissions (POST /v1/admin/realtime/token). Any write to these tables tells
+     * them, inside a workspace or not. The message doesn't say which workspace.
+     */
+    'hq' => [
+        'areas' => [
+            'announcements' => ['platform.maintenance.manage'],
+            'status' => ['platform.maintenance.manage'],
+            'health' => ['platform.maintenance.manage'],
+            'features' => ['platform.workspaces.view'],
+            'workspaces' => ['platform.workspaces.view'],
+            'channels' => ['platform.diagnostics.view'],
+            'billing' => ['platform.workspaces.view'],
+            'plans' => ['platform.billing.manage', 'platform.plans.manage'],
+            'reels' => ['platform.workspaces.view'],
+            'users' => ['platform.users.view'],
+            'desk' => ['platform.desk.view'],
+            'support_access' => ['platform.workspaces.view'],
+            'notes' => ['platform.notes.write'],
+            'deletions' => ['platform.deletions.request'],
+            'staff' => ['platform.staff.view'],
+            'audit' => ['platform.audit.view'],
+            'lab' => ['platform.lab.run'],
+        ],
+        'tables' => [
+            'platform_announcements' => 'announcements', 'platform_maintenance' => 'announcements', 'platform_whats_new' => 'announcements',
+            'platform_status_incidents' => 'status', 'platform_status_updates' => 'status',
+            'platform_alerts' => 'health', 'platform_schedule_runs' => 'health',
+            'platform_feature_rules' => 'features', 'platform_feature_changes' => 'features', 'platform_feature_picks' => 'features',
+            'platform_feature_controls' => 'features', 'workspace_features' => 'features',
+            'workspaces' => 'workspaces', 'workspaces_organizations' => 'workspaces', 'workspaces_members' => 'workspaces', 'platform_limit_overrides' => 'workspaces',
+            'whatsapp_numbers' => 'channels', 'commerce_stores' => 'channels',
+            'billing_subscriptions' => 'billing', 'billing_invoices' => 'billing', 'billing_credits' => 'billing', 'billing_payments' => 'billing',
+            'billing_plans' => 'plans', 'billing_plan_prices' => 'plans', 'billing_coupons' => 'plans', 'billing_coupon_redemptions' => 'plans',
+            'platform_site_visits' => 'reels',
+            'users' => 'users',
+            'support_tickets' => 'desk', 'support_ticket_events' => 'desk', 'support_saved_replies' => 'desk',
+            'support_access_grants' => 'support_access', 'support_access_requests' => 'support_access',
+            'platform_notes' => 'notes', 'platform_workspace_deletions' => 'deletions', 'platform_admins' => 'staff',
+            // `audit`: told by PlatformAudit, for actions only. A page read is a row there as well, the audit page's own included
+            'platform_lab_environments' => 'lab', 'platform_lab_runs' => 'lab', 'platform_lab_checks' => 'lab', 'platform_lab_loads' => 'lab',
+        ],
+    ],
 ];

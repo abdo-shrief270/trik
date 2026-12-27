@@ -46,6 +46,7 @@ FROM node:26-alpine AS admin
 ARG ADMIN_DOMAIN=trikhq.cloud
 # the admin API is on the admin domain itself (same origin, one Cloudflare Access application)
 ENV NUXT_PUBLIC_API_BASE=https://${ADMIN_DOMAIN}/v1 \
+    NUXT_PUBLIC_CENTRIFUGO_URL=wss://${ADMIN_DOMAIN}/connection/websocket \
     NUXT_TELEMETRY_DISABLED=1
 RUN npm install -g pnpm@12.23.0
 WORKDIR /repo
