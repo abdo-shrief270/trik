@@ -9,6 +9,7 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Modules\WhatsApp\Application\Events\BroadcastProgressed;
 use Modules\WhatsApp\Application\Events\MessageStatusChanged;
+use Modules\WhatsApp\Application\Jobs\ApplyEarlyStatuses;
 use Modules\WhatsApp\Domain\MessageStatus;
 
 /**
@@ -66,6 +67,9 @@ final class LateReceipts
             ." where t.id = r.id and t.number_id = r.number_id and t.status = 'queued' and t.provider_message_id is null returning t.id, t.workspace_id, t.number_id, t.provider_message_id",
             [$this->tenant->require(), $messageId]);
         $this->tell($rows);
+        if ($rows !== []) {
+            ApplyEarlyStatuses::dispatch($this->tenant->require(), all: true); // delivered, read: now, not at the next minute
+        }
 
         return $rows !== [];
     }
