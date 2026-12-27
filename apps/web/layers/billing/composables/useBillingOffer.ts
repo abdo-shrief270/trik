@@ -10,14 +10,14 @@ export function useBillingOffer(ready: () => boolean) {
   async function loadPlans() {
     if (!ready()) return
     const ws = session.workspaceId
-    plansState.value = 'loading'
+    if (!plans.value.length) plansState.value = 'loading'
     try {
       const { data } = await call(useApi().GET('/billing/offer', { params: inWorkspace() }))
       if (ws !== session.workspaceId) return // another workspace's prices, maybe in another currency
       plans.value = data
       plansState.value = 'ok'
     } catch {
-      if (ws === session.workspaceId) plansState.value = 'failed'
+      if (ws === session.workspaceId && !plans.value.length) plansState.value = 'failed'
     }
   }
   const usage = ref<Usage | null>(null)
@@ -25,16 +25,17 @@ export function useBillingOffer(ready: () => boolean) {
   async function loadUsage() {
     if (!ready()) return
     const ws = session.workspaceId
-    usageState.value = 'loading'
+    if (!usage.value) usageState.value = 'loading'
     try {
       const { data } = await call(useApi().GET('/billing/usage', { params: inWorkspace() }))
       if (ws !== session.workspaceId) return
       usage.value = data
       usageState.value = 'ok'
     } catch {
-      if (ws === session.workspaceId) usageState.value = 'failed'
+      if (ws === session.workspaceId && !usage.value) usageState.value = 'failed'
     }
   }
   watch(() => [session.workspaceId, ready()], () => { usage.value = null; plans.value = []; void loadUsage(); void loadPlans() }, { immediate: true })
+  useLive('billing', () => Promise.all([loadUsage(), loadPlans()]), { gap: 5_000 })
   return { plans, plansState, loadPlans, usage, usageState, loadUsage }
 }

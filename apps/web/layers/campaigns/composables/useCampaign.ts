@@ -1,9 +1,9 @@
 import { isFinalPollError, nextPoll, POLL, type Campaign } from '../utils/campaigns'
 
 /**
- * One campaign, kept fresh. There is no live event for campaign counters, so the page asks again while something
- * can still change (`nextPoll`: sending, scheduled, or receipts still arriving), only while the tab is visible, and
- * gives up after a few failures in a row (`stalled`: the page offers "Refresh").
+ * One campaign, kept fresh by the live area `campaigns`: its state and its counters. Only while live updates are away it asks
+ * by itself for as long as something can still change (`nextPoll`: sending, scheduled, or receipts still arriving) and the tab is
+ * visible, and gives up after a few failures in a row (`stalled`: the page offers "Refresh").
  */
 export function useCampaign(id: Ref<string>) {
   const session = useSessionStore()
@@ -20,6 +20,7 @@ export function useCampaign(id: Ref<string>) {
   function plan() {
     clearTimeout(timer)
     if (!alive) return
+    if (liveConnected.value) return void (stalled.value = false)
     const delay = nextPoll(campaign.value, Date.now(), { failures, visible: document.visibilityState === 'visible' })
     stalled.value = failures >= POLL.maxFailures
     if (delay !== null) timer = setTimeout(tick, delay)
@@ -83,6 +84,8 @@ export function useCampaign(id: Ref<string>) {
     clearTimeout(timer)
     document.removeEventListener('visibilitychange', onVisible)
   })
+  useLive('campaigns', () => campaign.value && tick(), { poll: 0 })
+  watch(liveConnected, () => campaign.value && !error.value && plan())
   watch([id, () => session.workspaceId], () => {
     campaign.value = null
     void load()

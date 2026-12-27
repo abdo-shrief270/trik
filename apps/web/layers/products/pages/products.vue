@@ -45,7 +45,7 @@ const list = useCursorPages<Product>(async (cursor) => {
     ...(stock.value ? { in_stock: stock.value === 'in' } : {}), ...(collection.value ? { collection_id: collection.value } : {}), ...(cursor ? { cursor } : {}),
   } } }))
   return { data: res.data ?? [], next: res.meta?.next_cursor ?? null }
-}, () => JSON.stringify([q.value, status.value, source.value, stock.value, collection.value, !!alerts.value, session.workspaceId, allowed.value]), () => allowed.value && !alerts.value)
+}, () => JSON.stringify([q.value, status.value, source.value, stock.value, collection.value, !!alerts.value, session.workspaceId, allowed.value]), () => allowed.value && !alerts.value, ['catalog'])
 const { rows, loading, error } = list
 const waitingRows = useDelayedLoading(() => loading.value)
 const { collections, reload: reloadCollections } = useCollections(() => allowed.value)

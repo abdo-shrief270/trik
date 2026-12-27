@@ -31,6 +31,14 @@ async function load(more = false) {
   }
 }
 watch(() => session.workspaceId, () => void load(), { immediate: true })
+useLive('settlements', async () => {
+  const ws = session.workspaceId
+  if (loading.value) return
+  const res = await call(useApi().GET('/couriers/settlements', { params: { ...inWorkspace(), query: { per_page: 10 } } }))
+  if (ws !== session.workspaceId) return
+  if (list.value.length <= res.data.length) next.value = res.meta?.next_cursor ?? null
+  list.value = firstPageOver(list.value, res.data, !!res.meta?.next_cursor)
+})
 const columns = computed<SettingsColumn[]>(() => [
   { id: 'reference', label: t('shippingPage.paid.reference'), primary: true }, { id: 'courier', label: t('shippingPage.score.courier') }, { id: 'on', label: t('shippingPage.paid.on') }, { id: 'from', label: t('shippingPage.paid.from') },
   { id: 'lines', phone: 'line', phoneLabel: true, label: t('shippingPage.paid.lines'), numeric: true }, { id: 'unmatched', phone: 'line', phoneLabel: true, label: t('shippingPage.paid.unmatched'), numeric: true },

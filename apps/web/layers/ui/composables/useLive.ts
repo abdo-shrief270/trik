@@ -11,6 +11,9 @@
  */
 import { onScopeDispose } from 'vue'
 
+/** After a restart of the server every screen has a gap at once: each part of it catches up at its own moment within this. */
+const CATCH_UP_MS = 2_000
+
 export interface LiveOptions {
   /** How often to ask while live updates are away (0: never). */
   poll?: number
@@ -18,6 +21,8 @@ export interface LiveOptions {
   when?: () => boolean
   /** Never two reads within so many milliseconds (a heavy report needs longer). */
   gap?: number
+  /** False: only for the area itself, not after a gap in the connection either. */
+  catchUp?: boolean
 }
 
 export function useLive(areas: string | readonly string[], read: () => unknown, opts: LiveOptions = {}): { changed: () => void } {
@@ -40,7 +45,7 @@ export function useLive(areas: string | readonly string[], read: () => unknown, 
   }, { gap: opts.gap, slow: opts.gap === undefined ? undefined : opts.gap * 3 })
 
   onLive((m) => {
-    if (m.type === 'resync') return feed.poke()
+    if (m.type === 'resync') return opts.catchUp === false ? undefined : feed.poke(changeDelay({ spread: CATCH_UP_MS }))
     const change = asChange(m.data)
     if (change && mine.has(change.area)) feed.poke(changeDelay(change))
   })

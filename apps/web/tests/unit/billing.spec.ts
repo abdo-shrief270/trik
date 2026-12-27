@@ -6,7 +6,7 @@ import { toProblem } from '../../app/utils/problem'
 import {
   ACCESS_REASONS, BILLING_ERROR_CODES, COUPON_REASONS, EXPORT_STATUSES, INVOICE_KINDS, INVOICE_LINE_TYPES, INVOICE_STATUSES, SUBSCRIPTION_STATUSES,
   accessNotice, annualDiscount, annualSaving, billingErrorKey, billingRequiredReason, canChoose, cancelDate, chartTop, contactBody, contactForm, couponLine,
-  exportPending, exportStatus, fileSize, forgetCheckout, isCouponProblem, isFakeCheckout, mayOrganisationBilling, money, payable, planChange, planLabel, planPrice,
+  exportStatus, fileSize, forgetCheckout, isCouponProblem, isFakeCheckout, mayOrganisationBilling, money, payable, planChange, planLabel, planPrice,
   rememberCheckout, safeCheckoutUrl, statusLine, subscriptionBody, taxPercent, usageBars, usageMeter, canCancel, overageBody, planDifferences, type Plan, type Subscription,
 } from '../../layers/billing/utils/billing'
 import { campaignError } from '../../layers/campaigns/utils/campaigns'
@@ -279,8 +279,6 @@ describe('invoices, checkout and exports', () => {
     expect(exportStatus({ status: 'ready', expires_at: '2026-12-14T11:59:00Z' }, now)).toBe('expired')
     expect(exportStatus({ status: 'ready', expires_at: null }, now)).toBe('ready')
     expect(exportStatus({ status: 'failed', expires_at: null }, now)).toBe('failed')
-    expect(exportPending([{ status: 'ready' }, { status: 'running' }])).toBe(true)
-    expect(exportPending([{ status: 'ready' }, { status: 'expired' }])).toBe(false)
     expect(fileSize(512, 'en')).toBe('512 B')
     expect(fileSize(655360, 'en')).toBe('640 KB')
     expect(fileSize(13002342, 'ar')).toBe('12.4 MB')

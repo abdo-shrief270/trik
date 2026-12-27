@@ -47,9 +47,7 @@ onRealtime((e) => {
   }
   if (e.type === 'conversation.updated' || e.type === 'resync') soon()
 })
-let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => (timer = setInterval(() => document.visibilityState === 'visible' && !realtimeConnected.value && void load(), 60_000)))
-onBeforeUnmount(() => clearInterval(timer))
+useLive('teams', load)
 
 const rows = computed(() => sortAgents(agents.value).map((a) => ({ ...a, id: a.user_id, limit: limitOf(a), load: loadOf(a.open_conversations, limitOf(a)) })))
 /** The capacity that applies: their own, else the workspace's default (`effective_capacity`); null: no limit. */

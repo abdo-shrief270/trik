@@ -6,7 +6,7 @@
 definePageMeta({ layout: false, auth: 'public' })
 const { t, locale } = useI18n()
 const route = useRoute()
-const page = useShopperPage<TrackingPage>('track', String(route.params.token ?? ''), TRACK_TOKEN)
+const page = useShopperPage<TrackingPage>('track', String(route.params.token ?? ''), TRACK_TOKEN, (): boolean => !over.value)
 const order = page.data
 useHead({ title: () => (order.value ? t('trackPage.order', { number: orderTag(order.value.number) }) : t('trackPage.title')) })
 

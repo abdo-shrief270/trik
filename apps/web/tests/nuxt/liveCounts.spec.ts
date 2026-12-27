@@ -14,7 +14,7 @@ describe('the numbers beside filters', () => {
     const key = ref<string | null>('all')
     const ask = vi.fn(() => new Promise<number>((resolve, reject) => asked.push({ resolve, reject })))
     let counts!: ReturnType<typeof useLiveCounts<number>>
-    const w = await mountSuspended(defineComponent({ setup() { counts = useLiveCounts({ key: () => key.value, ask, events: ['order.updated'], gap: 1000 }); return () => h('div') } }))
+    const w = await mountSuspended(defineComponent({ setup() { counts = useLiveCounts({ key: () => key.value, ask, areas: ['orders'], gap: 1000 }); return () => h('div') } }))
     await pause()
     asked.shift()!.resolve(7)
     await pause()
