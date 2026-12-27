@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application\Jobs;
 
+use App\Support\Database\Kept;
 use App\Support\Queue\UniqueWhenQueued;
+use App\Support\Tenancy\CarriesWorkspace;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
@@ -41,7 +43,7 @@ use Throwable;
  * second look some seconds later (wake()): this same job with a delay, and one more after it for as long as something waits. It
  * takes only what nobody has tried yet: what failed has its own time.
  */
-final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, ShouldQueue
+final class ProcessWebhookEvents implements CarriesWorkspace, ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Dispatchable;
     use InteractsWithQueue;
@@ -76,7 +78,7 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
         $this->onQueue((string) config('whatsapp.queue', 'default'));
     }
 
-    /** Deliveries of this workspace were stored: a job now, and a second look in case its worker dies. Inside the workspace. */
+    /** Deliveries of this workspace were stored: a job now, and a second look in case its worker dies. */
     public static function wake(string $workspaceId): void
     {
         self::dispatch($workspaceId);
@@ -92,6 +94,11 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
         $look = new self($workspaceId);
         $look->uniqueFor = 10 * self::LOOK_AGAIN_SECONDS;
         dispatch($look->delay(self::LOOK_AGAIN_SECONDS));
+    }
+
+    public function workspaceId(): string
+    {
+        return $this->workspaceId;
     }
 
     public function uniqueId(): string
@@ -284,8 +291,8 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
      */
     private function waiting(): array
     {
-        $failed = '{'.implode(',', $this->failed).'}';
-        $rows = DB::select(<<<'SQL'
+        $failed = Kept::array($this->failed);
+        $rows = Kept::select(<<<'SQL'
             select n.id, l.behind from whatsapp_numbers n left join lateral (
                 select true as waits from whatsapp_webhook_events e
                 where e.number_id = n.id and e.processed_at is null and not e.only_statuses and e.attempts < ? and e.id <> all(?::uuid[])
@@ -319,19 +326,15 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
     /** @return list<WebhookEvent> oldest first; of one moment, in the order they were stored (ids are UUIDv7) */
     private function claim(int $limit, ?string $numberId, Reactions $reactions): array
     {
-        $events = array_values(WebhookEvent::query()
-            ->select('*')
+        $columns = 'e.id, e.workspace_id, e.number_id, e.provider, e.payload, e.attempts, e.created_at';
+        $limits = 'e.processed_at is null and e.workspace_id = ? and e.attempts < ? and e.id <> all(?::uuid[]) order by e.created_at, e.id limit ? for update of e skip locked';
+        $bindings = [$this->workspaceId, $this->triedLessThan(), Kept::array($this->failed), $limit];
+        $rows = $numberId === null
+            ? Kept::select("select {$columns} from whatsapp_webhook_events e where e.only_statuses and {$limits}", $bindings)
             // left behind since waiting() looked: it comes before what these deliveries set off
-            ->when($numberId !== null, fn ($q) => $q->selectRaw('exists (select 1 from whatsapp_reactions r where r.workspace_id = ? and r.number_id = ?) as behind', [$this->workspaceId, $numberId]))
-            ->whereNull('processed_at')
-            ->when($numberId !== null, fn ($q) => $q->where('number_id', $numberId)->whereRaw('not only_statuses'), fn ($q) => $q->whereRaw('only_statuses'))
-            ->when($this->failed !== [], fn ($q) => $q->whereNotIn('id', $this->failed))
-            ->where('attempts', '<', $this->triedLessThan())
-            ->orderBy('created_at')->orderBy('id')
-            ->limit($limit)
-            ->lock('for update skip locked')
-            ->get()
-            ->all());
+            : Kept::select("select {$columns}, exists (select 1 from whatsapp_reactions r where r.workspace_id = ? and r.number_id = ?) as behind"
+                ." from whatsapp_webhook_events e where e.number_id = ? and not e.only_statuses and {$limits}", [$this->workspaceId, $numberId, $numberId, ...$bindings]);
+        $events = array_values(WebhookEvent::hydrate($rows)->all());
         if ($events !== [] && $numberId !== null && $events[0]->getAttribute('behind') === true) {
             $reactions->queueLeftBehind($numberId);
         }
@@ -347,15 +350,17 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
      */
     private function markProcessed(array $events): void
     {
-        $ids = '{'.implode(',', array_map(fn (WebhookEvent $e): string => $e->id, $events)).'}';
-        $numbers = '{'.implode(',', array_unique(array_map(fn (WebhookEvent $e): string => $e->number_id, $events))).'}';
+        $ids = Kept::array(array_map(fn (WebhookEvent $e): string => $e->id, $events));
+        $numbers = Kept::array(array_unique(array_map(fn (WebhookEvent $e): string => $e->number_id, $events)));
+        // the claim took them oldest first: only the months between the first and the last are looked at
+        [$first, $last] = [$events[0]->getRawOriginal('created_at'), $events[count($events) - 1]->getRawOriginal('created_at')];
 
-        DB::update(<<<'SQL'
+        Kept::affect(<<<'SQL'
             with verified as (
                 update whatsapp_numbers set webhook_verified_at = now() where id = any(?::uuid[]) and webhook_verified_at is null
             )
             update whatsapp_webhook_events set processed_at = now(), attempts = attempts + 1, last_error = null
-            where id = any(?::uuid[])
-            SQL, [$numbers, $ids]);
+            where id = any(?::uuid[]) and created_at between ?::timestamptz and ?::timestamptz
+            SQL, [$numbers, $ids, $first, $last]);
     }
 }

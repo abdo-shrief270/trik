@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Inbox\Application;
 
+use App\Support\Database\Kept;
 use App\Support\Inbox\WorkspaceBadges;
 use App\Support\Realtime\Realtime;
 use App\Support\Sharding\ShardDirectory;
@@ -61,7 +62,7 @@ final class BadgeCounts implements WorkspaceBadges
     public function push(): void
     {
         $workspace = $this->tenant->require();
-        $rows = DB::table('inbox_badge_counts')->get(['user_id', 'unread', 'assigned'])->keyBy('user_id');
+        $rows = array_column(Kept::select('select user_id, unread, assigned from inbox_badge_counts where workspace_id = ?', [$workspace]), null, 'user_id');
         $unread = max(0, (int) ($rows[self::WORKSPACE_ROW]->unread ?? 0));
 
         $messages = [];

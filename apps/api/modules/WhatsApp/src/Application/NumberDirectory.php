@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application;
 
+use App\Support\Database\Kept;
+use App\Support\Tenancy\TenantContext;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 
 /** Which numbers the active workspace can send from, for other modules. */
@@ -109,8 +111,9 @@ final class NumberDirectory
             return [];
         }
 
+        $rows = Kept::select('select id, default_team_id from whatsapp_numbers where id = any(?::uuid[]) and workspace_id = ?', [Kept::array(array_unique($numberIds)), app(TenantContext::class)->require()]);
         /** @var array<string, string|null> $teams */
-        $teams = WhatsAppNumber::query()->whereIn('id', array_values(array_unique($numberIds)))->pluck('default_team_id', 'id')->all();
+        $teams = array_column($rows, 'default_team_id', 'id');
 
         return $teams;
     }

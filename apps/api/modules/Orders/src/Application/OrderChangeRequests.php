@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Orders\Application;
 
+use App\Support\Database\Kept;
 use App\Support\Events\EventPublisher;
 use App\Support\Http\Problem;
 use App\Support\Realtime\Realtime;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Modules\Orders\Application\Events\OrderChangeDecided;
 use Modules\Orders\Domain\ChangeRequestStatus;
@@ -68,13 +70,8 @@ final class OrderChangeRequests
         }
 
         /** @var array<string, string> */
-        return OrderChangeRequest::query()
-            ->where('status', ChangeRequestStatus::Collecting)
-            ->whereIn('contact_phone', array_values(array_unique($phones)))
-            ->orderBy('created_at')
-            ->pluck('id', 'contact_phone')
-            ->map(fn (mixed $id): string => (string) $id)
-            ->all();
+        return array_column(Kept::select("select id, contact_phone from orders_change_requests where workspace_id = ? and status = 'collecting' and contact_phone = any(?::text[]) order by created_at",
+            [app(TenantContext::class)->require(), Kept::array(array_unique($phones))]), 'id', 'contact_phone');
     }
 
     /**

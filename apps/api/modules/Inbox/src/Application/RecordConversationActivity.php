@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Inbox\Application;
 
+use App\Support\Database\Kept;
 use App\Support\Queue\BatchJobs;
 use App\Support\Realtime\Realtime;
 use Illuminate\Support\Carbon;
@@ -171,8 +172,7 @@ final class RecordConversationActivity
      */
     private function upsert(string $workspaceId, array $byPhone, array $contactIds): array
     {
-        $values = [];
-        $bindings = [];
+        $given = [];
         $ordered = [];
 
         foreach ($byPhone as $phone => $s) {
@@ -187,25 +187,22 @@ final class RecordConversationActivity
             $last = $s['last'];
             // a reply that is newer than every customer message marks the conversation read (an automatic one doesn't)
             $readByReply = $last->direction === Direction::Outbound && ! $last->automatic;
-            $values[] = '(?::uuid, ?::uuid, ?::uuid, ?::int, ?::boolean, ?::timestamptz, ?, ?, ?, ?::timestamptz, ?::timestamptz, ?::boolean, ?::timestamptz, ?::timestamptz, ?::uuid)';
-            array_push(
-                $bindings,
-                (string) Str::uuid7(),
-                $contactId,
-                ($s['lastInbound'] ?? $last)->numberId,
-                $readByReply ? 0 : $s['inbound'],
-                $readByReply,
-                $last->at->format(DATE_ATOM),
-                $last->direction->value,
-                $last->type,
-                $last->preview === null ? null : Str::limit($last->preview, 195),
-                $s['lastInbound']?->at->format(DATE_ATOM),
-                $s['adAt']?->format(DATE_ATOM),
-                $last->automatic,
-                $s['replyAt']?->format(DATE_ATOM),
-                $s['awaitingFrom']?->format(DATE_ATOM),
-                $teams[($s['lastInbound'] ?? $last)->numberId] ?? null,
-            );
+            $given[] = [
+                'id' => (string) Str::uuid7(),
+                'contact_id' => $contactId,
+                'number_id' => ($s['lastInbound'] ?? $last)->numberId,
+                'unread' => $readByReply ? 0 : $s['inbound'],
+                'last_at' => $last->at->format(DATE_ATOM),
+                'direction' => $last->direction->value,
+                'type' => $last->type,
+                'preview' => $last->preview === null ? null : Str::limit($last->preview, 195),
+                'inbound_at' => $s['lastInbound']?->at->format(DATE_ATOM),
+                'ad_at' => $s['adAt']?->format(DATE_ATOM),
+                'automatic' => $last->automatic,
+                'reply_at' => $s['replyAt']?->format(DATE_ATOM),
+                'awaiting_from' => $s['awaitingFrom']?->format(DATE_ATOM),
+                'team_id' => $teams[($s['lastInbound'] ?? $last)->numberId] ?? null,
+            ];
         }
 
         // The wait after this batch: a reopened conversation starts a new one; a person's reply answers everything before it.
@@ -225,7 +222,9 @@ final class RecordConversationActivity
                    v.last_at, v.direction, v.type, v.preview, v.inbound_at, v.ad_at, v.automatic, v.reply_at, v.reply_at, v.awaiting_from, now(), now(),
                    -- a new conversation starts with its number's default team (#267); an existing one keeps its team
                    v.team_id
-            from (values %s) as v (id, contact_id, number_id, unread, read_by_reply, last_at, direction, type, preview, inbound_at, ad_at, automatic, reply_at, awaiting_from, team_id)
+            from jsonb_to_recordset(?::jsonb) as v (id uuid, contact_id uuid, number_id uuid, unread int, last_at timestamptz, direction text, type text, preview text, inbound_at timestamptz,
+                ad_at timestamptz, automatic boolean, reply_at timestamptz, awaiting_from timestamptz, team_id uuid)
+            order by v.contact_id
             on conflict (workspace_id, contact_id) do update set
                 -- the customer writing again reopens a closed conversation (redeliveries never get here)
                 status = case when excluded.last_inbound_at is not null then 'open' else c.status end,
@@ -259,7 +258,7 @@ final class RecordConversationActivity
 
         $rows = [];
 
-        foreach (DB::select(sprintf($sql, implode(', ', $values)), [$workspaceId, ...$bindings]) as $row) {
+        foreach (Kept::select($sql, [$workspaceId, json_encode($given, JSON_THROW_ON_ERROR)]) as $row) {
             /** @var array<string, mixed> $r */
             $r = (array) $row;
             $rows[(string) $r['contact_id']] = $r;

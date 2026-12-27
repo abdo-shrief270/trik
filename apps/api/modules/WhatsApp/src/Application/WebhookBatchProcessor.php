@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application;
 
+use App\Support\Database\Kept;
 use App\Support\Features\Features;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Carbon;
@@ -102,16 +103,16 @@ final class WebhookBatchProcessor
         $keys = [];
 
         foreach ($items as [$numberId, $m]) {
-            $keys[$numberId.'|'.$m->messageId] = [$numberId, $m->messageId, $workspaceId, $now];
+            $keys[$numberId.'|'.$m->messageId] = [$numberId, $m->messageId];
         }
         ksort($keys, SORT_STRING); // in one order: two batches with the same messages never wait for each other
 
         // Only ids seen for the first time come back: redeliveries stop here.
-        $fresh = DB::select(
-            'insert into whatsapp_inbound_keys (number_id, provider_message_id, workspace_id, created_at) values '
-            .implode(', ', array_fill(0, count($keys), '(?::uuid, ?, ?::uuid, ?::timestamptz)')).' on conflict do nothing returning number_id, provider_message_id',
-            array_merge(...array_values($keys)),
-        );
+        $fresh = Kept::select(<<<'SQL'
+            insert into whatsapp_inbound_keys (number_id, provider_message_id, workspace_id, created_at)
+            select k.number_id, k.id, ?::uuid, ?::timestamptz from unnest(?::uuid[], ?::text[]) with ordinality as k (number_id, id, place) order by k.place
+            on conflict do nothing returning number_id, provider_message_id
+            SQL, [$workspaceId, $now, Kept::array(array_column($keys, 0)), Kept::array(array_column($keys, 1))]);
 
         $isFresh = [];
         foreach ($fresh as $row) {
@@ -149,7 +150,7 @@ final class WebhookBatchProcessor
                 'provider_message_id' => $m->messageId,
                 'contact_phone' => $m->from,
                 'type' => $m->type,
-                'body' => json_encode(array_filter([
+                'body' => array_filter([
                     'text' => $m->text,
                     'contact_name' => $m->contactName,
                     'media_id' => $m->mediaId,
@@ -158,11 +159,11 @@ final class WebhookBatchProcessor
                     'context_message_id' => $m->contextMessageId,
                     'attachment_status' => $hasFile && $fetch ? 'downloading' : null,
                     'raw' => $m->raw,
-                ], fn ($v) => $v !== null), JSON_THROW_ON_ERROR),
+                ], fn ($v) => $v !== null),
                 'status' => MessageStatus::Received->value,
-                'received_at' => $receivedAt,
-                'created_at' => $writtenAt,
-                'updated_at' => $now,
+                'received_at' => $receivedAt->format(DATE_ATOM),
+                'created_at' => $writtenAt->format(DATE_ATOM),
+                'updated_at' => $now->format(DATE_ATOM),
             ];
             $events[] = new MessageReceived($workspaceId, $numberId, $id, $m);
             $logged[] = new LoggedMessage(
@@ -180,7 +181,9 @@ final class WebhookBatchProcessor
         }
 
         if ($rows !== []) {
-            DB::table('whatsapp_messages')->insert($rows);
+            $columns = 'id, workspace_id, number_id, direction, provider_message_id, contact_phone, type, body, status, received_at, created_at, updated_at';
+            Kept::affect("insert into whatsapp_messages ({$columns}) select {$columns} from jsonb_to_recordset(?::jsonb) as m (id uuid, workspace_id uuid, number_id uuid, direction text,"
+                .' provider_message_id text, contact_phone text, type text, body jsonb, status text, received_at timestamptz, created_at timestamptz, updated_at timestamptz)', [json_encode($rows, JSON_THROW_ON_ERROR)]);
             $this->dispatcher->dispatch(new MessagesLogged($workspaceId, $logged));
         }
         foreach (array_chunk($media, FetchInboundMedia::PER_JOB) as $chunk) {
