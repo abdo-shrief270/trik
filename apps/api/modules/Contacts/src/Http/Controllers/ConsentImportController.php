@@ -48,7 +48,7 @@ final class ConsentImportController
             ConsentSource::CsvImport,
             is_string($actor) ? $actor : null,
             true,
-        ));
+        ), 3);
 
         return response()->json(['data' => [
             'rows' => $csv['rows'],

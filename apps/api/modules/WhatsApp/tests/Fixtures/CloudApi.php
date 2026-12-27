@@ -45,6 +45,18 @@ final class CloudApi
     }
 
     /** @return array<string, mixed> */
+    /** A status of a message inside the free time after an ad, as Meta sends it: its end is in the `sent` one only. */
+    public static function freeEntryStatus(string $messageId, int $sentAt, ?int $until, string $phoneNumberId = 'PNID-1', string $status = 'sent', string $to = '201012345678', string $type = 'free_entry_point'): array
+    {
+        return self::wrap($phoneNumberId, [
+            'statuses' => [[
+                'id' => $messageId, 'status' => $status, 'timestamp' => (string) $sentAt, 'recipient_id' => $to,
+                'conversation' => array_filter(['id' => 'c-'.$until, 'expiration_timestamp' => $until === null ? null : (string) $until, 'origin' => ['type' => 'referral_conversion']]),
+                'pricing' => ['billable' => $type === 'regular', 'pricing_model' => 'PMP', 'type' => $type, 'category' => 'referral_conversion'],
+            ]],
+        ]);
+    }
+
     public static function status(string $messageId, string $status, string $phoneNumberId = 'PNID-1', int $timestamp = 1764150300): array
     {
         return self::wrap($phoneNumberId, [

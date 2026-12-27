@@ -30,6 +30,9 @@ return [
     'api' => [
         'rate_per_minute' => max(1, (int) env('API_RATE_PER_MINUTE', 600)),
         'guest_rate_per_minute' => 120,
+        // The pages a shop's customers open (payment, tracking), per address instead of the guests' rate: phones of one mobile network share
+        // one, and an open page reads four times a minute. Wrong links and one link's reads have limits of their own (`customer-link`).
+        'customer_pages_per_minute' => 1200,
     ],
 
     // Largest accepted request body (also enforce at the edge).

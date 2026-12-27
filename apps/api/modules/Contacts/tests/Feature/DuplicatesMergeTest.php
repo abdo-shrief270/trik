@@ -133,6 +133,22 @@ it('merges two customers and their conversations, keeps the history and undoes i
         ->and(inWs($this->ws, fn () => DB::table('contacts_contacts')->where('id', $this->target)->value('email')))->toBeNull();
 });
 
+it('keeps a stop word from either number of a merged customer after the merge is undone', function (bool $optedOutBefore): void {
+    $consents = fn (Closure $do): mixed => inWs($this->ws, fn () => $do(app(ContactConsents::class)));
+    $state = fn (string $contact): array => array_map(fn ($s): string => $s->status->value, $consents(fn ($c) => $c->current($contact)));
+    $consents(fn ($c) => $c->grant($this->source, ConsentPurpose::Marketing, ConsentSource::Manual, null, true));
+    if ($optedOutBefore) { // then the stop word finds nothing to write
+        $consents(fn ($c) => array_map(fn ($purpose) => $c->revoke($this->target, $purpose, ConsentSource::Manual, null), ConsentPurpose::cases()));
+    }
+    $merge = inboxAs($this->h)->withHeader('Idempotency-Key', (string) Str::uuid())->postJson("/v1/contacts/{$this->target}/merge", ['source_id' => $this->source])->assertCreated()->json('data.id');
+    deliver($this->inbox['number'], customerWrites(from: '201155556666', text: 'stop', id: 'wamid.'.Str::random(10), pnid: $this->inbox['number']->external_id));
+
+    inboxAs($this->h)->postJson("/v1/crm/merges/{$merge}/undo")->assertNoContent();
+    foreach ([$this->source, $this->target] as $contact) {
+        expect($state($contact))->toBe(['marketing' => 'revoked', 'utility' => 'revoked']);
+    }
+})->with(['a customer who had refused nothing' => [false], 'a customer who had opted out before' => [true]]);
+
 it('refuses to undo, with a clear problem, when a message just before the merge started a conversation for the merged-away customer (follow-up 2026-12-22)', function (): void {
     $merge = inboxAs($this->h)->withHeader('Idempotency-Key', (string) Str::uuid())
         ->postJson("/v1/contacts/{$this->target}/merge", ['source_id' => $this->source])->assertCreated()->json('data');

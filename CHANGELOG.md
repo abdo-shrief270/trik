@@ -6,6 +6,18 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Changed
+- **The same server takes about twice as many customers' messages a second** without the Go services: a test machine with 4 CPUs went from about 280 to 750 (ADR 0017 has every run). A message took PostgreSQL 52 trips and 16 plans, now 13 and about 2; what Meta sends to
+  Trik's own address is stored with one statement before a request is built for it, and the drain keeps its statements' plans, tells the browsers in one call on an open connection, and builds a listener only
+  when it has something to do. Order, "nothing lost or doubled" and what a killed worker leaves behind are as before. One migration: a new function, which v1.14.0 doesn't know; both releases work beside each other.
+  No Ansible run. `WHATSAPP_SHORT_INTAKE=false` (`app.env`) sends every delivery the usual way again.
+- Every query of the API and the workers is one trip to PostgreSQL instead of three.
+- The load test's table says what one event costs, in CPU, statements, plans and WAL.
+
+## [1.14.0] - not published yet
+
+The notes: `docs/releases/v1.14.0.md`.
+
 ### Added
 - **The guide "Pay Meta for messages"** (#137, part), in Arabic and English: how a seller adds a card at Meta, what is free and what costs money since 1 October 2026, and what stops without a payment
   method, from Meta's own pages as they were on 27 December 2026. Linked from the WhatsApp step of the setup and from Settings › Message costs; the setup step no longer says that replies are always free.
@@ -18,12 +30,11 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   time. Laravel and the Go dispatcher alike; numbers on Meta only, 360dialog doesn't document the field. No migration and no setting.
 
 ### Changed
-- **The same server takes about twice as many customers' messages a second** without the Go services: a test machine with 4 CPUs went from about 280 to 750 (ADR 0017 has every run). A message took PostgreSQL 52 trips and 16 plans, now 13 and about 2; what Meta sends to
-  Trik's own address is stored with one statement before a request is built for it, and the drain keeps its statements' plans, tells the browsers in one call on an open connection, and builds a listener only
-  when it has something to do. Order, "nothing lost or doubled" and what a killed worker leaves behind are as before. One migration: a new function, which v1.13.0 doesn't know; both releases work beside each other.
-  No Ansible run. `WHATSAPP_SHORT_INTAKE=false` (`app.env`) sends every delivery the usual way again.
-- Every query of the API and the workers is one trip to PostgreSQL instead of three.
-- The load test's table says what one event costs, in CPU, statements, plans and WAL.
+- **The free time after an ad follows Meta: up to 7 days, no longer 72 hours** (Meta's change of 28 September 2026). Trik starts with 72 hours, because "up to" is no promise, and writes the real end as soon as Meta says it with the
+  first message sent to that customer. The chat's **Free** marker, the reason beside it and a campaign's estimate use it; the cost report already followed what Meta says about each message. The guides say the same. One
+  migration: a column without a default on `inbox_conversations`.
+- **Tests and releases survive a moment without Docker Hub:** an image that can't be pulled is asked for again, five times in the tests of the Go services and the load test (`infra/production/test-images.sh`), three
+  times by `deploy.sh`.
 - **The seller app's browser tests run on every change of `apps/web`** (#183, part): the 20 tests of the inbox, its templates and its order form, in Chromium against the built app, beside the other
   checks. The one that failed on `main` asked for what the app gave up on purpose: a reply refused because the 24-hour window just closed now has to stay in the chat as "Not sent", and
   to go out under the same key when the customer writes again. What isn't covered: `docs/frontend/browser-tests.md`.
@@ -64,6 +75,18 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - The load test can let WhatsApp answer slowly or never (`ANSWER_MS`, `HANG`).
 
 ### Fixed
+- **A customer who writes a stop word stays opted out, also while an import with their number is being saved.** An import of opt-ins that met the stop word at the very same moment didn't see it and could store
+  the opt-in after it, so they would have got campaigns again. The same for a team member's grant of that moment, and for a customer with two merged numbers. What was already stored isn't changed by this
+  release: a customer's page shows their consent and its history. Imports, chats, merges and erasures now also take customers in one order; an import with numbers of several lengths (Egypt and Kuwait) and a chat could
+  stop each other, and one of them had to begin again or failed. When a merge of two customers is undone, what they refused while they were one now holds for both.
+- **A shop's customers behind one mobile network can all open their payment and tracking pages.** The pages read again every 15 seconds since this release, and the limit was 60 reads a minute for everybody at one
+  address, so about the sixteenth saw "too busy". Now a minute allows 60 reads of one link and 1,200 of one address; wrong links are counted apart, 300 a minute per address, and above that a link the address hasn't
+  opened is refused without looking it up. The same for chat links, campaign links and the website button (`CHAT_LINKS_PER_MINUTE` is 1,200 by default; 60 wrong codes a minute), where a campaign's customers met the same limit, and
+  for opening the website chat (`WEBCHAT_SESSIONS_PER_MINUTE`, 300).
+- **Trik HQ no longer reads the health of the servers every minute on each open tab.** It is told when an alert or a scheduled task changes its state, and looks by itself every five minutes (Health: every 15 seconds,
+  as before). In the audit log an open Health or Operations page is one view, a row per session, address and browser every 15 minutes, not one per read.
+- **What search engines show of trik.chat says only what every shop has.** The home page's description promised a deposit for risky orders and the real profit of each order; both are off until they are turned on for a shop. So did
+  the features page's (refusal risk, store connectors) and "How it works" (connect your store).
 - **An import of phone numbers that opted in doesn't get slower with every thousand** (`POST /v1/contacts/consent/imports`): for the numbers it had just created it read all consents of the shop, once per 1,000 numbers, until
   PostgreSQL had analysed the table. 50,000 new numbers took twice as long as they do now.
 - **The seller app's first page no longer stays white when one of its scripts doesn't arrive** on a weak connection: it says "We can't reach Trik" with **Try again**, in Arabic or English, at once when a
@@ -94,8 +117,6 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   was confirmed is said up to there.
 - **Redis going away costs a campaign no answers.** What WhatsApp said is written down first, and a worker that ends because Redis is gone waits for its last answers.
 - An answer that finds no message to be written to is reported.
-- **Work that meets a database outage goes on correctly, or stops with an error.** A connection that was opened again while PostgreSQL was still starting could lack the workspace it worked for, and what it wrote
-  was lost without an error. Such a connection isn't used any more: it is opened again with its workspace, or the work stops with an error. No setting and no migration.
 
 ## [1.13.1] - not published yet
 

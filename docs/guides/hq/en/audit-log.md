@@ -10,7 +10,8 @@ updated: 2026-12-23
 ## What it's for
 
 **Audit log** holds every admin request and action, newest first: who, what, on whom and from where. Nobody can edit or
-delete it; entries older than 24 months are dropped. Owner and admin can read the whole log.
+delete it; entries older than 24 months are dropped. Owner and admin can read the whole log. **Health** and **Operations** read again by
+themselves while they are open, so an open page is one entry every 15 minutes.
 
 Support staff can't read the whole log. They see one user's security changes on that user's page (**Security
 history**, see [Users](./users.md)).

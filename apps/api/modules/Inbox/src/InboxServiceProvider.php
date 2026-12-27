@@ -15,8 +15,10 @@ use Modules\Inbox\Application\BadgeCounts;
 use Modules\Inbox\Application\Channels;
 use Modules\Inbox\Application\InboxPersonalData;
 use Modules\Inbox\Application\RecordConversationActivity;
+use Modules\Inbox\Application\RecordFreeWindows;
 use Modules\Inbox\Infrastructure\Console\RecountBadgesCommand;
 use Modules\Inbox\Infrastructure\Console\WakeSnoozedCommand;
+use Modules\WhatsApp\Application\Events\FreeEntryWindowsSeen;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
 use Modules\WhatsApp\Application\Events\MessageStatusChanged;
 
@@ -56,6 +58,7 @@ final class InboxServiceProvider extends ModuleServiceProvider
 
         // Synchronous, inside the transaction that logs the messages (see MessagesLogged).
         Event::listen(MessagesLogged::class, RecordConversationActivity::class);
+        Event::listen(FreeEntryWindowsSeen::class, RecordFreeWindows::class);
         // sent, delivered, read, failed: the ticks of an open chat (a campaign's own messages have no such event)
         Event::listen(MessageStatusChanged::class, static fn (MessageStatusChanged $e) => Live::these(Channels::inbox($e->workspaceId), 'message.status', $e->messageId));
     }

@@ -1,6 +1,7 @@
 /**
  * The small numbers beside the menu's entries: workspaces, open tickets, open alerts, scheduled releases. Read when HQ opens
- * and again when one of them changed (useHqLive), never on a timer: every admin request is a row in the audit log. The
+ * and again when one of them changed (useHqLive), not on a timer (every admin request is a row in the audit log; the alerts'
+ * reads by the clock are one a quarter of an hour). The
  * pages that load the same facts put the fresh number here (`set`). One that could not be read is simply not shown.
  */
 export function useHqCounts() {

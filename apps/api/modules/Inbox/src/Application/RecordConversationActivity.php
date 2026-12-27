@@ -270,8 +270,9 @@ final class RecordConversationActivity
     }
 
     /**
-     * Meta's free entry point: answering within 24 hours of a customer who came from an ad opens
-     * 72 free hours, counted from the answer (one statement, only when the batch sends something).
+     * Meta's free entry point: answering within 24 hours of a customer who came from an ad makes everything free for up to
+     * 7 days from the answer. 72 hours to begin with: the status of the answer has Meta's own end (RecordFreeWindows).
+     * One statement, only when the batch sends something.
      *
      * @param  list<string>  $ids  conversations the business just wrote to
      */
@@ -282,7 +283,7 @@ final class RecordConversationActivity
         }
 
         DB::statement(sprintf(<<<'SQL'
-            update inbox_conversations set free_until = now() + interval '%d hours'
+            update inbox_conversations set free_until = now() + interval '%d hours', free_until_at = null
             where id = any(?::uuid[])
               and ad_referral_at is not null
               and ad_referral_at > now() - interval '%d hours'

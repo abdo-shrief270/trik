@@ -29,8 +29,8 @@ async function loadHealth() {
   try { health.value = (await adminCall(() => useAdminApi().GET('/admin/health'))).data } catch { /* the lines that need it say "not known" */ }
 }
 onMounted(loadHealth)
-// backups and releases are files the server's scripts write: read again with the health's news, every minute
-useLive('health', () => Promise.all([load('quiet'), loadHealth()]), { gap: 15_000 })
+// backups and releases are files the server's scripts write: nobody tells of them
+useLive('health', () => Promise.all([load('quiet'), loadHealth()]), { gap: 15_000, every: HEALTH_AGAIN_MS })
 
 const { ago, when } = useWhen()
 const session = useAdminSession()

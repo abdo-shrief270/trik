@@ -59,9 +59,10 @@ final class ChannelsServiceProvider extends ModuleServiceProvider
     {
         // its part of a customer merge (#273)
         app(ContactMergeSteps::class)->register('channels', ChannelsMergeStep::class);
-        RateLimiter::for('channels-public', fn (Request $request): Limit => Limit::perMinute(max(1, (int) config('channels.public_per_minute', 60)))->by('channels-public:'.$request->ip()));
-        // the website chat's public API: a first barrier per IP before any database read (finer limits in Webchat)
-        RateLimiter::for('webchat-public', fn (Request $request): Limit => Limit::perMinute(120)->by('webchat-public:'.$request->ip()));
+        RateLimiter::for('channels-public', fn (Request $request): Limit => Limit::perMinute(max(1, (int) config('channels.public_per_minute', 1200)))->by('channels-public:'.$request->ip()));
+        // the website chat's public API: a first barrier per IP before any database read (finer limits in Webchat). Many visitors of a shop
+        // share their mobile network's address
+        RateLimiter::for('webchat-public', fn (Request $request): Limit => Limit::perMinute(1200)->by('webchat-public:'.$request->ip()));
 
         if (! $this->app->routesAreCached()) {
             Route::group([], $this->modulePath().'/src/Http/public.php');

@@ -1313,7 +1313,7 @@
       "time": "{h}h {m}m",
       "left": "{n} free left this month",
       "why": {
-        "entry_point": "This customer came from an ad, so your messages are free for 72 hours.",
+        "entry_point": "This customer came from an ad, so your messages are free for up to 7 days after your first reply.",
         "free_tier": "Replies inside the 24 hours use this number's free monthly messages."
       },
       "paid": "Paid reply",
@@ -5158,7 +5158,7 @@
       "title": "Estimated cost",
       "help": "Meta charges for each delivered template message, by its category and the country of the customer's number. This is an estimate: you only pay for messages that are delivered.",
       "for": "{n} customer · {category} template. | {n} customers · {category} template.",
-      "free": "{n} of them are free: they came from an ad in the last 72 hours.",
+      "free": "{n} of them are free: they came from an ad, and Meta's free days after it (up to 7) aren't over.",
       "byMarket": "Cost by country",
       "market": "Country",
       "recipients": "Customers",
@@ -7026,7 +7026,7 @@
       "billable": "Paid messages",
       "free": "Free messages",
       "freeHint": "Free replies and ad conversations",
-      "freeHelp": "Each number gets free service messages every month, and messages to a customer who came from an ad are free for 72 hours.",
+      "freeHelp": "Each number gets free service messages every month, and messages to a customer who came from an ad are free for up to 7 days.",
       "daily": "Cost per day",
       "dailyLabel": "Cost per day over the period. Total {total}. The table below has each day.",
       "byCategory": "By kind of message",

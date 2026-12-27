@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\Events\BroadcastProgressed;
 use Modules\WhatsApp\Application\Events\DeliveredMessage;
+use Modules\WhatsApp\Application\Events\FreeEntryWindowsSeen;
 use Modules\WhatsApp\Application\Events\LoggedMessage;
 use Modules\WhatsApp\Application\Events\MessageReceived;
 use Modules\WhatsApp\Application\Events\MessagesDelivered;
@@ -204,7 +205,12 @@ final class WebhookBatchProcessor
         }
 
         $reduced = [];
+        $free = [];
         foreach ($items as [$numberId, $s]) {
+            // whichever message it was, also one that Trik didn't send: the window is the customer's
+            if ($s->freeUntil !== null && $s->timestamp >= ($free[$s->recipient]['at'] ?? 0) && $s->timestamp < now()->getTimestamp() + 600 && preg_match('/^\d{5,20}$/', $s->recipient) === 1) {
+                $free[$s->recipient] = ['until' => $s->freeUntil, 'at' => $s->timestamp];
+            }
             $stage = match ($s->status) {
                 MessageStatus::Sent => 'sent',
                 MessageStatus::Delivered => 'delivered',
@@ -223,6 +229,9 @@ final class WebhookBatchProcessor
         [$events, $unmatched] = $this->moveStatuses($reduced, $workspaceId);
         if ($unmatched !== []) {
             $this->keepEarly($unmatched, $workspaceId);
+        }
+        if ($free !== []) {
+            $events[] = new FreeEntryWindowsSeen($workspaceId, $free);
         }
 
         return $events;

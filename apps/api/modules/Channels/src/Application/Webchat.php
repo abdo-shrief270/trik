@@ -114,7 +114,7 @@ final class Webchat
      */
     public function session(Account $widget, ?string $token, string $ip): array
     {
-        self::limit("webchat-sessions:{$ip}", (int) config('channels.webchat.sessions_per_minute', 30), 60);
+        self::limit("webchat-sessions:{$ip}", (int) config('channels.webchat.sessions_per_minute', 300), 60);
         $visitor = $token === null ? null : VisitorToken::read(self::secret(), $token, now()->getTimestamp());
         $visitorId = $visitor !== null && $visitor['widget_id'] === $widget->id ? $visitor['visitor_id'] : (string) Str::uuid();
         $expires = now()->addDays(max(1, (int) config('channels.webchat.visitor_days', 30)))->getTimestamp();

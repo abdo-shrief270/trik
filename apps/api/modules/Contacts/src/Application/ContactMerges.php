@@ -21,8 +21,8 @@ use stdClass;
 /**
  * Merging two customers (#273) and their conversations (#236), in one transaction on the workspace's shard:
  *
- * 1. Both rows are locked (in id order). The target keeps its phone and what the team typed; the source fills the blanks
- *    (name, email, language, custom fields), and its block and manual flag carry over when the target has none.
+ * 1. Both rows are locked, with those merged into the source earlier (in ContactConsents::LOCK_ORDER). The target keeps its
+ *    phone and what the team typed; the source fills the blanks (name, email, language, custom fields), and its block and manual flag carry over when the target has none.
  * 2. Opt-outs carry over: a purpose the source revoked is revoked on the target too (a new ledger entry); grants don't
  *    (the opt-in was for the other number). The source's own ledger and timeline stay as they are (append-only).
  * 3. The conversations: a lone one moves, two fold into the target's (Inbox ConversationMerge), then every module moves
@@ -58,7 +58,7 @@ final class ContactMerges
         }
 
         return DB::transaction(function () use ($targetId, $sourceId, $actorId): array {
-            $rows = Contact::withMerged()->whereIn('id', [$targetId, $sourceId])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $rows = Contact::withMerged()->where(fn ($q) => $q->whereIn('id', [$targetId, $sourceId])->orWhere('merged_into_id', $sourceId))->orderByRaw(ContactConsents::LOCK_ORDER)->lockForUpdate()->get()->keyBy('id');
             $target = $rows[$targetId] ?? null;
             $source = $rows[$sourceId] ?? null;
             if ($target === null || $target->merged_into_id !== null) {
@@ -110,7 +110,7 @@ final class ContactMerges
             $this->activity->audit('contacts.contacts_merged', $actorId, ['merge_id' => $id, 'target_id' => $targetId, 'source_id' => $sourceId, 'fields' => array_keys($filled), 'revoked' => $revoked]);
 
             return ['id' => $id, 'target_id' => $targetId, 'source_id' => $sourceId, 'undo_until' => $until];
-        });
+        }, 3);
     }
 
     /** Puts a merge back (within its window). */
@@ -129,7 +129,7 @@ final class ContactMerges
             }
             $targetId = (string) $merge->target_id;
             $sourceId = (string) $merge->source_id;
-            $rows = Contact::withMerged()->whereIn('id', [$targetId, $sourceId])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $rows = Contact::withMerged()->where(fn ($q) => $q->whereIn('id', [$targetId, $sourceId])->orWhere('merged_into_id', $targetId))->orderByRaw(ContactConsents::LOCK_ORDER)->lockForUpdate()->get()->keyBy('id');
             $target = $rows[$targetId] ?? null;
             $source = $rows[$sourceId] ?? null;
             if ($target === null || $source === null || $target->merged_into_id !== null || $source->merged_into_id !== $targetId) {
@@ -144,6 +144,7 @@ final class ContactMerges
             $conversation = ($folded['mode'] ?? null) === 'folded' ? ['from' => (string) $folded['from'], 'into' => (string) $folded['into']] : null;
 
             $source->forceFill(['merged_into_id' => null, 'merged_at' => null])->save();
+            $this->keepOptOuts($targetId, $sourceId, $actorId);
             try {
                 $this->conversations->restore($sourceId, $folded);
             } catch (UniqueConstraintViolationException $e) {
@@ -167,7 +168,21 @@ final class ContactMerges
             DB::update('update contacts_merges set undone_at = now(), undone_by = ? where id = ?::uuid', [$actorId, $mergeId]);
             $this->activity->record($targetId, 'merge_undone', $actorId, ['merge_id' => $mergeId, 'source_id' => $sourceId]);
             $this->activity->audit('contacts.merge_undone', $actorId, ['merge_id' => $mergeId, 'target_id' => $targetId, 'source_id' => $sourceId]);
-        });
+        }, 3);
+    }
+
+    /**
+     * While they were one customer, a stop word from either number belonged to the target, and wrote nothing when the target had opted out
+     * already. So nobody can tell afterwards which number it came from, or that it came: what the target refuses now holds for both.
+     * The team can grant it again by hand, for the one who agreed.
+     */
+    private function keepOptOuts(string $targetId, string $sourceId, ?string $actorId): void
+    {
+        foreach ($this->consents->current($targetId) as $purpose => $state) {
+            if ($state->status === ConsentStatus::Revoked) {
+                $this->consents->revoke($sourceId, ConsentPurpose::from($purpose), $state->source ?? ConsentSource::Manual, $state->source === ConsentSource::StopWord ? null : $actorId);
+            }
+        }
     }
 
     /**

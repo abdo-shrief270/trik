@@ -61,6 +61,7 @@ final class ConversationMerge
                 last_inbound_at = greatest(t.last_inbound_at, s.last_inbound_at),
                 ad_referral_at = greatest(t.ad_referral_at, s.ad_referral_at),
                 free_until = greatest(t.free_until, s.free_until),
+                free_until_at = greatest(t.free_until_at, s.free_until_at),
                 awaiting_since = least(t.awaiting_since, s.awaiting_since),
                 first_reply_at = least(t.first_reply_at, s.first_reply_at),
                 last_reply_at = greatest(t.last_reply_at, s.last_reply_at),

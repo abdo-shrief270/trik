@@ -2,7 +2,7 @@
 title: WhatsApp costs and budget
 description: See what your WhatsApp messages cost, set a monthly budget with alerts, and know a campaign's cost before you send it.
 order: 12.6
-updated: 2026-12-23
+updated: 2026-12-27
 ---
 
 # WhatsApp costs and budget
@@ -36,7 +36,8 @@ The price also depends on the country of the customer's number. You only pay for
 
 - Each WhatsApp number gets free service messages every month. **Free replies left** shows
   what each number still has.
-- When a customer comes from an ad or your page's button, your messages to them are free for 72 hours.
+- When a customer comes from an ad and you answer within 24 hours, your messages to them are free for as long as Meta keeps that
+  time open: up to 7 days. Trik counts 72 hours until Meta says the real end, with your first message to them.
 
 In the inbox, the marker beside the reply box tells you where you stand:
 

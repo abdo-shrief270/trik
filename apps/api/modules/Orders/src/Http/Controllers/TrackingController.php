@@ -14,7 +14,7 @@ use Modules\Orders\Application\OrderTracking;
 /**
  * The order-tracking page's data (#289), for anyone holding the order's signed token (the customer, or a widget on the
  * seller's own site: any origin may read it, without cookies). Only what the customer already knows (OrderTracking).
- * Unknown, forged, or switched-off (`couriers` and `developer_api` both off) answers 404, the same for all. Rate limited per address.
+ * Unknown, forged, or switched-off (`couriers` and `developer_api` both off) answers 404, the same for all. Rate limited (route: `customer-link`).
  */
 final class TrackingController
 {

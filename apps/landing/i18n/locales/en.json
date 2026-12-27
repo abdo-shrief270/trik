@@ -362,15 +362,15 @@
   "meta": {
     "home": {
       "title": "Trik · Your orders, Trik'd.",
-      "description": "Trik confirms every cash-on-delivery order with the customer on WhatsApp, asks a deposit only when the refusal risk is high, and shows the real profit of each order."
+      "description": "Trik confirms every cash-on-delivery order with the customer on WhatsApp before you ship it, and keeps your team's chats, orders and customers in one place."
     },
     "features": {
       "title": "Features · Trik",
-      "description": "A shared WhatsApp inbox, automatic order confirmation, refusal risk and store connectors for sellers in Egypt."
+      "description": "A shared WhatsApp inbox, automatic order confirmation, and every order beside its chat, for sellers in Egypt."
     },
     "how": {
       "title": "How it works · Trik",
-      "description": "Connect WhatsApp and your store, set your confirmation rules and go live in an afternoon."
+      "description": "Connect WhatsApp, set your confirmation rules and go live in an afternoon."
     },
     "pricing": {
       "title": "Pricing from {price} a month · Trik",

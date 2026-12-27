@@ -17,6 +17,8 @@ const CATCH_UP_MS = 2_000
 export interface LiveOptions {
   /** How often to ask while live updates are away (0: never). */
   poll?: number
+  /** Also while connected, for what the server measures or finds only when it is asked and so never tells: this many milliseconds after the last read. */
+  every?: number
   /** Only while this is true (the feature is on, the person may see it, an import is running). */
   when?: () => boolean
   /** Never two reads within so many milliseconds (a heavy report needs longer). */
@@ -28,6 +30,7 @@ export interface LiveOptions {
 export function useLive(areas: string | readonly string[], read: () => unknown, opts: LiveOptions = {}): { changed: () => void } {
   const mine = new Set(typeof areas === 'string' ? [areas] : areas)
   const poll = opts.poll ?? 60_000
+  const every = opts.every ?? 0
   const wanted = () => opts.when?.() !== false
   const seen = () => typeof document === 'undefined' || document.visibilityState === 'visible'
   let late = false
@@ -51,12 +54,15 @@ export function useLive(areas: string | readonly string[], read: () => unknown, 
   })
 
   if (typeof document !== 'undefined') {
+    /** By the clock: how old what is on the screen may get, without a connection and with one (0: any age). */
+    const age = () => (liveConnected.value ? every : poll > 0 && every > 0 ? Math.min(poll, every) : poll || every)
     const back = () => {
-      if (seen() && (late || (poll > 0 && !liveConnected.value && Date.now() - readAt > poll / 2))) feed.poke()
+      if (seen() && (late || (age() > 0 && Date.now() - readAt > age() / 2))) feed.poke()
     }
     document.addEventListener('visibilitychange', back)
-    const timer = poll > 0
-      ? setInterval(() => { if (!liveConnected.value && seen() && wanted() && Date.now() - readAt >= poll) feed.poke() }, Math.min(poll, 5_000))
+    const steps = [poll, every, 5_000].filter((ms) => ms > 0)
+    const timer = steps.length > 1
+      ? setInterval(() => { if (age() > 0 && seen() && wanted() && Date.now() - readAt >= age()) feed.poke() }, Math.min(...steps))
       : undefined
     onScopeDispose(() => {
       document.removeEventListener('visibilitychange', back)

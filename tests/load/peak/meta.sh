@@ -10,6 +10,7 @@ port=${META_PORT:-8443}
 command -v docker > /dev/null || { sudo apt-get update -q && sudo apt-get install -yq docker.io > /dev/null; }
 docker=docker; docker info > /dev/null 2>&1 || docker="sudo docker"
 echo "Building…"
+infra/production/test-images.sh services/Dockerfile
 $docker build -q --build-arg SERVICE=loadtest -t trik-loadtest services > /dev/null
 $docker rm -f trik-loadtest > /dev/null 2>&1 || true
 token=${LOAD_TOKEN:-$(openssl rand -hex 16)}

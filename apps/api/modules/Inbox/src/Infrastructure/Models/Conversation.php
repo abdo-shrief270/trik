@@ -31,6 +31,7 @@ use Modules\Inbox\Infrastructure\Factories\ConversationFactory;
  * @property Carbon|null $last_inbound_at
  * @property Carbon|null $ad_referral_at
  * @property Carbon|null $free_until
+ * @property Carbon|null $free_until_at the message whose status said it; null: Trik's own 72 hours
  * @property Carbon|null $closed_at
  * @property Priority $priority
  * @property Carbon|null $snoozed_until
@@ -71,6 +72,7 @@ final class Conversation extends Model
             'last_inbound_at' => 'datetime',
             'ad_referral_at' => 'datetime',
             'free_until' => 'datetime',
+            'free_until_at' => 'datetime',
             'closed_at' => 'datetime',
             'awaiting_since' => 'datetime',
             'first_reply_at' => 'datetime',

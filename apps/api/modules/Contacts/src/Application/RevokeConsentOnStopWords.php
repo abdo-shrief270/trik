@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Contacts\Application;
 
-use Modules\Contacts\Domain\ConsentPurpose;
-use Modules\Contacts\Domain\ConsentSource;
 use Modules\Contacts\Domain\StopWords;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
 use Modules\WhatsApp\Domain\Direction;
@@ -16,8 +14,9 @@ use Modules\WhatsApp\Domain\Direction;
  * (the confirmation, an address request, shipping updates) are not broadcasts and still go out.
  *
  * Runs inside the transaction that logs the messages (MessagesLogged's documented in-transaction listener): no query
- * at all for a batch without a stop word, one statement per purpose for a batch with any number of them (contacts created when
- * new, already revoked ones left alone). Redeliveries never reach it (the drain drops them), and a repeated stop word
+ * at all for a batch without a stop word, two statements for a batch with any number of them (contacts created when
+ * new, already revoked ones left alone). It comes after the inbox's listener (ContactsServiceProvider), which locks the contacts of the
+ * whole batch in the order of their numbers: locking only these first would be another order. Redeliveries never reach it (the drain drops them), and a repeated stop word
  * writes nothing. Lab workspaces work the same (they never call WhatsApp anyway).
  */
 final class RevokeConsentOnStopWords
@@ -37,11 +36,7 @@ final class RevokeConsentOnStopWords
         }
 
         if ($phones !== []) {
-            $phones = array_map('strval', array_keys($phones));
-            // every purpose is revoked here: an erased customer's tombstone could add nothing, so no lookup for it
-            foreach (ConsentPurpose::cases() as $purpose) {
-                $this->consents->revokePhones($phones, $purpose, ConsentSource::StopWord, tombstones: false);
-            }
+            $this->consents->stop(array_map('strval', array_keys($phones)));
         }
     }
 }

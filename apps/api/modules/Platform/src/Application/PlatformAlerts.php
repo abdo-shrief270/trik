@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Application;
 
+use App\Support\Realtime\Live;
 use App\Support\Sharding\Catalog;
 use Closure;
 use Illuminate\Support\Carbon;
@@ -59,12 +60,18 @@ final class PlatformAlerts
     {
         $now = self::stamp(now());
         $json = (string) json_encode($reading, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-        Catalog::connection()->insert(
+        $new = Catalog::connection()->affectingStatement(
             "insert into platform_alerts (key, state, since, last_reading, checked_at, updated_at) values (?, 'ok', ?, ?::jsonb, ?, ?) on conflict (key) do nothing",
             [$key, $now, $json, $now, $now],
-        );
+        ) > 0;
         /** @var stdClass $row */
-        $row = Catalog::select('update platform_alerts set last_reading = ?::jsonb, checked_at = ? where key = ? returning state, since, notified_at', [$json, $now, $key])[0];
+        $row = Catalog::select(
+            "update platform_alerts set last_reading = ?::jsonb, checked_at = ? where key = ? returning state, since, notified_at, coalesce(old.last_reading->>'unknown', 'false') as was_unknown",
+            [$json, $now, $key],
+        )[0];
+        if ($new || $row->was_unknown === 'true') {
+            Live::staff('health');
+        }
         $current = AlertLevel::from((string) $row->state);
         $since = (string) $row->since;
         $notifiedAt = $row->notified_at !== null ? (string) $row->notified_at : null;
@@ -83,6 +90,7 @@ final class PlatformAlerts
             if ($moved === []) {
                 return $next; // another run moved it first, and tells
             }
+            Live::staff('health');
             if ($current === AlertLevel::Alert && $notifiedAt !== null) {
                 $this->channels->notify('recovered', $key, $since, $reading, $latestError);
             }
@@ -130,7 +138,12 @@ final class PlatformAlerts
             [$json, $now, $key],
         )[0];
 
-        return ['state' => AlertLevel::from((string) $row->state), 'fresh' => $row->was !== 'true'];
+        $fresh = $row->was !== 'true';
+        if ($fresh) {
+            Live::staff('health');
+        }
+
+        return ['state' => AlertLevel::from((string) $row->state), 'fresh' => $fresh];
     }
 
     /**

@@ -7936,7 +7936,7 @@ export interface paths {
         };
         /**
          * The order-tracking page's data
-         * @description For whoever holds the order's signed `tracking_token` (from the public API or a webhook): the customer, or a widget on the seller's own site (any origin may read it, without cookies). Only what the customer already knows: number, status, where the parcel is, the items, the total and what is left to pay the courier; never the phone, the name or the address. Unknown, forged or switched off (feature flags `couriers` and `developer_api` both off) is 404. 60 requests a minute per address (#289).
+         * @description For whoever holds the order's signed `tracking_token` (from the public API or a webhook): the customer, or a widget on the seller's own site (any origin may read it, without cookies). Only what the customer already knows: number, status, where the parcel is, the items, the total and what is left to pay the courier; never the phone, the name or the address. Unknown, forged or switched off (feature flags `couriers` and `developer_api` both off) is 404. A minute: 60 reads of one link, 1,200 of one address (a mobile network's customers share one), 300 wrong links of one address (#289).
          */
         get: operations["orderTrackingPage"];
         put?: never;
@@ -11689,7 +11689,7 @@ export interface paths {
         };
         /**
          * The customer's payment page data (A14, C2, C3)
-         * @description For whoever holds the link's secret token (in the link the customer got): no session. Unknown, malformed, switched off (`payment_links` and `deposit_links`) or a suspended workspace: the same 404. Not cached (`no-store`). 60 a minute per address.
+         * @description For whoever holds the link's secret token (in the link the customer got): no session. Unknown, malformed, switched off (`payment_links` and `deposit_links`) or a suspended workspace: the same 404. Not cached (`no-store`). A minute: 60 reads of one link, 1,200 of one address (a mobile network's customers share one), 300 wrong links of one address.
          */
         get: operations["paymentPage"];
         put?: never;
@@ -12686,7 +12686,7 @@ export interface components {
         };
         /**
          * MessagingWindow
-         * @description Free-form messages are allowed only while open (24 hours after the customer last wrote); templates always are. free_until: Meta free entry point (72 h after answering a customer who came from an ad); it makes messages free, it does not extend the window.
+         * @description Free-form messages are allowed only while open (24 hours after the customer last wrote); templates always are. free_until: Meta free entry point (up to 7 days after answering a customer who came from an ad: 72 hours at first, then the end that Meta says with the first message sent in it); it makes messages free, it does not extend the window.
          */
         MessagingWindow: {
             open: boolean;

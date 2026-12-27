@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * The overview's alert summary: what `platform:watch` has open right now (GET /admin/health `alerts[]`), loudest
- * first, and a link to Health where the facts and runbooks are. Read once when the page opens (the overview does not
- * poll), so nothing here is a live region. Only for staff who may open Health.
+ * first, and a link to Health where the facts and runbooks are. Read when the page opens, when an alert changes, and every five minutes: a watch
+ * that has stopped tells nobody. Nothing here is a live region. Only for staff who may open Health.
  */
 const { t, locale } = useI18n()
 const view = ref<ReturnType<typeof opsAlertLines> | null>(null)
@@ -24,7 +24,7 @@ async function load(how?: unknown) {
   }
 }
 onMounted(load)
-useLive('health', () => load('quiet'), { gap: 10_000 })
+useLive('health', () => load('quiet'), { gap: 10_000, every: HEALTH_AGAIN_MS })
 
 const MAX = 2
 const count = (state: 'alert' | 'warn' | 'unknown') => view.value?.lines.filter((l) => l.state === state).length ?? 0

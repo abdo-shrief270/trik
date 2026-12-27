@@ -15,8 +15,8 @@ use Modules\Payments\Infrastructure\AccountRouter;
 
 /**
  * The customer's payment page data (A14, C2, C3), for whoever holds the link's token: no session. Unknown, malformed,
- * switched off (`payment_links` and `deposit_links` both off) or suspended answers the same 404. Rate limited per
- * address (route). Never cached by a shared cache: the state changes when the customer pays.
+ * switched off (`payment_links` and `deposit_links` both off) or suspended answers the same 404. Rate limited
+ * (route: `customer-link`). Never cached by a shared cache: the state changes when the customer pays.
  */
 final class PaymentPageController
 {

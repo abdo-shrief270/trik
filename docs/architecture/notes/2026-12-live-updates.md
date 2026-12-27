@@ -41,8 +41,10 @@ nothing is shown yet. Let the failure be thrown: `useLive` then tries again by i
 `platform:features-tick` looks a minute ahead and queues a job for that very second (`Platform\Application\Turning`).
 
 **Trik HQ** has the same (`hq` in `config/live.php`, `useHqLive`), over its own address: the edge passes `trikhq.cloud/connection/websocket` to
-Centrifugo, behind Cloudflare Access. Every admin request is a row in the audit log, so HQ reads nothing by the clock while it is connected
-(only Health does: queues and memory are measured when they are asked for, every 15 seconds). A request made while nobody has touched the page for a
+Centrifugo, behind Cloudflare Access. Every admin request is a row in the audit log, so HQ reads nothing by the clock while it is connected.
+The state of the machines is the exception, because queues and memory are measured when they are asked for and a watch that has stopped tells nobody:
+Health reads it every 15 seconds, any other page every five minutes (`every` of `useLive`). For the log an open screen is one view: a row per session, address and browser every 15
+minutes (`AuditAdminRequest`). The area `health` is told when an alert or a scheduled task goes from one state to another, not by the watch's own writes every minute. A request made while nobody has touched the page for a
 minute says so (`X-Unattended`) and doesn't extend the session's 30 idle minutes. Pages read are rows as well, so they don't tell the area `audit`.
 
 **A role that changes** (`Live::accessChanged()`): the person's screens read what they may do again and ask for a new token, and Centrifugo takes

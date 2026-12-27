@@ -29,6 +29,6 @@ it('says the same for Trik HQ', function (): void {
     $told = config('live.hq.tables');
     expect(array_diff(array_keys($told), config('shards.catalog_tables'), config('shards.shard_tables')))->toBe([])
         ->and(array_diff($told, array_keys($areas)))->toBe([])
-        ->and(array_values(array_diff(array_keys($areas), $told)))->toBe(['audit']) // PlatformAudit tells it, for actions only
+        ->and(array_values(array_diff(array_keys($areas), $told)))->toBe(['health', 'audit']) // told when a state changes (PlatformAlerts, ScheduleRecorder), and for actions only (PlatformAudit)
         ->and(array_diff(array_merge(...array_values($areas)), array_keys(PlatformRole::PERMISSIONS)))->toBe([]);
 });
