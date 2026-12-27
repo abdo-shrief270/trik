@@ -29,6 +29,11 @@ final class TeamViews
 
     private const string MANAGES = 'workspace.members.manage';
 
+    /**
+     * What a view's name may be: teammates read it in their own menu, so one line, without the characters that turn the text around it.
+     */
+    public const array NAME = ['string', 'max:60', 'regex:/\S/u', 'not_regex:/[\p{Cc}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u'];
+
     /** @var array<string, mixed>|null the workspace's members, read once and only when somebody else's view is there */
     private ?array $members = null;
 

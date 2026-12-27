@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application;
 
+use App\Support\Database\Kept;
 use Illuminate\Cache\RedisStore;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\Cache;
@@ -121,7 +122,7 @@ final class NumberLock
 
     private static function lockSession(Connection $db, string $numberId): bool
     {
-        return (bool) $db->scalar('select pg_try_advisory_lock(hashtextextended(?, 0))', [self::name($numberId)]);
+        return (bool) (Kept::select('select pg_try_advisory_lock(hashtextextended(?, 0)) as mine', [self::name($numberId)], $db)[0]->mine ?? false);
     }
 
     /** False when somebody else has the number: a worker of the release before, or one that gave signs lately. */

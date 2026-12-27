@@ -9,6 +9,9 @@ use Closure;
 use Generator;
 use Illuminate\Database\PostgresConnection;
 use PDO;
+use Pdo\Pgsql;
+use PDOException;
+use PDOStatement;
 
 /**
  * The app's PostgreSQL connection, ready for read replicas (ADR 0015).
@@ -23,6 +26,9 @@ use PDO;
  *     row-level security reads are applied to it too. Laravel only announces the connection as a whole.
  *  3. **Every write says which tables it changed** (Live::wrote()), so the open screens that show them read again,
  *     whichever page, job or webhook it came from.
+ *
+ * And two that save PostgreSQL work: statements that run again and again keep their plan (Kept), and the session is told its
+ * workspace only when that changed (holds(), for TenantContext).
  */
 class TrikPostgresConnection extends PostgresConnection
 {
@@ -31,6 +37,26 @@ class TrikPostgresConnection extends PostgresConnection
         .'|\bfor\s+(?:no\s+key\s+)?(?:update|share)\b|\bfor\s+key\s+share\b|pg_(?:try_)?advisory|\bnextval\s*\(|\bsetval\s*\(/is';
 
     private const string WRITTEN = '(?:insert\s+into|update|delete\s+from|merge\s+into)\s+(?:only\s+)?"?([a-z_][a-z0-9_]*)';
+
+    /** Kept statements of a session, at most; the ones used longest ago go first. */
+    private const int KEPT = 100;
+
+    /**
+     * How old a plan may get. It is made for the table as it was: an empty one is read from end to end, and this month's part of a
+     * table is empty until its first day. PostgreSQL plans anew once it has counted the rows again, a minute or more later.
+     */
+    private const int KEPT_SECONDS = 30;
+
+    /** @var array<string, array{PDOStatement, int}> with the time it was prepared */
+    private array $kept = [];
+
+    /** The session the kept statements belong to. */
+    private ?PDO $keptOn = null;
+
+    /** @var list<string>|null the tenant settings the session has; null: not known */
+    private ?array $settings = null;
+
+    private ?PDO $settingsOn = null;
 
     public static function writes(string $query): bool
     {
@@ -147,5 +173,125 @@ class TrikPostgresConnection extends PostgresConnection
         }
 
         return $pdo;
+    }
+
+    /**
+     * Runs a statement that this session prepares once, on the primary (Kept says for which).
+     *
+     * @param  list<mixed>  $bindings
+     * @param  string  $for  a plan of its own for each of these (Kept::selectFor)
+     * @return list<\stdClass>
+     */
+    public function selectKept(string $query, array $bindings = [], string $for = ''): array
+    {
+        $rows = $this->run($query, $bindings, function (string $query, array $bindings) use ($for): array {
+            if ($this->pretending()) {
+                return [];
+            }
+            $statement = $this->executeKept($query, $bindings, $for);
+            $rows = array_values($statement->fetchAll(PDO::FETCH_OBJ));
+            $statement->closeCursor(); // the statement stays, its rows don't
+
+            return $rows;
+        });
+        if ($rows !== []) {
+            Live::wrote(self::written($query)); // as select() does: nothing for one that only reads
+        }
+
+        return $rows;
+    }
+
+    /**
+     * The same for a statement that returns nothing.
+     *
+     * @param  list<mixed>  $bindings
+     * @param  string  $for  a plan of its own for each of these (Kept::affectFor)
+     * @return int the rows it changed
+     */
+    public function affectKept(string $query, array $bindings = [], string $for = ''): int
+    {
+        $changed = $this->run($query, $bindings, function (string $query, array $bindings) use ($for): int {
+            if ($this->pretending()) {
+                return 0;
+            }
+            $count = $this->executeKept($query, $bindings, $for)->rowCount();
+            $this->recordsHaveBeenModified($count > 0);
+
+            return $count;
+        });
+        if ($changed > 0) {
+            Live::wrote(self::written($query));
+        }
+
+        return $changed;
+    }
+
+    /** @param array<array-key, mixed> $bindings */
+    private function executeKept(string $query, array $bindings, string $for = '', bool $again = false): PDOStatement
+    {
+        $pdo = $this->getPdo();
+        if ($pdo !== $this->keptOn) {
+            [$this->kept, $this->keptOn] = [[], $pdo];
+        }
+        $key = $for.'|'.$query;
+        [$statement, $since] = $this->kept[$key] ?? [null, 0];
+        unset($this->kept[$key]);
+        if ($statement === null || hrtime(true) - $since > self::KEPT_SECONDS * 1_000_000_000) {
+            [$statement, $since] = [$pdo->prepare($query, [Pgsql::ATTR_DISABLE_PREPARES => false]), hrtime(true)];
+        }
+        $this->kept[$key] = [$statement, $since]; // last used, last to go
+        if (count($this->kept) > self::KEPT) {
+            array_shift($this->kept);
+        }
+        $this->bindValues($statement, $this->prepareBindings($bindings));
+        try {
+            $statement->execute();
+        } catch (PDOException $e) {
+            unset($this->kept[$key]);
+            // "cached plan must not change result type": a migration changed a column it returns, perhaps other statements', too. Prepared again
+            // they are good; inside a transaction that has to wait for the next try
+            if ($e->getCode() === '0A000') {
+                $this->kept = [];
+                if (! $again && ! $pdo->inTransaction()) {
+                    return $this->executeKept($query, $bindings, $for, again: true);
+                }
+            }
+
+            throw $e;
+        }
+
+        return $statement;
+    }
+
+    /**
+     * Does the session have these tenant settings already? Only when they were the last ones set, on this very session and outside
+     * a transaction (a rollback takes a setting back), so when in doubt: no.
+     *
+     * @param  list<string>  $settings
+     */
+    public function holds(array $settings): bool
+    {
+        return $this->settings === $settings && $this->settingsOn !== null && $this->settingsOn === $this->getRawPdo() && ! $this->hasReadReplica();
+    }
+
+    /** @param list<string>|null $settings what was just set; null: about to be told, so nothing is known */
+    public function nowHolds(?array $settings): void
+    {
+        $pdo = $this->getRawPdo();
+        [$this->settings, $this->settingsOn] = $settings !== null && $pdo instanceof PDO && ! $pdo->inTransaction() && ! $this->pretending() ? [$settings, $pdo] : [null, null];
+    }
+
+    /**
+     * A closed session takes what belongs to it along: a statement that is kept would hold it open.
+     *
+     * @param  PDO|(Closure(): PDO)|null  $pdo
+     */
+    public function setPdo($pdo)
+    {
+        $this->kept = [];
+        $this->settings = null;
+        $this->keptOn = $this->settingsOn = null;
+
+        return parent::setPdo($pdo);
     }
 }

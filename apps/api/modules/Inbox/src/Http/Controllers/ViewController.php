@@ -58,7 +58,7 @@ final class ViewController
     {
         $req = $creating ? 'required' : 'sometimes';
         $data = $request->validate([
-            'name' => [$req, 'string', 'max:60', 'regex:/\S/u'],
+            'name' => [$req, ...TeamViews::NAME],
             'filters' => [$creating ? 'present' : 'sometimes', 'array:'.implode(',', ConversationFilters::KEYS)],
             'sort' => ['sometimes', Rule::in(ConversationFilters::SORTS)],
             'shared' => ['sometimes', 'boolean'],

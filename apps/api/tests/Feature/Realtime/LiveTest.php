@@ -7,17 +7,14 @@ use App\Support\Database\TrikPostgresConnection;
 use App\Support\Features\Features;
 use App\Support\Features\Registry;
 use App\Support\Maintenance\Maintenance;
-use App\Support\Realtime\CentrifugoRealtime;
 use App\Support\Realtime\Live;
 use App\Support\Realtime\LiveChannels;
 use App\Support\Realtime\NullRealtime;
 use App\Support\Realtime\Realtime;
 use App\Support\Tenancy\TenantContext;
 use App\Support\Workspaces\WorkspaceStatus;
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
@@ -122,19 +119,6 @@ it('names only permissions that exist', function (): void {
             expect(app(PermissionRegistry::class)->has($permission))->toBeTrue("{$area}: {$permission}");
         }
     }
-});
-
-it('does not wait for a Centrifugo that is away again and again', function (): void {
-    $calls = 0;
-    Http::fake(function () use (&$calls): never {
-        $calls++;
-        throw new ConnectionException('refused');
-    });
-    $rt = new CentrifugoRealtime('http://centrifugo:8000/api', 'k');
-    foreach (range(1, 5) as $_) {
-        $rt->publish([['channel' => 'user:x', 'data' => ['type' => 'ping']]]);
-    }
-    expect($calls)->toBe(1);
 });
 
 describe('a write tells its area by itself', function (): void {

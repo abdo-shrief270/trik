@@ -14,6 +14,7 @@ use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 use Modules\Orders\Application\BoardFilters;
 use Modules\Orders\Application\OrderListFilters;
+use Modules\Orders\Application\OrderRegions;
 use Modules\Orders\Domain\BoardStage;
 use Modules\Orders\Infrastructure\Models\OrderView;
 use Modules\Workspaces\Application\TeamViews;
@@ -69,7 +70,8 @@ final class ViewController
     private static function present(TeamViews $views, OrderView $view, string $userId): array
     {
         $usable = (! isset($view->filters['profit']) || app(OrderProfits::class)->visible())
-            && (! isset($view->filters['risk']) || Features::enabled('risk', app(TenantContext::class)->require()));
+            && (! isset($view->filters['risk']) || Features::enabled('risk', app(TenantContext::class)->require()))
+            && OrderRegions::known($view->filters['governorate'] ?? null);
 
         return $views->present($view, $userId, $usable);
     }
@@ -81,7 +83,7 @@ final class ViewController
             : array_diff_key(OrderListFilters::rules(json: true, prefix: 'filters.'), array_flip(['q', 'phone', 'contact_id']));
         $req = $creating ? 'required' : 'sometimes';
         $data = $request->validate([
-            'name' => [$req, 'string', 'max:60', 'regex:/\S/u'],
+            'name' => [$req, ...TeamViews::NAME],
             'filters' => [$creating ? 'present' : 'sometimes', 'array:'.implode(',', array_keys($rules))],
             'shared' => ['sometimes', 'boolean'],
             ...array_combine(array_map(fn (string $key): string => 'filters.'.$key, array_keys($rules)), array_values($rules)),

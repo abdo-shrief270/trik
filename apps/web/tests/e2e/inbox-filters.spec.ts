@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { mockApi, WORKSPACES } from '../visual/mock.mjs'
 
 /** The inbox's filters in a browser, against the visual run's mocked API: they add up with each other and the queue, what the API is asked, and the marks a keyboard and a screen reader meet. */
-async function openInbox(page: Page, address: string, width: number, state = 'data', change?: () => Promise<unknown>, empty = false) {
+async function openInbox(page: Page, address: string, width: number, state = 'data', change?: () => Promise<unknown>) {
   const asked: URLSearchParams[] = []
   page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname === '/v1/inbox/conversations') asked.push(u.searchParams) })
   await page.setViewportSize({ width, height: 900 })
@@ -14,7 +14,7 @@ async function openInbox(page: Page, address: string, width: number, state = 'da
     document.cookie = 'trik_locale=en; path=/'
   }, WORKSPACES[0] as string)
   await page.goto(address)
-  await expect(page.locator(empty ? '[data-filters-none]' : '[data-inbox-list] [data-conversation]').first()).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('[data-inbox-list] [data-conversation], [data-filters-none]').first()).toBeVisible({ timeout: 30_000 })
   /** What the list asked for last: the filters only. */
   const last = () => Object.fromEntries([...asked.at(-1)!].filter(([k]) => !['per_page', 'cursor'].includes(k)))
   return { last }
@@ -110,7 +110,7 @@ test('from 1,000 a number is 999+, and one that is only "at least" says so', asy
 test('an empty list says what is on and what comes back without each; a press takes it off', async ({ page }) => {
   const asked: string[] = []
   page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname === '/v1/inbox/counts') asked.push(u.search) })
-  await openInbox(page, '/inbox?f=open&ch=webchat&or=delivery_issue&pr=urgent', 1440, 'data', undefined, true)
+  await openInbox(page, '/inbox?f=open&ch=webchat&or=delivery_issue&pr=urgent', 1440, 'data')
   const none = page.locator('[data-filters-none]')
   await expect(none).toContainText('Filters on: Delivery issue, Live chat, Urgent')
   const ways = none.locator('[data-way-out]')

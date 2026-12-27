@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Workspaces\Application;
 
+use App\Support\Database\Kept;
 use App\Support\Sharding\Catalog;
 use Modules\Workspaces\Infrastructure\Models\OrganizationMember;
 use Modules\Workspaces\Infrastructure\Models\Workspace;
@@ -78,8 +79,7 @@ final class WorkspaceDirectory
     /** @return list<string> user ids of everyone in the workspace */
     public function memberIds(string $workspaceId): array
     {
-        /** @var list<string> */
-        return WorkspaceMember::query()->where('workspace_id', $workspaceId)->pluck('user_id')->all();
+        return array_map(fn (\stdClass $m): string => (string) $m->user_id, Kept::select('select user_id from workspaces_members where workspace_id = ?', [$workspaceId], Catalog::connection()));
     }
 
     /** The workspace's name (null when it doesn't exist), for notices other modules send. */

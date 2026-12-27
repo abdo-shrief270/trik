@@ -19,7 +19,7 @@ type Part struct {
 // ErrTooLarge: the parts repeat the ids around each change, so a small body made for it could grow without end.
 var ErrTooLarge = errors.New("the parts are larger than allowed")
 
-// Split cuts a delivery into one part per number, as WebhookController::splitByNumber() does. A body that isn't JSON, or
+// Split cuts a delivery into one part per number, as MetaDelivery::split() does. A body that isn't JSON, or
 // names no number, has no parts. The parts together stay under limit bytes.
 //
 // One difference: a business account id sent as a float of 15 digits or more keeps its digits here, PHP drops it.

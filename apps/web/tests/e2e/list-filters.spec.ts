@@ -2,10 +2,10 @@ import { expect, test, type Page } from '@playwright/test'
 // @ts-expect-error the visual run's API mock is plain JavaScript
 import { mockApi, WORKSPACES } from '../visual/mock.mjs'
 
-/** The filters of orders, confirmations and customers in a browser, against the visual run's mocked API: what the API is asked, and what the address keeps. */
+/** (`per_page=1` is an empty board asking what comes back without a filter.) The filters of orders, confirmations and customers in a browser, against the visual run's mocked API: what the API is asked, and what the address keeps. */
 async function open(page: Page, address: string, api: string, width: number, change?: () => Promise<unknown>) {
   const asked: URLSearchParams[] = []
-  page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname === `/v1${api}`) asked.push(u.searchParams) })
+  page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname === `/v1${api}` && u.searchParams.get('per_page') !== '1') asked.push(u.searchParams) })
   await page.setViewportSize({ width, height: 900 })
   await mockApi(page, 'web', 'data', 'en')
   await change?.()
@@ -20,20 +20,20 @@ async function open(page: Page, address: string, api: string, width: number, cha
 }
 
 test('orders: filters add up beside the status, and "Clear all" leaves the status', async ({ page }) => {
-  const last = await open(page, '/orders?status=confirming', '/orders', 1440)
+  const last = await open(page, '/orders?status=shipped', '/orders', 1440)
   const side = page.locator('[data-filters-side]')
   await side.getByRole('checkbox', { name: 'COD', exact: false }).first().check()
   await side.getByRole('checkbox', { name: 'Bosta' }).check()
   await side.getByRole('checkbox', { name: 'Aramex' }).check()
-  await expect.poll(last).toEqual({ status: 'confirming', payment: 'cod', courier: 'Bosta,Aramex' })
+  await expect.poll(last).toEqual({ status: 'shipped', payment: 'cod', courier: 'Bosta,Aramex' })
   await side.getByRole('radio', { name: 'Today' }).check()
-  await expect.poll(last).toEqual({ status: 'confirming', payment: 'cod', courier: 'Bosta,Aramex', placed: 'today' })
+  await expect.poll(last).toEqual({ status: 'shipped', payment: 'cod', courier: 'Bosta,Aramex', placed: 'today' })
   await expect(page).toHaveURL(/placed=today/)
   await page.getByRole('button', { name: 'Remove filter: Bosta' }).click()
   await expect.poll(() => last().courier).toBe('Aramex')
   await side.getByRole('button', { name: 'Clear all' }).click()
-  await expect.poll(last).toEqual({ status: 'confirming' })
-  await expect(page).toHaveURL(/\/orders\?status=confirming$/)
+  await expect.poll(last).toEqual({ status: 'shipped' })
+  await expect(page).toHaveURL(/\/orders\?status=shipped$/)
 })
 
 test('orders: a filter typed in the search is offered, taken with the keyboard, and Enter still searches', async ({ page }) => {

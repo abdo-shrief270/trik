@@ -698,7 +698,7 @@ function insightsPack(pathname, method, state, url) {
   const blank = state === 'empty' || state === 'firstrun'
   const q = new URL(url, 'http://x').searchParams
   const ok = (data, meta, status = 200) => ({ status, body: { data, ...(meta ? { meta } : {}) } })
-  if (pathname === '/addresses/governorates') return ok([['C', 'القاهرة', 'Cairo'], ['GZ', 'الجيزة', 'Giza'], ['ALX', 'الإسكندرية', 'Alexandria'], ['DK', 'الدقهلية', 'Dakahlia'], ['MT', 'مطروح', 'Matrouh'], ['GH', 'الغربية', 'Gharbia'], ['SHR', 'الشرقية', 'Sharqia'], ['ASN', 'أسوان', 'Aswan'], ['AST', 'أسيوط', 'Asyut']].map(([code, name_ar, name_en]) => ({ code, name_ar, name_en })))
+  if (pathname === '/addresses/governorates') return ok(GOVERNORATES)
   const range = { from: q.get('from') ?? dayOf(29), to: q.get('to') ?? dayOf(0), timezone: 'Africa/Cairo' }
   const count = Math.max(1, Math.round((Date.parse(range.to) - Date.parse(range.from)) / 86_400_000) + 1)
   // the period before is a little worse, so a change shows
@@ -963,7 +963,7 @@ function settingsScreens(pathname, method, state) {
     const reasons = [reason('refused_before', 50, 'رفض طلبين قبل كده', 'Refused 2 orders before'), reason('baseline', 15, 'نقطة البداية', 'Starting point'), reason('cancelled_before', 12, 'لغى طلب قبل كده', 'Cancelled 1 order before'), reason('delivered_before', -5, 'استلم طلب قبل كده', 'Received 1 order before')]
     return ok({ score: 72, threshold: 60, flagged: true, top: reasons.filter((r) => r.code !== 'baseline').slice(0, 3), reasons, model: 'rules-v1', scored_at: ago(3) })
   }
-  if (pathname === '/addresses/governorates') return ok([['C', 'القاهرة', 'Cairo'], ['GZ', 'الجيزة', 'Giza'], ['ALX', 'الإسكندرية', 'Alexandria'], ['DK', 'الدقهلية', 'Dakahlia'], ['MT', 'مطروح', 'Matrouh'], ['ASN', 'أسوان', 'Aswan']].map(([code, name_ar, name_en]) => ({ code, name_ar, name_en })))
+  if (pathname === '/addresses/governorates') return ok(GOVERNORATES)
   // S22: product costs and profit; S23 to S25: the inbox tools and fields; S27: privacy; S28: developers
   if (pathname === '/profit/settings') return ok({ currency: 'EGP', shipping_cost: 5500, return_cost: 4000, cod_fee_bps: 100, cod_fee_fixed: 500, payment_fee_bps: 275, include_message_costs: true })
   if (pathname === '/profit/product-costs' && method === 'GET') {
