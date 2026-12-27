@@ -58,6 +58,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   minute, once (`queue:resume-stored`, every minute). On WhatsApp, Messenger, Instagram and for codes by SMS. What is too late is failed instead (`send-too-late`): a code after its 10 minutes, a welcome, away or AI message
   after 10 minutes, everything else after 2 hours. One migration: the table `queue_stored_jobs`.
 - **Replies on Messenger and Instagram keep their order**, as on WhatsApp: a retry of the first no longer lets the second go before it.
+- **Nothing that a Messenger, Instagram or website chat message sets off is lost** when a process is killed right after storing it: the rules of a comment, the note to the teammate whose conversation it is. As on
+  WhatsApp since v1.13.0.
+- **The AI agent never leaves a customer without an answer when it stops in the middle** (its worker was killed): about a minute later the chat goes to a person, with what the customer asked and what the agent had
+  already changed. It stayed "pending" before, and nobody was told. The agent is off in production.
 - **A one-time code by SMS goes out once**, also when its worker is killed at the gateway or the gateway gives no clear answer (`developer_otp_codes.sms_claimed_at`). No SMS provider is connected yet.
 - **Lists that stood still while a lot was going on:** a screen waited for the end of a burst of updates before it read again, and during a campaign or an import there was none. It now reads at
   least every two seconds.

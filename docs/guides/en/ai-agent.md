@@ -61,7 +61,8 @@ limit is 200 sources. Prices and stock come from your store, not from here.
 
 The agent steps back when the customer asks for a person, talks about one of your topics, or asks something it has no sure
 answer for. It leaves an internal note with a summary. It also stops as soon as someone on your team replies in the chat.
-From then on your team answers that chat.
+From then on your team answers that chat. It also hands the chat over when
+something interrupted it in the middle of an answer: the note then says what it had already changed.
 
 ## Check its work
 
