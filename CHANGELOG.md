@@ -26,6 +26,19 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   No Ansible run. `WHATSAPP_SHORT_INTAKE=false` (`app.env`) sends every delivery the usual way again.
 - Every query of the API and the workers is one trip to PostgreSQL instead of three.
 - The load test's table says what one event costs, in CPU, statements, plans and WAL.
+- **The inbox's filters add up.** In the side panel only one could be on: WhatsApp, or awaiting confirmation, or a teammate. Now the queue is the one choice, saved views are under it, and
+  everything under **Filters** is a tick box that adds to the others and to the queue; a second press takes it off. What is on shows as chips above the list, with **Clear all**; an empty list says which
+  filters are on and offers to take one off. On a phone the queues and saved views are tabs, and all filters are in one sheet with a search. A square mark takes several choices, a round one takes one
+  (order, teammate, team, tag and number, until the API takes a list). The numbers beside the filters hide while they would not match the list. Old links and saved views open as before.
+- **The same filters on orders, confirmations, customers and the workspaces of Trik HQ.** The status, the stage or the view is the one choice (tabs on a phone); the filters add up under it and show as chips with
+  **Clear all**, which leaves the status as it is. On a phone every filter is in one sheet. Orders get **Placed** (today, yesterday, last 7 days) and **Store** among the filters, confirmations every governorate, customers their
+  tags. A filter typed in the search of orders or customers is offered under the box. The confirmation board's filters and HQ's are now in the page's address, so Back and a kept link open the same list.
+
+### Fixed
+- **The side panel on a tablet closed at every tick**, so two filters needed two trips. It stays open until a queue or a page is chosen.
+- **A total could be another list's.** The orders page showed the total of the filters before until the new count arrived, and the confirmation board's risk and governorate numbers counted every order still to
+  confirm, not the open tab's. A total now waits for its own count, and those numbers show only when the list would show that many.
+- **"All customers" left the filters on** while its address had none.
 
 ## [1.14.0] - not published yet
 

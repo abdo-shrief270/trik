@@ -166,7 +166,23 @@
     },
     "filters": {
       "remove": "Remove filter: {label}",
-      "clear": "Clear filters"
+      "clear": "Clear all",
+      "title": "Filters",
+      "addUp": "they add up",
+      "applied": "Filters on",
+      "shortcuts": "Shortcuts",
+      "on": "{n} on",
+      "onList": "Filters on: {list}",
+      "take": "Remove \"{label}\"",
+      "one": "one choice",
+      "more": "Show all ({n})",
+      "less": "Show fewer",
+      "find": "Search the filters",
+      "findNone": "No filter has these words.",
+      "typed": "Filters with these words",
+      "words": "Search for \"{q}\"",
+      "offers": "Filters with these words: {n}. Arrow down to choose.",
+      "show": "Show {count}"
     },
     "checklist": {
       "progress": "{done} of {total} done",
@@ -269,7 +285,9 @@
         "last90": "Last 90 days",
         "thisMonth": "This month",
         "lastMonth": "Last month"
-      }
+      },
+      "anyTime": "Any time",
+      "other": "Other dates"
     },
     "multiSelect": {
       "matches": "{n} of {total} match \"{query}\"",
@@ -961,7 +979,6 @@
       "pickHint": "Pick a template to see it here.",
       "filled": "Filled from the customer and the order. Check every value."
     },
-    "unreadOnlyLong": "Unread only",
     "emptyUnread": {
       "title": "No unread conversations",
       "body": "You have read everything in this list.",
@@ -987,13 +1004,9 @@
       "inMessage": "Found in a message"
     },
     "views": {
-      "sheetTitle": "Filters and views",
-      "applied": "Filters on",
       "saved": "Saved views",
-      "none": "No saved views yet. Set the queue and filters you use often, then save them here.",
-      "saveLabel": "Save the current view as",
       "renameLabel": "New name",
-      "placeholder": "e.g. Urgent returns",
+      "placeholder": "e.g. WhatsApp to confirm",
       "save": "Save view",
       "renameSave": "Rename",
       "rename": "Rename {name}",
@@ -1005,15 +1018,21 @@
       "full": "You have 20 saved views, the most allowed. Delete one to save another.",
       "done": "Show conversations",
       "emptyFiltered": {
-        "title": "No conversation matches these filters",
-        "body": "Take a filter off, or look in another queue."
+        "title": "No conversations match these filters"
       },
       "errors": {
         "view-exists": "You already have a view with this name.",
         "too-many-views": "You have 20 saved views, the most allowed. Delete one first."
       },
       "count": "{n} of {max}",
-      "noChannel": "The channel filter is not kept in a saved view."
+      "noChannel": "The channel filter is not kept in a saved view.",
+      "name": "Name",
+      "saveTitle": "Save this view",
+      "renameTitle": "Rename the view",
+      "keeps": "What is saved",
+      "queue": "Queue: {name}",
+      "asView": "Save as view",
+      "manage": "Save this view, or change your views"
     },
     "notes": {
       "mode": "Note",
@@ -1141,8 +1160,6 @@
       "one": "Tag",
       "add": "Add tag",
       "change": "Tags",
-      "any": "Any tag",
-      "filter": "Filter by tag",
       "find": "Find a tag",
       "noMatch": "No tag matches.",
       "empty": "This workspace has no tags yet. An owner or admin can add them in Settings › Tags.",
@@ -1201,7 +1218,6 @@
     },
     "priority": {
       "label": "Priority",
-      "filter": "Filter by priority",
       "urgent": "Urgent",
       "high": "High",
       "low": "Low",
@@ -1253,13 +1269,10 @@
       "h": "{n} h",
       "d": "{n} d",
       "filter": "Overdue",
-      "filterLong": "Overdue only",
-      "filterHint": "Customers who have waited past the response target."
+      "filterHint": "Overdue: customers who have waited past the response target."
     },
     "team": {
       "label": "Team",
-      "filter": "Filter by team",
-      "any": "Any team",
       "none": "No team",
       "one": "Team",
       "unknown": "A deleted team",
@@ -1292,8 +1305,6 @@
     },
     "number": {
       "label": "WhatsApp number",
-      "filter": "Filter by WhatsApp number",
-      "any": "Any number",
       "one": "Number",
       "on": "On {name}"
     },
@@ -1323,7 +1334,6 @@
     },
     "notSentTo": "Your message to {name} was not sent. It is waiting in that chat.",
     "channel": {
-      "all": "All channels",
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
       "messenger": "Messenger",
@@ -1332,25 +1342,15 @@
     "side": {
       "label": "Inbox views",
       "open": "Open the views",
-      "inbox": "Inbox",
-      "channels": "Channels",
-      "whatsappNumber": "WhatsApp · {name}",
       "comments": "Comments",
-      "team": "Team",
       "you": "{name} (you)",
-      "teams": "Teams",
-      "tags": "Tags",
-      "views": "Saved views",
-      "orders": "Orders"
+      "views": "Saved views"
     },
     "narrow": {
-      "status": "Status",
       "channel": "Channel",
-      "assignee": "Assigned to",
-      "anyone": "Anyone",
-      "me": "Me",
-      "nobody": "Nobody",
-      "clearN": "Clear filters ({n})"
+      "assignee": "Teammate",
+      "also": "Also",
+      "ownedHint": "{queue} already says whose conversations these are. Pick a teammate and the list goes back to All open."
     },
     "list": {
       "waiting": "1 new conversation · Show | {n} new conversations · Show",
@@ -1720,9 +1720,7 @@
       "addProduct": "Add a product"
     },
     "byOrder": {
-      "label": "Order",
-      "filter": "Filter by order",
-      "all": "Any order state",
+      "label": "Customer's order",
       "any": "Has order",
       "none": "No open order",
       "awaiting_confirmation": "Awaiting confirmation",
@@ -1804,18 +1802,23 @@
       "person": "{name} has this conversation now. Nothing changed.",
       "you": "This conversation is already with you. Nothing changed.",
       "nobody": "Nobody has this conversation any more. Nothing changed: assign it again if you still want to."
+    },
+    "count": {
+      "one": "1 conversation",
+      "two": "2 conversations",
+      "few": "{n} conversations",
+      "many": "{n} conversations",
+      "other": "{n} conversations"
     }
   },
   "board": {
     "queue": "Queue",
     "filters": "Filters",
-    "clear": "Clear filters ({n})",
     "owner": "Owner",
     "ownerAll": "Everyone",
     "ownerMe": "Mine",
     "ownerNone": "Nobody yet",
     "governorate": "Governorate",
-    "anyGovernorate": "All governorates",
     "minRisk": "Refusal risk",
     "any": "Any",
     "minTotal": "Min amount",
@@ -1851,7 +1854,7 @@
         "body": "Cancelled orders show here."
       }
     },
-    "emptyFiltered": "No orders match these filters.",
+    "emptyFiltered": "No orders match these filters",
     "rules": "Confirmation rules",
     "confirm": "Confirm",
     "confirmOne": "Confirm order #{n}",
@@ -2071,7 +2074,6 @@
     },
     "rowLabel": "order #{n}",
     "openOrder": "Open order #{n}",
-    "emptyFilteredBody": "Clear the filters to see every order in this stage.",
     "firstRun": {
       "title": "No orders to confirm yet",
       "body": "Every new cash-on-delivery order lands here. Trik asks the customer on WhatsApp, and you only step in when someone needs a call.",
@@ -2083,7 +2085,6 @@
     },
     "fixOne": "Fix address of order #{n}",
     "reviewOne": "Review the change requested on order {n}",
-    "reset": "Reset",
     "denied": {
       "title": "You can't see orders here",
       "body": "Your role in this workspace doesn't include orders. An owner or admin can change that."
@@ -2100,7 +2101,6 @@
       },
       "page": "Order page"
     },
-    "more": "More filters",
     "also": "Go to",
     "report": "Confirmation report",
     "placed": "Placed",
@@ -2121,7 +2121,6 @@
     "timelineAll": "Show all {n}",
     "timelineLess": "Show less",
     "open": "Open",
-    "otherGovernorate": "Another governorate",
     "riskChip": "Risk: {level}",
     "band": {
       "from": "({n}+)",
@@ -2147,7 +2146,12 @@
       "sms": {
         "now": "SMS sent"
       }
-    }
+    },
+    "menu": "Confirmations menu",
+    "amount": "Order amount",
+    "riskAlone": "Low is chosen alone.",
+    "amountFrom": "From {min}",
+    "amountTo": "Up to {max}"
   },
   "rules": {
     "title": "Confirmation rules",
@@ -2224,12 +2228,14 @@
     "empty": {
       "title": "No orders yet",
       "body": "Orders from your store, chats and calls show here.",
-      "filtered": "No orders match this filter",
+      "filtered": "No orders match these filters",
       "filteredBody": "Try another status, or clear the filters to see all orders.",
       "step1": "Connect Shopify or EasyOrders and new orders arrive by themselves.",
       "step2": "Or add an order you took by chat or phone.",
       "guide": "How orders work",
-      "connect": "Connect a store"
+      "connect": "Connect a store",
+      "status": "No orders with this status",
+      "statusBody": "Orders show here when they reach it."
     },
     "errors": {
       "owner-cannot-view": "That teammate can't see orders, so they can't own this one.",
@@ -2392,11 +2398,10 @@
     "filter": {
       "payment": "Payment",
       "courier": "Courier",
-      "courierHint": "Up to 10 at a time.",
       "store": "Store",
-      "allStores": "All",
       "profit": "Profit",
-      "placed": "Any date"
+      "placed": "Placed",
+      "also": "Also"
     },
     "profitSign": {
       "profitable": "Profitable",
@@ -2414,7 +2419,8 @@
       "few": "{n} orders",
       "many": "{n} orders",
       "other": "{n} orders"
-    }
+    },
+    "menu": "Orders menu"
   },
   "create": {
     "title": "New order",
@@ -6323,8 +6329,6 @@
       "tier": "Tier"
     },
     "filter": {
-      "label": "Show",
-      "all": "All",
       "blocked": "Blocked",
       "showAll": "Show all contacts",
       "tier": "Tier",
@@ -6341,7 +6345,9 @@
       "blockedOnly": "Blocked only",
       "tag": "Tag",
       "tags": "Tags",
-      "tagIs": "Tag: {tag}"
+      "tagIs": "Tag: {tag}",
+      "done": "Show customers",
+      "views": "Customers and segments"
     },
     "empty": {
       "blocked": "Nobody is blocked",
@@ -6349,8 +6355,7 @@
       "name": "No customer with this name",
       "nameBody": "Check the spelling, or type less of the name. The search looks through the 200 newest matches.",
       "nameFilteredBody": "Check the spelling, or take a filter off.",
-      "filters": "No customers match these filters",
-      "filtersBody": "Take a filter off to see more customers."
+      "filters": "No customers match these filters"
     },
     "tier": {
       "new": "New",

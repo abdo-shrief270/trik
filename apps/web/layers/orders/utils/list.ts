@@ -69,9 +69,6 @@ export function ordersQuery(f: OrderFilters, q: string | null, sees: { profit: b
   }
 }
 
-/** How many filters are on, the status aside (it has its own place). */
-export const orderFilterCount = (f: OrderFilters): number => [f.fix, f.payment.length, f.courier.length, f.source.length, f.from || f.to, f.profit].filter(Boolean).length
-
 /**
  * What was typed in the orders search, as the API takes it: an order number with or without `#`, a tracking number, a
  * name or the start of a phone; Western digits, 2 to 100 characters. Null: too short to ask.
