@@ -71,7 +71,7 @@ func (s *trik) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, x := range d.Entry[0].Changes[0].Value.Statuses {
 		s.receipts[x.ID] = append(s.receipts[x.ID], x.Status)
-		if to := strings.Split(x.ID+"...", ".")[4]; x.Tag != "tag of "+to {
+		if to, ours := strings.CutPrefix(x.ID, "wamid.load.t.s."); ours && x.Tag != "tag of "+strings.Split(to, ".")[0] {
 			s.noTag++
 		}
 	}
