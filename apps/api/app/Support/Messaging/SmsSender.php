@@ -11,7 +11,12 @@ namespace App\Support\Messaging;
  */
 interface SmsSender
 {
-    /** @return string the provider's id for the message */
+    /**
+     * @return string the provider's id for the message
+     *
+     * @throws SmsNotTaken when the provider surely didn't take it. Anything else that is thrown (no answer, a gateway's error page) counts
+     *                     as "it may arrive", and nobody sends it again.
+     */
     public function send(string $phoneDigits, string $text): string;
 
     public function name(): string;

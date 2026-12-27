@@ -8,6 +8,7 @@ use App\Support\Contacts\ContactMergeSteps;
 use App\Support\Messaging\PersonalLinks;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
+use App\Support\Queue\TurnLapsing;
 use App\Support\Scheduling\Overlap;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Channels\Application\ChannelsMergeStep;
 use Modules\Channels\Application\ChannelsPersonalData;
 use Modules\Channels\Application\EntryPoints;
+use Modules\Channels\Application\FailOvertakenReply;
 use Modules\Channels\Application\Jobs\AttributeOrder;
 use Modules\Channels\Application\PersonalCampaignLinks;
 use Modules\Channels\Infrastructure\Console\PruneMetaEventsCommand;
@@ -65,6 +67,7 @@ final class ChannelsServiceProvider extends ModuleServiceProvider
             Route::group([], $this->modulePath().'/src/Http/public.php');
         }
 
+        Event::listen(TurnLapsing::class, FailOvertakenReply::class);
         Event::listen(MessageReceived::class, EntryPoints::messageReceived(...));
         app(PersonalDataRegistry::class)->register(ChannelsPersonalData::class); // privacy requests (#293)
 

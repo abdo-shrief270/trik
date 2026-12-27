@@ -178,7 +178,7 @@ return [
         // never one: when the scheduler stops, the alert URL's silence says so. Matched on the command's name.
         'scheduler' => [
             'warn_seconds' => 150, 'alert_seconds' => 300,
-            'critical_tasks' => ['whatsapp:sweep', 'commerce:sweep', 'confirmation:tick', 'platform:run-deletions', 'whatsapp:maintain', 'platform:maintain', 'queue:prune-failed'],
+            'critical_tasks' => ['whatsapp:sweep', 'queue:resume-stored', 'commerce:sweep', 'confirmation:tick', 'platform:run-deletions', 'whatsapp:maintain', 'platform:maintain', 'queue:prune-failed'],
         ],
         // backups.stale, from backups.json (`backup.sh check`, every 5 minutes; full backups on Sunday, differential
         // the other days): the check stopped, it found a problem (ok=false), no backup for a day and a half, or no full
