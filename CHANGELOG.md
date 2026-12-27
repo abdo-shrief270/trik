@@ -19,6 +19,9 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   telling Google Search Console about the sitemap is optional (`apps/landing/README.md`).
 
 ### Fixed
+- **The seller app's first page no longer stays white when one of its scripts doesn't arrive** on a weak connection: it says "We can't reach Trik" with **Try again**, in Arabic or English, at once when a
+  script failed and after 20 seconds when nothing came. It is a few lines inside the page itself, so it needs nothing that could be missing too. The same when the file with the
+  app's texts is the lost one: until now the app opened with the names of its texts on the buttons (`auth.signIn`).
 - **Webhooks to developers' and stores' addresses go out within seconds even when another address is away.** They were sent one after the other: an address that didn't answer held up
   every other one for ten seconds per event, and a job that hung on it six times was stopped half-way. An address that gets no answer, or says "not now" (429, 502, 503, 504), now rests for a minute
   with what waits for it and what happens meanwhile (a test or "send again" goes at once); one that is slow to answer comes after the others. A store's address gets its events in order whatever the number of workers (developers' addresses did already). The first retry comes after one minute,
