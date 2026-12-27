@@ -1,0 +1,149 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Support\Authorization\PermissionGate;
+use App\Support\Realtime\Realtime;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Modules\Inbox\Infrastructure\Models\Conversation;
+use Modules\Orders\Domain\DeliveryStatus;
+use Modules\Orders\Domain\OrderStatus;
+use Modules\Orders\Infrastructure\Models\Order;
+use Modules\WhatsApp\Application\ConnectNumber;
+use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
+use Modules\WhatsApp\Domain\Provider;
+use Modules\Workspaces\Domain\WorkspaceRole;
+use Modules\Workspaces\Infrastructure\Models\CustomRole;
+use Modules\Workspaces\Infrastructure\Models\WorkspaceMember;
+
+/*
+ * The inbox filters add up: several values in one filter are alternatives, the filters together all hold, and one value
+ * means what it always did.
+ */
+beforeEach(function (): void {
+    config(['trik.features.risk' => 'all']);
+    Queue::fake([SendOutgoingMessage::class]);
+    app()->instance(Realtime::class, new RecordingRealtime);
+    $this->owner = ownerWithWorkspace('Filters Inbox');
+    $this->ws = $this->owner['workspace'];
+    $this->h = $this->owner['headers'];
+    $this->mona = teammate($this->ws, WorkspaceRole::Agent)['user']->id;
+    $this->karim = teammate($this->ws, WorkspaceRole::Agent)['user']->id;
+});
+
+/** A conversation of the filters inbox, by its name in the test. */
+function filterChat(string $ws, array $state = [], ?array $order = null): string
+{
+    return inWs($ws, function () use ($state, $order): string {
+        $contact = $order === null ? [] : ['contact_id' => Order::factory()->create($order)->contact_id];
+
+        return Conversation::factory()->create([...$contact, ...$state])->id;
+    });
+}
+
+/** @return list<string> the names of the conversations the list answers with */
+function filtered(array $headers, array $names, string $query): array
+{
+    app(PermissionGate::class)->forget();
+    $ids = array_column(inboxAs($headers)->getJson('/v1/inbox/conversations?'.$query)->assertOk()->json('data'), 'id');
+
+    return array_keys(array_filter($names, fn (string $id): bool => in_array($id, $ids, true)));
+}
+
+it('takes several people in one filter, mine and nobody\'s among them', function (): void {
+    $c = ['mine' => filterChat($this->ws, ['assignee_id' => $this->owner['user']->id]), 'mona' => filterChat($this->ws, ['assignee_id' => $this->mona]),
+        'karim' => filterChat($this->ws, ['assignee_id' => $this->karim]), 'nobody' => filterChat($this->ws)];
+
+    expect(filtered($this->h, $c, 'assignee=me'))->toBe(['mine'])
+        ->and(filtered($this->h, $c, 'assignee=unassigned'))->toBe(['nobody'])
+        ->and(filtered($this->h, $c, "assignee={$this->mona}"))->toBe(['mona'])
+        ->and(filtered($this->h, $c, 'assignee=me,unassigned'))->toBe(['mine', 'nobody'])
+        ->and(filtered($this->h, $c, "assignee={$this->mona},{$this->karim}"))->toBe(['mona', 'karim'])
+        ->and(filtered($this->h, $c, "assignee=me,{$this->mona},unassigned,me,{$this->owner['user']->id}"))->toBe(['mine', 'mona', 'nobody']) // twice is once
+        ->and(filtered($this->h, $c, 'assignee='.Str::uuid()))->toBe([]);
+});
+
+it('takes several teams, tags and numbers, and never another workspace\'s', function (): void {
+    [$sales, $support, $other] = array_map(fn (string $name): string => inboxAs($this->h)->postJson('/v1/team/teams', ['name' => $name])->assertCreated()->json('data.id'), ['Sales', 'Support', 'Other']);
+    [$vip, $return] = [(string) Str::uuid7(), (string) Str::uuid7()];
+    $n = inWs($this->ws, fn (): array => array_map(fn (int $i): string => app(ConnectNumber::class)->handle(Provider::Fake, "PNID-F{$i}", ['api_key' => 'k'])->id, [1, 2, 3]));
+    inWs($this->ws, function () use ($vip, $return): void {
+        foreach ([$vip => 'VIP', $return => 'Return'] as $id => $name) {
+            DB::table('inbox_tags')->insert(['id' => $id, 'workspace_id' => $this->ws, 'name' => $name, 'color' => 'gray', 'created_at' => now(), 'updated_at' => now()]);
+        }
+    });
+    $c = ['a' => filterChat($this->ws, ['team_id' => $sales, 'number_id' => $n[0]]), 'b' => filterChat($this->ws, ['team_id' => $support, 'number_id' => $n[1]]),
+        'c' => filterChat($this->ws, ['team_id' => $other, 'number_id' => $n[2]]), 'd' => filterChat($this->ws)];
+    $tag = fn (string $conversation, string $tag) => DB::table('inbox_conversation_tags')->insert(['workspace_id' => $this->ws, 'conversation_id' => $conversation, 'tag_id' => $tag, 'created_at' => now()]);
+    inWs($this->ws, fn () => [$tag($c['a'], $vip), $tag($c['a'], $return), $tag($c['b'], $return)]);
+
+    expect(filtered($this->h, $c, "team={$sales}"))->toBe(['a'])
+        ->and(filtered($this->h, $c, "team={$sales},{$support}"))->toBe(['a', 'b'])
+        ->and(filtered($this->h, $c, 'team=none'))->toBe(['d'])
+        ->and(filtered($this->h, $c, "team=none,{$support}"))->toBe(['b', 'd'])
+        ->and(filtered($this->h, $c, "tag={$vip}"))->toBe(['a'])
+        ->and(filtered($this->h, $c, "tag={$return}"))->toBe(['a', 'b'])
+        ->and(inboxAs($this->h)->getJson("/v1/inbox/conversations?tag={$vip},{$return}")->json('data'))->toHaveCount(2) // both tags: one row
+        ->and(filtered($this->h, $c, "number={$n[0]},{$n[2]}"))->toBe(['a', 'c'])
+        ->and(filtered($this->h, $c, "number={$n[0]},{$n[1]}&tag={$return}&team={$support},none"))->toBe(['b']);
+
+    // another workspace's ids find nothing there, and nothing of here
+    $stranger = ownerWithWorkspace('Strangers');
+    $theirs = ['x' => filterChat($stranger['workspace'], ['number_id' => null])];
+    foreach (["team={$sales},{$support}", "tag={$vip},{$return}", "number={$n[0]},{$n[1]}", "assignee={$this->mona},{$this->karim}"] as $query) {
+        expect(inboxAs($stranger['headers'])->getJson('/v1/inbox/conversations?'.$query)->assertOk()->json('data'))->toBe([]);
+    }
+    expect(filtered($stranger['headers'], [...$c, ...$theirs], "team=none,{$sales}"))->toBe(['x']);
+});
+
+it('takes several order groups, no open order among them, with the other filters', function (): void {
+    $c = [
+        'confirm' => filterChat($this->ws, ['assignee_id' => $this->karim], ['status' => OrderStatus::Confirming]),
+        'deposit' => filterChat($this->ws, [], ['status' => OrderStatus::AwaitingDeposit, 'deposit_status' => 'requested', 'deposit_due' => 100]),
+        'risky' => filterChat($this->ws, [], ['status' => OrderStatus::New, 'risk_score' => 90]),
+        'delivery' => filterChat($this->ws, ['assignee_id' => $this->karim], ['status' => OrderStatus::Shipped, 'delivery_status' => DeliveryStatus::FailedAttempt]),
+        'done' => filterChat($this->ws, ['assignee_id' => $this->karim], ['status' => OrderStatus::Delivered]),
+    ];
+    expect(filtered($this->h, $c, 'order=awaiting_deposit,delivery_issue'))->toBe(['deposit', 'delivery'])
+        ->and(filtered($this->h, $c, 'order=high_risk,awaiting_deposit'))->toBe(['deposit', 'risky'])
+        ->and(filtered($this->h, $c, 'order=none,awaiting_deposit'))->toBe(['deposit', 'done'])
+        ->and(filtered($this->h, $c, 'order=any,awaiting_deposit'))->toBe(['confirm', 'deposit', 'risky', 'delivery'])
+        ->and(filtered($this->h, $c, 'order=any,none'))->toBe(array_keys($c))
+        ->and(filtered($this->h, $c, "channel=whatsapp&order=awaiting_confirmation,delivery_issue&assignee={$this->karim}"))->toBe(['confirm', 'delivery'])
+        ->and(filtered($this->h, $c, "order=awaiting_deposit,high_risk&assignee={$this->karim}"))->toBe([]);
+
+    // each value is checked, wherever it stands in the list
+    config(['trik.features.risk' => 'none']);
+    foreach (['any,high_risk', 'high_risk,none', 'awaiting_deposit,high_risk'] as $list) {
+        inboxAs($this->h)->getJson("/v1/inbox/conversations?order={$list}")->assertUnprocessable()->assertJsonValidationErrorFor('order');
+    }
+    $role = inWs($this->ws, fn () => CustomRole::query()->create(['name' => 'Chat only', 'permissions' => ['inbox.conversations.view']]));
+    $who = teammate($this->ws, WorkspaceRole::Agent);
+    inWs($this->ws, fn () => WorkspaceMember::query()->where('user_id', $who['user']->id)->update(['role' => 'custom', 'custom_role_id' => $role->id]));
+    app(PermissionGate::class)->forget();
+    foreach (['none', 'none,any', 'none,awaiting_deposit'] as $list) {
+        inboxAs($who['headers'])->getJson("/v1/inbox/conversations?order={$list}")->assertForbidden()->assertJsonPath('code', 'orders-not-visible');
+    }
+});
+
+it('refuses lists it can\'t read, and more than 20 values', function (): void {
+    $ids = fn (int $n): string => implode(',', array_map(fn (): string => (string) Str::uuid7(), range(1, $n)));
+    foreach (['assignee=me,', 'assignee=,me', 'assignee=me,someone', 'team=none,,none', 'team=sales', 'tag=none', 'tag='.$ids(1).',x', 'number=1', 'order=any,everything', 'order=', 'assignee[]=me',
+        'tag='.$ids(21), 'number='.$ids(21), 'assignee='.$ids(21), 'team='.$ids(21)] as $bad) {
+        inboxAs($this->h)->getJson('/v1/inbox/conversations?'.$bad)->assertUnprocessable();
+    }
+    foreach (['tag', 'number', 'assignee', 'team'] as $filter) {
+        inboxAs($this->h)->getJson("/v1/inbox/conversations?{$filter}=".$ids(20))->assertOk();
+    }
+});
+
+it('saves several values with a view, and reads the views saved before', function (): void {
+    $tags = Str::uuid7().','.Str::uuid7();
+    $filters = ['assignee' => "me,{$this->mona}", 'team' => 'none', 'tag' => $tags, 'channel' => 'whatsapp,messenger', 'order' => 'awaiting_confirmation,no_reply'];
+    inboxAs($this->h)->postJson('/v1/inbox/views', ['name' => 'Several', 'filters' => $filters])->assertCreated()->assertJsonPath('data.filters', $filters);
+    foreach ([['assignee' => 'me,bob'], ['tag' => 'x'], ['order' => 'any,x'], ['number' => ['a']]] as $bad) {
+        inboxAs($this->h)->postJson('/v1/inbox/views', ['name' => 'Bad', 'filters' => $bad])->assertUnprocessable()->assertJsonValidationErrorFor('filters.'.array_key_first($bad));
+    }
+});

@@ -23,15 +23,15 @@ use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
  * The orders list's filters (W5), shared by the list, its counts and its export (which stores them and applies them in
- * the queue): `status`, `contact_id`, `needs_address_fix`, `phone` (#91), `branch_id` (#291), `payment` (PaymentKind),
- * `courier`, `source` (the store), `placed_from` / `placed_to` (whole days of the workspace's time zone), `profit`
+ * the queue): `status`, `contact_id`, `needs_address_fix`, `phone` (#91), `branch_id` (#291), `governorate` (OrderRegions),
+ * `payment` (PaymentKind), `courier`, `source` (the store), `placed_from` / `placed_to` (whole days of the workspace's time zone), `profit`
  * (`profitable` | `loss`, only where the reader may see profit) and `q`: the order number (with or without `#`), the
  * tracking number, the customer's name, or the start of their phone for people who see phones.
  */
 final class OrderListFilters
 {
     /** The filters the side panel counts, each under all the others (OrderCounts). */
-    public const array FACETS = ['status', 'payment', 'courier', 'source', 'profit'];
+    public const array FACETS = ['status', 'payment', 'courier', 'source', 'profit', 'governorate'];
 
     public function __construct(
         private readonly TenantContext $tenant,
@@ -49,6 +49,7 @@ final class OrderListFilters
             'needs_address_fix' => $json ? ['sometimes', 'boolean'] : QueryFlag::rules(),
             'phone' => ['sometimes', 'string', 'max:40'],
             'branch_id' => ['sometimes', 'uuid'],
+            'governorate' => OrderRegions::rules(),
             'payment' => ['sometimes', 'string', 'max:40', self::listOf(PaymentKind::values())],
             // the names on the orders themselves (a store's are free text, Arabic too), as GET /orders/counts lists them
             'courier' => ['sometimes', 'string', 'max:610', 'regex:/^[^,\p{C}]{1,60}(,[^,\p{C}]{1,60}){0,9}$/u'],
@@ -76,7 +77,7 @@ final class OrderListFilters
                 $filters[$key] = $text($key);
             }
         }
-        foreach (['payment', 'courier', 'source'] as $key) {
+        foreach (['governorate', 'payment', 'courier', 'source'] as $key) {
             if ($text($key) !== null) {
                 $filters[$key] = array_values(array_unique(array_map('trim', explode(',', (string) $text($key)))));
             }
@@ -139,6 +140,9 @@ final class OrderListFilters
             if (isset($filters[$column])) {
                 $query->whereIn($column, (array) $filters[$column]);
             }
+        }
+        if (isset($filters['governorate'])) {
+            OrderRegions::apply($query, $filters['governorate']);
         }
         if (isset($filters['payment'])) {
             $query->where(function (Builder $q) use ($filters): void {

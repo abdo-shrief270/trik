@@ -6,6 +6,12 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Added
+- **Filters that add up, the API's part.** In the inbox `order`, `assignee`, `team`, `tag` and `number` take several values, comma-separated, as `channel` and `priority` did: any of them within one filter, all the
+  filters together (`me`, `unassigned` and `none` may stand among them). The orders list, its counts and its export have a **governorate** filter (several, and `none` for orders whose address names no
+  region), `GET /v1/orders/counts` counts the orders per governorate, and the confirmation board and its export take several governorates and several risk bands. One value means what it always did: old links and saved
+  views keep working. No migration, no setting. A saved view with several values shows an error in the previous release (after a rollback), never the wrong list.
+
 ## [1.14.0] - not published yet
 
 The notes: `docs/releases/v1.14.0.md`.

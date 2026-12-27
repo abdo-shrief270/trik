@@ -78,7 +78,6 @@ final class ViewController
         if (isset($data['filters'])) {
             /** @var array<string, mixed> $filters */
             $filters = $data['filters'];
-            ConversationFilters::check($filters, 'filters.assignee');
             $data['filters'] = array_intersect_key($filters, array_flip(ConversationFilters::KEYS));
         }
 

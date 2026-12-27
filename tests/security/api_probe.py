@@ -3507,6 +3507,19 @@ for path in ["/v1/orders/board?risk=high%27", "/v1/calls?reason=x%27%20or%201%3D
              "/v1/inbox/conversations?sort=oldest_waiting&cursor=eyJhd2FpdGluZ19zaW5jZSI6IicgLS0iLCJpZCI6IngiLCJfcG9pbnRzVG9OZXh0SXRlbXMiOnRydWV9"]:
     r = pcall("GET", path, A["token"], A["ws"])
     check(f"GET {path[:52]} is refused or finds nothing", r.status_code in (200, 400, 422) and "sqlstate" not in r.text.lower(), f"{r.status_code} {r.text[:140]}")
+# several values in one filter: every value is checked, another workspace's ids find nothing there
+for value in ["none,any", "awaiting_deposit,high_risk", "none"]:
+    r = pcall("GET", f"/v1/inbox/conversations?order={value}", R2_CU["token"], A["ws"])
+    check(f"order={value} is refused to someone who may not see orders", r.status_code == 403 and r.json().get("code") == "orders-not-visible", f"{r.status_code} {r.text[:140]}")
+for value in [f"assignee=me,{A['id']}", f"tag={TAG},{uuid.uuid4()}", f"team={uuid.uuid4()},{uuid.uuid4()}", f"number={uuid.uuid4()},{uuid.uuid4()}"]:
+    r = pcall("GET", f"/v1/inbox/conversations?status=all&{value}", R2_OUT["token"], R2_OUT["ws"])
+    check(f"another workspace's ids in a list find nothing ({value[:12]})", r.status_code == 200 and r.json()["data"] == [], f"{r.status_code} {r.text[:140]}")
+for path in ["/v1/inbox/conversations?tag=" + ",".join(str(uuid.uuid4()) for _ in range(21)), "/v1/inbox/conversations?assignee=me,%27%20or%201%3D1--", "/v1/inbox/conversations?team=none,)%20or%20(1%3D1", "/v1/inbox/conversations?assignee[]=me",
+             "/v1/orders?governorate=C,%27%29%20or%201%3D1--", "/v1/orders/counts?governorate=none,X%27", "/v1/orders/board?governorate=C,%27--", "/v1/orders/board?risk=high,low%27"]:
+    r = pcall("GET", path, A["token"], A["ws"])
+    check(f"GET {path[:60]} is refused", r.status_code == 422 and "sqlstate" not in r.text.lower(), f"{r.status_code} {r.text[:140]}")
+r = pcall("GET", "/v1/orders?governorate=C,GZ,none", R2_OUT["token"], R2_OUT["ws"])
+check("the governorate filter never finds another workspace's order", r.status_code == 200 and r.json()["data"] == [], f"{r.status_code} {r.text[:140]}")
 # exports: owners and admins, forged fields, another workspace, the daily limit
 r = pcall("POST", "/v1/orders/exports", R2_AG["token"], A["ws"], {"kind": "orders"}, headers=IDEM())
 check("an agent cannot export orders", r.status_code == 403, r.status_code)

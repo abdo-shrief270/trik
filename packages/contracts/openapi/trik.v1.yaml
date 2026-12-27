@@ -2146,7 +2146,9 @@ paths:
         name: assignee
         schema:
           type: string
-        description: '`me`, `unassigned` or a user id'
+          maxLength: 800
+          example: me,unassigned
+        description: '`me`, `unassigned` or a user id. Several values, comma-separated (up to 20): any of them.'
       - in: query
         name: unread
         schema:
@@ -2156,8 +2158,8 @@ paths:
         name: tag
         schema:
           type: string
-          format: uuid
-        description: Only conversations with this tag
+          maxLength: 800
+        description: 'Only conversations with this tag (its id). Several values, comma-separated (up to 20): any of them.'
       - in: query
         name: priority
         schema:
@@ -2200,7 +2202,8 @@ paths:
         name: team
         schema:
           type: string
-        description: A team id, or `none` (no team) (#84)
+          maxLength: 800
+        description: 'A team id, or `none` (no team) (#84). Several values, comma-separated (up to 20): any of them.'
       - in: query
         name: overdue
         schema:
@@ -2210,8 +2213,8 @@ paths:
         name: number
         schema:
           type: string
-          format: uuid
-        description: Only the conversations on this WhatsApp number (#267)
+          maxLength: 800
+        description: 'Only the conversations on this WhatsApp number (its id, #267). Several values, comma-separated (up to 20): any of them.'
       - in: query
         name: channel
         required: false
@@ -2223,15 +2226,9 @@ paths:
         name: order
         schema:
           type: string
-          enum:
-          - none
-          - any
-          - awaiting_confirmation
-          - awaiting_deposit
-          - high_risk
-          - no_reply
-          - delivery_issue
-        description: 'By the customer''s open order (W1), also through the customer a Messenger, Instagram or website chat person is linked to: `any`, `none` (no open order), or what it waits for: `awaiting_confirmation`, `awaiting_deposit`, `high_risk` (still to confirm, at or over the seller''s own refusal-risk limit; 422 where `risk` is off), `no_reply` (nobody answered the confirmation), `delivery_issue` (the courier''s last attempt failed). Needs `orders.orders.view`: 403 `orders-not-visible` without it.'
+          maxLength: 800
+          example: awaiting_confirmation,no_reply
+        description: 'By the customer''s open order (W1), also through the customer a Messenger, Instagram or website chat person is linked to: `any`, `none` (no open order), or what it waits for: `awaiting_confirmation`, `awaiting_deposit`, `high_risk` (still to confirm, at or over the seller''s own refusal-risk limit; 422 where `risk` is off), `no_reply` (nobody answered the confirmation), `delivery_issue` (the courier''s last attempt failed). Several values, comma-separated: an open order in any of the groups, or (`none`) no open order. Needs `orders.orders.view`: 403 `orders-not-visible` without it.'
       - in: query
         name: sort
         schema:
@@ -2242,7 +2239,7 @@ paths:
           default: newest
         description: '`oldest_waiting`: only the conversations a customer waits in for a person, the longest wait first. A cursor belongs to the sort it came from.'
       x-permission: inbox.conversations.view
-      description: Requires the `inbox.conversations.view` permission in the workspace. Filters combine (and). Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: Requires the `inbox.conversations.view` permission in the workspace. Different filters combine (and); the values of one filter are alternatives (or). Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
         '200':
           description: Conversations
@@ -2684,6 +2681,13 @@ paths:
           format: uuid
         description: Only orders of this branch (#291).
       - in: query
+        name: governorate
+        schema:
+          type: string
+          maxLength: 1200
+          example: C,GZ
+        description: 'Region codes, comma-separated (up to 30): any of them. An Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). `none`: the orders whose address names no region Trik knows. Gulf addresses carry the code here and in `region`.'
+      - in: query
         name: payment
         schema:
           type: string
@@ -2952,6 +2956,13 @@ paths:
           format: uuid
         description: Only orders of this branch (#291).
       - in: query
+        name: governorate
+        schema:
+          type: string
+          maxLength: 1200
+          example: C,GZ
+        description: 'Region codes, comma-separated (up to 30): any of them. An Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). `none`: the orders whose address names no region Trik knows. Gulf addresses carry the code here and in `region`.'
+      - in: query
         name: payment
         schema:
           type: string
@@ -3144,8 +3155,9 @@ paths:
                   description: '`me`, `unassigned` or a user id'
                 governorate:
                   type: string
-                  maxLength: 8
-                  description: 'Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`.'
+                  maxLength: 1200
+                  example: C,GZ
+                  description: 'Region codes, comma-separated (up to 30): any of them. An Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). `none`: the orders whose address names no region Trik knows. Gulf addresses carry the code here and in `region`.'
                 min_total:
                   type: integer
                   minimum: 0
@@ -3158,11 +3170,9 @@ paths:
                   maximum: 100
                 risk:
                   type: string
-                  enum:
-                  - high
-                  - medium
-                  - low
-                  description: 'The refusal-risk band, relative to the seller''s own limit: `high` from it up, `medium` in the 20 points under it, `low` below. 422 where `risk` is off.'
+                  maxLength: 800
+                  example: high,medium
+                  description: 'The refusal-risk bands, comma-separated (any of them), relative to the seller''s own limit: `high` from it up, `medium` in the 20 points under it, `low` below. An order without a score is in none. 422 where `risk` is off.'
       x-permission: orders.orders.export
       description: 'Requires `orders.orders.export` (owners and admins). `kind: orders` takes the list''s filters, `kind: board` the board''s (the other kind''s are ignored). Built in the queue, at most `ORDERS_EXPORTS_MAX_ROWS` (200,000) rows; the requester is emailed a link to the orders page, where they download it signed in; the file is deleted after `ORDERS_EXPORTS_TTL_HOURS` (72), or at once when a customer of the workspace is erased. Cells a spreadsheet would run as a formula are quoted. Phones are in clear, and net profit is there, only while the requester may see them when it is built. At most `ORDERS_EXPORTS_PER_DAY` (5) a day: 429 `export-limit`. Audited. Returns 404 where `order_exports` is off (feature flag, none in production by default).'
       responses:
@@ -4274,8 +4284,9 @@ paths:
         name: governorate
         schema:
           type: string
-          maxLength: 8
-        description: 'Region code: an Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). Gulf addresses carry the code here and in `region`.'
+          maxLength: 1200
+          example: C,GZ
+        description: 'Region codes, comma-separated (up to 30): any of them. An Egyptian governorate (ISO 3166-2:EG without the prefix: `C`, `GZ`; GET /addresses/governorates) or, where the workspace has the `gulf` feature (#296), a Gulf region (ISO 3166-2 with the prefix: `SA-01`, `AE-DU`, `KW-HA`, `QA-DA`, `BH-13`, `OM-MA`; GET /addresses/regions). `none`: the orders whose address names no region Trik knows. Gulf addresses carry the code here and in `region`.'
       - in: query
         name: min_total
         schema:
@@ -4296,11 +4307,9 @@ paths:
         name: risk
         schema:
           type: string
-          enum:
-          - high
-          - medium
-          - low
-        description: 'The refusal-risk band, relative to the seller''s own limit: `high` from it up, `medium` in the 20 points under it, `low` below. 422 where `risk` is off.'
+          maxLength: 800
+          example: high,medium
+        description: 'The refusal-risk bands, comma-separated (any of them), relative to the seller''s own limit: `high` from it up, `medium` in the 20 points under it, `low` below. An order without a score is in none. 422 where `risk` is off.'
       - in: query
         name: placed_from
         schema:
@@ -39584,6 +39593,7 @@ components:
       - courier
       - source
       - profit
+      - governorate
       properties:
         total:
           type: integer
@@ -39677,6 +39687,19 @@ components:
                 type: integer
           - type: 'null'
           description: Null for people who may not see profit.
+        governorate:
+          type: array
+          description: 'Every region with orders, the most orders first; `code` is what the `governorate` filter takes (`none`: the address names no region Trik knows)'
+          items:
+            type: object
+            required:
+            - code
+            - count
+            properties:
+              code:
+                type: string
+              count:
+                type: integer
     OrderExport:
       title: OrderExport
       type: object
@@ -49226,11 +49249,15 @@ components:
           - all
         assignee:
           type: string
+          maxLength: 800
+          example: me,unassigned
+          description: As the list's `assignee`
         unread:
           type: boolean
         tag:
           type: string
-          format: uuid
+          maxLength: 800
+          description: As the list's `tag`
         priority:
           type: string
           description: 'Comma-separated: none, low, high, urgent'
@@ -49247,25 +49274,24 @@ components:
           maxLength: 100
         team:
           type: string
-          description: A team id, or `none` (#84)
+          maxLength: 800
+          description: As the list's `team`
         overdue:
           type: boolean
           description: Past the response target (#231)
         number:
           type: string
-          format: uuid
-          description: The WhatsApp number (#267)
+          maxLength: 800
+          description: As the list's `number`
         order:
           type: string
-          enum:
-          - none
-          - any
-          - awaiting_confirmation
-          - awaiting_deposit
-          - high_risk
-          - no_reply
-          - delivery_issue
-          description: As the list's `order` filter (W1)
+          maxLength: 800
+          example: awaiting_confirmation,no_reply
+          description: As the list's `order`
+        channel:
+          type: string
+          maxLength: 60
+          description: As the list's `channel`
     InboxView:
       title: InboxView
       type: object

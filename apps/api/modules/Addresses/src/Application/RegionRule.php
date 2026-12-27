@@ -41,17 +41,14 @@ final class RegionRule implements DataAwareRule, ValidationRule
         if (! is_string($value)) {
             return;
         }
-        if (Governorate::tryFrom($value) !== null) {
-            $country = Country::Egypt;
-        } elseif (app(GulfPlaces::class)->region($value) !== null && app(AddressCountries::class)->gulfEnabled()) {
-            $country = Country::ofRegion($value);
-        } else {
+        $country = self::countryOf($value);
+        if ($country === null) {
             $fail('Not a known region: an Egyptian governorate (GET /v1/addresses/governorates) or, where Gulf countries are on, a Gulf region (GET /v1/addresses/regions).');
 
             return;
         }
         $sent = Arr::get($this->data, $this->key('country'));
-        if (is_string($sent) && $sent !== '' && $country?->value !== strtoupper($sent)) {
+        if (is_string($sent) && $sent !== '' && $country->value !== strtoupper($sent)) {
             $fail('This region is not in the address\'s country.');
         }
         foreach (['region', 'governorate'] as $other) {
@@ -60,5 +57,15 @@ final class RegionRule implements DataAwareRule, ValidationRule
                 $fail('`region` and `governorate` name different regions: send one.');
             }
         }
+    }
+
+    /** The country of a region this workspace knows (a Gulf one only where `gulf` is on), or null. */
+    public static function countryOf(string $code): ?Country
+    {
+        return match (true) {
+            Governorate::tryFrom($code) !== null => Country::Egypt,
+            app(GulfPlaces::class)->region($code) !== null && app(AddressCountries::class)->gulfEnabled() => Country::ofRegion($code),
+            default => null,
+        };
     }
 }

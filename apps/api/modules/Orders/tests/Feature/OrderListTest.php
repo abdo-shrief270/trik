@@ -76,6 +76,40 @@ it('filters by payment, courier, store and day', function (): void {
     }
 });
 
+it('filters by governorate, several and none, in the list, its counts and its export alike', function (): void {
+    foreach (['#1' => 'C', '#2' => 'GZ', '#3' => null, '#4' => 'C'] as $number => $code) {
+        inWs($this->ws, fn () => Order::query()->where('number', $number)->toBase()->update(['address' => json_encode(['raw' => 'x', 'governorate' => $code])]));
+    }
+    $h = $this->owner['headers'];
+    Storage::fake('local');
+    Notification::fake();
+    config(['orders.exports.per_day' => 50]);
+    foreach (['C' => ['#1', '#4'], 'C,GZ' => ['#1', '#2', '#4'], 'none' => ['#3'], 'GZ,none' => ['#2', '#3'], 'ALX' => []] as $codes => $expected) {
+        expect(listedOrders($h, 'governorate='.$codes))->toBe($expected);
+        $counts = inboxAs($h)->getJson('/v1/orders/counts?governorate='.$codes)->assertOk()->json('data');
+        expect($counts['total'])->toBe(count($expected))->and(array_sum($counts['status']))->toBe(count($expected))
+            // its own numbers don't follow it: every region stays there to tick
+            ->and($counts['governorate'][0])->toBe(['code' => 'C', 'count' => 2])
+            ->and($counts['governorate'])->toHaveCount(3)->toContain(['code' => 'GZ', 'count' => 1])->toContain(['code' => 'none', 'count' => 1]);
+        $id = requestOrderExport($h, ['kind' => 'orders', 'governorate' => $codes])->assertStatus(202)->json('data.id');
+        $csv = inboxAs($h)->get("/v1/orders/exports/{$id}/download")->assertOk()->streamedContent();
+        expect(array_values(array_filter(['#1', '#2', '#3', '#4'], fn (string $n): bool => str_contains($csv, "\n{$n},"))))->toBe($expected);
+    }
+    // the others follow it, and it follows them
+    expect(listedOrders($h, 'governorate=C,none&payment=cod,deposit&status=awaiting_deposit'))->toBe(['#3'])
+        ->and(inboxAs($h)->getJson('/v1/orders/counts?courier=jt')->json('data.governorate'))->toBe([['code' => 'GZ', 'count' => 1]]);
+
+    config(['trik.features.gulf' => 'none']);
+    foreach (['XX', 'C,XX', 'C,', 'none,none,', 'SA-01', implode(',', array_fill(0, 31, 'C'))] as $bad) {
+        inboxAs($h)->getJson('/v1/orders?governorate='.$bad)->assertUnprocessable();
+        inboxAs($h)->getJson('/v1/orders/counts?governorate='.$bad)->assertUnprocessable();
+        requestOrderExport($h, ['kind' => 'orders', 'governorate' => $bad])->assertUnprocessable();
+    }
+    config(['trik.features.gulf' => 'all']);
+    inboxAs($h)->getJson('/v1/orders?governorate=SA-01,C')->assertOk()->assertJsonCount(2, 'data');
+    expect(listedOrders(ownerWithWorkspace('Elsewhere')['headers'], 'governorate=C,GZ,none'))->toBe([]);
+});
+
 it('filters by a courier\'s name as the store wrote it, Arabic too', function (): void {
     inWs($this->ws, fn () => Order::query()->whereKey($this->cod->id)->update(['courier' => 'بوسطة (القاهرة)']));
     $h = $this->owner['headers'];

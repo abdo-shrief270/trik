@@ -72,7 +72,7 @@ export interface ViewFilters {
   number?: string
   /** Comma-separated channels (WP26). Not part of a saved view: see `savableFilters`. */
   channel?: string
-  order?: OrderFilter
+  order?: string
   /** A saved view keeps it beside its filters. */
   sort?: 'oldest_waiting'
 }
