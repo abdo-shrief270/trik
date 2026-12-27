@@ -18,6 +18,11 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   pricing page's), and structured data: who Trik is, the plans' prices in EGP, and the pricing page's questions. Only what the pages say: no ratings, no invented numbers. No setting and no owner's step;
   telling Google Search Console about the sitemap is optional (`apps/landing/README.md`).
 
+### Fixed
+- **The seller app's first page no longer stays white when one of its scripts doesn't arrive** on a weak connection: it says "We can't reach Trik" with **Try again**, in Arabic or English, at once when a
+  script failed and after 20 seconds when nothing came. It is a few lines inside the page itself, so it needs nothing that could be missing too. The same when the file with the
+  app's texts is the lost one: until now the app opened with the names of its texts on the buttons (`auth.signIn`).
+
 ## [1.13.0] - not published yet
 
 The notes: `docs/releases/v1.13.0.md`.
