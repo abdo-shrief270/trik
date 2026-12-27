@@ -352,7 +352,8 @@ final class ProcessWebhookEvents implements CarriesWorkspace, ShouldBeUniqueUnti
     {
         $ids = Kept::array(array_map(fn (WebhookEvent $e): string => $e->id, $events));
         $numbers = Kept::array(array_unique(array_map(fn (WebhookEvent $e): string => $e->number_id, $events)));
-        // the claim took them oldest first: only the months between the first and the last are looked at
+        // the claim took them oldest first: only the months between the first and the last are looked at. And the ids through a select:
+        // PostgreSQL then takes the plan it kept; with the bare list it finds one for just these ids cheaper, and makes it each time
         [$first, $last] = [$events[0]->getRawOriginal('created_at'), $events[count($events) - 1]->getRawOriginal('created_at')];
 
         Kept::affect(<<<'SQL'
@@ -360,7 +361,7 @@ final class ProcessWebhookEvents implements CarriesWorkspace, ShouldBeUniqueUnti
                 update whatsapp_numbers set webhook_verified_at = now() where id = any(?::uuid[]) and webhook_verified_at is null
             )
             update whatsapp_webhook_events set processed_at = now(), attempts = attempts + 1, last_error = null
-            where id = any(?::uuid[]) and created_at between ?::timestamptz and ?::timestamptz
+            where id = any(array(select unnest(?::uuid[]))) and created_at between ?::timestamptz and ?::timestamptz
             SQL, [$numbers, $ids, $first, $last]);
     }
 }

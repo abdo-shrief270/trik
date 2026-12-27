@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\DB;
  * **What may be kept:** a fixed text, so lists go in as one array or JSON value (`= any(?::uuid[])`, `jsonb_to_recordset(?::jsonb)`), never as
  * `(?, ?, …)`; the columns by name, never `*` (a migration that adds one would break the statement); and one good plan for all values. Leave
  * out what needs its values to be planned well (a list with filters, a search).
+ * PostgreSQL keeps a plan only when one made for the values at hand doesn't look much cheaper: `select generic_plans, custom_plans from
+ * pg_prepared_statements` says what it did.
  *
  * **Tenancy:** the workspace isn't part of a plan. Row-level security reads the session's settings each time it runs, and the statement
  * names `workspace_id = ?` as every other does.
