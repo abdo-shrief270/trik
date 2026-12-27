@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { allow3D, bulkCollapseDelay, changedRows, CONFIRM_TIMELINE, confirmPhase, countUpValue, easeOutExpo, listShouldAnimate, MAX_MOVING_ROWS, MOTION, tiltAngles } from '../../layers/ui/utils/motion'
-import { addDays, addMonths, clampDay, dayForKey, dayInRange, isDay, matchPreset, monthEnd, monthGrid, monthLabel, orderRange, presetRange, previousRange, rangeDays, weekdayLabels } from '../../layers/ui/utils/daterange'
+import { addDays, addMonths, clampDay, dayForKey, dayInRange, isDay, matchPreset, monthEnd, monthGrid, monthLabel, orderRange, placedDays, placedRange, presetRange, previousRange, rangeDays, weekdayLabels } from '../../layers/ui/utils/daterange'
 import { filterOptions, highlightParts, matchRange, normalizeSearch, selectedSummary } from '../../layers/ui/utils/select'
 import { commandGroups, commandScore, isCommandKey, isNumberQuery, parseCommandQuery, type CommandItem } from '../../layers/ui/utils/command'
 import { parseThemeChoice, resolveTheme, THEME_KEY } from '../../layers/ui/utils/theme'
@@ -149,6 +149,12 @@ describe('date range', () => {
     expect(matchPreset({ from: '2026-12-16', to: today }, today)).toBe('last7')
     expect(matchPreset({ from: '2026-12-15', to: today }, today)).toBeNull()
     expect(matchPreset(null, today)).toBeNull()
+    // the days that move, and the dates that don't
+    const days = { placed: null, from: '2026-12-16', to: today }
+    expect(placedDays(placedRange(days, today), today)).toEqual({ placed: 'last_7_days', from: null, to: null })
+    expect(placedDays({ from: '2026-12-15', to: today }, today)).toEqual({ placed: null, from: '2026-12-15', to: today })
+    expect(placedRange({ placed: 'yesterday', from: null, to: null }, today)).toEqual({ from: '2026-12-21', to: '2026-12-21' })
+    expect(placedDays(null, today)).toEqual({ placed: null, from: null, to: null })
   })
 
   it('lays a month out in weeks that start on Saturday', () => {
@@ -485,7 +491,7 @@ describe('the frame and popovers', () => {
     const group = read('apps/web/layers/ui/components/UiSideGroup.vue')
     expect(group).toMatch(/defineProps<\{ title: string; items: SideItem\[\]; collapsible\?: boolean \}>/)
     expect(group).toContain('defineEmits<{ select: [key: string] }>()')
-    for (const field of ['key: string', 'label: string', 'to?: RouteLocationRaw', 'icon?: IconName', 'count?: number | null', "tone?: 'default' | 'danger'", 'active?: boolean']) expect(group, field).toContain(field)
+    for (const field of ['key: string', 'label: string', 'to?: RouteLocationRaw', 'icon?: IconName', 'count?: number | string | null', "tone?: 'default' | 'danger'", 'active?: boolean']) expect(group, field).toContain(field)
     expect(read('apps/web/layers/ui/utils/kit.ts')).toContain("export type ChipTone = 'ok' | 'warn' | 'bad' | 'info' | 'mute' | 'out' | 'trik'")
   })
 

@@ -64,9 +64,9 @@ onBeforeUnmount(() => {
 // A folded panel closes when the window grows to where it is a column. It also starts closed when the window shrinks
 // again: a page may have set `asideOpen` at `desk`, and a dialog must not jump up because a tablet was turned.
 watch(desk, () => { sideOpen.value = false; asideOpen.value = false })
-const route = useRoute() // the side panel holds links and filters: following a link closes it, a tick box leaves it open for the next one
+const route = useRoute() // the side panel holds links and filters: following a link closes it, a tick box (and the filters' own "Clear all") leaves it open for the next one
 let ticking = false
-const touched = (e: Event) => { ticking = !!(e.target as HTMLElement | null)?.closest?.('label, input') }
+const touched = (e: Event) => { ticking = !!(e.target as HTMLElement | null)?.closest?.('label, input, [data-clear-filters]') }
 watch(() => [route.path, route.fullPath], ([path], [was]) => { if (!ticking || path !== was) sideOpen.value = false })
 
 const side = useDialog(sideOpen)

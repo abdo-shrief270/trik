@@ -1,7 +1,7 @@
 import type { CancelReasonCode } from '../../orders/utils/orders'
 import type { components } from '~/types/api'
 import { attemptKeys } from '../../orders/utils/ops'
-import { BULK_MAX, boardQuery, eligibleFor, inChunks, summarizeBulk, withoutOrder, type BandLimits, type BoardFilters, type BulkAction, type BulkResult, type Stage } from '../utils/board'
+import { BULK_MAX, boardQuery, eligibleFor, inChunks, summarizeBulk, withoutOrder, type BoardFilters, type BulkAction, type BulkResult, type Stage } from '../utils/board'
 import type { Ladder } from '../utils/ladder'
 
 export type BoardOrder = components['schemas']['Order'] & { waiting_seconds?: number; ladder?: Ladder | null }
@@ -10,12 +10,11 @@ export type Counts = Partial<Record<Stage, number>>
 /**
  * The confirmation board for the current filters: one stage, paged, plus the counts of every stage.
  * Follows live changes (the area `orders`); a selection survives refreshes (minus orders that left).
- * `bands`: the seller's own risk bands (High and medium together need them).
  */
-export function useBoard(filters: Ref<BoardFilters>, bands: () => BandLimits | null = () => null) {
+export function useBoard(filters: Ref<BoardFilters>) {
   const session = useSessionStore()
   const { currency, currencyKnown } = useWorkspaceSettings()
-  const query = computed(() => boardQuery(filters.value, bands(), currencyKnown.value ? currency.value : null))
+  const query = computed(() => boardQuery(filters.value, currencyKnown.value ? currency.value : null))
   const rows = ref<BoardOrder[]>([])
   const counts = ref<Counts>({})
   const next = ref<string | null>(null)

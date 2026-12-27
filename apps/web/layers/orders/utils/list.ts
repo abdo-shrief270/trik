@@ -1,5 +1,6 @@
 /** The orders list's filters (W5): the address, the API's query and what is on. Pure; tested in tests/unit/ordersList.spec.ts. */
-import { isDay } from '../../ui/utils/daterange'
+import type { components } from '~/types/api'
+import { isDay, isPlaced, placedDays, type PlacedName, type PlacedDays } from '../../ui/utils/daterange'
 import { toWesternDigits } from '../../ui/utils/format'
 import { isOrderStatus, type OrderStatus } from './orders'
 
@@ -8,26 +9,53 @@ export type Payment = (typeof PAYMENTS)[number]
 export const SOURCES = ['shopify', 'easyorders', 'woocommerce', 'custom', 'chat'] as const
 export type OrderSource = (typeof SOURCES)[number]
 export type ProfitSign = 'profitable' | 'loss'
+const words = (v: unknown): string[] => (typeof v === 'string' ? [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))] : [])
 /** The API takes this many couriers in one filter, of this many characters. */
 export const COURIERS_MAX = 10
 const COURIER_LENGTH = 60
 
-export interface OrderFilters {
+/**
+ * A region as the API names it: the ISO 3166-2:EG suffix (C, GZ, ALX…), as GET /addresses/governorates returns it, the whole code
+ * of a Gulf region (SA-01, AE-DU), or `none`: the address names no region Trik knows.
+ */
+export const NO_REGION = 'none'
+/** The API takes this many regions in one filter. */
+export const REGIONS_MAX = 30
+const REGION = /^(?:[A-Z]{1,3}|[A-Z]{2}-[A-Z0-9]{1,3}|none)$/
+/** `C,GZ` as a clean list; what is no region is left out (the API would refuse the whole list). */
+export const regionsFrom = (v: unknown): string[] => words(v).filter((c) => REGION.test(c)).slice(0, REGIONS_MAX)
+
+/**
+ * The regions to offer: those with orders, most first, then every other by name, and the orders without one last. `counts` null: not
+ * known, so no numbers. `counted` false: the order they come in is still right, the numbers would not be this list's.
+ */
+export function regionChoices(counts: readonly { code: string | null; count: number }[] | null | undefined, all: readonly { value: string; label: string }[], chosen: readonly string[], none: string, counted = true): { value: string; label: string; count?: number }[] {
+  const known = (counts ?? []).filter((c): c is { code: string; count: number } => !!c.code && c.code !== NO_REGION)
+  const n = (count: number) => (counts && counted ? { count } : {})
+  const label = (code: string) => all.find((r) => r.value === code)?.label ?? code
+  const busy = known.map((c) => ({ value: c.code, label: label(c.code), ...n(c.count) }))
+  const rest = [...all, ...chosen.filter((c) => c !== NO_REGION && !all.some((r) => r.value === c)).map((c) => ({ value: c, label: c }))].filter((r) => !known.some((c) => c.code === r.value))
+  return [...busy, ...rest.map((r) => ({ ...r, ...n(0) })), { value: NO_REGION, label: none, ...n(counts?.find((c) => !c.code || c.code === NO_REGION)?.count ?? 0) }]
+}
+
+export interface OrderFilters extends PlacedDays {
   status: OrderStatus | null
   /** Only orders whose address needs fixing. */
   fix: boolean
   payment: Payment[]
   courier: string[]
   source: OrderSource[]
-  /** Whole days where the shop is, both included. */
-  from: string | null
-  to: string | null
+  /** Region codes, and `none`. */
+  governorate: string[]
   profit: ProfitSign | null
 }
-export const noOrderFilters = (): OrderFilters => ({ status: null, fix: false, payment: [], courier: [], source: [], from: null, to: null, profit: null })
+export const noOrderFilters = (): OrderFilters => ({ status: null, fix: false, payment: [], courier: [], source: [], governorate: [], placed: null, from: null, to: null, profit: null })
 
-const words = (v: unknown): string[] => (typeof v === 'string' ? [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))] : [])
 const known = <T extends string>(all: readonly T[], v: unknown): T[] => { const asked = words(v); return all.filter((x) => asked.includes(x)) }
+
+/** The days of an address: `placed=today` moves with the calendar, two dates don't; one date alone has no place on the screen. */
+export const daysFrom = (q: Record<string, unknown>, from: string | null, to: string | null): PlacedDays =>
+  (isPlaced(q.placed) ? { placed: q.placed, from: null, to: null } : { placed: null, ...(from && to && from <= to ? { from, to } : { from: null, to: null }) })
 
 /** The filters in the address; anything malformed is left out. What is searched for is never there. */
 export function orderFiltersFrom(q: Record<string, unknown>): OrderFilters {
@@ -38,18 +66,23 @@ export function orderFiltersFrom(q: Record<string, unknown>): OrderFilters {
     payment: known(PAYMENTS, q.pay),
     courier: words(q.courier).filter((c) => [...c].length <= COURIER_LENGTH).slice(0, COURIERS_MAX),
     source: known(SOURCES, q.src),
-    ...(from && to && from <= to ? { from, to } : { from: null, to: null }), // one end alone has no place on the screen
+    governorate: regionsFrom(q.gov),
+    ...daysFrom(q, from, to),
     profit: q.profit === 'profitable' || q.profit === 'loss' ? q.profit : null,
   }
 }
 export function orderFiltersTo(f: OrderFilters): Record<string, string | undefined> {
   return {
     status: f.status ?? undefined, fix: f.fix ? '1' : undefined, pay: f.payment.join(',') || undefined, courier: f.courier.join(',') || undefined,
-    src: f.source.join(',') || undefined, from: f.from ?? undefined, to: f.to ?? undefined, profit: f.profit ?? undefined,
+    src: f.source.join(',') || undefined, gov: f.governorate.join(',') || undefined, placed: f.placed ?? undefined, from: f.from ?? undefined, to: f.to ?? undefined, profit: f.profit ?? undefined,
   }
 }
 
-export interface OrdersQuery { status?: OrderStatus; needs_address_fix?: boolean; payment?: string; courier?: string; source?: string; placed_from?: string; placed_to?: string; profit?: ProfitSign; q?: string }
+/** The days as the API takes them: one name, or two dates, never both. */
+export const placedQuery = (p: PlacedDays): { placed?: PlacedName; placed_from?: string; placed_to?: string } =>
+  (p.placed ? { placed: p.placed } : { ...(p.from ? { placed_from: p.from } : {}), ...(p.to ? { placed_to: p.to } : {}) })
+
+export interface OrdersQuery { status?: OrderStatus; needs_address_fix?: boolean; payment?: string; courier?: string; source?: string; governorate?: string; placed?: PlacedName; placed_from?: string; placed_to?: string; profit?: ProfitSign; q?: string }
 
 /**
  * The query of GET /orders, its counts and its export. `sees.profit` false leaves the profit filter out (the API answers
@@ -62,11 +95,25 @@ export function ordersQuery(f: OrderFilters, q: string | null, sees: { profit: b
     ...(f.payment.length && f.payment.length < PAYMENTS.length ? { payment: f.payment.join(',') } : {}),
     ...(f.courier.length ? { courier: f.courier.join(',') } : {}),
     ...(f.source.length && f.source.length < SOURCES.length ? { source: f.source.join(',') } : {}),
-    ...(f.from ? { placed_from: f.from } : {}),
-    ...(f.to ? { placed_to: f.to } : {}),
+    ...(f.governorate.length ? { governorate: f.governorate.join(',') } : {}),
+    ...placedQuery(f),
     ...(f.profit && sees.profit ? { profit: f.profit } : {}),
     ...(q ? { q } : {}),
   }
+}
+
+// ---------- saved views ----------
+
+type ViewFilters = components['schemas']['OrderViewFilters']
+/** The list's days as a view keeps them: today's two dates, from an old link, are "today" (`today`: the day it is where the shop is). */
+export const lastingDays = <F extends PlacedDays>(f: F, today: string): F => ({ ...f, ...placedDays(f.from && f.to ? { from: f.from, to: f.to } : null, today), ...(f.placed ? { placed: f.placed } : {}) })
+/** What a view of the orders list keeps: the list's own query. What is searched for is not in it. */
+export const orderViewFilters = (f: OrderFilters, today: string, sees: { profit: boolean }): ViewFilters => ordersQuery(lastingDays(f, today), null, sees)
+export function orderFiltersOf(filters: object): OrderFilters {
+  const v = filters as ViewFilters
+  return orderFiltersFrom({
+    status: v.status, fix: v.needs_address_fix ? '1' : undefined, pay: v.payment, courier: v.courier, src: v.source, gov: v.governorate, placed: v.placed, from: v.placed_from, to: v.placed_to, profit: v.profit,
+  })
 }
 
 /**

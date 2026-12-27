@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appliedFilters, filterOf, pressValue, searchFields, shortcuts, shownOptions, typedFilters, type FilterField } from '../../layers/ui/utils/filters'
+import { appliedFilters, capped, countText, filterOf, pressValue, searchFields, shortcuts, shownOptions, typedFilters, waysOut, type FilterField } from '../../layers/ui/utils/filters'
 
 const fields: FilterField[] = [
   { id: 'channel', title: 'القناة', many: true, options: [{ value: 'whatsapp', label: 'WhatsApp', count: 4 }, { value: 'instagram', label: 'إنستجرام', count: 0 }] },
@@ -66,5 +66,18 @@ describe('a filter typed in the search box', () => {
     expect(offer('whatsapp', { channel: ['whatsapp'] })).toEqual([])
     expect(offer('newest')).toEqual([])
     expect(offer('01012345678')).toEqual([])
+  })
+})
+
+describe('numbers beside filters', () => {
+  it('are exact under a thousand, then 999+; a number that is only "at least" says so', () => {
+    expect([capped(0), capped(999), capped(1000), capped(41_000, true), capped(120, true)]).toEqual([0, 999, '999+', '999+', '120+'])
+    expect(countText(1284, 'ar')).toBe('1,284')
+    expect(countText('999+', 'ar')).toBe('\u2066999+\u2069') // left to right among Arabic words
+  })
+  it('an empty list offers to take off the last three filters, not the only one', () => {
+    const on = ['a', 'b', 'c', 'd'].map((id) => ({ id, label: id }))
+    expect(waysOut(on).map((a) => a.id)).toEqual(['d', 'c', 'b'])
+    expect(waysOut(on.slice(0, 1))).toEqual([])
   })
 })

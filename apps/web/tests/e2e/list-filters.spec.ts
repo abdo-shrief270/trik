@@ -27,7 +27,8 @@ test('orders: filters add up beside the status, and "Clear all" leaves the statu
   await side.getByRole('checkbox', { name: 'Aramex' }).check()
   await expect.poll(last).toEqual({ status: 'confirming', payment: 'cod', courier: 'Bosta,Aramex' })
   await side.getByRole('radio', { name: 'Today' }).check()
-  await expect.poll(() => Object.keys(last()).sort()).toEqual(['courier', 'payment', 'placed_from', 'placed_to', 'status'])
+  await expect.poll(last).toEqual({ status: 'confirming', payment: 'cod', courier: 'Bosta,Aramex', placed: 'today' })
+  await expect(page).toHaveURL(/placed=today/)
   await page.getByRole('button', { name: 'Remove filter: Bosta' }).click()
   await expect.poll(() => last().courier).toBe('Aramex')
   await side.getByRole('button', { name: 'Clear all' }).click()
@@ -64,20 +65,47 @@ test('orders on a phone: one sheet, chips, tabs', async ({ page }) => {
 
 test('confirmations: the filters are in the address, and Back undoes nothing by surprise', async ({ page }) => {
   const last = await open(page, '/confirmations?stage=awaiting_customer&gov=C&risk=high,medium', '/orders/board', 1440)
-  await expect.poll(last).toEqual({ stage: 'awaiting_customer', governorate: 'C', min_risk: '40' })
+  await expect.poll(last).toEqual({ stage: 'awaiting_customer', governorate: 'C', risk: 'high,medium' })
   const side = page.locator('[data-filters-side]')
   await side.getByRole('radio', { name: 'Mine' }).check()
-  await side.getByRole('radio', { name: 'Giza' }).check()
+  await side.getByRole('checkbox', { name: 'Giza' }).check()
   await side.getByLabel('Min amount').fill('500')
-  await expect.poll(last).toEqual({ stage: 'awaiting_customer', governorate: 'GZ', min_risk: '40', owner: 'me', min_total: '50000' })
-  await expect(page).toHaveURL(/gov=GZ/)
+  await expect.poll(last).toEqual({ stage: 'awaiting_customer', governorate: 'C,GZ', risk: 'high,medium', owner: 'me', min_total: '50000' })
+  await expect(page).toHaveURL(/gov=C(,|%2C)GZ/)
   await page.reload()
-  await expect.poll(last).toEqual({ stage: 'awaiting_customer', governorate: 'GZ', min_risk: '40', owner: 'me', min_total: '50000' })
-  // low stands alone
+  await expect.poll(last).toEqual({ stage: 'awaiting_customer', governorate: 'C,GZ', risk: 'high,medium', owner: 'me', min_total: '50000' })
+  // low beside another band, and one of two cities off again
   await side.getByRole('checkbox', { name: 'Low' }).check()
-  await expect.poll(() => last().risk).toBe('low')
+  await side.getByRole('checkbox', { name: 'Medium' }).uncheck()
+  await side.getByRole('checkbox', { name: 'Cairo' }).uncheck()
+  await expect.poll(last).toEqual({ stage: 'awaiting_customer', governorate: 'GZ', risk: 'high,low', owner: 'me', min_total: '50000' })
   await page.locator('[data-filter-bar]').getByRole('button', { name: 'Clear all' }).click()
   await expect.poll(last).toEqual({ stage: 'awaiting_customer' })
+})
+
+test('orders: governorates with the most orders first, all of them, and the ones without one', async ({ page }) => {
+  const last = await open(page, '/orders?status=confirming&from=2026-01-01&to=2027-12-31', '/orders', 1440)
+  expect(last()).toEqual({ status: 'confirming', placed_from: '2026-01-01', placed_to: '2027-12-31' }) // a link from before
+  const group = page.locator('[data-filters-side] [data-filter=governorate]')
+  await expect(group.locator('[data-check]').first()).toContainText('Cairo')
+  await expect(group.getByRole('checkbox')).toHaveCount(5)
+  await group.getByRole('button', { name: 'All governorates (27)' }).click()
+  await expect(group.getByRole('checkbox')).toHaveCount(28)
+  await group.getByRole('checkbox', { name: 'Cairo' }).check()
+  const promised = Number((await group.locator('[data-check=none]').textContent())!.match(/(\d+)\s*$/)![1])
+  const cairo = Number((await group.locator('[data-check=C]').textContent())!.match(/(\d+)\s*$/)![1])
+  await group.getByRole('checkbox', { name: 'No governorate' }).check()
+  await expect.poll(() => last().governorate).toBe('C,none')
+  await expect(page.locator('[data-orders-total]')).toContainText(`${promised + cairo} orders`)
+})
+
+test('orders: an empty list says how many come back without each filter', async ({ page }) => {
+  await open(page, '/orders?status=confirming&gov=C&courier=Aramex', '/orders', 1440)
+  const ways = page.locator('[data-filters-none] [data-way-out]')
+  await expect(ways.first()).toHaveText(/^Remove "Aramex" → \d+ orders?$/)
+  const back = (await ways.first().textContent())!.match(/→ (.*)$/)![1]!
+  await ways.first().click()
+  await expect(page.locator('[data-orders-total]')).toContainText(back)
 })
 
 test('customers: several filters, and one pressed off', async ({ page }) => {

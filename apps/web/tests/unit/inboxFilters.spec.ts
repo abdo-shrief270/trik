@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  LIST_FIELDS, fieldPatch, narrowingCount, queuePatch, sameView, savableFilters, stateFromFilters, viewFilters, viewFromQuery, viewQuery, wholeQueue,
+  VALUES_MAX, fieldPatch, narrowingCount, queuePatch, sameView, savableFilters, stateFromFilters, viewFilters, viewFromQuery, viewQuery, wholeQueue,
   type InboxViewState, type ViewField,
 } from '../../layers/inbox/utils/tools'
 
@@ -26,23 +26,26 @@ describe('the inbox filters add up', () => {
     expect(press(press(s, 'channel', 'whatsapp'), 'order', 'no_reply')).toEqual(wholeQueue('closed'))
   })
 
-  it('several values where the API takes a list; elsewhere another one replaces the first', () => {
+  it('every field takes several values, any of them', () => {
     expect(press(press(wholeQueue(), 'channel', 'whatsapp'), 'channel', 'instagram').channel).toEqual(['whatsapp', 'instagram'])
     expect(press(press(wholeQueue(), 'priority', 'low'), 'priority', 'urgent').priority).toEqual(['urgent', 'low'])
-    for (const field of ['number', 'assignee', 'team', 'tag'] as const) {
-      expect(LIST_FIELDS, field).not.toContain(field)
-      expect(press(press(wholeQueue(), field, 'a'), field, 'b')[field]).toEqual(['b'])
-    }
-    expect(press(press(wholeQueue(), 'order', 'no_reply'), 'order', 'high_risk').order).toEqual(['high_risk'])
+    for (const field of ['number', 'assignee', 'team', 'tag'] as const) expect(press(press(wholeQueue(), field, 'a'), field, 'b')[field], field).toEqual(['a', 'b'])
+    const s = press(press(press(wholeQueue(), 'order', 'no_reply'), 'order', 'high_risk'), 'team', 'none')
+    expect(viewFilters(s)).toEqual({ status: 'open', order: 'no_reply,high_risk', team: 'none' })
+    expect(press(s, 'order', 'no_reply').order).toEqual(['high_risk'])
   })
 
-  it('an address with more values than the API takes keeps the first: the list would be refused', () => {
-    expect(viewFromQuery({ tag: 't1,t2', as: 'u1,u2', or: 'no_reply,high_risk' })).toEqual({ ...wholeQueue(), tag: ['t1'], assignee: ['u1'], order: ['no_reply'] })
+  it('no more values than the API takes: the list would be refused', () => {
+    const many = Array.from({ length: VALUES_MAX + 5 }, (_, i) => `t${i}`)
+    const s = viewFromQuery({ tag: many.join(','), or: 'no_reply,nope,no_reply' })
+    expect(s.tag).toEqual(many.slice(0, VALUES_MAX))
+    expect(s.order).toEqual(['no_reply'])
+    expect(press(s, 'tag', 'one-more').tag).toHaveLength(VALUES_MAX)
   })
 })
 
-describe('what can\'t both be true: the last press wins', () => {
-  it('a teammate with "Assigned to me" or "Unassigned"', () => {
+describe('a teammate and a queue that says whose they are', () => {
+  it('the last press wins', () => {
     for (const q of ['mine', 'unassigned'] as const) {
       const s = press({ ...wholeQueue(q), tag: ['t1'] }, 'assignee', 'u1')
       expect(s).toEqual({ ...wholeQueue('open'), tag: ['t1'], assignee: ['u1'] })
@@ -52,11 +55,21 @@ describe('what can\'t both be true: the last press wins', () => {
     expect(queue({ ...wholeQueue(), assignee: ['u1'] }, 'closed').assignee).toEqual(['u1'])
     expect(press(wholeQueue('closed'), 'assignee', 'u1').queue).toBe('closed')
   })
-  it('a WhatsApp number with another channel', () => {
-    const number = press(press(wholeQueue(), 'channel', 'instagram'), 'number', 'n1')
+})
+
+describe('channels and WhatsApp numbers are one group', () => {
+  it('a number and another channel are alternatives', () => {
+    const s = press(press(press(wholeQueue(), 'channel', 'instagram'), 'number', 'n1'), 'number', 'n2')
+    expect(viewFilters(s)).toEqual({ status: 'open', channel: 'instagram', number: 'n1,n2' })
+    expect(press(s, 'channel', 'messenger')).toMatchObject({ number: ['n1', 'n2'], channel: ['instagram', 'messenger'] })
+    expect(narrowingCount(s)).toBe(3)
+  })
+  it('all of WhatsApp and one of its numbers take each other\'s place: the API would read both as the number alone', () => {
+    const number = press(press(wholeQueue(), 'channel', 'whatsapp'), 'number', 'n1')
     expect(number).toMatchObject({ number: ['n1'], channel: [] })
-    expect(press(number, 'channel', 'whatsapp')).toMatchObject({ number: ['n1'], channel: ['whatsapp'] })
-    expect(press(number, 'channel', 'messenger')).toMatchObject({ number: [], channel: ['messenger'] })
+    expect(press(press(number, 'channel', 'instagram'), 'channel', 'whatsapp')).toMatchObject({ number: [], channel: ['whatsapp', 'instagram'] })
+    // a link from before that says both opens the list it always did
+    expect(viewFilters(viewFromQuery({ ch: 'whatsapp', num: 'n1' }))).toEqual({ status: 'open', number: 'n1' })
   })
 })
 
@@ -74,10 +87,11 @@ describe('old links and saved views', () => {
     const s: InboxViewState = { ...wholeQueue('snoozed'), order: ['no_reply'], assignee: ['u1'], tag: ['t1'], unread: true }
     expect(viewFromQuery(viewQuery(stateFromFilters(savableFilters(viewFilters(s))).state))).toEqual(s)
   })
-  it('a view is not the list on screen while a channel narrows it: no view keeps the channel', () => {
-    const saved = { filters: { status: 'open' as const, tag: 't1' } }
-    const s: InboxViewState = { ...wholeQueue(), tag: ['t1'] }
+  it('a view is the list on screen whatever order its values were picked in, and with another filter it is not', () => {
+    const saved = { filters: { status: 'open' as const, tag: 't2,t1', channel: 'whatsapp', number: 'n1' } }
+    const s: InboxViewState = { ...wholeQueue(), tag: ['t1', 't2'], number: ['n1'] }
     expect(sameView(saved, viewFilters(s))).toBe(true)
-    expect(sameView(saved, viewFilters({ ...s, channel: ['whatsapp'] }))).toBe(false)
+    expect(sameView(saved, viewFilters({ ...s, unread: true }))).toBe(false)
+    expect(sameView(saved, viewFilters(s, 'mona'))).toBe(false)
   })
 })

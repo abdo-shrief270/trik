@@ -27,7 +27,8 @@ Every action asks for a **Reason** (at least 3 characters), needs a fresh code (
 
 1. Open **Workspaces**.
 2. In **Search**, type the name, the id, a member's email, or the digits of a WhatsApp number.
-3. Or choose a view: **All**, **Needs a look**, **On trial** or **Past due**. **Filters** narrows it by **Plan** and **State**;
+3. Or choose a view: **All**, **Needs a look**, **On trial** or **Past due**. **Filters** narrows it by **Plan** and **State** (in
+   **Needs a look** also **On trial** and **Past due**);
    what is on shows as chips to take off, and the address keeps it, so you can share the list with a colleague.
 4. To see test workspaces too, turn on **With lab workspaces** in the filters. They carry the state **Lab**.
 5. Select a row to see the account beside the list, with why it needs a look and how far setup got. Select the name, or

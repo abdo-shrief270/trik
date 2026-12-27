@@ -67,7 +67,7 @@ describe('forms in a shop that sells in KWD', () => {
 describe('the board in a shop that sells in KWD', () => {
   it('reads an amount with three decimals, and leaves out what isn\'t an amount there', () => {
     const f = { ...emptyFilters(), minTotal: '١٢٫٥٠٠' }
-    expect(boardQuery(f, null, 'KWD').min_total).toBe(12_500)
+    expect(boardQuery(f, 'KWD').min_total).toBe(12_500)
     expect(boardQuery(f).min_total).toBeUndefined() // no such amount in pounds: nothing is filtered
   })
 })

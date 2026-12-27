@@ -67,6 +67,20 @@ export function previousRange(range: DateRange): DateRange {
   return { from: addDays(range.from, -n), to: addDays(range.from, -1) }
 }
 
+/** The days that move with the calendar, as the API names them (`placed`): a saved "today" is today, not the day it was saved on. */
+export const PLACED = ['today', 'yesterday', 'last_7_days'] as const
+export type PlacedName = (typeof PLACED)[number]
+export const isPlaced = (v: unknown): v is PlacedName => typeof v === 'string' && (PLACED as readonly string[]).includes(v)
+const PLACED_PRESET: Readonly<Record<PlacedName, DatePreset>> = { today: 'today', yesterday: 'yesterday', last_7_days: 'last7' }
+/** When something was placed: one of those, or a range of days, or neither. */
+export interface PlacedDays { placed: PlacedName | null; from: string | null; to: string | null }
+export const placedRange = (p: PlacedDays, today: string): DateRange | null => (p.placed ? presetRange(PLACED_PRESET[p.placed], today) : p.from && p.to ? { from: p.from, to: p.to } : null)
+/** A picked range as the days that move, when it is one of them today. */
+export function placedDays(range: DateRange | null | undefined, today: string): PlacedDays {
+  const placed = PLACED.find((p) => { const r = presetRange(PLACED_PRESET[p], today); return r.from === range?.from && r.to === range.to }) ?? null
+  return { placed, from: placed ? null : range?.from ?? null, to: placed ? null : range?.to ?? null }
+}
+
 /**
  * The weeks of a month for a calendar: rows of 7 cells, `null` where the week holds a day of another month.
  * `weekStart`: 0 Sunday … 6 Saturday (Egypt's week starts on Saturday).

@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   applyMention, applyQuickReply, bulkSummary, cleanShortcut, createHeartbeat, customUntil, filterPeople, filterQuickReplies, highlightParts,
   isInboxQueue, lastSeenMessageId, laterToday, mentionIds, mentionQuery, mergeNotes, narrowingCount, noteParts, othersPresent, parsePriorities,
-  sameFilters, searchTerm, selectRange, slashQuery, snippetParts, snoozeBounds, stateFromFilters, TAG_COLORS, TAG_DOT, toggleTag, untilLabel, viewFilters, wholeQueue, withNotes, isNoteMark,
+  searchTerm, selectRange, slashQuery, snippetParts, snoozeBounds, stateFromFilters, TAG_COLORS, TAG_DOT, toggleTag, untilLabel, viewFilters, wholeQueue, withNotes, isNoteMark,
   type InboxViewState,
 } from '../../layers/inbox/utils/tools'
+import { sameFilters } from '../../app/utils/views'
 import { asEvent } from '../../app/utils/realtime'
 import { toProblem } from '../../app/utils/problem'
 
@@ -77,7 +78,7 @@ describe('search', () => {
 })
 
 describe('mentions', () => {
-  const team = [{ id: 'u1', name: 'Sara Mahmoud' }, { id: 'u2', name: 'Sara' }, { id: 'u3', name: 'كريم عبد الله' }, { id: 'me', name: 'Abdo' }]
+  const team = [{ id: 'u1', name: 'Sara Mahmoud' }, { id: 'u2', name: 'Sara' }, { id: 'u3', name: 'كريم عبد الله' }, { id: 'me', name: 'Salma' }]
 
   it('finds the @ being typed at the caret', () => {
     expect(mentionQuery('ask @Sa', 7)).toEqual({ start: 4, query: 'Sa' })
@@ -106,7 +107,7 @@ describe('mentions', () => {
     expect(mentionIds('@Sara and @كريم عبد الله', team)).toEqual(['u2', 'u3'])
     expect(mentionIds('Sara without the sign, mail@Sara', team)).toEqual([])
     expect(mentionIds('@Saraa is someone else', team)).toEqual([])
-    expect(mentionIds('@Abdo', team)).toEqual(['me']) // the API drops yourself
+    expect(mentionIds('@Salma', team)).toEqual(['me']) // the API drops yourself
   })
 
   it('two people with one name: the one picked from the list', () => {

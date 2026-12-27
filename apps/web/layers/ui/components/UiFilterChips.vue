@@ -1,5 +1,5 @@
 <script lang="ts">
-export interface FilterChip { id: string; label: string; count?: number }
+export interface FilterChip { id: string; label: string; count?: number | string }
 </script>
 
 <script setup lang="ts">
@@ -60,7 +60,7 @@ function press(id: string) {
       @click="press(chip.id)"
     >
       {{ chip.label }}
-      <span v-if="chip.count !== undefined" class="tabular-nums" :class="isOn(chip.id) ? '' : 'text-muted'"><span class="sr-only">{{ t('ui.count') }}: </span>{{ formatNumber(chip.count, locale) }}</span>
+      <span v-if="chip.count !== undefined" class="tabular-nums" :class="isOn(chip.id) ? '' : 'text-muted'"><span class="sr-only">{{ t('ui.count') }}: </span>{{ countText(chip.count, locale) }}</span>
       <UiIcon v-if="removable" name="x" :size="12" />
     </button>
     <button v-if="clearable && chips.length" type="button" class="relative h-7 shrink-0 rounded-control px-1.5 text-caption font-medium text-indigo hit-44 hover:underline" @click="emit('clear')">

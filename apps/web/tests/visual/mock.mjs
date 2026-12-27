@@ -5,6 +5,7 @@
 import fs from 'node:fs'
 import { parse } from 'yaml'
 import { hqBilling, hqPack } from './hq.mjs'
+import { GOVERNORATES, boardPage, boardRows, boardSummary, inboxCounts, inboxPage, inboxRows, orderRows, ordersCounts, ordersPage, viewsStore } from './lists.mjs'
 import { orderFormPack } from './orderForm.mjs'
 
 const SPEC = parse(fs.readFileSync(new URL('../../../../packages/contracts/openapi/trik.v1.yaml', import.meta.url), 'utf8'))
@@ -125,14 +126,10 @@ const QUICK_REPLIES = [
   last_used_at: usage_count ? ago(3 + i * 20) : null, created_at: ago(400), updated_at: ago(90),
 }))
 const NOTE = (i, hours, author, body, mentions = [], edited = false) => ({ id: uuid('note', i), conversation_id: FIRST_ID, author_id: author, body, mentions, edited_at: edited ? ago(hours - 0.1) : null, created_at: ago(hours) })
-const VIEWS = [
-  { id: uuid('view', 0), name: 'شكاوى عاجلة', filters: { status: 'open', tag: TAGS[2].id, priority: 'urgent,high' }, created_at: ago(300) },
-  { id: uuid('view', 1), name: 'Unassigned returns', filters: { status: 'open', assignee: 'unassigned', tag: TAGS[0].id }, sort: 'newest', created_at: ago(200) },
-]
 const MENTIONS = [
-  ['@Abdo Sherif العميلة عايزة تغيّر العنوان قبل الشحن، ممكن تراجع؟', 0.4, 2, null],
-  ['@Abdo Sherif approved the refund for order 1048?', 5, 1, null],
-  ['محتاجين رد على سؤال المقاسات @Abdo Sherif', 30, 3, ago(20)],
+  ['@Salma Nabil العميلة عايزة تغيّر العنوان قبل الشحن، ممكن تراجع؟', 0.4, 2, null],
+  ['@Salma Nabil approved the refund for order 1048?', 5, 1, null],
+  ['محتاجين رد على سؤال المقاسات @Salma Nabil', 30, 3, ago(20)],
 ].map(([excerpt, hours, author, read_at], i) => ({ customer_name: pick(['منى أحمد', 'Karim Adel', null], i), id: uuid('mention', i), note_id: uuid('note', 10 + i), conversation_id: uuid('id', i), author_id: member(author), excerpt, read_at, created_at: ago(hours) }))
 
 // Click-to-chat (#139, #243): chat links with their numbers, the website button, a conversation's source.
@@ -170,7 +167,6 @@ function inboxTools(pathname, method, state) {
   if (!pathname.startsWith('/inbox/') || state === 'empty' || state === 'firstrun') return null
   const ok = (data, status = 200) => ({ status, body: { data } })
   if (pathname === '/inbox/tags') return method === 'GET' ? ok(TAGS) : ok({ ...TAGS[0], id: uuid('tag', 99) }, 201)
-  if (pathname === '/inbox/views' && method === 'GET') return ok(VIEWS)
   if (pathname === '/inbox/quick-replies' && method === 'GET') return ok(QUICK_REPLIES)
   if (/\/quick-replies\/[^/]+\/render$/.test(pathname)) return ok({ text: 'طلبك رقم 1048 في الطريق. تقدر تتابعه من هنا: ', language: 'ar', variables: { order_number: '1048', tracking_link: null }, missing: ['tracking_link'] })
   if (pathname === '/inbox/mentions') return { status: 200, body: { data: MENTIONS, meta: { next_cursor: null } } }
@@ -650,7 +646,7 @@ function reportsPack(pathname, method, state, url = '') {
     const stages = blank ? scale(0) : worse(scale(size))
     return ok({ ...range, by: by ?? null, stages, rates: { contacted: 0.965, confirmed: past ? 0.785 : 0.821, delivered: 0.87, refused: past ? 0.132 : 0.103 }, groups })
   }
-  if (pathname === '/analytics/agents') return ok({ ...range, scope: state === 'agentown' ? 'own' : 'all', agents: blank ? [] : state === 'agentown' ? [{ ...AGENT_ROWS[1], name: 'Abdo Sherif' }] : AGENT_ROWS })
+  if (pathname === '/analytics/agents') return ok({ ...range, scope: state === 'agentown' ? 'own' : 'all', agents: blank ? [] : state === 'agentown' ? [{ ...AGENT_ROWS[1], name: 'Salma Nabil' }] : AGENT_ROWS })
   if (pathname === '/analytics/campaigns') {
     const rows = blank ? [] : CAMPAIGN_RESULTS()
     const sum = (k) => rows.reduce((n, r) => n + r[k], 0)
@@ -780,7 +776,7 @@ const COMMENTS = [
   ['سلمى فؤاد', 'instagram', 'السعر كام؟ ومتاح مقاس L؟', 1.2, { rule_id: uuid('crule', 0), rule_outcome: 'private-sent', private_reply: ANSWER(1.19, 'أهلاً! الفستان بـ 1,190 جنيه ومتاح مقاس L. تحبي نحجزلك واحد؟') }],
   ['Dina Farouk', 'facebook', 'Is the white one available in XL?', 1.5, { rule_outcome: 'no-match' }],
   ['فادي نصار', 'instagram', 'بكام؟', 2, { rule_id: uuid('crule', 0), rule_outcome: 'private-sent,public-sent', private_reply: ANSWER(2, 'أهلاً!'), public_reply: ANSWER(2, 'بعتنالك التفاصيل في الرسايل') }],
-  ['رنا صبحي عبد الرحمن محمد السيد إبراهيم', 'facebook', 'طلبت من أسبوع ومفيش حاجة وصلت!!', 4, { rule_outcome: 'blocked' }],
+  ['رنا صبحي عبد الحميد محمد السيد إبراهيم', 'facebook', 'طلبت من أسبوع ومفيش حاجة وصلت!!', 4, { rule_outcome: 'blocked' }],
   ['Basma Ezzat', 'facebook', 'قماش رخيص، متشتروش', 27, { rule_outcome: 'no-match', hidden: true }],
   ['وائل جمال', 'instagram', 'التوصيل لإسكندرية كام؟', 30, { rule_id: uuid('crule', 1), rule_outcome: 'private-recipient-' }],
 ].map(([name, channel, text, hours, over], i) => ({
@@ -853,7 +849,7 @@ function sellerHandlers(state, locale = 'ar') {
   return {
     '/auth/me': () => ({
       // `locale` is the account's language (#89): the app follows it, so each run signs in as someone who reads that language
-      user: { id: uuid('user', 1), name: 'Abdo Sherif', email: 'owner@example.test', email_verified: state !== 'firstrun', two_factor: false, locale },
+      user: { id: uuid('user', 1), name: 'Salma Nabil', email: 'owner@example.test', email_verified: state !== 'firstrun', two_factor: false, locale },
       workspaces,
       organizations: [{ id: ORGANISATION, name: 'مجموعة بيت القطن', role: 'owner', workspaces }],
     }),
@@ -1578,7 +1574,7 @@ function dayOrder(i) {
   return {
     id, number: `#${1041 + i}`, source: pick(['shopify', 'chat', 'easyorders'], i), status, stage, risk_score, waiting_seconds: Math.round(waited * 3600),
     next_action: x.fix ? 'fix_address' : status === 'awaiting_deposit' ? 'resend_deposit_link' : ['new', 'confirming'].includes(status) ? 'confirm' : null,
-    contact_id: uuid('contact', i), customer: { name: i === 6 ? 'Mohamed Abd El-Rahman El-Sayed Mostafa Ibrahim' : pick(NAMES, i), phone: `2010${String(12345678 + i * 1111111).slice(0, 8)}` },
+    contact_id: uuid('contact', i), customer: { name: i === 6 ? 'Mohamed Hassan El-Sayed Mostafa Ibrahim' : pick(NAMES, i), phone: `2010${String(12345678 + i * 1111111).slice(0, 8)}` },
     payment_method: i % 5 === 2 ? 'prepaid' : 'cod', subtotal: EGP(price), shipping: EGP(60), discount: EGP(0), total: EGP(price + 60), cod_amount: EGP(i % 5 === 2 ? 0 : price + 60),
     items: [{ title: pick(PRODUCTS, i), variant: pick(['أبيض · L', 'بيج · M', null], i), sku: `SKU-${100 + i}`, quantity: 1, unit_price: EGP(price), total: EGP(price) }],
     address: { raw: `${street} ${area} جنب المسجد الدور 3`, country: 'EG', region: governorate, governorate, area, street, building: '14', floor: '3', apartment: null, landmark: 'جنب المسجد', line: `${street}، عمارة 14، ${area}`, needs_fix: !!x.fix, fixed_at: null, confidence,
@@ -1590,6 +1586,11 @@ function dayOrder(i) {
 }
 const SHOP_DAY = Array.from({ length: DAY_ORDERS.length }, (_, i) => dayOrder(i))
 const withProfit = (o, i) => ({ ...o, net_profit: PROFITS[i % PROFITS.length] === null ? null : { ...EGP(PROFITS[i % PROFITS.length]), estimated: !['delivered', 'returned'].includes(o.status), costed: true } })
+let orders = null
+/** The whole list and the whole board, each made once: their numbers are counted from them (lists.mjs). */
+const shopOrders = () => (orders ??= orderRows(SHOP_DAY, dayOrder).map(withProfit))
+let board = null
+const shopBoard = () => (board ??= boardRows(SHOP_DAY, dayOrder))
 const RESCUES = [
   ['needs_agent', 2, 'session', 'date', new Date(Date.now() + 40 * 3_600_000).toISOString().slice(0, 10), 'courier-unsupported', 4], ['needs_agent', 1, 'session', 'address', null, 'courier-unsupported', 20], ['sent', 1, 'template', null, null, null, 30],
   ['rescheduled', 1, 'session', 'date', new Date(Date.now() + 40 * 3_600_000).toISOString().slice(0, 10), 'ok', 0],
@@ -1623,16 +1624,15 @@ function ordersPack(pathname, method, state, url) {
       return ok(asked.flatMap((id) => { const o = SHOP_DAY.find((x) => x.id === id); return o ? [mask(o)] : [] }), { meta: { missing: asked.filter((id) => !SHOP_DAY.some((x) => x.id === id)) } })
     }
     if (one && state !== 'shipped' && state !== 'book') return ok(mask(SHOP_DAY.find((o) => o.id === one[1]) ?? SHOP_DAY[0]))
-    if (pathname === '/orders') return list(SHOP_DAY.filter((o) => (!q.get('status') || o.status === q.get('status')) && (!q.get('needs_address_fix') || o.address.needs_fix)).map(withProfit).map(mask))
+    if (pathname === '/orders') { const p = ordersPage(shopOrders(), q); return ok(p.data.map(mask), { meta: p.meta }) }
     if (pathname === '/orders/board') {
-      const stage = q.get('stage') ?? 'new'
-      const rows = SHOP_DAY.filter((o) => o.stage === stage).sort((a, b) => b.waiting_seconds - a.waiting_seconds)
-      return { status: 200, body: { stage, counts: { new: 6, awaiting_customer: 14, needs_call: 9, confirmed: 61, cancelled: 7 }, data: rows.map((o) => ({ ...o, ladder: LADDERS[stage]?.(o) ?? null })).map(mask), meta: { per_page: 50, next_cursor: null, prev_cursor: null } } }
+      const p = boardPage(shopBoard(), q)
+      return { status: 200, body: { ...p, data: p.data.map((o) => ({ ...o, ladder: LADDERS[p.stage]?.(o) ?? null })).map(mask) } }
     }
     if (/^\/orders\/[^/]+\/change-requests$/.test(pathname) && state !== 'shipped' && state !== 'book' && pathname.split('/')[2] !== FIRST_ID) return ok([])
     if (/^\/orders\/[^/]+\/deposit$/.test(pathname)) return ok({ id: uuid('deposit', 1), order_id: FIRST_ID, status: 'requested', method: 'manual', amount: EGP(200), expires_at: new Date(Date.now() + 12 * 3_600_000).toISOString(), gateway: null, link_url: null, received_via: null, waive_reason: null, has_proof: false })
     if (/^\/orders\/[^/]+\/attempts$/.test(pathname)) return ok([['whatsapp', 'first', 'sent', 1], ['whatsapp', 'reminder', 'sent', 0.7], ['call', 'call', 'no_answer', 0.4]].map(([channel, step, outcome, h], i) => ({ id: uuid('attempt', i), channel, step, outcome, message_id: null, cost_micros: 3600, agent_id: null, note: null, callback_at: null, created_at: ago(h) })), { meta: { cost_micros: 7200, cost_egp: { currency: 'EGP', amount_minor: 36, estimate: true } } })
-    if (pathname === '/addresses/governorates') return ok([['C', 'القاهرة', 'Cairo'], ['GZ', 'الجيزة', 'Giza'], ['ALX', 'الإسكندرية', 'Alexandria'], ['DK', 'الدقهلية', 'Dakahlia'], ['MT', 'مطروح', 'Matrouh']].map(([code, name_ar, name_en]) => ({ code, name_ar, name_en })))
+    if (pathname === '/addresses/governorates') return ok(GOVERNORATES)
     if (/^\/orders\/[^/]+\/timeline$/.test(pathname)) return ok(ORDER_TIMELINE)
     if (/^\/orders\/[^/]+\/risk$/.test(pathname)) return ok({ order_id: SHOP_DAY[0].id, score: 72, threshold: 60, flagged: true, top: REASONS.slice(0, 2), reasons: REASONS, model: 'rules-1', computed_at: ago(1) })
     if (/^\/orders\/[^/]+\/returns$/.test(pathname)) return ok([])
@@ -1710,37 +1710,26 @@ function roundTwo(pathname, method, state, url) {
   const q = new URL(url).searchParams
   const blank = state === 'empty' || state === 'firstrun'
   const ok = (data, more = {}) => ({ status: 200, body: { data, ...more } })
-  const n = (x) => (blank ? 0 : x)
-  if (pathname === '/inbox/counts') {
-    return ok({
-      queues: { open: n(47), mine: n(7), unassigned: n(3), mentions: n(1), snoozed: n(4) }, channels: { whatsapp: n(37), messenger: n(2), instagram: n(7), webchat: n(1) },
-      numbers: blank ? [] : [31, 6].map((count, i) => ({ number_id: WA_NUMBER(i), count })), teammates: blank ? [] : [7, 9, 5, 4].map((count, i) => ({ user_id: member(i), count })),
-      orders: { any: n(38), awaiting_confirmation: n(23), awaiting_deposit: n(5), high_risk: n(4), no_reply: n(9), delivery_issue: n(2) }, comments: n(12),
-    }, { meta: { refresh_after: 5 } })
-  }
-  if (pathname === '/orders/counts') {
-    return ok({
-      total: n(q.get('status') === 'confirmed' ? 23 : 1284), status: Object.fromEntries([['new', 6], ['confirming', 23], ['awaiting_deposit', 5], ['confirmed', 23], ['ready_to_ship', 18], ['shipped', 118], ['delivered', 942], ['returned', 74], ['cancelled', 75]].map(([k, v]) => [k, n(v)])),
-      payment: { cod: n(1012), prepaid: n(198), deposit: n(74) }, courier: blank ? [] : [['Bosta', 612], ['J&T Express', 344], ['Aramex', 201], ['Mylerz', 127]].map(([courier, count]) => ({ courier, count })),
-      source: { chat: n(140), shopify: n(1010), easyorders: n(134), woocommerce: 0, custom: 0 }, profit: { profitable: n(1131), loss: n(153) },
-    })
-  }
+  if (pathname === '/inbox/counts' && blank) return ok({ queues: { open: 0, mine: 0, unassigned: 0, mentions: 0, snoozed: 0 }, total: 0, partial: false, channels: { whatsapp: 0, messenger: 0, instagram: 0, webchat: 0 }, numbers: [], teammates: [], orders: { any: 0, awaiting_confirmation: 0, awaiting_deposit: 0, high_risk: 0, no_reply: 0, delivery_issue: 0 }, comments: 0 }, { meta: { refresh_after: 5 } })
+  if (pathname === '/inbox/counts') return ok(inboxCounts(shopInbox(), q, uuid('user', 1)), { meta: { refresh_after: q.size ? 10 : 5 } })
+  if (pathname === '/orders/counts') return ok(ordersCounts(blank ? [] : shopOrders(), q))
   if (pathname === '/orders/exports') return method === 'POST' ? { status: 202, body: { data: { ...ORDER_EXPORTS[0], status: 'queued' } } } : ok(blank ? [] : ORDER_EXPORTS)
-  if (pathname === '/confirmation/summary') {
-    return ok({
-      open: n(29), risk: { high: n(4), medium: n(8), low: n(11), unscored: n(6) }, risk_bands: { high_from: 60, medium_from: 40 },
-      governorates: blank ? [] : [['C', 12], ['GZ', 6], ['ALX', 3], ['DK', 2], [null, 2]].map(([code, count]) => ({ code, count })), deposits_today: blank ? [] : [{ amount: 340000, currency: 'EGP', orders: 17 }],
-    })
-  }
+  if (pathname === '/confirmation/summary') return ok(blank ? { ...boardSummary([]), deposits_today: [] } : boardSummary(shopBoard()))
   if (pathname === '/search') {
     const who = { id: SHOP_DAY[0].contact_id, name: 'منى أحمد', phone: '201012345678', conversation_id: FIRST_ID }
     return ok({
-      customers: [who, { ...who, id: uuid('contact', 20), name: 'منى شريف', phone: '201112340011', conversation_id: null }],
+      customers: [who, { ...who, id: uuid('contact', 20), name: 'منى نبيل', phone: '201112340011', conversation_id: null }],
       orders: [SHOP_DAY[0], SHOP_DAY[11]].map((o) => ({ id: o.id, number: o.number, status: o.status, total: o.total.amount, currency: 'EGP', customer_name: 'منى أحمد', contact_id: who.id, placed_at: o.placed_at })),
       conversations: [{ id: FIRST_ID, contact_id: who.id, contact_name: 'منى أحمد', status: 'open', last_message_at: ago(0.2), unread_count: 3 }],
     })
   }
   return null
+}
+
+/** The inbox's conversations, as its list shows them: the generated ones first, the shop's others made from them (lists.mjs). */
+function shopInbox(state = 'data') {
+  const body = polish('/inbox/conversations', fromSpec('/inbox/conversations', 'GET').body, state)
+  return inboxRows(body.data, { uuid, ago, names: NAMES, number: WA_NUMBER, member, me: uuid('user', 1), teams: TEAMS.map((t) => t.id), tags: TAGS })
 }
 
 /** The setup checklist (GET /workspace/setup): a shop that finished it, one with nothing yet, one whose email isn't confirmed, one without the stores feature. */
@@ -1764,6 +1753,7 @@ function setupAnswer(state) {
  */
 export async function mockApi(page, app, state = 'data', locale = 'ar') {
   const hand = app === 'web' ? sellerHandlers(state, locale) : staffHandlers()
+  const views = viewsStore({ uuid, ago, member, me: uuid('user', 1), tags: TAGS })
   await page.route(`${API_ORIGIN}/**`, async (route) => {
     const req = route.request()
     const pathname = new URL(req.url()).pathname.replace(/^\/v1/, '')
@@ -1785,6 +1775,12 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     if (state === 'loading') return // never answers: the page stays on its skeletons
     if (state === 'error') return json(500, { type: 'about:blank', code: 'server-error', status: 500, title: 'Server error', request_id: 'req_demo_123' })
 
+    if (app === 'web' && state !== 'empty' && state !== 'firstrun') {
+      const q = new URL(req.url()).searchParams
+      const saved = views(pathname, req.method(), q, ['POST', 'PATCH'].includes(req.method()) ? req.postDataJSON() : null)
+      if (saved) return json(saved.status, saved.body)
+      if (pathname === '/inbox/conversations' && req.method() === 'GET' && !q.get('contact_id') && !q.get('q')) return json(200, inboxPage(shopInbox(state), q, uuid('user', 1)))
+    }
     const form = app === 'web' ? orderFormPack(pathname, req.method(), state, /\/order-form/.test(pathname) && req.method() === 'POST' ? req.postDataJSON() : {}, locale, SHOP_DAY[0], req.url()) : null
     if (form) return json(form.status, form.body)
     const round2 = app === 'web' ? roundTwo(pathname, req.method(), state, req.url()) : null

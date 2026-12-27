@@ -50,7 +50,8 @@
       "typed": "فلاتر بالكلمات دي",
       "words": "دوّر على «{q}»",
       "offers": "فلاتر بالكلمات دي: {n}. السهم لتحت عشان تختار.",
-      "show": "اعرض {count}"
+      "show": "اعرض {count}",
+      "takeLeaves": "شيل «{label}» ← {count}"
     },
     "checklist": {
       "progress": "{done} من {total} خلصوا",

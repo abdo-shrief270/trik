@@ -71,6 +71,7 @@ listed in the report but do not fail the run (the browser's own "Failed to load 
 | `run.mjs` | The command: builds, serves each static build on a free loopback port, drives Chromium, writes the report |
 | `pages.mjs` | The pages and states of each app. **Add a new page here** |
 | `mock.mjs` | The API mock: every answer is generated from `packages/contracts/openapi/trik.v1.yaml` with invented Egyptian sample data; a few bodies (the signed-in user, permissions, a chat) are written by hand. No backend, database or real customer data is involved |
+| `lists.mjs` | The mock's lists with filters (the inbox, orders, the board) and saved views: one invented shop, and every answer counted from it, so a number beside a filter is what the list shows after a press on it |
 | `audit.mjs` | The in-page checks and the list of what counts as a failure |
 
 The apps are built with their default API origin (`http://localhost:8080`); the browser never reaches it, every

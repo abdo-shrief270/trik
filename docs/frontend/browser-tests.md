@@ -34,7 +34,7 @@ refuse is refused here too. (`pnpm dev` has no policy, so run the built app befo
 | Sign-up → WhatsApp → order → confirmation against the real API | Needs the staging server that doesn't exist yet. The API's side is in Pest and the security probes; the System Lab plays WhatsApp |
 | A nightly run | Comes with the one above |
 | Every page's look in both languages | `pnpm visual` (about 500 pictures, 6 to 8 minutes): run it before a pull request that changes a screen ([visual-checks.md](visual-checks.md)) |
-| The other pages' behaviour: orders (but for its live list, `live.spec.ts`), the confirmation board, campaigns, automations, settings, billing | Component tests in `tests/nuxt`, no browser yet |
+| The other pages' behaviour: orders and the confirmation board (but for their filters, saved views and live lists), campaigns, automations, settings, billing | Component tests in `tests/nuxt`, no browser yet |
 | Safari and Firefox | Chromium only |
 | Trik HQ and the landing site | The landing has its own browser test of the visit counter (`apps/landing/tests/browser`); HQ has none |
 | The mobile app | A skeleton so far |
