@@ -241,7 +241,7 @@ function trik_verify(string $rawBody, string $ts, string $signature, string $sec
 
 Answer with any 2xx status within 10 seconds. Anything else is tried again after 1 minute, 5 minutes, 30 minutes,
 2 hours, 6 hours and 12 hours. Events come within seconds, in the order they happened; while your server doesn't answer, or says
-"not now" (429, 502, 503, 504), Trik waits a minute before it tries again, and keeps that order. Trik never follows redirects and only sends to public https addresses on port 443. Every
+"not now" (429, 502, 503, 504), Trik waits a minute before it tries again, and the others wait with it. An event that failed twice may come after newer ones: `created_at` says when each happened. Trik never follows redirects and only sends to public https addresses on port 443. Every
 attempt is in the endpoint's **Delivery log** for 30 days (choose the endpoint in the list), where you can send an event
 again. **Send a test** sends a test ping, and **New secret** replaces the secret at once. A subscription that keeps failing for 3 days (10 failures in a row) is switched off and the workspace owners get an email;
 switch it back on in the list when your server is fixed.

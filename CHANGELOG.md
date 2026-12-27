@@ -21,7 +21,7 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 ### Fixed
 - **Webhooks to developers' and stores' addresses go out within seconds even when another address is away.** They were sent one after the other: an address that didn't answer held up
   every other one for ten seconds per event, and a job that hung on it six times was stopped half-way. An address that gets no answer, or says "not now" (429, 502, 503, 504), now rests for a minute
-  with what waits for it; the others go on. A store's address gets its events in order whatever the number of workers (developers' addresses did already). The first retry comes after one minute,
+  with what waits for it and what happens meanwhile (a test or "send again" goes at once); one that is slow to answer comes after the others. A store's address gets its events in order whatever the number of workers (developers' addresses did already). The first retry comes after one minute,
   not up to two. No setting, no migration.
 
 ## [1.13.0] - not published yet

@@ -6,6 +6,7 @@ namespace Modules\Developer\Application\Jobs;
 
 use App\Support\Queue\UniqueWhenQueued;
 use App\Support\Tenancy\TenantContext;
+use App\Support\Webhooks\AddressTurns;
 use App\Support\Webhooks\WebhookSender;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
@@ -13,7 +14,6 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Developer\Application\DisabledWebhookNotifier;
@@ -22,7 +22,7 @@ use Modules\Developer\Infrastructure\Models\WebhookDelivery;
 use Modules\Developer\Infrastructure\Models\WebhookSubscription;
 
 /**
- * Sends a workspace's due webhook deliveries (#285), oldest first. Each is claimed with SKIP LOCKED and a 2-minute
+ * Sends a workspace's due webhook deliveries (#285), oldest first. Each is claimed with SKIP LOCKED and a
  * lease (committed before the call: no transaction is held open over the network; a worker that dies mid-call leaves
  * it to the next run). One at a time per subscription, so a receiver gets the events in the order they happened, whatever
  * the number of workers; one that failed comes again later, after newer ones (`data` carries the time). WebhookSender signs, SSRF-checks, pins, caps the answer and never follows redirects. A 2xx
@@ -31,7 +31,7 @@ use Modules\Developer\Infrastructure\Models\WebhookSubscription;
  *
  * **One address that is away doesn't hold up the others.** Each call to it takes a worker for as long as it may (10 seconds). So
  * after one that got no answer, or "not now" (429, 502, 503, 504), it rests for a minute with everything that waits for it, which
- * keeps its order. A job takes no new delivery after RUN_SECONDS and leaves the rest to a fresh one. A job with a delay comes
+ * keeps its order; one that is only slow comes after the others, and a job is short (AddressTurns). A job with a delay comes
  * back when the first retry is due; the sweep, every minute, is for the later ones and for what a killed worker left.
  *
  * Every failed attempt extends the subscription's streak; once it has failed `disable_after_failures` times in a
@@ -43,14 +43,6 @@ final class DeliverWebhooks implements ShouldBeUniqueUntilProcessing, ShouldQueu
     use InteractsWithQueue;
     use Queueable;
     use UniqueWhenQueued;
-
-    /** Longer than any job lives, so it only runs out by itself when its worker was killed. */
-    private const int LOCK_SECONDS = 75;
-
-    /** Takes no new delivery after this: workers stop a job after 60 seconds, and one call may take 10. */
-    private const int RUN_SECONDS = 30;
-
-    private const int REST_SECONDS = 60;
 
     public int $tries = 3;
 
@@ -70,37 +62,21 @@ final class DeliverWebhooks implements ShouldBeUniqueUntilProcessing, ShouldQueu
     {
         $context->run($this->workspaceId, function () use ($sender, $webhooks, $notifier): void {
             $perRun = (int) config('developer.webhooks.per_run', 100);
-            $elsewhere = []; // subscriptions another worker is sending to: it looks for more after each delivery, so they are its work
-            $until = hrtime(true) + self::RUN_SECONDS * 1_000_000_000;
-            for ($sent = 0; $sent < $perRun && hrtime(true) < $until;) {
-                $subscription = $this->due()->whereNotIn('subscription_id', $elsewhere)->value('subscription_id');
-                if (! is_string($subscription)) {
-                    return;
+            $more = self::turns()->run($perRun, $this->due(...), function (string $subscription) use ($sender, $webhooks, $notifier): void {
+                if (($delivery = $this->claim($subscription)) !== null) {
+                    $this->deliver($delivery, $sender, $webhooks, $notifier);
                 }
-                $lock = Cache::lock('developer-webhooks:sending:'.$subscription, self::LOCK_SECONDS);
-                if (! $lock->get()) {
-                    $elsewhere[] = $subscription;
-
-                    continue;
-                }
-                try {
-                    $delivery = $this->claim($subscription);
-                    if ($delivery !== null) {
-                        $this->deliver($delivery, $sender, $webhooks, $notifier);
-                    }
-                } finally {
-                    $lock->release();
-                }
-                $sent++;
+            });
+            if ($more) {
+                self::dispatch($this->workspaceId); // a fresh job goes on
             }
-            self::dispatch($this->workspaceId); // more waiting: continue in a fresh job
         });
     }
 
     /** A look when this retry is due. The delay alone tells the two apart, so that the release before knows the job. */
     private static function again(string $workspaceId, int $seconds): void
     {
-        if ($seconds > self::REST_SECONDS || self::queueRunsInline(null)) {
+        if ($seconds > AddressTurns::REST_SECONDS || self::queueRunsInline(null)) {
             return; // longer waits: the sweep, to the minute
         }
         $look = new self($workspaceId);
@@ -108,18 +84,23 @@ final class DeliverWebhooks implements ShouldBeUniqueUntilProcessing, ShouldQueu
         dispatch($look->delay($seconds + 1));
     }
 
-    /** @return Builder<WebhookDelivery> what is due, in the order it happened */
+    public static function turns(): AddressTurns
+    {
+        return new AddressTurns('developer-webhooks', 'subscription_id');
+    }
+
+    /** @return Builder<WebhookDelivery> */
     private function due(): Builder
     {
-        return WebhookDelivery::query()->where('status', 'pending')->where('next_attempt_at', '<=', now())->orderBy('next_attempt_at')->orderBy('id');
+        return WebhookDelivery::query()->where('status', 'pending')->where('next_attempt_at', '<=', now());
     }
 
     private function claim(string $subscription): ?WebhookDelivery
     {
         return DB::transaction(function () use ($subscription): ?WebhookDelivery {
             /** @var WebhookDelivery|null $d */
-            $d = $this->due()->where('subscription_id', $subscription)->lock('for update skip locked')->first();
-            $d?->update(['next_attempt_at' => now()->addMinutes(2)]); // the lease
+            $d = $this->due()->where('id', self::turns()->first($this->due(...), $subscription))->lock('for update skip locked')->first();
+            $d?->update(['next_attempt_at' => now()->addSeconds(AddressTurns::LEASE_SECONDS)]);
 
             return $d;
         });
@@ -159,8 +140,8 @@ final class DeliverWebhooks implements ShouldBeUniqueUntilProcessing, ShouldQueu
             self::again($d->workspace_id, (int) $backoff[$attempts - 1]);
         }
         if ($attempt->away()) {
-            WebhookDelivery::query()->where('subscription_id', $sub->id)->where('status', 'pending')->where('next_attempt_at', '<=', now())
-                ->update(['next_attempt_at' => now()->addSeconds(self::REST_SECONDS)]);
+            self::turns()->rest($sub->id);
+            self::again($d->workspace_id, AddressTurns::REST_SECONDS); // for what waits with it
         }
         Log::info('developer.webhook_failed', ['subscription' => $sub->id, 'delivery' => $d->id, 'error' => $attempt->error, 'final' => $final]);
 

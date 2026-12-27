@@ -166,6 +166,70 @@ it('does not let one address that is away hold up the others, and keeps what wai
     expect($to('away'))->toBe(['#OUT-1', '#OUT-1', '#OUT-2', '#OUT-3', '#OUT-4', '#OUT-5']);
 });
 
+it('holds a new event back while its address rests, so it neither takes a worker nor overtakes the older ones', function (): void {
+    inboxAs($this->owner['headers'])->postJson('/v1/developer/webhooks', ['url' => DEV_HOOK, 'events' => ['order.created']])->assertCreated();
+    $this->answer = fn () => throw new ConnectionException('cURL error 28: Operation timed out');
+    $numbers = fn (): array => array_map(fn (array $h): string => json_decode($h['body'], true)['data']['order']['number'], $this->received);
+    foreach (range(1, 3) as $i) { // each queues a run of its own
+        devOrder($this->ws, "RE-{$i}");
+        $this->travel(5)->seconds();
+    }
+    expect($numbers())->toBe(['#RE-1']);
+
+    $this->answer = fn () => Http::response('ok');
+    devOrder($this->ws, 'RE-4'); // the address is back, and this one is not the first
+    $this->travel(50)->seconds();
+    devDrainNow($this->ws);
+    expect($numbers())->toBe(['#RE-1', '#RE-1', '#RE-2', '#RE-3', '#RE-4']);
+});
+
+it('asks an address that rests at once when somebody sends a test', function (): void {
+    $sub = inboxAs($this->owner['headers'])->postJson('/v1/developer/webhooks', ['url' => DEV_HOOK, 'events' => ['order.created']])->json('data.id');
+    $this->answer = fn () => Http::response('', 503);
+    devOrder($this->ws, 'PI-1');
+    $this->answer = fn () => Http::response('ok');
+    inboxAs($this->owner['headers'])->postJson("/v1/developer/webhooks/{$sub}/test", [], ['Idempotency-Key' => (string) Str::uuid()])->assertAccepted();
+    expect(array_map(fn (array $h): string => json_decode($h['body'], true)['type'], $this->received))->toBe(['order.created', 'ping']);
+});
+
+it('serves the other addresses first when one is slow to answer and has a long line', function (): void {
+    foreach (['slow', 'well'] as $n) {
+        inboxAs($this->owner['headers'])->postJson('/v1/developer/webhooks', ['url' => DEV_HOOK."/{$n}", 'events' => ['order.created']])->assertCreated();
+    }
+    Queue::fake([DeliverWebhooks::class]);
+    foreach (range(1, 3) as $i) {
+        devOrder($this->ws, "SL-{$i}");
+    }
+    $this->answer = function (Request $r) {
+        str_ends_with($r->url(), '/slow') && usleep(1_100_000);
+
+        return Http::response('ok');
+    };
+    devDrainNow($this->ws);
+    expect(array_map(fn (array $h): string => basename((string) parse_url($h['url'], PHP_URL_PATH).'/'.parse_url($h['url'], PHP_URL_QUERY)), $this->received))
+        ->toBe(['slow', 'well', 'well', 'well', 'slow', 'slow']);
+});
+
+it('keeps the order when the worker that was sending to the address was killed', function (): void {
+    inboxAs($this->owner['headers'])->postJson('/v1/developer/webhooks', ['url' => DEV_HOOK, 'events' => ['order.created']])->assertCreated();
+    Queue::fake([DeliverWebhooks::class]);
+    devOrder($this->ws, 'KI-1');
+    devOrder($this->ws, 'KI-2');
+    $numbers = fn (): array => array_map(fn (array $h): string => json_decode($h['body'], true)['data']['order']['number'], $this->received);
+    $this->answer = function () use ($numbers) { // the first worker never comes back from this call; another one looks
+        $this->answer = fn () => Http::response('ok');
+        foreach ([72 => ['#KI-1'], 5 => ['#KI-1', '#KI-1', '#KI-2']] as $seconds => $sent) {
+            $this->travel($seconds)->seconds();
+            devDrainNow($this->ws);
+            expect($numbers())->toBe($sent);
+        }
+
+        return Http::response('ok');
+    };
+    devDrainNow($this->ws);
+    expect($numbers())->toHaveCount(3);
+});
+
 it('comes back by itself when the first retry is due, beside whatever else happens', function (): void {
     $this->answer = fn () => Http::response('', 500);
     inboxAs($this->owner['headers'])->postJson('/v1/developer/webhooks', ['url' => DEV_HOOK, 'events' => ['order.created']])->assertCreated();

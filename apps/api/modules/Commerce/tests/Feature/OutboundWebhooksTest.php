@@ -132,9 +132,12 @@ it('sends an endpoint its events in order, one worker at a time, and one that is
     $drain();
     expect($to('away'))->toBe(['IN-1']);
     $this->answer = fn () => Http::response('ok');
+    storeApi($this->key, 'POST', 'orders', [...apiOrder(), 'external_id' => 'IN-4'], ['Idempotency-Key' => 'in-4'])->assertCreated(); // while it rests
+    $drain();
+    expect($to('away'))->toBe(['IN-1']);
     $this->travel(62)->seconds();
     $drain();
-    expect($to('away'))->toBe(['IN-1', 'IN-1', 'IN-2', 'IN-3']);
+    expect($to('away'))->toBe(['IN-1', 'IN-1', 'IN-2', 'IN-3', 'IN-4']);
 });
 
 it('reads a receiver\'s answer up to the size cap only (#564 review)', function (): void {

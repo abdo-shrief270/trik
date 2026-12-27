@@ -75,7 +75,8 @@ timestamps more than 5 minutes away), sent by `App\Support\Webhooks\WebhookSende
 1 MB (`ResponseLimit`), 10 s timeout. Retries after 1 min, 5 min, 30 min, 2 h, 6 h and 12 h, then `failed` (replay
 from the log). A subscription failing 10 attempts in a row for 72 hours is switched off (`disabled_reason: failing`) and
 the owners get a queued email (`WebhookDisabledNotice`); switching it back on clears the streak. Lab workspaces and
-workspaces without the flag send nothing.
+workspaces without the flag send nothing. Whose turn it is (`App\Support\Webhooks\AddressTurns`, shared with Commerce): one worker at a time per
+address, in the order the events happened, also after a worker was killed; an address that is away rests a minute; a slow one comes last.
 
 Which subscriptions want an event is a cached index per workspace (`Generational`, `developer-webhooks`): an event
 nobody subscribed to costs one cache read (rebuilt at least every 10 minutes). REST hooks of a key without
