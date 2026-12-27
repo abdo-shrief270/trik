@@ -2,7 +2,7 @@
 title: Message templates and the 24-hour window
 description: Create the order confirmation template, get it approved by Meta, and understand when WhatsApp lets you write freely.
 order: 3
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Message templates and the 24-hour window
@@ -124,7 +124,7 @@ confirmation rules use: choose another one there first.
 - While the window is open, the chat shows above the reply box how much time is left, for example "24h window: 3:20
   left".
 - **Free** next to the timer means a reply costs nothing now: the number still has free messages this month, or the
-  customer came from an ad in the last 72 hours. An ad does not make the window longer.
+  customer came from an ad and Meta's free days after it (up to 7) aren't over. An ad does not make the window longer.
 - The window belongs to one business number. If you have two numbers, the customer has to have written to the number
   you reply from.
 

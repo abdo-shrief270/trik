@@ -29,7 +29,7 @@ whatever the number of customers.
 |---|---|
 | `open`, `closes_at` | free-form messages (text, media, buttons) are allowed until 24 hours after the customer's last message; after that, templates only. A free-form reply after that answers `409 window-closed`. |
 | `entry: "ad"` | the customer came from a Click-to-WhatsApp ad or a Facebook Page button (`referral` in the webhook) |
-| `free_until` | Meta's free entry point: answering such a customer within 24 hours makes everything free for 72 hours from the answer. It does **not** extend the 24-hour window. |
+| `free_until` | Meta's free entry point: answering such a customer within 24 hours makes everything free, for up to 7 days from the answer. It starts as 72 hours; then Meta's own end is written over it (`conversation.expiration_timestamp` in the `sent` status of a message inside the window: `RecordFreeWindows`, one statement per batch that has one; `free_until_at` is that message's time, so a late status of an older one changes nothing). It does **not** extend the 24-hour window. |
 | `free_reply`, `free_reason`, `free_tier_remaining` | whether a reply now costs nothing (#135): `entry_point` (above), or `free_tier` while the window is open and the number has free service messages left this month (`MessageCosts\Application\FreeAllowance`, one query per page). Null reason: the reply is paid |
 
 ## Badges for the switcher (#368)

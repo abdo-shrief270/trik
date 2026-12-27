@@ -106,11 +106,32 @@ final class CloudApiPayloadParser
                 pricingBillable: is_bool($billable) ? $billable : null,
                 pricingType: is_string($type) ? $type : null,
                 pricingSubtype: is_string($subtype) ? $subtype : null,
+                freeUntil: self::freeUntil($s),
                 rowId: SendTag::read($s['biz_opaque_callback_data'] ?? null),
             );
         }
 
         return array_values(array_filter($events, fn (InboundEvent $e): bool => $e instanceof InboundMessage ? $e->messageId !== '' && $e->from !== '' : $e->messageId !== ''));
+    }
+
+    /**
+     * `conversation.expiration_timestamp`, which Meta puts in the `sent` status of a message inside a free entry point window: `pricing.type` is
+     * `free_entry_point`, or, in a status without pricing, `conversation.origin.type` is `referral_conversion`. (Up to v23.0 other conversations have
+     * an end as well, of their 24 hours.) Null when it isn't after the message, or later than the 7 days Meta allows and one more.
+     *
+     * @param  array<mixed>  $status
+     */
+    private static function freeUntil(array $status): ?int
+    {
+        $free = data_get($status, 'pricing.type') === 'free_entry_point'
+            || (! isset($status['pricing']) && data_get($status, 'conversation.origin.type') === 'referral_conversion');
+        $end = $free ? data_get($status, 'conversation.expiration_timestamp') : null;
+        $sent = $status['timestamp'] ?? null;
+        if (! is_numeric($end) || ! is_numeric($sent) || (int) $sent <= 0) {
+            return null;
+        }
+
+        return (int) $end > (int) $sent && (int) $end <= (int) $sent + 8 * 86_400 ? (int) $end : null;
     }
 
     /** @param array<mixed> $v */

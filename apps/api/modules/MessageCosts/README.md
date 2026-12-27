@@ -19,7 +19,7 @@ counts.
 - **Categories:** `marketing`, `utility`, `authentication`, `service`. Meta's variants fold in (`marketing_lite` →
   marketing, `authentication_international` → authentication, `referral_conversion` → service, free entry point).
 - **Free:** Meta's `pricing` on the delivered status decides: `billable: false` or a `free_*` type is free, with the
-  reason `entry_point` (72 h after an ad or page button), `free_tier` (the 1,000 free service messages per number per
+  reason `entry_point` (Meta's free days after an ad), `free_tier` (the 1,000 free service messages per number per
   month), `service_window` or `free`. Without pricing (the Lab, Fake): a broadcast is marketing, another template utility,
   anything else service counted in the free tier.
 - **Billed on delivery:** a message is counted once, when its status first becomes delivered or read.

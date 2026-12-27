@@ -2,7 +2,7 @@
 title: The inbox
 description: Answer your customers' WhatsApp chats as a team, with search, notes and mentions, quick replies, tags, snooze, bulk actions, templates and orders from the chat.
 order: 9
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # The inbox
@@ -272,7 +272,7 @@ their conversation, so you can reply first.
 | **Internal note** | Written for the team. The customer never sees it. |
 | **Urgent** / **High** / **Low** | The conversation's priority. |
 | **24h window closed** / **Template needed** | Only approved templates can be sent now. |
-| **Free** | This reply costs nothing: it uses the number's free monthly messages, or the customer came from an ad in the last 72 hours. An ad does not make the window longer. |
+| **Free** | This reply costs nothing: it uses the number's free monthly messages, or the customer came from an ad and Meta's free days after it (up to 7) aren't over. An ad does not make the window longer. |
 | **Paid reply** | The number's free messages for the month are used, so WhatsApp bills this reply. |
 | **Flagged** | The customer has a risk flag. |
 | **Queued** / **Sending** / **Sent** / **Delivered** / **Read** | Where your message is. |

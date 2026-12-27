@@ -67,8 +67,8 @@ country of the customer's number.
 - They were 72 hours until Meta changed its page on 28 September 2026. Meta says "up to 7 days" and doesn't say what ends them sooner, so
   don't count on the last ones.
 - They make messages free. They don't make the 24 hours longer: after those, only a template goes out.
-- The inbox in Trik still counts 72 hours, so later than that it can show **Paid reply** for one that Meta doesn't charge. The cost report
-  follows what Meta says about each message.
+- The inbox in Trik shows **Free** until the end that Meta says with your first message to them; until Meta has said it, Trik counts 72 hours.
+  The cost report follows what Meta says about each message.
 
 The prices change, so they aren't in this guide. Find them in Trik, in **Settings** › **Message costs** under **What Meta charges** (if reports are on
 for you), or on [Meta's page](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing).

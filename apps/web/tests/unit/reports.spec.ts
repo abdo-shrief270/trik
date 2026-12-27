@@ -245,9 +245,12 @@ describe('the free reply marker', () => {
     expect(freeReplyState({ open: true, closes_at: inMs(5, 20), free_reply: true, free_reason: 'free_tier' }, now + 61_000)).toMatchObject({ hours: 5, minutes: 18 })
   })
 
-  it('an entry point is free until the window closes or its 72 hours end, whichever comes first', () => {
+  it('an entry point is free until the window closes or its free days end, whichever comes first', () => {
     expect(freeReplyState({ open: true, closes_at: inMs(20), free_until: inMs(50), free_reply: true, free_reason: 'entry_point' }, now)).toEqual({ kind: 'free', reason: 'entry_point', hours: 20, minutes: 0 })
     expect(freeReplyState({ open: true, closes_at: inMs(20), free_until: inMs(2, 5), free_reply: true, free_reason: 'entry_point' }, now)).toEqual({ kind: 'free', reason: 'entry_point', hours: 2, minutes: 5 })
+    // Meta keeps it open for up to 7 days: on the sixth the customer writes again, and the answer is still free
+    expect(freeReplyState({ open: true, closes_at: inMs(24), free_until: inMs(30), free_reply: true, free_reason: 'entry_point' }, now)).toEqual({ kind: 'free', reason: 'entry_point', hours: 24, minutes: 0 })
+    expect(freeReplyState({ open: true, closes_at: inMs(24 * 5 + 20), free_until: inMs(24 * 5 + 2), free_reply: true, free_reason: 'entry_point' }, now + 24 * 5 * 3_600_000)).toEqual({ kind: 'free', reason: 'entry_point', hours: 2, minutes: 0 })
   })
 
   it('stops being free the moment the entry point runs out, without waiting for the API', () => {
