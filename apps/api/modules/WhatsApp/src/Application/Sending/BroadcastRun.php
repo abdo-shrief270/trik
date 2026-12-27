@@ -78,6 +78,8 @@ final class BroadcastRun
     /** @var list<float> the moments booked for them */
     private array $moments = [];
 
+    private float $lastMoment = 0.0;
+
     private float $bookAgain = 0.0;
 
     /** @var list<Outcome> not written yet */
@@ -258,6 +260,7 @@ final class BroadcastRun
         if (self::now() < $this->bookAgain) {
             return false;
         }
+        $asked = self::now();
         $given = SendRate::moments($this->number, $count, self::AHEAD_SECONDS);
         if ($given['cooling'] > 0) {
             $this->paused = $given['cooling'];
@@ -269,7 +272,9 @@ final class BroadcastRun
 
             return false;
         }
-        $first = self::now() + $given['wait'];
+        // on a busy machine one answer of the clock's comes later than the next: the batches still keep their distance
+        $first = max($asked + $given['wait'], $this->lastMoment + $given['gap']);
+        $this->lastMoment = $first + ($count - 1) * $given['gap'];
         array_push($this->moments, ...array_map(fn (int $i): float => $first + $i * $given['gap'], range(0, $count - 1)));
 
         return true;
@@ -280,7 +285,8 @@ final class BroadcastRun
         if (self::now() - $this->begunAt > self::BEGUN_SECONDS) {
             $this->handBack();
         }
-        while ($this->begun !== [] && $this->calls->open($this->campaign->broadcastId) < $this->window()) {
+        // several may be due at once, and its time may end between two of them
+        while ($this->begun !== [] && $this->calls->open($this->campaign->broadcastId) < $this->window() && ($this->called === 0 || self::now() - $this->started / 1e9 < $this->budget)) {
             while ($this->moments !== [] && self::now() - $this->moments[0] > self::LATE_SECONDS) {
                 array_shift($this->moments);
             }
