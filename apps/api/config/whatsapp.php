@@ -23,6 +23,10 @@ return [
 
     'queue' => env('WHATSAPP_QUEUE', 'default'),
 
+    // What Meta sends to Trik's own address is stored without going through the whole framework (MetaIntake). `false`: every delivery
+    // goes the usual way, which does the same.
+    'short_intake' => (bool) env('WHATSAPP_SHORT_INTAKE', true),
+
     // Meta's default per-number throughput is 80 messages/s (up to 1,000 after an upgrade).
     'default_messages_per_second' => (int) env('WHATSAPP_DEFAULT_MPS', 80),
 
