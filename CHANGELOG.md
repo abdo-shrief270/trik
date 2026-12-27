@@ -19,6 +19,8 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   telling Google Search Console about the sitemap is optional (`apps/landing/README.md`).
 
 ### Fixed
+- **An import of phone numbers that opted in doesn't get slower with every thousand** (`POST /v1/contacts/consent/imports`): for the numbers it had just created it read all consents of the shop, once per 1,000 numbers, until
+  PostgreSQL had analysed the table. 50,000 new numbers took twice as long as they do now.
 - **The seller app's first page no longer stays white when one of its scripts doesn't arrive** on a weak connection: it says "We can't reach Trik" with **Try again**, in Arabic or English, at once when a
   script failed and after 20 seconds when nothing came. It is a few lines inside the page itself, so it needs nothing that could be missing too. The same when the file with the
   app's texts is the lost one: until now the app opened with the names of its texts on the buttons (`auth.signIn`).
