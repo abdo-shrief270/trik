@@ -28,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $expires_at
  * @property Carbon|null $fell_back_at
  * @property Carbon|null $verified_at
+ * @property Carbon|null $sms_claimed_at handed to the SMS gateway (never a second time)
  * @property Carbon $created_at
  */
 final class OtpCode extends Model

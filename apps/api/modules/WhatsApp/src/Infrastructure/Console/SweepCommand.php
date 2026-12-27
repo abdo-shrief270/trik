@@ -10,6 +10,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Modules\WhatsApp\Application\Jobs\ApplyEarlyStatuses;
 use Modules\WhatsApp\Application\Jobs\ProcessWebhookEvents;
+use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\WhatsApp\Application\RecountBroadcast;
 
 /**
@@ -72,7 +73,7 @@ final class SweepCommand extends Command
             $lost += $owner->table('whatsapp_messages')
                 ->where('direction', 'out')
                 ->where('status', 'queued')
-                ->where('created_at', '<', now()->subHours(2))
+                ->where('created_at', '<', now()->subSeconds(SendOutgoingMessage::LATE_SECONDS))
                 ->where('created_at', '>', now()->subDays(2))
                 ->update([
                     'status' => 'failed',
