@@ -40246,7 +40246,7 @@ components:
       - free_reply
       - free_reason
       - free_tier_remaining
-      description: 'Free-form messages are allowed only while open (24 hours after the customer last wrote); templates always are. free_until: Meta free entry point (72 h after answering a customer who came from an ad); it makes messages free, it does not extend the window.'
+      description: 'Free-form messages are allowed only while open (24 hours after the customer last wrote); templates always are. free_until: Meta free entry point (up to 7 days after answering a customer who came from an ad: 72 hours at first, then the end that Meta says with the first message sent in it); it makes messages free, it does not extend the window.'
       properties:
         open:
           type: boolean

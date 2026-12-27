@@ -15,6 +15,9 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   both keys. The owner's steps: `docs/runbooks/bot-check.md`.
 
 ### Changed
+- **The free time after an ad follows Meta: up to 7 days, no longer 72 hours** (Meta's change of 28 September 2026). Trik starts with 72 hours, because "up to" is no promise, and writes the real end as soon as Meta says it with the
+  first message sent to that customer. The chat's **Free** marker, the reason beside it and a campaign's estimate use it; the cost report already followed what Meta says about each message. The guides say the same. One
+  migration: a column without a default on `inbox_conversations`.
 - **Tests and releases survive a moment without Docker Hub:** an image that can't be pulled is asked for again, five times in the tests of the Go services and the load test (`infra/production/test-images.sh`), three
   times by `deploy.sh`.
 - **The seller app's browser tests run on every change of `apps/web`** (#183, part): the 20 tests of the inbox, its templates and its order form, in Chromium against the built app, beside the other

@@ -12,13 +12,14 @@ use DateTimeInterface;
  *  - customer service window: free-form messages only within 24 hours of the customer's last
  *    message; after that, templates only;
  *  - free entry point: when the customer came from a Click-to-WhatsApp ad or a Facebook Page
- *    button and the business answered within 24 hours, everything sent for the next 72 hours is
- *    free. It makes messages free, it does NOT extend the 24-hour window for free-form messages.
+ *    button and the business answered within 24 hours, everything sent for up to 7 days is
+ *    free ("may remain open for up to 7 days", 72 hours until 28 September 2026). It makes messages free, it does NOT extend the 24-hour window for free-form messages.
  */
 final readonly class MessagingWindow
 {
     public const HOURS = 24;
 
+    /** Until Meta says the real end (RecordFreeWindows): "up to" is no promise, so the first value is the careful one. */
     public const FREE_ENTRY_HOURS = 72;
 
     private function __construct(
@@ -34,7 +35,7 @@ final readonly class MessagingWindow
         $closesAt = $lastInboundAt === null ? null : DateTimeImmutable::createFromInterface($lastInboundAt)->modify('+'.self::HOURS.' hours');
         $free = $freeUntil !== null && $freeUntil > $now ? DateTimeImmutable::createFromInterface($freeUntil) : null;
 
-        // the ad entry is relevant while its window (24 h to answer, then 72 h free) can still apply
+        // the ad entry is relevant while its window (24 h to answer, then the free days) can still apply
         $fromAd = $adReferralAt !== null
             && ($free !== null || DateTimeImmutable::createFromInterface($adReferralAt)->modify('+'.self::HOURS.' hours') > $now);
 
