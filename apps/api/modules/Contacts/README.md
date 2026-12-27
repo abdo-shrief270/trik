@@ -132,9 +132,16 @@ Rules (`Domain\ConsentRules`, defaults chosen for Campaigns v1, Abdo may change 
 `توقف`. The whole message must match once normalised (NFKC, invisible marks dropped, punctuation and spaces trimmed,
 lower case; Arabic diacritics and tatweel removed, أ إ آ ٱ → ا, ة → ه, ى → ي), in typed text and quick-reply
 buttons (not captions). `RevokeConsentOnStopWords` listens to WhatsApp's `MessagesLogged` inside the transaction that
-logs the messages: no query for a batch without a stop word, one statement per purpose (two) for a batch with any
-number of them
+logs the messages: no query for a batch without a stop word, two statements for a batch with any number of them
 (contacts created when new). Lab workspaces behave the same.
+
+**A stop word and a grant of the same moment.** Each change locks its contacts in a statement of its own and only then reads the ledger, so it
+sees what was committed while it waited; whichever comes first, the stop word is the last word. An import that waited for a stop word counts the
+number as opted out; a team member's grant that waited for one writes nothing (they hadn't seen it). One lock order for everybody who takes several
+contacts: numbers from small to large as numbers (`ContactDirectory`, `ContactImports`, `ContactConsents`), and where rows are found by id
+`ContactConsents::LOCK_ORDER`, merged-away contacts first (`ContactMerges`, the erasure). The stop word's listener runs after the inbox's, which has
+locked the whole batch. One case is left to the database: both numbers of a merged customer in one file, and that customer's message at the same
+time, can deadlock; everybody with several contacts tries three times (`ConsentRaceTest` runs it all with real processes).
 
 **"Do not message" tombstones (owner decision 2026-12-18).** Erasing a customer (#293, Compliance) deletes their contact
 and ledger. Before that, `ContactsPersonalData` calls `OptOutTombstones::bury()`: each opt-out the contact had (the
@@ -144,8 +151,8 @@ with the tombstone key (below), the channel, purpose, source and day. Nothing re
 one number differ. Every path that creates a contact gives the opt-out back
 (`ContactConsents::reapplyTombstones`: a revocation with the original source and no actor): `ContactDirectory::resolve`
 (chats, orders, the public API) and the contacts CSV import for the contacts they create, and the consent bulk writes
-(`grantPhones`, `revokePhones`) for numbers with no contact yet. One indexed lookup, only for new contacts. In
-`resolve()` the lookup is part of the insert's statement (the webhook drain's statement count stays the same) through
+(`grantPhones`, `revokePhones`) for the contacts they create. One indexed lookup, only for new contacts. In
+`resolve()` and the consent writes the lookup is part of the insert's statement (the webhook drain's statement count stays the same) through
 `contacts_tombstone_hits()`: a volatile function given the insert's row count, so it runs after the insert on a fresh
 snapshot. A new chat arriving while an erasure of that number commits (the insert waits for the erasure's lock, then
 creates the contact again) therefore sees the tombstone the erasure just wrote (#588 follow-up; a plain `select` in the
@@ -270,8 +277,9 @@ any phone of a merged customer covers all of them, and clears what the merge rec
 | `ContactConsents::current(contactId)` | the state per purpose (`ConsentState`, status `none` when nothing is recorded), one query |
 | `ContactConsents::mayReceive(contactId, purpose)` | `ConsentRules` for one contact |
 | `ContactConsents::grant(contactId, purpose, source, actorId, attested)` / `revoke(contactId, purpose, source, actorId)` | one entry when the state changes; returns whether it did |
-| `ContactConsents::grantPhones(phones, purpose, source, actorId, attested)` | bulk grant (imports), contacts created, revoked numbers skipped: one statement per 1,000 phones, `ConsentImportResult` |
-| `ContactConsents::revokePhones(phones, purpose, source)` | bulk revoke (stop words), contacts created: one statement per 1,000 phones |
+| `ContactConsents::grantPhones(phones, purpose, source, actorId, attested)` | bulk grant (imports), contacts created, revoked numbers skipped: two statements per 1,000 phones, `ConsentImportResult` |
+| `ContactConsents::stop(phones)` | stop words: every purpose revoked, contacts created: two statements per 1,000 phones |
+| `ContactConsents::revokePhones(phones, purpose, source)` | bulk revoke of one purpose, contacts created: two statements per 1,000 phones |
 | `ContactConsents::reapplyTombstones(phones)` | gives erased customers' opt-outs back to contacts just created for their numbers |
 | `OptOutTombstones::bury(phones)` / `find(phones)` / `blocks(digits, purpose)` | "do not message" tombstones: kept at erasure (refused in production without `TOMBSTONE_KEY`), looked up by their sealed token under every tombstone key |
 | `ContactConsents::audience(purpose, chunk = 1000)` | generator of chunks `list<array{contact_id, phone}>` allowed by `ConsentRules`: one query per chunk, flat memory (tested with 100,000 contacts); iterate it inside the workspace |

@@ -46,6 +46,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - An idle worker looks for work five times a second instead of once, so a message or an order shows about half a second sooner.
 
 ### Fixed
+- **A customer who writes a stop word stays opted out, also while an import with their number is being saved.** An import of opt-ins that met the stop word at the very same moment didn't see it and could store
+  the opt-in after it, so they would have got campaigns again. The same for a team member's grant of that moment, and for a customer with two merged numbers. What was already stored isn't changed by this
+  release: a customer's page shows their consent and its history. Imports, chats, merges and erasures now also take customers in one order; an import with numbers of several lengths (Egypt and Kuwait) and a chat could
+  stop each other, and one of them had to begin again or failed.
 - **An import of phone numbers that opted in doesn't get slower with every thousand** (`POST /v1/contacts/consent/imports`): for the numbers it had just created it read all consents of the shop, once per 1,000 numbers, until
   PostgreSQL had analysed the table. 50,000 new numbers took twice as long as they do now.
 - **The seller app's first page no longer stays white when one of its scripts doesn't arrive** on a weak connection: it says "We can't reach Trik" with **Try again**, in Arabic or English, at once when a
