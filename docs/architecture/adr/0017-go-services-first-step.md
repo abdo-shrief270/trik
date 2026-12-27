@@ -174,15 +174,19 @@ got a message twice, the counters agreed, and no number passed 77 a second.
 
 | Asked for, a second | Campaign messages a second, before → after | Customers' messages to the inbox, p95, before → after | Workers' CPU together, before → after |
 |---|---|---|---|
-| One campaign (76), 10 customers' messages | 11 → 72 | 0.98 → 0.76 s | 0.07 → 0.30 |
+| One campaign (76), 10 customers' messages | 11 → 72 | 0.97 → 0.72 s | 0.07 → 0.32 |
 | One campaign, 60 customers' messages | 6 → 46 | 0.03 → 0.06 s | 0.44 → 0.51 |
 | One campaign, answers in a second, one in 200 never | 2 → 70 | 1.41 → 0.57 s | 0.05 → 0.40 |
 | Four sellers (304), 20 customers' messages | 10 → 58 | 1.01 → 0.89 s | 0.12 → 0.46 |
-| One campaign, two workers and PostgreSQL killed (120 seconds) | 11 → 54 | 1.01 → 0.95 s | 0.10 → 0.42 |
+| One campaign, two workers and PostgreSQL killed (120 seconds) | 11 → 68 | 1.01 → 0.79 s | 0.10 → 0.39 |
 
-The three kills left 43 of 9,120 customers with "may have arrived" (before: 4): what was on its way, never sent again. After PostgreSQL's kill one customer's message waited 5.2 seconds (before: 3.0 at most).
+A killed worker leaves what it had on its way as "may have arrived", about a dozen customers, never sent again. In that run PostgreSQL's kill did the same to 30: a connection that came back without its workspace lost the workers' answers. That is
+fixed since; the last run is in pull request #688.
 
-A worker serves one campaign at a time, so with several sellers it isn't the number's rate that ends it: the workers also apply the receipts, which go first. Sending for several numbers in one worker at once would be the next step there.
+For each message PostgreSQL runs 0.33 statements on the sends' table where it ran 2.3, and writes 2 rows of it where it wrote 3.9 (both measured, one campaign).
+
+With four sellers a run sends 74 messages in its second: the number's own rate, and a worker serves one campaign at a time. Half of the two workers' time goes to receipts, which go first: 7,444 jobs of 33 ms with 7 or 8 deliveries in each. So
+the next steps there are fewer and bigger receipt jobs, and one worker that sends for several numbers at once.
 
 A number sends 80 messages a second, or 1,000 after Meta raises it: 3,750 a second needs at least 47 ordinary numbers, or 4 raised ones.
 
