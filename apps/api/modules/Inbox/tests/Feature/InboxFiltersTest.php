@@ -98,6 +98,25 @@ it('takes several teams, tags and numbers, and never another workspace\'s', func
     expect(filtered($stranger['headers'], [...$c, ...$theirs], "team=none,{$sales}"))->toBe(['x']);
 });
 
+it('reads a number and another channel as one filter', function (): void {
+    [$one, $two] = inWs($this->ws, fn (): array => array_map(fn (int $i): string => app(ConnectNumber::class)->handle(Provider::Fake, "PNID-G{$i}", ['api_key' => 'k'])->id, [1, 2]));
+    $messenger = inWs($this->ws, function (): string {
+        [$account, $identity] = [(string) Str::uuid7(), (string) Str::uuid7()];
+        DB::table('channels_accounts')->insert(['id' => $account, 'workspace_id' => $this->ws, 'kind' => 'messenger', 'external_id' => '1001', 'name' => 'Page', 'settings' => '{}', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('channels_identities')->insert(['id' => $identity, 'workspace_id' => $this->ws, 'account_id' => $account, 'channel' => 'messenger', 'external_id' => 'p1', 'name' => 'P', 'created_at' => now(), 'updated_at' => now()]);
+
+        return Conversation::factory()->create(['contact_id' => null, 'identity_id' => $identity, 'channel' => 'messenger'])->id;
+    });
+    $c = ['one' => filterChat($this->ws, ['number_id' => $one]), 'two' => filterChat($this->ws, ['number_id' => $two]), 'gone' => filterChat($this->ws), 'messenger' => $messenger];
+
+    expect(filtered($this->h, $c, "number={$one}"))->toBe(['one'])
+        ->and(filtered($this->h, $c, "number={$one}&channel=whatsapp"))->toBe(['one'])
+        ->and(filtered($this->h, $c, "number={$one}&channel=messenger"))->toBe(['one', 'messenger'])
+        ->and(filtered($this->h, $c, "number={$one},{$two}&channel=whatsapp,messenger"))->toBe(['one', 'two', 'messenger'])
+        ->and(filtered($this->h, $c, 'channel=whatsapp,messenger'))->toBe(array_keys($c))
+        ->and(filtered($this->h, $c, "number={$one}&channel=messenger&assignee=me"))->toBe([]);
+});
+
 it('takes several order groups, no open order among them, with the other filters', function (): void {
     $c = [
         'confirm' => filterChat($this->ws, ['assignee_id' => $this->karim], ['status' => OrderStatus::Confirming]),

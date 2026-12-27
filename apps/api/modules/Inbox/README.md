@@ -127,7 +127,8 @@ Other list filters: `tag`, `priority` (comma list), `snoozed=exclude|only|includ
 
 **The filters add up.** Different filters all hold; `assignee`, `team`, `tag`, `number`, `channel`, `priority` and `order` each take several values, comma-separated (up to 20),
 and any of them matches: `channel=whatsapp&order=awaiting_confirmation,no_reply&assignee=me,unassigned`. `me`, `unassigned` and `none` are values like the others (`team=none,{id}`: no team, or that
-one; `order=none,awaiting_deposit`: no open order, or one that waits for a deposit). One value means what it always did, so old links and views stay as they were. Every value of `order` is checked
+one; `order=none,awaiting_deposit`: no open order, or one that waits for a deposit). `number` and `channel` are one filter to a person:
+a number chooses among the WhatsApp conversations and leaves the other channels asked for alone (`number={id}&channel=instagram`: that number's, and Instagram's). One value means what it always did, so old links and views stay as they were. Every value of `order` is checked
 for permission: `any,high_risk` is refused where `risk` is off. An id of another workspace is a value that matches nothing (row-level security), not an error.
 
 Saved views (`inbox_saved_views`): a person's named filter sets, theirs alone (404

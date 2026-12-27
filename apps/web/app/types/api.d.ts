@@ -23427,7 +23427,7 @@ export interface operations {
                 team?: string;
                 /** @description Only conversations a person still has to answer, past their response target (#231) */
                 overdue?: boolean;
-                /** @description Only the conversations on this WhatsApp number (its id, #267). Several values, comma-separated (up to 20): any of them. */
+                /** @description Only the conversations on this WhatsApp number (its id, #267). Several values, comma-separated (up to 20): any of them. With `channel`, it chooses among the WhatsApp conversations and leaves the other channels asked for alone: `number={id}&channel=instagram` is that number's and Instagram's. */
                 number?: string;
                 /** @description Comma-separated channels (WP26): whatsapp, messenger, instagram, webchat. */
                 channel?: string;

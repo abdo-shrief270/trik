@@ -28,7 +28,8 @@ use Modules\Orders\Domain\OrderGroup;
  *
  * assignee, tag, priority, team, number, channel and order take several values, comma-separated: any of them within one
  * filter, all the filters together. The words among them (me, unassigned, none) are values like the others: `me,unassigned`
- * is mine or nobody's. `me` is whoever asks, in a saved view too.
+ * is mine or nobody's. `me` is whoever asks, in a saved view too. `number` and `channel` are one filter to a person (where
+ * it was written): a number chooses among the WhatsApp conversations and leaves the other channels asked for alone.
  */
 final class ConversationFilters
 {
@@ -101,6 +102,7 @@ final class ConversationFilters
         $teams = array_map(fn (string $v): ?string => $v === 'none' ? null : $v, CommaList::values($filters['team'] ?? null));
         $numbers = CommaList::values($filters['number'] ?? null);
         $channels = CommaList::values($filters['channel'] ?? null);
+        $others = array_values(array_diff($channels, [Channel::WhatsApp->value]));
         $text = isset($filters['q']) && is_string($filters['q']) ? trim($filters['q']) : '';
 
         $query
@@ -114,8 +116,9 @@ final class ConversationFilters
             ->when(self::flag($filters['mentioned'] ?? null), fn ($q) => $q->whereExists(fn ($s) => $s->select(DB::raw(1))->from('inbox_mentions as m')
                 ->whereColumn('m.conversation_id', 'inbox_conversations.id')->where('m.user_id', $userId)))
             ->when(self::flag($filters['overdue'] ?? null), fn ($q) => $q->whereNotNull('awaiting_since')->where('response_due_at', '<=', now()))
-            ->when($numbers !== [], fn ($q) => $q->whereIn('number_id', $numbers))
-            ->when($channels !== [], fn ($q) => $q->whereIn('channel', $channels));
+            ->when($channels !== [] && $numbers === [], fn ($q) => $q->whereIn('channel', $channels))
+            ->when($numbers !== [], fn ($q) => $q->where(fn ($w) => $w->whereIn('number_id', $numbers)
+                ->when($others !== [], fn ($o) => $o->orWhereIn('channel', $others))));
 
         self::oneOf($query, 'assignee_id', $assignees);
         self::oneOf($query, 'team_id', $teams);
