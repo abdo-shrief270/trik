@@ -14,8 +14,8 @@ use Modules\WhatsApp\Application\Events\FreeEntryWindowsSeen;
  * Statuses come late and out of order, so the message's own time decides: nothing older than the message that said the last end, and nothing from
  * before the ad the customer came from last (that window is over, or its end is not this one's). An end that is known already writes nothing.
  *
- * One statement per batch with such a status, none for any other, after the commit: it takes conversations in an order of its own, and must not wait
- * for another worker while it holds what the batch locked. Killed right in between, the next message's status says it again.
+ * One statement per batch with such a status, none for any other, after the commit: it must not wait for another worker while it holds what the
+ * batch locked. Killed right in between, the next message's status says it again.
  */
 final class RecordFreeWindows
 {
@@ -39,7 +39,7 @@ final class RecordFreeWindows
             ), locked as materialized (
                 select c.id, s.until, s.at from inbox_conversations c join said s on s.id = c.id
                 where c.free_until is distinct from s.until and s.at >= coalesce(c.free_until_at, '-infinity') and s.at >= coalesce(c.ad_referral_at, '-infinity')
-                order by c.id for update of c
+                order by c.contact_id for update of c -- as a batch of messages does (RecordConversationActivity)
             )
             update inbox_conversations c set free_until = l.until, free_until_at = l.at from locked l where c.id = l.id
             SQL, [$event->workspaceId, '{'.implode(',', array_column($rows, 'phone')).'}', $event->workspaceId, json_encode($rows, JSON_THROW_ON_ERROR)])));
