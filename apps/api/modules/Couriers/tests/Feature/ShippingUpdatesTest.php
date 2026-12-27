@@ -422,7 +422,7 @@ it('tells the customer once per status through out for delivery, a failed attemp
     courierSays([courierEvent($tracking, 'DELIVERED', 'q4')])->assertOk();
 
     inWs($this->ws, function (): void {
-        $kinds = OrderMessage::query()->orderBy('created_at')->pluck('kind')->map(fn ($k) => $k instanceof BackedEnum ? $k->value : (string) $k)->all();
+        $kinds = OrderMessage::query()->orderBy('created_at')->orderBy('id')->pluck('kind')->map(fn ($k) => $k instanceof BackedEnum ? $k->value : (string) $k)->all();
         expect($kinds)->toHaveCount(3)->and(array_count_values($kinds))->toBe(['out_for_delivery' => 1, 'failed_attempt' => 1, 'delivered' => 1])
             ->and(customerMessages())->toHaveCount(3)
             ->and(Order::query()->find($this->order->id)->status->value)->toBe('delivered');

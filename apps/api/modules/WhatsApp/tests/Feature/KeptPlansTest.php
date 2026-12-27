@@ -15,7 +15,8 @@ use Modules\WhatsApp\Tests\Fixtures\CloudApi;
  * active at that moment: one made in an empty shop must still be good in a big one.
  */
 
-const KP_ROWS = 3000;
+// so many that reading all of a table is never the cheaper plan, also when the tests before left its indexes large
+const KP_ROWS = 12000;
 
 /** @param Closure(): mixed $work */
 function kpAsOwner(Closure $work): void
@@ -88,5 +89,5 @@ it('reads no more of a big shop when its plans were made in an empty one', funct
     expect(inWs($this->big['workspace'], fn (): string => Message::query()->where('provider_message_id', 'wamid.big.77')->sole()->status->value))->toBe('delivered')
         ->and(inWs($this->big['workspace'], fn (): int => (int) DB::table('whatsapp_broadcast_stats')->sum('delivered')))->toBe(1)
         ->and(inWs($this->small['workspace'], fn (): int => (int) DB::table('whatsapp_broadcast_stats')->sum('delivered')))->toBe(1)
-        ->and(array_filter($read, fn (int $n): bool => $n > 300))->toBe([]); // one message and two receipts, not 3,000 rows of anything
+        ->and(array_filter($read, fn (int $n): bool => $n > 300))->toBe([]); // one message and two receipts, not 12,000 rows of anything
 });
