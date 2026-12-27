@@ -211,6 +211,18 @@ if services:
     table(["Service", "crashed", "CPUs, average", "most", "memory, most", "written to disk"], [
         (name, times["restarts"].get(name, 0), f"{sum(x['cpu'] for x in xs) / len(xs):.2f}", f"{max(x['cpu'] for x in xs):.2f}", f"{max(x['memory'] for x in xs) / 1e6:,.0f} MB", f"{(max(x['written'] for x in xs) - min(x['written'] for x in xs)) / 1e6:,.0f} MB")
         for name, xs in sorted({**services, "**the whole machine**": [{"cpu": l["machine"], "memory": sum(x["memory"] for x in l["services"].values()), "written": 0} for l in window]}.items(), key=lambda i: -sum(x["cpu"] for x in i[1]) / len(i[1]))])
+# ---- what an event costs: the statements, plans and WAL don't depend on the machine, so two versions can be compared by them
+whole = sum(events)
+if whole:
+    spent = lambda names: sum(x["cpu"] for l in window for n, x in l["services"].items() if n in names) / max(1, len(window)) * seconds / whole * 1e6  # µs
+    table(["CPU for one event", "", ""], [(name, f"{spent([name]) / 1000:.2f} ms", "") for name in sorted(services, key=lambda n: -spent([n])) if spent([name]) >= 50]
+          + [("all but Meta", f"{spent([n for n in services if n != 'Meta(itself)']) / 1000:.2f} ms", "")])
+    if not any(k == "postgres" for k, _ in kills):  # its counts end with it
+        calls, plans, planning, running, wal, records, commits = map(float, next(rows(
+            "select sum(calls), sum(plans), sum(total_plan_time), sum(total_exec_time), sum(wal_bytes), sum(wal_records), coalesce(sum(calls) filter (where query ilike 'commit%'), 0)"
+            " from pg_stat_statements s join pg_roles r on r.oid = s.userid where r.rolname in ('trik_api', 'trik_app', 'trik_ingest', 'trik_dispatch') and toplevel")))
+        table(["What one event costs PostgreSQL", "statements", "plans made", "planning", "running", "WAL", "WAL records", "transactions of several statements"],
+              [("", f"{calls / whole:.2f}", f"{plans / whole:.2f}", f"{planning / whole * 1000:.0f} µs", f"{running / whole * 1000:.0f} µs", f"{wal / whole:,.0f} bytes", f"{records / whole:.1f}", f"{commits / whole:.2f}")])
 print(f"On disk at the end: {times['disk']}. Refused or unanswered calls, all sent again: " +
       (", ".join(f"{n:,} × {k if k != '0' else 'no answer'}" for f in (customers, receipts) for k, n in f["answers"].items() if k != "200") or "none") + "." + (" No answer because: " + ", ".join(f"{k} {n:,}" for k, n in state["errors"].items()) + "." if state["errors"] else "") + "\n")
 table(["Proof", "", ""], [(name, "**ok**" if ok else "**FAILED**", detail) for name, ok, detail in checks])

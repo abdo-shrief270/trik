@@ -128,10 +128,16 @@ start_laravel() {
   done
   return 1
 }
+# PostgreSQL counts its statements, for the table "What one event costs PostgreSQL": the same on every machine, however fast it is
+count_statements() {
+  sql "alter system set shared_preload_libraries = 'pg_stat_statements'" && sql "alter system set pg_stat_statements.track_planning = on" \
+    && compose restart postgres && compose up -d --wait postgres && sql 'create extension if not exists pg_stat_statements'
+}
+sql() { compose exec -T postgres psql -U postgres -d trik -XqAtc "$1"; }
 start_go() { (cd "$live" && ./go-services.sh roles && ./go-services.sh start && ./go-services.sh receive go); }
 # each step by &&: bash doesn't stop at an error in front of ||
 {
-  compose up -d postgres redis-queue redis-cache && compose run --rm -T migrate && "start_$WAY"
+  compose up -d postgres redis-queue redis-cache && compose run --rm -T migrate && count_statements && "start_$WAY"
 } > "$results/start.log" 2>&1 || { tail -40 "$results/start.log"; die "Trik doesn't start: $results/start.log"; }
 
 if [[ "$REACTIONS" == yes ]]; then # nothing is called: they are never due
@@ -162,6 +168,7 @@ if [[ "$KILLS" == yes && "$WAY" == go ]]; then victims=${VICTIMS:-dispatcher,web
 if [[ "$KILLS" == yes && "$WAY" == laravel ]]; then victims=${VICTIMS:-api,worker,postgres}; fi
 gap=$(python3 -c "print(max(6, $SECONDS_LONG / 6.5))")
 say "go: $SENDS campaign messages, $((3 * SENDS)) receipts and $CUSTOMERS customers' messages a second for $SECONDS_LONG seconds; to be killed on the way: ${victims:-nothing}"
+sql 'select pg_stat_statements_reset()' > /dev/null
 started=$(date +%s.%N)
 ask /start -X POST > /dev/null || die "machine B doesn't answer any more"
 (cd "$live" && exec python3 "$OLDPWD/tests/load/peak/watch.py" "$results/watch.jsonl" --way "$WAY" --kill "$victims" --every "$gap" --first "$gap") & watcher=$!
