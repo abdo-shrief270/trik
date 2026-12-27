@@ -36,7 +36,7 @@ Backups alert when any of these holds: the check is over 30 minutes old (`check_
 (`ok` false, `not_ok`), no backup of any kind in 36 hours (`no_recent_backup`; a daily differential was missed), or no
 full backup in 8 days (`no_recent_full`; the Sunday full was missed).
 
-The critical tasks (`trik.alerts.scheduler.critical_tasks`): `whatsapp:sweep`, `commerce:sweep`, `confirmation:tick`,
+The critical tasks (`trik.alerts.scheduler.critical_tasks`): `whatsapp:sweep`, `queue:resume-stored`, `commerce:sweep`, `confirmation:tick`,
 `platform:run-deletions`, `whatsapp:maintain`, `platform:maintain`, `queue:prune-failed`. `platform:watch` is never one:
 when the scheduler stops, the watch stops too, and healthchecks.io's silence is the alert.
 
