@@ -37,7 +37,8 @@ interface WhatsAppProvider
 
     public function supports(Capability $capability): bool;
 
-    public function send(PhoneNumber $to, OutgoingMessage $message, ?string $replyToMessageId = null): SendResult;
+    /** @param string|null $rowId Trik's id of the message: Meta gives it back with every status (SendTag) */
+    public function send(PhoneNumber $to, OutgoingMessage $message, ?string $replyToMessageId = null, ?string $rowId = null): SendResult;
 
     public function markRead(string $messageId): void;
 

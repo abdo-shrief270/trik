@@ -26,6 +26,7 @@ use Modules\Media\Domain\MediaKind;
 use Modules\Media\Domain\MediaStatus;
 use Modules\WhatsApp\Application\Events\MessageStatusChanged;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
+use Modules\WhatsApp\Application\LateReceipts;
 use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Application\SendRate;
 use Modules\WhatsApp\Domain\Messages\ButtonsMessage;
@@ -185,6 +186,10 @@ class SendOutgoingMessage implements InOrder, ShouldQueue
                 $message = $message->withoutHeaderImageFile(); // the picture can't be sent: the buttons still go
             }
         }
+        // tried before, and nobody knows how it ended (its worker was killed, or no answer came): when WhatsApp has reported on it meanwhile, it was sent
+        if ($row->attempts > 0 && app(LateReceipts::class)->has($row->id)) {
+            return;
+        }
         $row->increment('attempts');
 
         try {
@@ -205,7 +210,7 @@ class SendOutgoingMessage implements InOrder, ShouldQueue
 
                 return;
             }
-            $result = $adapter->send($this->to, $message, $this->replyTo);
+            $result = $adapter->send($this->to, $message, $this->replyTo, $row->id);
         } catch (ProviderRequestFailed $e) {
             $row->forceFill(['error' => $e->toArray()])->save();
 

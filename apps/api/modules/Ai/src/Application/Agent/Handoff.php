@@ -104,6 +104,19 @@ final class Handoff
                 // the fallback below
             }
         }
+
+        return self::words($messages);
+    }
+
+    /** The customer's newest messages, for a summary without the model. */
+    public function lastWords(AgentConversation $conversation): string
+    {
+        return self::words($this->context->messages($conversation->contact_phone, 15));
+    }
+
+    /** @param list<array<string, mixed>> $messages */
+    private static function words(array $messages): string
+    {
         $last = [];
         foreach (array_reverse($messages) as $m) {
             if ($m['direction'] === 'in') {

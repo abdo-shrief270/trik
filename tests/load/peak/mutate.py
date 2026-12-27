@@ -15,10 +15,6 @@ run = plan["run"]
 truth = gzip.open(f"{folder}/truth.gz", "rt").read().splitlines()
 who = next(l.split()[1] for l in truth if l[0] == "c" and int(l.split()[2]) >= 4)
 first, second = (f"wamid.load.{run}.{who}.{n}" for n in (1, 2))
-read = next((l.split() for l in truth if l[0] == "s" and l.split()[4:] == ["1", "111", "0"] and l.split()[2] == "1"), None)  # it went as it should
-if plan["campaign_messages"] and not read:
-    sys.exit("no campaign message was read: nothing to break")
-read = read or ["s", "-", "0", "-"]
 refused = next((l for l in truth if l[0] == "s" and l.split()[2] == "0"), None)
 kills = sum('"killed"' in l for l in open(f"{folder}/watch.jsonl"))
 
@@ -28,6 +24,15 @@ postgres = subprocess.run([*compose, "ps", "-q", "postgres"], capture_output=Tru
 
 def sql(text):
     subprocess.run(["docker", "exec", postgres, "psql", "-U", "postgres", "-d", "trik", "-XqAt", "-v", "ON_ERROR_STOP=1", "-c", text], check=True, stdout=subprocess.DEVNULL)
+
+
+# one campaign message that went as it should, for Meta and for Trik: the answer of one that was on its way at a kill never reached Trik, which has no id for it
+known = set(subprocess.run(["docker", "exec", postgres, "psql", "-U", "postgres", "-d", "trik", "-XqAt", "-c", f"select provider_message_id from whatsapp_broadcast_sends s join workspaces w on w.id = s.workspace_id"
+                            f" where w.name like 'Load test {run} %' and s.status = 'read' and s.attempts = 1"], check=True, capture_output=True, text=True).stdout.split())
+read = next((l.split() for l in truth if l[0] == "s" and l.split()[4:] == ["1", "111", "0"] and l.split()[2] == "1" and l.split()[3] in known), None)
+if plan["campaign_messages"] and not read:
+    sys.exit("no campaign message was read: nothing to break")
+read = read or ["s", "-", "0", "-"]
 
 
 def check(at=folder):
@@ -95,6 +100,7 @@ if plan["campaign_messages"]:
         ("Trik says \"I don't know\" too often", "\"May have arrived\" is only said when Trik can't know",
          f"update {sent} set status = 'failed', error = '{{\"code\": \"send-outcome-unknown\", \"broken\": 1}}' where id in (select id from {sent} where {mine} and status = 'read' limit {many})",
          f"update {sent} set status = 'read', error = null where {mine} and error ? 'broken'"),
+        ("\"may have arrived\", and Meta reported on it", "\"May have arrived\" is settled by the first receipt", f"update {sent} set status = 'failed', error = '{{\"code\": \"send-outcome-unknown\"}}' where {its}", f"update {sent} set status = 'read', error = null where {its}"),
         ("a \"read\" was not applied", "Every receipt that got a 200 is applied", f"update {sent} set status = 'delivered' where {its}", f"update {sent} set status = 'read' where {its}"),
         ("a receipt was never stored", "Every receipt that got a 200 was stored", events("x" + read[3], read[3]), events(read[3], "x" + read[3])),
         ("a campaign's counter is one off", "Each campaign's counters are its messages'", f"update whatsapp_broadcast_stats set read = read + 1 where {stats}", f"update whatsapp_broadcast_stats set read = read - 1 where {stats}"),

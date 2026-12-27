@@ -20387,7 +20387,7 @@ export interface components {
             tools?: Record<string, never>[];
             /** @enum {string} */
             outcome?: "pending" | "replied" | "handed_off" | "skipped" | "failed";
-            /** @description Why: greeting, order_created, asked_for_person, escalation_topic, prompt_injection, max_turns, window_closed, budget_reached, ai_unavailable, no_answer, no_approved_answer, ungrounded_numbers, ungrounded_policy, too_many_steps, unsupported_message, voice_note_unreadable, contact_blocked, no_consent, reply_truncated, person_typing, person_took_over, or the model's hand-off reason. */
+            /** @description Why: greeting, order_created, asked_for_person, escalation_topic, prompt_injection, max_turns, window_closed, budget_reached, ai_unavailable, no_answer, no_approved_answer, ungrounded_numbers, ungrounded_policy, too_many_steps, unsupported_message, voice_note_unreadable, contact_blocked, no_consent, reply_truncated, interrupted (the agent stopped in the middle), person_typing, person_took_over, or the model's hand-off reason. */
             reason?: string | null;
             cost_micros?: number;
             /** @enum {integer|null} */
@@ -21529,11 +21529,13 @@ export interface components {
             phone: string | null;
             /** @description `store`: the platforms of the connected stores. */
             platforms: string[];
-            /** @description `store`: orders that came in from stores. `first_order`: orders confirmed. `team`: members, or while `pending` the open invitations. */
+            /** @description `store`: orders that came in from stores. `first_order`: orders confirmed. Both are counted up to 1,000 (`more`). `team`: members, or while `pending` the open invitations. */
             count: number | null;
+            /** @description There are more than `count`. `first_order` then has no `at`. */
+            more: boolean;
             /**
              * Format: date-time
-             * @description `store`: when the last order came in from a store.
+             * @description `store`: when the last order came in from a store. Null, too, when there are `more` and none of the shop's newest 1,000 orders came from one.
              */
             last_at: string | null;
             /**

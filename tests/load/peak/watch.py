@@ -75,7 +75,9 @@ def look(line):
                " (select sum(queued) from whatsapp_broadcast_stats),"
                # statuses that came before their message's id: those that have it by now and wait to be applied, all that are kept, the
                # table's size, and how many were ever kept (PostgreSQL forgets that count in a crash: added up below)
-               " (select count(*) from whatsapp_early_statuses e where exists (select 1 from whatsapp_broadcast_sends s where s.number_id = e.number_id and s.provider_message_id = e.provider_message_id)),"
+               " (select count(*) from whatsapp_early_statuses e where exists (select 1 from whatsapp_broadcast_sends s where s.number_id = e.number_id and s.provider_message_id = e.provider_message_id)"
+               # and those that will settle a "may have arrived" (they name Trik's own row)
+               " or exists (select 1 from whatsapp_broadcast_sends s where s.id = (e.statuses ->> 'row')::uuid and s.status = 'failed' and s.provider_message_id is null)),"
                " (select count(*) from whatsapp_early_statuses), pg_total_relation_size('whatsapp_early_statuses'),"
                " (select n_tup_ins from pg_stat_user_tables where relname = 'whatsapp_early_statuses')").strip()
     if rows:

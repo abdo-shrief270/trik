@@ -10,6 +10,7 @@ use Modules\WhatsApp\Domain\Inbound\NumberHealthUpdate;
 use Modules\WhatsApp\Domain\Inbound\StatusUpdate;
 use Modules\WhatsApp\Domain\Inbound\TemplateStatusUpdate;
 use Modules\WhatsApp\Domain\MessageStatus;
+use Modules\WhatsApp\Domain\SendTag;
 
 /**
  * Parses the Cloud API webhook shape (object → entry[] → changes[] → value), which both
@@ -106,6 +107,7 @@ final class CloudApiPayloadParser
                 pricingType: is_string($type) ? $type : null,
                 pricingSubtype: is_string($subtype) ? $subtype : null,
                 freeUntil: self::freeUntil($s),
+                rowId: SendTag::read($s['biz_opaque_callback_data'] ?? null),
             );
         }
 

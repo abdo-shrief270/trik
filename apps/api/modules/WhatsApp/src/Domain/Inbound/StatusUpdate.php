@@ -24,6 +24,8 @@ final readonly class StatusUpdate implements InboundEvent
         public ?string $pricingSubtype = null,
         /** When the free time after an ad ends (Unix seconds): Meta says it in the `sent` status of a message inside it. */
         public ?int $freeUntil = null,
+        /** Trik's own id of the message, which Meta gives back (SendTag); null when it wasn't sent along. */
+        public ?string $rowId = null,
     ) {}
 
     public function phoneNumberId(): string
