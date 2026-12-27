@@ -103,10 +103,10 @@ final class RecordConversationActivity
             ],
         ], array_values($rows));
 
-        $workspaceId = $event->workspaceId;
-        DB::afterCommit(function () use ($messages): void {
-            $this->realtime->publish($messages);
-            $this->badges->push();
+        // most messages come into a chat that is unread already: then nobody's badge changes
+        $badges = in_array(true, array_column($rows, 'badges_moved'), true);
+        DB::afterCommit(function () use ($messages, $badges): void {
+            $this->realtime->publish([...$messages, ...($badges ? rescue($this->badges->news(...), []) : [])]);
         });
         if ($wrote !== []) {
             $this->batch->afterwards(new CustomersWrote($event->workspaceId, $wrote, $assignees));
@@ -253,7 +253,9 @@ final class RecordConversationActivity
                 last_inbound_at = greatest(c.last_inbound_at, excluded.last_inbound_at),
                 ad_referral_at = greatest(c.ad_referral_at, excluded.ad_referral_at),
                 updated_at = now()
-            returning id, contact_id, status, assignee_id, unread_count, last_message_at, priority, snoozed_until, team_id, old.status as old_status, old.last_message_at as was_last_at
+            returning id, contact_id, status, assignee_id, unread_count, last_message_at, priority, snoozed_until, team_id, old.status as old_status, old.last_message_at as was_last_at,
+                -- what the badges count (inbox_badges_on_update)
+                new.status is distinct from old.status or (new.unread_count > 0 and new.snoozed_until is null) is distinct from (old.unread_count > 0 and old.snoozed_until is null) as badges_moved
             SQL;
 
         $rows = [];

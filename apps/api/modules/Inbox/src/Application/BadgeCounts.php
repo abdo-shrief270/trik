@@ -61,6 +61,16 @@ final class BadgeCounts implements WorkspaceBadges
      */
     public function push(): void
     {
+        $this->realtime->publish($this->news());
+    }
+
+    /**
+     * What push() says, for a caller that has more to say in the same call.
+     *
+     * @return list<array{channel: string, data: array<string, mixed>}>
+     */
+    public function news(): array
+    {
         $workspace = $this->tenant->require();
         $rows = array_column(Kept::select('select user_id, unread, assigned from inbox_badge_counts where workspace_id = ?', [$workspace]), null, 'user_id');
         $unread = max(0, (int) ($rows[self::WORKSPACE_ROW]->unread ?? 0));
@@ -78,7 +88,7 @@ final class BadgeCounts implements WorkspaceBadges
             ];
         }
 
-        $this->realtime->publish($messages);
+        return $messages;
     }
 
     /**
