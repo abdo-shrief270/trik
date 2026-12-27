@@ -29,7 +29,7 @@ watch(() => route.query.stage, (s) => { if (isStage(s) && s !== filters.value.st
 const { data: summary, changed: summaryChanged } = useLiveCounts({
   key: () => (permsLoaded.value && can('orders.orders.view') && enabled('orders') ? 'board' : null),
   ask: async () => (await call(useApi().GET('/confirmation/summary', { params: inWorkspace() }))).data,
-  events: ['order.updated', 'confirmation.escalated'],
+  areas: ['orders'],
 })
 const bands = computed(() => summary.value?.risk_bands ?? null)
 const board = useBoard(filters, () => bands.value)

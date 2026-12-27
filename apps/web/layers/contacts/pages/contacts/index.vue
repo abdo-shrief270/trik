@@ -100,7 +100,7 @@ const segmentLabels = computed(() => customerFilterChips(segment.value ?? {}).ma
 const list = useCursorPages<Contact>(async (cursor) => {
   const res = await call(useApi().GET('/contacts', { params: { ...inWorkspace(), query: { per_page: 50, ...query.value, ...(cursor ? { cursor } : {}) } } }))
   return { data: res.data ?? [], next: res.meta?.next_cursor ?? null }
-}, () => [queryKey.value, session.workspaceId, allowed.value].join(), () => allowed.value)
+}, () => [queryKey.value, session.workspaceId, allowed.value].join(), () => allowed.value, ['contacts'])
 const { rows, loading, error } = list
 const waiting = useDelayedLoading(() => loading.value)
 /** The API refused the phone search (403 pii-required): this member sees phones masked. */

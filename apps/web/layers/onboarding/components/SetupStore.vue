@@ -38,10 +38,6 @@ const { data: stores, status, error, refresh } = useAsyncData(
   async (): Promise<Store[]> => (session.workspaceId && can('commerce.stores.view') ? ((await call(useApi().GET('/commerce/stores', { params: inWorkspace() }))).data ?? []).filter((s) => s.status === 'active') : []),
   { watch: [() => session.workspaceId, () => can('commerce.stores.view')], default: () => [] },
 )
-const importing = computed(() => stores.value.some((s) => backfillView(s.backfill).busy))
-let timer: ReturnType<typeof setInterval> | undefined
-watch(importing, (b) => { clearInterval(timer); if (b) timer = setInterval(() => document.visibilityState === 'visible' && void refresh(), 8000) }, { immediate: true })
-onBeforeUnmount(() => clearInterval(timer))
 const nameOf = (s: Store) => s.name || s.shop_domain || platformName(s.platform)
 const line = (s: Store) => { const b = backfillView(s.backfill); return s.platform === 'custom' || s.platform === 'sheets' ? '' : t(`stores.backfill.${b.key}`, { ...b.params, since: formatDate(s.backfill.since, locale.value) }) }
 

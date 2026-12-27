@@ -84,10 +84,20 @@ watch(() => route.path, async () => {
 // The page fades in and rises 6 px; the rail, the tabs and the notices stay still.
 usePageMotion(main, () => route.path)
 
+// What every page stands on: which features are on, and whether the workspace is suspended (area `workspace`).
+useLive('features', () => refreshNuxtData(`features:${session.workspaceId}`), { poll: 300_000 })
+useLive('workspace', () => session.recheck(), { poll: 300_000 })
+useLiveData()
+// This person's role changed: another set of channels. What they may do is read again with the rest (permissions: LIVE_DATA).
+// Not after a gap: a new connection is one, and would ask for the next.
+useLive('access', async () => {
+  await session.load()
+  await renewLive()
+}, { poll: 0, catchUp: false })
+
 // Badges arrive live (badges.updated on user:{id}); poll only while live updates aren't flowing.
 onRealtime((e) => {
   if (e.type === 'badges.updated') session.setBadges(e.workspace_id, { unread: e.unread, assigned_to_me: e.assigned_to_me })
-  if (e.type === 'resync') session.load().catch(() => {})
   // A customer answered a review request with "bad" (#114): tell the team now, and mark their conversation in the
   // inbox (the conversation is open and unread already).
   if (e.type === 'review.unhappy') {

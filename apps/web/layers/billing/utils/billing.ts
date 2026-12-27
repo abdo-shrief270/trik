@@ -238,11 +238,6 @@ export function exportStatus(e: Pick<DataExport, 'status' | 'expires_at'>, now: 
   return e.status
 }
 
-/** Still being built: the list is read again until none is. */
-export function exportPending(list: readonly Pick<DataExport, 'status'>[]): boolean {
-  return list.some((e) => e.status === 'queued' || e.status === 'running')
-}
-
 /** Bytes as "640 KB" / "12.4 MB" (Western digits; the unit stays Latin and is shown left-to-right). */
 export function fileSize(bytes: number | null | undefined, locale: string): string {
   if (typeof bytes !== 'number' || bytes < 0) return ''

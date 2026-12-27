@@ -54,7 +54,7 @@ function fetchBoard() {
 }
 
 // ---- the list --------------------------------------------------------------------------------------------------------------
-const list = useCursorPages<Deal>((cursor) => readDeals({ status: status.value ?? 'open', owner: owner.value, per_page: 50 }, cursor), () => [view.value, status.value, owner.value, session.workspaceId, allowed.value].join(), () => view.value === 'list' && allowed.value)
+const list = useCursorPages<Deal>((cursor) => readDeals({ status: status.value ?? 'open', owner: owner.value, per_page: 50 }, cursor), () => [view.value, status.value, owner.value, session.workspaceId, allowed.value].join(), () => view.value === 'list' && allowed.value, ['deals'])
 const columns = computed<TableColumn[]>(() => [
   { id: 'title', label: t('crm.deals.title'), primary: true },
   { id: 'contact', label: t('crm.deals.customer') },

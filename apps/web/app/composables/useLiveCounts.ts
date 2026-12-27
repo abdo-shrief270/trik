@@ -1,16 +1,14 @@
-import type { RealtimeEvent } from '~/utils/realtime'
-
 /**
  * Numbers beside filters (an orders list's counts, the board's summary): asked for when `key` changes, and again after the live
- * events that move them, one request at a time and never two within `gap` ms (as long as the API keeps an answer).
+ * changes that move them, one request at a time and never two within `gap` ms (as long as the API keeps an answer).
  *
- *   const { data: counts } = useLiveCounts({ key: () => JSON.stringify(query.value), ask: async () => (await call(…)).data, events: ['order.updated'], gap: 10_000 })
+ *   const { data: counts } = useLiveCounts({ key: () => JSON.stringify(query.value), ask: async () => (await call(…)).data, areas: ['orders'], gap: 10_000 })
  *
  * `key` null: not asked for (no permission, the feature is off). The last numbers stay on screen while the next ones are
  * on their way, except in another workspace. They are a courtesy: a failure keeps what was there, silently,
  * but never under other filters (the numbers of the filters before these would not be true).
  */
-export function useLiveCounts<T>(opts: { key: () => string | null; ask: () => Promise<T | null | undefined>; events: RealtimeEvent['type'][]; gap?: number }) {
+export function useLiveCounts<T>(opts: { key: () => string | null; ask: () => Promise<T | null | undefined>; areas: readonly string[]; gap?: number }) {
   const session = useSessionStore()
   const data = ref<T | null>(null) as Ref<T | null>
   let late = false
@@ -41,7 +39,8 @@ export function useLiveCounts<T>(opts: { key: () => string | null; ask: () => Pr
     if (opts.key() === null) data.value = null
     else feed.restart()
   }, { immediate: true })
-  onRealtime((e) => (opts.events.includes(e.type) || e.type === 'resync') && feed.poke())
+  // (while nobody looks, ask() itself remembers that it was asked)
+  useLive(opts.areas, () => feed.poke(), { gap: 300 })
   const seen = () => {
     if (document.visibilityState !== 'visible' || !late) return
     late = false

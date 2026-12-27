@@ -79,7 +79,7 @@ export const useSessionStore = defineStore('session', {
     },
 
     /** With `invitation` (a team invitation link's token) the account joins that workspace instead of creating one. */
-    async signUp(body: { name: string; email: string; password: string; password_confirmation: string; workspace_name?: string; invitation?: string; locale?: 'ar' | 'en' }): Promise<void> {
+    async signUp(body: { name: string; email: string; password: string; password_confirmation: string; workspace_name?: string; invitation?: string; locale?: 'ar' | 'en'; 'cf-turnstile-response'?: string }): Promise<void> {
       const res = await call(useApi().POST('/auth/register', { body }), { quiet401: true })
       if (res.workspace?.id) this.selectWorkspace(res.workspace.id)
       await this.load()
@@ -135,6 +135,20 @@ export const useSessionStore = defineStore('session', {
     setBadges(workspaceId: string, badges: { unread: number; assigned_to_me: number }): void {
       const w = this.workspaces.find((x) => x.id === workspaceId)
       if (w) w.badges = { ...w.badges, ...badges }
+    },
+
+    /** The workspace changed (its name, suspended or active again): the live area `workspace`. */
+    async recheck(): Promise<void> {
+      const id = this.workspaceId
+      if (!id) return
+      const was = this.suspended
+      const { response } = await useApi().GET('/workspace/permissions', { params: inWorkspace() }) // a 423 sets `suspended` (useApi)
+      if (this.workspaceId !== id) return
+      if (was && response.ok) {
+        this.suspended = false
+        void refreshNuxtData()
+      }
+      await this.load()
     },
 
     selectWorkspace(id: string): void {

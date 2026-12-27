@@ -54,9 +54,6 @@ const { data, status, refresh } = useAsyncData(
 )
 const waiting = useDelayedLoading(() => status.value === 'pending' && !data.value.calls.length)
 
-const soon = settle(() => refresh())
-onRealtime((e) => (e.type === 'call.updated' || e.type === 'resync') && soon())
-
 // The call this agent holds (the API hands one out at a time)
 const held = ref<Call | null>(null)
 const current = computed(() => data.value.calls.find((c) => c.mine) ?? held.value)

@@ -9,7 +9,7 @@ const { pay, paying } = usePayInvoice()
 const fetched = ref<Invoice | null>(null)
 const failed = ref(false)
 const invoice = computed(() => props.listed ?? (fetched.value?.id === props.id ? fetched.value : null))
-watch(() => props.id, async (id) => {
+async function read(id: string) {
   failed.value = false
   if (props.listed) return
   try {
@@ -18,7 +18,9 @@ watch(() => props.id, async (id) => {
   } catch {
     if (props.id === id) failed.value = true
   }
-}, { immediate: true })
+}
+watch(() => props.id, read, { immediate: true })
+useLive('billing', () => read(props.id))
 </script>
 
 <template>

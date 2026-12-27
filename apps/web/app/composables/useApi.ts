@@ -103,6 +103,14 @@ export function inWorkspaceOnce(): { header: { 'X-Workspace-Id': string; 'Idempo
   return { header: { ...inWorkspace().header, 'Idempotency-Key': crypto.randomUUID() } }
 }
 
+const unanswered = new Set<() => void>()
+/** Tells `heard` of every call that gets no answer (a lost network, a release, too many requests), until the returned function is called. */
+export function onUnanswered(heard: () => void): () => void {
+  unanswered.add(heard)
+  return () => unanswered.delete(heard)
+}
+const noAnswer = (status: number) => status === 0 || status === 429 || status >= 500
+
 /**
  * Unwraps an openapi-fetch result. A signed-out 401 resets the session and sends the user to sign in
  * (unless the caller handles it: `{ quiet401: true }`).
@@ -115,9 +123,11 @@ export async function call<T>(
   try {
     res = await request
   } catch {
+    for (const heard of [...unanswered]) heard()
     throw new ApiError(toProblem(0, null))
   }
 
+  if (noAnswer(res.response.status)) for (const heard of [...unanswered]) heard()
   if (res.response.ok) return res.data as T
 
   const problem = toProblem(res.response.status, res.error)

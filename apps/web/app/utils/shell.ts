@@ -198,13 +198,13 @@ export function moreIsCurrent(path: string): boolean {
   return section !== null && !SHELL_NAV.some((i) => i.tab && i.id === section)
 }
 
-export type BannerKind = 'suspended' | 'offline' | 'maintenance' | 'incident' | 'billing' | 'verify' | 'warning' | 'info'
+export type BannerKind = 'suspended' | 'offline' | 'maintenance' | 'incident' | 'billing' | 'verify' | 'live' | 'warning' | 'info'
 export interface ShellBanner {
   id: string
   kind: BannerKind
 }
 
-const BANNER_ORDER: readonly BannerKind[] = ['suspended', 'offline', 'maintenance', 'incident', 'billing', 'verify', 'warning', 'info']
+const BANNER_ORDER: readonly BannerKind[] = ['suspended', 'offline', 'maintenance', 'incident', 'billing', 'verify', 'warning', 'live', 'info']
 
 /** Most urgent first; notices of the same kind keep the order they came in. */
 export function orderBanners<T extends ShellBanner>(banners: readonly T[]): T[] {
@@ -239,6 +239,8 @@ export const BANNER_STYLE: Record<BannerKind, { tone: string; icon: IconName; ro
   // a limited workspace or a failed payment (#149, #150): it explains why new campaigns are refused, without alarm
   billing: { tone: 'bg-warning-bg text-warning', icon: 'info', role: 'status' },
   verify: { tone: 'bg-warning-bg text-warning', icon: 'mail', role: 'status' },
+  // the device is online and live updates are not coming: said quietly, the screens ask by themselves meanwhile
+  live: { tone: 'bg-surface-page text-ink', icon: 'offline', role: 'status' },
   warning: { tone: 'bg-warning-bg text-warning', icon: 'alert', role: 'status' },
   info: { tone: 'bg-surface-page text-ink', icon: 'info', role: 'status' },
 }

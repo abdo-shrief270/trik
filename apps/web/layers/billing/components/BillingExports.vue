@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { exportPending, exportStatus, exportTone, fileSize, type DataExport } from '../utils/billing'
+import { exportStatus, exportTone, fileSize, type DataExport } from '../utils/billing'
 
 /**
  * The data export on exit (#153), owners only: ask for a zip of the workspace's data (3 a day), see the last ones
@@ -27,10 +27,8 @@ async function load(quiet = false) {
 }
 watch(() => session.workspaceId, () => load(), { immediate: true })
 
-// while one is being built, look again every few seconds (only with the tab in view)
-let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => { timer = setInterval(() => exportPending(list.value) && document.visibilityState === 'visible' && load(true), 5000) })
-onBeforeUnmount(() => clearInterval(timer))
+// ready, failed or expired: it shows by itself
+useLive('data_exports', () => load(true), { poll: 10_000 })
 
 const request = useAttempt(async (key: string) =>
   (await call(useApi().POST('/billing/exports', { params: { header: { ...inWorkspace().header, 'Idempotency-Key': key } } }))).data)
