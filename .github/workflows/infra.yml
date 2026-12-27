@@ -74,19 +74,19 @@ jobs:
           grep -qx 'SESSION_ENCRYPT=true' /tmp/app0.env
           grep -qx 'LOG_FORMAT=json' /tmp/app0.env
           grep -qx 'TURNSTILE_ENABLED=false' /tmp/app0.env
-          # a site key reaches the edge (edge.env) and leaves it again; without one the edge's configuration is the same to the letter, so Compose keeps its
-          # container. Asking for the check without the site key or the secret is refused
+          # a site key reaches the edge (edge.env) and leaves it again; without one the edge's settings are the same to the letter, so Compose
+          # keeps its container (the server's, 5.8; the runner's older one counts the file's name as a change). Asking for the check without the site key or the secret is refused
           server=/tmp/server/infra/production; mkdir -p "$server"; cp ../production/compose.yml "$server"; touch "$server/app.env"
           printf '%s\n' IMAGE_REPO=x IMAGE_TAG=x POSTGRES_SUPERUSER_PASSWORD=x DB_OWNER_PASSWORD=x DB_API_PASSWORD=x CENTRIFUGO_API_KEY=x CENTRIFUGO_TOKEN_HMAC_SECRET=x BACKUP_CIPHER_PASS=x > "$server/.env"
-          edge() { (cd "$server" && docker compose config --format json | jq -c '.services.edge.environment | [.TURNSTILE_SITE_KEY, .BOT_CHECK_HOST]' && docker compose config --hash edge); }
+          edge() { (cd "$server" && docker compose -f "${1:-compose.yml}" config --format json | jq -Sc .services.edge); }
           sed '/^    env_file: \[{ path: edge.env/d' "$server/compose.yml" > "$server/before.yml"
-          [ "$(cd "$server" && docker compose -f before.yml config --hash edge)" = "$(edge | tail -1)" ]
+          [ "$(edge before.yml)" = "$(edge)" ]
           without=$(edge)
           printf '%s' '- { hosts: localhost, connection: local, gather_facts: false, tasks: [{ ansible.builtin.import_tasks: tasks/bot_check.yml, tags: [app] }, { ansible.builtin.import_tasks: tasks/bot_check_edge.yml, tags: [app] }] }' > bot-check-ci.yml
           bot() { ansible-playbook -i localhost, bot-check-ci.yml --tags app -e @vault.example.yml -e @vars.yml -e "app_dir=/tmp/server deploy_user=$USER" -e "$1"; }
           bot '{}'; [ "$(edge)" = "$without" ]
           bot '{"turnstile_enabled": true, "turnstile_site_key": "0x4AAAAAAAci", "turnstile_secret_key": "s"}'
-          [ "$(edge | head -1)" = '["0x4AAAAAAAci","https://challenges.cloudflare.com"]' ]
+          [ "$(edge | jq -r '.environment | .TURNSTILE_SITE_KEY + " " + .BOT_CHECK_HOST')" = "0x4AAAAAAAci https://challenges.cloudflare.com" ]
           bot '{}'; [ "$(edge)" = "$without" ]
           if bot '{"turnstile_enabled": true, "turnstile_secret_key": "s"}'; then echo "::error::the bot check without its site key"; exit 1; fi
           if bot '{"turnstile_enabled": true, "turnstile_site_key": "0x4AAAAAAAci"}'; then echo "::error::the bot check without its secret"; exit 1; fi
