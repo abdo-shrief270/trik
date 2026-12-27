@@ -191,6 +191,7 @@ final class Webhooks
     {
         $eventId = (string) Str::uuid();
         $row = self::row($sub->workspace_id, $sub->id, 'ping', $eventId, ['id' => $eventId, 'type' => 'ping', 'created_at' => now()->toIso8601String(), 'workspace_id' => $sub->workspace_id, 'data' => (object) []]);
+        DeliverWebhooks::turns()->wake($sub->id);
         $this->queue($sub->workspace_id, [$row]);
 
         return WebhookDelivery::query()->whereKey($row['id'])->firstOrFail();
@@ -203,6 +204,7 @@ final class Webhooks
             throw Problem::conflict('delivery-pending', 'This delivery is still being retried.');
         }
         $row = self::row($delivery->workspace_id, $delivery->subscription_id, $delivery->event, $delivery->event_id, $delivery->payload);
+        DeliverWebhooks::turns()->wake($delivery->subscription_id);
         $this->queue($delivery->workspace_id, [$row]);
 
         return WebhookDelivery::query()->whereKey($row['id'])->firstOrFail();
