@@ -5,7 +5,7 @@ import WaOwnApp from '../../layers/settings/components/WaOwnApp.vue'
 import { useSessionStore } from '../../app/stores/session'
 
 /** The dialog of a seller's own Meta app: what it sends, what it says, and that it forgets the verify token. */
-const net = vi.hoisted(() => ({ sent: [] as { what: string; body: unknown }[], refuse: null as null | { code: string; missing?: string[] }, live: [] as ((e: { type: string }) => void)[] }))
+const net = vi.hoisted(() => ({ sent: [] as { what: string; body: unknown }[], refuse: null as null | { code: string; missing?: string[] }, live: [] as (() => void)[] }))
 vi.mock('openapi-fetch', async (original) => {
   const lib = await original<typeof import('openapi-fetch')>()
   const reply = async (r: Request) => {
@@ -17,7 +17,7 @@ vi.mock('openapi-fetch', async (original) => {
   }
   return { ...lib, default: (o: object) => lib.default({ ...o, fetch: async (r: Request) => reply(r) }) }
 })
-mockNuxtImport('onRealtime', () => (h: (e: { type: string }) => void) => { net.live.push(h) })
+mockNuxtImport('useLive', () => (_areas: string, read: () => void) => { net.live.push(read); return { changed: read } })
 
 const number = (state: 'waiting' | 'receiving' | null) => ({ id: 'n1', status: 'active', provider: 'meta_cloud', display_phone_number: '+20 100 000 0001', needs_own_app: state === null,
   own_app: state && { app_id: '4440001', callback_url: 'https://api.example.test/webhooks/whatsapp/meta_app/1', state, callback: 'manual' as const, callback_error: 'app' as const } })
@@ -99,7 +99,7 @@ describe('own Meta app dialog', () => {
   it('turns green when the first message arrives', async () => {
     const { w } = await mount('n1', [number('waiting')])
     expect(w.find('[data-webhook=waiting]').exists()).toBe(true)
-    net.live.forEach((h) => h({ type: 'whatsapp.number_receiving' }))
+    net.live.forEach((read) => read())
     expect(w.emitted('refresh')).toBeTruthy()
     await w.setProps({ numbers: [number('receiving')] as never })
     await nextTick()

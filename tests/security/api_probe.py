@@ -1601,13 +1601,19 @@ if r.status_code == 200:
     import base64 as _b64
     claims = json.loads(_b64.urlsafe_b64decode(j["token"].split(".")[1] + "=="))
     check("a real-time token only names your own channels (forged fields ignored)",
-          claims["sub"] == B["id"] and sorted(claims["channels"]) == sorted([f"user:{B['id']}", f"inbox:{B['ws']}"]), claims)
+          claims["sub"] == B["id"] and {f"user:{B['id']}", "workspace:everyone", f"workspace:{B['ws']}", f"inbox:{B['ws']}"} <= set(claims["channels"])
+          and all(c in (f"user:{B['id']}", "workspace:everyone") or c.split(":")[1] == B["ws"] for c in claims["channels"]), claims)
+    # a role hears nothing of a part of the workspace it can't see
+    r = call("POST", "/v1/realtime/token", AGENT["token"], A["ws"])
+    open_ = json.loads(_b64.urlsafe_b64decode(r.json()["data"]["token"].split(".")[1] + "=="))["channels"] if r.status_code == 200 else []
+    check("an agent's real-time token has no channel of money, campaigns or the developer tools", f"workspace:{A['ws']}:orders" in open_
+          and not [c for c in open_ if c.split(":")[-1] in ("billing", "campaigns", "costs", "profit", "developer", "store_tools", "settlements", "payments", "order_exports", "contact_exports")], open_)
 else:
     check("real-time tokens are refused cleanly when not configured", r.status_code == 503, f"{r.status_code} {r.text[:120]}")
 
 # ---------------- platform administration (ADR 0013)
 ADMIN_ROUTES = [("GET", "/v1/admin/me"), ("GET", "/v1/admin/audit"), ("GET", "/v1/admin/staff"),
-                ("POST", "/v1/admin/step-up"), ("DELETE", "/v1/admin/session"),
+                ("POST", "/v1/admin/step-up"), ("DELETE", "/v1/admin/session"), ("POST", "/v1/admin/realtime/token"),
                 # System Lab (ADR 0014)
                 ("GET", "/v1/admin/lab/scenarios"), ("GET", "/v1/admin/lab/environments"), ("POST", "/v1/admin/lab/environments"),
                 ("DELETE", f"/v1/admin/lab/environments/{uuid.uuid4()}"), ("GET", "/v1/admin/lab/runs"), ("POST", "/v1/admin/lab/runs"),

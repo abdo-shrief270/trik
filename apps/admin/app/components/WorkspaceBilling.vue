@@ -19,17 +19,19 @@ const api = useAdminApi()
 const data = ref<AdminBilling | null>(null)
 const failed = ref(false)
 const loading = ref(true)
-async function load() {
-  loading.value = true
+async function load(how?: unknown) {
+  const quiet = how === 'quiet' // a live change: what is on the screen stays there meanwhile
+  if (!quiet) loading.value = true
   failed.value = false
   try {
     data.value = (await adminCall(() => api.GET('/admin/workspaces/{workspace}/billing', { params: { path: { workspace: props.workspaceId } } }))).data
   } catch {
-    failed.value = true
+    if (!quiet) failed.value = true
   } finally {
     loading.value = false
   }
 }
+useLive('billing', () => load('quiet'), { gap: 5_000 })
 onMounted(load)
 
 const sub = computed(() => data.value?.subscription ?? null)

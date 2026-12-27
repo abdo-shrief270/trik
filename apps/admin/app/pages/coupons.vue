@@ -14,25 +14,29 @@ useHead({ title: () => `${t('nav.coupons')} · Trik HQ` })
 const coupons = ref<BillingCoupon[]>([])
 const loading = ref(true)
 const failed = ref(false)
-async function load() {
-  loading.value = true
+async function load(how?: unknown) {
+  const quiet = how === 'quiet' // a live change: what is on the screen stays there meanwhile
+  if (!quiet) loading.value = true
   try {
     coupons.value = (await adminCall(() => api.GET('/admin/billing/coupons'))).data
     failed.value = false
   } catch {
-    failed.value = true
+    if (!quiet) failed.value = true
   } finally {
     loading.value = false
   }
 }
+useLive('plans', () => load('quiet'))
 // the latest uses: who redeemed which code
 type Use = { redeemed_at: string; coupon_id: string; code: string | null; workspace_id: string; workspace_name: string | null; applied_by_staff: string | null }
 const uses = ref<Use[] | null>(null)
 const usesFailed = ref(false)
-async function loadUses() {
+async function loadUses(how?: unknown) {
+  const quiet = how === 'quiet' // a live change: what is on the screen stays there meanwhile
   usesFailed.value = false
-  try { uses.value = (await adminCall(() => api.GET('/admin/billing/coupons/uses', { params: { query: { limit: 20 } } }))).data as Use[] } catch { usesFailed.value = true }
+  try { uses.value = (await adminCall(() => api.GET('/admin/billing/coupons/uses', { params: { query: { limit: 20 } } }))).data as Use[] } catch { if (!quiet) usesFailed.value = true }
 }
+useLive('plans', () => loadUses('quiet'))
 // the plans a code can be limited to. From the admin API: HQ's host serves nothing else, and its 404 for the public
 // catalogue read as "your session is over" and signed staff out of this page
 const w = useFeatureWords()

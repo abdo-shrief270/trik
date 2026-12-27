@@ -23,7 +23,7 @@ const all = ref(false)
 const list = useCursorPages<Customer>(async (after) => {
   const res = await call(useApi().GET('/crm/segments/{segment}/contacts', { params: { ...inWorkspace(), path: { segment: props.saved!.id }, query: { per_page: 50, ...(after ? { after } : {}) } } }))
   return { data: res.data ?? [], next: res.meta?.next_after ?? null }
-}, () => [all.value, props.saved?.id, props.saved?.updated_at].join(), () => all.value && !!props.saved)
+}, () => [all.value, props.saved?.id, props.saved?.updated_at].join(), () => all.value && !!props.saved, ['segments'])
 </script>
 
 <template>

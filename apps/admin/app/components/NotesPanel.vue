@@ -24,6 +24,8 @@ onMounted(async () => {
   }
 })
 
+useLive('notes', async () => { notes.value = (await adminCall(() => api.GET('/admin/notes', { params: { query: query.value } }), false, true)).data }, { when: () => session.can('platform.notes.write') && !busy.value })
+
 async function add() {
   if (body.value.trim().length < 2 || busy.value) return
   busy.value = true

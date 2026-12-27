@@ -17,19 +17,21 @@ const loading = ref(false)
 const days = ref('7')
 const periods = computed(() => ['7', '30'].map((d) => ({ value: d, label: t('wa.lastDays', { n: d }, Number(d)) })))
 let run = 0
-async function load() {
+async function load(how?: unknown) {
+  const quiet = how === 'quiet' // a live change: what is on the screen stays there meanwhile
   const mine = ++run
-  loading.value = true
+  if (!quiet) loading.value = true
   failed.value = false
   try {
     const res = (await adminCall(() => api.GET('/admin/site-visits', { params: { query: { days: Number(days.value) as 7 | 30 } } }))).data
     if (mine === run) data.value = res
   } catch {
-    if (mine === run) failed.value = true
+    if (mine === run && !quiet) failed.value = true
   } finally {
     if (mine === run) loading.value = false
   }
 }
+useLive('reels', () => load('quiet'), { gap: 10_000 })
 onMounted(load)
 watch(days, () => {
   data.value = null // never last week's numbers under "Last 30 days"

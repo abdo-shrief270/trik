@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Application\Sending;
 
+use App\Support\Queue\LongQueue;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\Events\WorkerStarting;
 use Illuminate\Queue\Events\WorkerStopping;
@@ -15,7 +17,7 @@ use Throwable;
 
 /**
  * Writes down the answers to calls whose run is over: it made way for a customer's message while they were on their way (BroadcastRun).
- * Between two jobs, whatever they are, and before the worker ends. Each in its own workspace. It never throws: the worker's other
+ * Between two jobs, whatever they are, all of them before a job that takes minutes, and before the worker ends. Each in its own workspace. It never throws: the worker's other
  * jobs don't depend on it.
  */
 final class SettleOpenCalls
@@ -29,6 +31,12 @@ final class SettleOpenCalls
     {
         $events->listen(Looping::class, static function (): void {
             app(self::class)->settle();
+        });
+        // before a job that takes minutes: nobody looks at the answers while it runs
+        $events->listen(JobProcessing::class, static function (JobProcessing $e): void {
+            if ($e->job->getQueue() === LongQueue::NAME) {
+                app(self::class)->settle(self::LAST_SECONDS);
+            }
         });
         // a worker that ends by an exception (Redis is away between two jobs) or for its memory says nothing
         $events->listen(WorkerStarting::class, static function (): void {

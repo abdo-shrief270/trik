@@ -21,15 +21,17 @@ const mayDiagnose = computed(() => session.can('platform.diagnostics.view'))
 const mayDisconnect = computed(() => session.can('platform.accounts.manage'))
 const data = ref<Diagnostics | null>(null)
 const failed = ref(false)
-async function load() {
+async function load(how?: unknown) {
+  const quiet = how === 'quiet' // a live change: what is on the screen stays there meanwhile
   if (!mayDiagnose.value) return
   failed.value = false
   try {
     data.value = (await adminCall(() => api.GET('/admin/workspaces/{workspace}/diagnostics', { params: { path: { workspace: props.ws.id } } }))).data
   } catch {
-    failed.value = true
+    if (!quiet) failed.value = true
   }
 }
+useLive('channels', () => load('quiet'), { gap: 10_000 })
 // what the provider last said about the numbers: part of Health, for those who may open it
 const quality = ref<Quality[]>([])
 onMounted(() => {

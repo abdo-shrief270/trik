@@ -158,7 +158,10 @@ a workspace whose channel flag is off gets `ignored`. `channels:prune-meta-event
 messages are inserted once each (`unique (account_id, provider_message_id)`: Meta redelivers, and the echo of a message
 Trik sent finds its row; an echo that arrives before Meta's answer to the send is dropped when the answer comes); text, attachments (https URLs only), Instagram **story replies** (`story_reply`) and **story
 mentions** (`story_mention`), shares, postbacks and reactions; read and delivery receipts move outbound statuses.
-Messages and their conversations are written in one transaction.
+A delivery is written in one transaction: messages, conversations, comments, the note that it is `done`, **and the jobs it sets off** (a comment's rules, telling the teammate it belongs to:
+`App\Support\Queue\StoredJobs`, the mechanism of WhatsApp's batches). So a worker killed at any moment leaves all of it or nothing, and what a killed one stored but didn't queue is queued by
+`queue:resume-stored` within a minute, once. The delivery's own job is stored with it, too (a request that dies before the queue has it), and so is what a website chat message sets off. A listener of
+`AssignedCustomersWrote` therefore runs inside that transaction: it only queues jobs and writes rows.
 
 ## Replying (the inbox)
 

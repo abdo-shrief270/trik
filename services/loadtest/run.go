@@ -366,7 +366,8 @@ func (r *run) count(kind int, due, asked time.Time, status int) {
 func (r *run) graph(w http.ResponseWriter, req *http.Request) {
 	number, known := r.index[req.PathValue("number")]
 	var message struct {
-		To string `json:"to"`
+		To  string `json:"to"`
+		Tag string `json:"biz_opaque_callback_data"`
 	}
 	if err := json.NewDecoder(io.LimitReader(req.Body, 1<<20)).Decode(&message); err != nil || !known || message.To == "" || req.Header.Get("Authorization") != "Bearer load-test" {
 		answer(w, http.StatusBadRequest, 100, "Invalid parameter")
@@ -417,7 +418,7 @@ func (r *run) graph(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 		r.coming.Add(3)
-		r.receipts(req.PathValue("number"), message.To, wamid, time.Now().Add(after), receipts)
+		r.receipts(req.PathValue("number"), message.To, wamid, message.Tag, time.Now().Add(after), receipts)
 	}
 	time.Sleep(wait)
 	switch fault {
@@ -466,7 +467,8 @@ func answer(w http.ResponseWriter, status, code int, message string) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"message": message, "code": code, "type": "OAuthException"}})
 }
 
-func (r *run) receipts(number, to, wamid string, answer time.Time, receipts [3]int) {
+// tag is what the sender gave along: Meta gives it back with every status.
+func (r *run) receipts(number, to, wamid, tag string, answer time.Time, receipts [3]int) {
 	for i, status := range []string{"sent", "delivered", "read"} {
 		due := answer.Add(time.Duration(receipts[i]) * time.Millisecond)
 		go func() {
@@ -475,6 +477,9 @@ func (r *run) receipts(number, to, wamid string, answer time.Time, receipts [3]i
 			r.coming.Add(-1)
 			receipt := map[string]any{"id": wamid, "status": status, "timestamp": fmt.Sprint(time.Now().Unix()), "recipient_id": to,
 				"pricing": map[string]any{"billable": true, "pricing_model": "PMP", "type": "regular", "category": "marketing"}}
+			if tag != "" {
+				receipt["biz_opaque_callback_data"] = tag
+			}
 			if r.deliver(1, number, map[string]any{"statuses": []any{receipt}}, due) {
 				r.mu.Lock()
 				if s := r.sends[to]; s.wamid == wamid {

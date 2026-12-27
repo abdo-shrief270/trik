@@ -9,12 +9,14 @@ function joined<T extends { id: string }>(have: readonly T[], more: readonly T[]
 
 /**
  * A list read a page at a time (keyset cursors): the first page when `key` changes, "Load more", and a quiet refresh
- * that keeps the rows on screen. An answer that arrives after the list moved on is dropped.
+ * that keeps the rows on screen (after a live change in one of its `areas`, too). An answer that arrives after the list moved on is dropped.
  */
 export function useCursorPages<T extends { id: string }>(
   read: (cursor?: string) => Promise<{ data: T[]; next: string | null }>,
   key: () => unknown,
   allowed: () => boolean = () => true,
+  /** The areas (config/live.php) after which the list is read again, quietly. */
+  areas: readonly string[] = [],
 ) {
   const { t } = useI18n()
   const toast = useToast()
@@ -79,6 +81,7 @@ export function useCursorPages<T extends { id: string }>(
   const replace = (row: T) => (rows.value = rows.value.map((x) => (x.id === row.id ? row : x)))
   const remove = (id: string) => (rows.value = rows.value.filter((x) => x.id !== id))
   watch(key, () => void reload(), { immediate: true })
+  if (areas.length) useLive(areas, () => (loadingMore.value ? undefined : reload(true)), { when: allowed })
   return { rows, next, loading, loadingMore, error, reload, more, replace, remove, hasMore: computed(() => !!next.value) }
 }
 

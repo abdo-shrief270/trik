@@ -43,11 +43,12 @@ while (true) {
         if ($body === false || preg_match('/content-length: (\d+)/i', $read[$id], $length) !== 1 || strlen($read[$id]) < $body + 4 + (int) $length[1]) {
             continue;
         }
-        $to = json_decode(substr($read[$id], $body + 4), true)['to'];
+        $message = json_decode(substr($read[$id], $body + 4), true);
+        $to = $message['to'];
         $times[$to] = ($times[$to] ?? 0) + 1;
         $says = json_decode((string) file_get_contents($plan), true);
         $do = $says['to'][$to][$times[$to] - 1] ?? $says['all'] ?? [];
-        file_put_contents($asked, json_encode(['at' => microtime(true), 'to' => $to, 'open' => count($answers) + 1, 'kept' => $kept[$id]++, 'head' => substr($read[$id], 0, $body)])."\n", FILE_APPEND);
+        file_put_contents($asked, json_encode(['at' => microtime(true), 'to' => $to, 'open' => count($answers) + 1, 'kept' => $kept[$id]++, 'head' => substr($read[$id], 0, $body), 'tag' => $message['biz_opaque_callback_data'] ?? null])."\n", FILE_APPEND);
         $read[$id] = '';
         if (($do['do'] ?? '') === 'close') {
             fclose($socket);

@@ -132,14 +132,7 @@ async function refreshHealth(id: string) {
     refreshing.value = false
   }
 }
-const bump = settle(() => {
-  void loadHealth()
-  void reload()
-}, 600)
-onRealtime((e) => (e.type === 'whatsapp.number_alert' || e.type === 'whatsapp.number_receiving' || e.type === 'resync') && bump())
-let poll: ReturnType<typeof setInterval> | undefined
-onMounted(() => (poll = setInterval(() => !realtimeConnected.value && document.visibilityState === 'visible' && bump(), 60_000)))
-onBeforeUnmount(() => clearInterval(poll))
+useLive('numbers', loadHealth)
 
 // ---- alerts of every number, newest first; dismissing hides one for this person, on all their devices (#556)
 const alerts = computed(() => openAlerts(active.value, health.value))

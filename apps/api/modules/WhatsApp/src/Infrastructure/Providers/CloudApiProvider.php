@@ -152,16 +152,16 @@ abstract class CloudApiProvider implements SendsConcurrently, WhatsAppProvider
         return in_array($capability, $this->capabilities(), true);
     }
 
-    public function send(PhoneNumber $to, OutgoingMessage $message, ?string $replyToMessageId = null): SendResult
+    public function send(PhoneNumber $to, OutgoingMessage $message, ?string $replyToMessageId = null, ?string $rowId = null): SendResult
     {
         if ($message->type() === 'interactive') {
             $this->guard(Capability::InteractiveMessages);
         }
 
-        return $this->accepted($this->request('post', $this->messagesPath(), CloudApiPayload::message($to, $message, $replyToMessageId)));
+        return $this->accepted($this->request('post', $this->messagesPath(), $this->body($to, $message, $replyToMessageId, $rowId)));
     }
 
-    public function sendLater(PhoneNumber $to, OutgoingMessage $message, callable $handler, Closure $leaves): PromiseInterface
+    public function sendLater(PhoneNumber $to, OutgoingMessage $message, string $rowId, callable $handler, Closure $leaves): PromiseInterface
     {
         if ($message->type() === 'interactive') {
             $this->guard(Capability::InteractiveMessages);
@@ -177,11 +177,17 @@ abstract class CloudApiProvider implements SendsConcurrently, WhatsAppProvider
 
                 return $go ? CURL_PREREQFUNC_OK : CURL_PREREQFUNC_ABORT;
             },
-        ]])->post($this->messagesPath(), CloudApiPayload::message($to, $message));
+        ]])->post($this->messagesPath(), $this->body($to, $message, null, $rowId));
 
         return ($request instanceof LazyPromise ? $request->buildPromise() : $request)->then(function (Response|Throwable $answer) use (&$left): SendResult {
             return $this->accepted($this->read($answer, $left));
         });
+    }
+
+    /** @return array<string, mixed> */
+    private function body(PhoneNumber $to, OutgoingMessage $message, ?string $replyToMessageId, ?string $rowId): array
+    {
+        return [...CloudApiPayload::message($to, $message, $replyToMessageId), ...($rowId === null ? [] : $this->tag($rowId))];
     }
 
     /** @param array<string, mixed> $response */
@@ -194,6 +200,16 @@ abstract class CloudApiProvider implements SendsConcurrently, WhatsAppProvider
         }
 
         return new SendResult($id);
+    }
+
+    /**
+     * What goes along with a message and comes back with its statuses: documented by Meta alone.
+     *
+     * @return array<string, string>
+     */
+    protected function tag(string $rowId): array
+    {
+        return [];
     }
 
     public function markRead(string $messageId): void

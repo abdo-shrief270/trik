@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Application\Jobs;
 
 use App\Support\Queue\UniqueWhenQueued;
+use App\Support\Realtime\Live;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
@@ -350,12 +351,18 @@ final class ProcessWebhookEvents implements ShouldBeUniqueUntilProcessing, Shoul
         $ids = '{'.implode(',', array_map(fn (WebhookEvent $e): string => $e->id, $events)).'}';
         $numbers = '{'.implode(',', array_unique(array_map(fn (WebhookEvent $e): string => $e->number_id, $events))).'}';
 
-        DB::update(<<<'SQL'
-            with verified as (
-                update whatsapp_numbers set webhook_verified_at = now() where id = any(?::uuid[]) and webhook_verified_at is null
+        $verified = DB::select(<<<'SQL'
+            with /* live: whatsapp_webhook_events */ verified as (
+                update whatsapp_numbers set webhook_verified_at = now() where id = any(?::uuid[]) and webhook_verified_at is null returning id
+            ), done as (
+                update whatsapp_webhook_events set processed_at = now(), attempts = attempts + 1, last_error = null
+                where id = any(?::uuid[])
             )
-            update whatsapp_webhook_events set processed_at = now(), attempts = attempts + 1, last_error = null
-            where id = any(?::uuid[])
+            select id from verified
             SQL, [$numbers, $ids]);
+        // the numbers are named with every batch of messages and change with the first: their screens (and the open inbox) hear only of that one
+        if ($verified !== []) {
+            Live::wrote(['whatsapp_numbers']);
+        }
     }
 }

@@ -112,14 +112,7 @@ async function renew() {
 
 // ---- the first message: said by the live channel, and asked for while the dialog waits
 const receiving = computed(() => own.value?.state === 'receiving')
-const waiting = computed(() => open.value && phase.value === 'status' && !!own.value && !receiving.value)
-let timer: ReturnType<typeof setInterval> | undefined
-watch(waiting, (on) => {
-  clearInterval(timer)
-  if (on && import.meta.client) timer = setInterval(() => document.visibilityState === 'visible' && emit('refresh'), 5000)
-}, { immediate: true })
-onBeforeUnmount(() => clearInterval(timer))
-onRealtime((e) => (e.type === 'whatsapp.number_receiving' || e.type === 'resync') && open.value && emit('refresh'))
+useLive('numbers', () => emit('refresh'), { poll: 5_000, when: () => open.value })
 
 const confirmed = computed(() => own.value?.callback === 'automatic' || !!own.value?.callback_confirmed_at || receiving.value)
 const daysLeft = computed(() => tokenDaysLeft(own.value?.token_expires_at))

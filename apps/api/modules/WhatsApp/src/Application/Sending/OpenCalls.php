@@ -59,12 +59,12 @@ final class OpenCalls
         $call = new OpenCall($campaign, $send);
 
         if ($provider instanceof SendsConcurrently) {
-            $call->promise = $provider->sendLater($to, $message, $this->curl(), $call->leaves(...));
+            $call->promise = $provider->sendLater($to, $message, $send->id, $this->curl(), $call->leaves(...));
             $call->promise->then($call->ends(...), $call->ends(...));
         } else {
             $call->leaves();
             try {
-                $call->ends($provider->send($to, $message));
+                $call->ends($provider->send($to, $message, rowId: $send->id));
             } catch (Throwable $e) {
                 $call->ends($e);
             }

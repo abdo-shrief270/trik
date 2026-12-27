@@ -35,7 +35,7 @@ final class GraphApi
         rename($this->files.'.new', $this->files.'.plan'); // never read half written
     }
 
-    /** @return list<array{at: float, to: string, open: int, kept: int, head: string}> */
+    /** @return list<array{at: float, to: string, open: int, kept: int, head: string, tag: string|null}> */
     public function asked(): array
     {
         return array_map(fn (string $line): array => json_decode($line, true), file($this->files.'.asked', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: []);

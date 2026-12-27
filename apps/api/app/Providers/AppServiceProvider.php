@@ -26,10 +26,12 @@ use App\Support\Observability\Tracing;
 use App\Support\Privacy\PersonalDataRegistry;
 use App\Support\Queue\BatchJobs;
 use App\Support\Queue\CampaignQueue;
+use App\Support\Queue\LongQueue;
 use App\Support\Queue\RecoveringRedisConnector;
 use App\Support\Queue\Turns;
 use App\Support\Queue\WorkerSession;
 use App\Support\Realtime\CentrifugoRealtime;
+use App\Support\Realtime\Live;
 use App\Support\Realtime\NullRealtime;
 use App\Support\Realtime\Realtime;
 use App\Support\Sharding\ShardDirectory;
@@ -65,6 +67,7 @@ final class AppServiceProvider extends ServiceProvider
         $this->app->singleton(TenantContext::class);
         $this->app->singleton(QueueTenancy::class);
         $this->app->singleton(CampaignQueue::class);
+        $this->app->singleton(LongQueue::class);
         $this->app->singleton(WorkerSession::class);
         $this->app->singleton(BatchJobs::class);
         $this->app->scoped(Turns::class);
@@ -84,6 +87,7 @@ final class AppServiceProvider extends ServiceProvider
                 ? new CentrifugoRealtime($url, (string) config('services.centrifugo.api_key'))
                 : new NullRealtime;
         });
+        $this->app->singleton(Live::class);
         $this->app->singleton(PermissionRegistry::class);
         $this->app->singleton(PersonalDataRegistry::class);
         $this->app->singleton(ContactMergeSteps::class);
@@ -113,6 +117,7 @@ final class AppServiceProvider extends ServiceProvider
         $this->app->make(QueueTenancy::class)->register($this->app->make('queue'), $this->app->make('events'));
         Turns::register($this->app->make('queue'), $this->app->make('events'));
         CampaignQueue::register($this->app->make('events'));
+        LongQueue::register($this->app->make('events'));
         $this->app->make('queue')->addConnector('redis', fn (): RecoveringRedisConnector => new RecoveringRedisConnector(app('redis')));
         WorkerSession::register($this->app->make('events'));
 

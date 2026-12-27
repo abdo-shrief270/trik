@@ -12,20 +12,21 @@ const range = ref<DateRange | null>(null)
 const report = ref<components['schemas']['PipelineReport'] | null>(null)
 const failure = ref('')
 let run = 0
-async function load() {
+async function load(quiet = false) {
   if (!open.value) return
   const mine = ++run
-  report.value = null
+  if (!quiet) report.value = null
   failure.value = ''
   try {
     const data = (await call(useApi().GET('/crm/pipeline/report', { params: { ...inWorkspace(), query: range.value ?? {} } }))).data
     if (mine === run) report.value = data
   } catch (e) {
-    if (mine === run) failure.value = explain(e)
+    if (mine === run && !quiet) failure.value = explain(e)
   }
 }
 watch(open, (v) => { if (v) { range.value ??= presetRange('last30', today.value) } })
-watch([open, range], load)
+watch([open, range], () => load())
+useLive('deals', () => load(true), { gap: 5_000, when: () => open.value })
 const num = (n: number) => formatNumber(n, locale.value)
 const money = (amount: number) => formatMoney({ amount, currency: currency.value }, locale.value)
 </script>

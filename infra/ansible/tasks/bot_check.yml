@@ -1,0 +1,13 @@
+# First, before anything is written. Asking for a check the forms don't have would refuse every sign-up and every password reset.
+- name: Find which bot check settings are empty
+  ansible.builtin.set_fact:
+    turnstile_empty: >-
+      {{ (['turnstile_site_key (vars.yml)'] if not turnstile_site_key | default('', true) | trim else [])
+         + (['turnstile_secret_key (vault)'] if not turnstile_secret_key | default('', true) | trim else []) }}
+  no_log: true
+
+- name: Refuse a bot check without its keys
+  ansible.builtin.assert:
+    that: not (turnstile_enabled | default(false) | bool) or turnstile_empty | length == 0
+    fail_msg: "turnstile_enabled is true, but empty: {{ turnstile_empty | join(', ') }}. Nothing was changed (docs/runbooks/bot-check.md)."
+    quiet: true

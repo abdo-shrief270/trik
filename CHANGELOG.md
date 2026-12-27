@@ -9,6 +9,13 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 ### Added
 - **The guide "Pay Meta for messages"** (#137, part), in Arabic and English: how a seller adds a card at Meta, what is free and what costs money since 1 October 2026, and what stops without a payment
   method, from Meta's own pages as they were on 27 December 2026. Linked from the WhatsApp step of the setup and from Settings › Message costs; the setup step no longer says that replies are always free.
+- **A bot check on sign-up and password reset** (#364): Cloudflare Turnstile, off until its keys are set. Usually nobody sees it; a visitor Cloudflare is unsure about ticks a box. When Cloudflare's
+  script can't load, the form says so and what to do. Also on an invitation's sign-up and on "Forgot your password?" in Settings › Security, which ask the API for the same. The site key is a
+  setting of the server (`turnstile_site_key`, no new build): the edge gives it to the app and only then lets the app load anything from Cloudflare. Ansible refuses to turn the check on without
+  both keys. The owner's steps: `docs/runbooks/bot-check.md`.
+- **"It may have arrived" is settled when WhatsApp reports on it.** A message whose answer never came had no id, so its receipts matched nothing. Now Trik's own id of the message goes along with it
+  (`biz_opaque_callback_data`) and Meta gives it back with each receipt: the campaign's send becomes delivered or read, with its cost, and a single message that WhatsApp already reported on isn't sent a second
+  time. Laravel and the Go dispatcher alike; numbers on Meta only, 360dialog doesn't document the field. No migration and no setting.
 
 ### Changed
 - **The seller app's browser tests run on every change of `apps/web`** (#183, part): the 20 tests of the inbox, its templates and its order form, in Chromium against the built app, beside the other
@@ -17,6 +24,29 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - **trik.chat for search engines and shared links** (#176): `sitemap.xml` with every page in Arabic and English, `robots.txt`, a picture of its own for each page when its link is shared (the prices on the
   pricing page's), and structured data: who Trik is, the plans' prices in EGP, and the pricing page's questions. Only what the pages say: no ratings, no invented numbers. No setting and no owner's step;
   telling Google Search Console about the sitemap is optional (`apps/landing/README.md`).
+- **Announcements, maintenance mode and features reach open screens within a second or two**, without a reload: publishing, ending, a planned beginning or end, a feature turned on or
+  off for one shop or for all, a workspace suspended or active again. Announcements took up to five minutes until now, features a reload. The API only says "this changed"
+  (`Live`, `docs/architecture/notes/2026-12-live-updates.md`) on two channels every member is on; the app reads it again. No migration, no setting. With the next Ansible run Centrifugo also
+  keeps these messages for five minutes (`centrifugo.json`); until then the app reads what it shows again after every reconnect.
+- **Every list, number and state in the seller app follows changes by itself**, within a second or two and whoever or whatever made them: orders and their counts, confirmations, the call queue,
+  deposits and payment links, courier news and returns, campaigns and their counters, automations and runs, customers, segments, deals and tasks, products and stock alerts, templates' approval,
+  numbers, stores and their imports, exports, comments, deliveries of webhooks, knowledge the AI reads, plan and invoices, team, roles, answers from Trik support, and the ticks of a message (sent, delivered, read; every 30 seconds until now).
+  Reports and summaries follow every half minute to two minutes. A write to a table of `config/live.php` tells its area after the commit, twice at most in two seconds however many rows
+  (an import, a campaign); the message holds no id and no name. A new table or a new screen without this fails a test. Forms are left alone while somebody types.
+- **A role hears only what it can see**: a channel per part of the shop, and somebody who sees only conversations or only orders gets that half of the inbox's events. A role that changes, or a member
+  who is removed, takes effect on open screens at once, with the menu and the live channels.
+- A customer's page of an order or a payment link reads again every 15 seconds while it is open and something can still change; until now only when they came back to it.
+- **Trik HQ follows changes too**: the desk and its tickets, announcements and maintenance, features and releases, incidents, deletions, alerts, workspaces, people, plans, staff, the audit log, the
+  lab, reels, and the numbers in the menu. The desk took up to 30 seconds, most of the rest a reload. HQ connects through its own address (`trikhq.cloud/connection/websocket`, behind Cloudflare Access;
+  in the edge's image, no Ansible run), with a channel per area the role can see. It reads again only what changed, as every admin request is a row in the audit log, and a page nobody touches no
+  longer keeps its session alive.
+- The app says quietly when live updates are away for more than ten seconds, and asks every minute until they are back.
+- **An import or an export no longer holds up messages, orders and live updates.** Jobs that take minutes (a store's first import, exports of orders, customers and data, a customers' file, the search
+  for duplicates, the media sweep) wait in a queue of their own, `long`, and at most half of the workers have one at a time. With two workers, two of them at once stopped everything else for as long as they
+  ran: a message that arrived meanwhile showed 20 seconds late behind two jobs of 20 seconds, and an import may take an hour. The other side of it: with two workers an export waits until another long job is done.
+  The workers' command stays as it is; HQ › Health has a row for the queue. An alert tells
+  when something has waited there for 3 hours. **Going back to v1.13.0:** it doesn't read `long`; one command has what waits there done (`docs/runbooks/rollback.md`).
+- An idle worker looks for work five times a second instead of once, so a message or an order shows about half a second sooner.
 - **Campaigns go out at the number's own rate from one worker.** A worker had one message on its way to WhatsApp at a time, about six a second; now it has as many as the number's rate and WhatsApp's answer time need
   (18 at 150 ms, 100 at most) and keeps an ordinary number at 76 a second, 95% of Meta's 80. The database gets a batch where it got a transaction for each message. Everything else stays: nobody
   gets a message twice, also when the worker is killed (what was on its way counts as "may have arrived" after 2 minutes), a cancel, a throttle or a suspension stops within a tenth of a second or so, and sellers take turns. For Meta and 360dialog. No
@@ -28,21 +58,46 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - The load test can let WhatsApp answer slowly or never (`ANSWER_MS`, `HANG`).
 
 ### Fixed
+- **An import of phone numbers that opted in doesn't get slower with every thousand** (`POST /v1/contacts/consent/imports`): for the numbers it had just created it read all consents of the shop, once per 1,000 numbers, until
+  PostgreSQL had analysed the table. 50,000 new numbers took twice as long as they do now.
 - **The seller app's first page no longer stays white when one of its scripts doesn't arrive** on a weak connection: it says "We can't reach Trik" with **Try again**, in Arabic or English, at once when a
   script failed and after 20 seconds when nothing came. It is a few lines inside the page itself, so it needs nothing that could be missing too. The same when the file with the
   app's texts is the lost one: until now the app opened with the names of its texts on the buttons (`auth.signIn`).
+- **A build file that isn't there is no longer kept for a year** by Cloudflare and browsers (trik.chat, the seller app and Trik HQ): an old tab asking for the release before could leave that answer
+  behind, and after a rollback to that release its pages would have stayed broken.
 - **A stored message is always sent, or marked failed.** When a process was killed between storing a message (a reply, an order confirmation, a reminder, a deposit request, a one-time code) and queueing it, or the
   queue was away at that moment, the message stayed "queued" for two hours and was then marked failed. Now its sending is stored with it: it goes out with the customer's next message, before that one, or within a
   minute, once (`queue:resume-stored`, every minute). On WhatsApp, Messenger, Instagram and for codes by SMS. What is too late is failed instead (`send-too-late`): a code after its 10 minutes, a welcome, away or AI message
   after 10 minutes, everything else after 2 hours. One migration: the table `queue_stored_jobs`.
 - **Replies on Messenger and Instagram keep their order**, as on WhatsApp: a retry of the first no longer lets the second go before it.
+- **Nothing that a Messenger, Instagram or website chat message sets off is lost** when a process is killed right after storing it: the rules of a comment, the note to the teammate whose conversation it is. As on
+  WhatsApp since v1.13.0.
+- **The AI agent never leaves a customer without an answer when it stops in the middle** (its worker was killed): about a minute later the chat goes to a person, with what the customer asked and what the agent had
+  already changed. It stayed "pending" before, and nobody was told. The agent is off in production.
 - **A one-time code by SMS goes out once**, also when its worker is killed at the gateway or the gateway gives no clear answer (`developer_otp_codes.sms_claimed_at`). No SMS provider is connected yet.
-- **Work that meets a database outage goes on correctly, or stops with an error.** A connection that was opened again while PostgreSQL was still starting could lack the workspace it worked for, and what it wrote
-  was lost without an error. Such a connection isn't used any more: it is opened again with its workspace, or the work stops with an error. No setting and no migration.
+- **Lists that stood still while a lot was going on:** a screen waited for the end of a burst of updates before it read again, and during a campaign or an import there was none. It now reads at
+  least every two seconds.
+- After the device slept, a dead connection is noticed at once instead of after up to half a minute. A connection refused once (an answer 503 during a deploy) is asked for again; until now live
+  updates stayed off until a reload.
+- While Centrifugo doesn't answer, requests and jobs no longer wait a second each for it.
+- **Webhooks to developers' and stores' addresses go out within seconds even when another address is away.** They were sent one after the other: an address that didn't answer held up
+  every other one for ten seconds per event, and a job that hung on it six times was stopped half-way. An address that gets no answer, or says "not now" (429, 502, 503, 504), now rests for a minute
+  with what waits for it and what happens meanwhile (a test or "send again" goes at once); one that is slow to answer comes after the others. A store's address gets its events in order whatever the number of workers (developers' addresses did already). The first retry comes after one minute,
+  not up to two. No setting, no migration.
+- **Trik HQ counts a shop's orders up to 1,000** on its Summary and Start tabs ("1,000+" beyond), instead of all of them on every open. `more` says so in `GET /v1/admin/workspaces/{workspace}/start`; when the first order
+  was confirmed is said up to there.
 - **Redis going away costs a campaign no answers.** What WhatsApp said is written down first, and a worker that ends because Redis is gone waits for its last answers.
 - An answer that finds no message to be written to is reported.
 
-## [1.13.0] - not published yet
+## [1.13.1] - not published yet
+
+v1.13.0 with one correction. The notes: `docs/releases/v1.13.1.md`.
+
+### Fixed
+- **Work that meets a database outage goes on correctly, or stops with an error.** A connection that was opened again while PostgreSQL was still starting could lack the workspace it worked for, and what it wrote
+  was lost without an error. Such a connection isn't used any more: it is opened again with its workspace, or the work stops with an error. No setting and no migration.
+
+## [1.13.0] - 2026-12-27
 
 The notes: `docs/releases/v1.13.0.md`.
 

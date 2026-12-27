@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
 
-/** One request to Trik support (A10): the conversation, a reply, and the facts beside it. Read again every 30 seconds while visible. */
+/** One request to Trik support (A10): the conversation, a reply, and the facts beside it. An answer shows at once (the live area `support`). */
 type Access = components['schemas']['SupportAccess']
 
 const { t, locale } = useI18n()
@@ -38,12 +38,8 @@ async function load() {
     loading.value = false
   }
 }
-let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => {
-  void load()
-  timer = setInterval(() => document.visibilityState === 'visible' && void load(), 30_000)
-})
-onBeforeUnmount(() => clearInterval(timer))
+onMounted(() => void load())
+useLive(['support', 'support_access'], load, { poll: 30_000 })
 
 const scroller = ref<HTMLElement | null>(null)
 async function toEnd() {

@@ -52,6 +52,15 @@ async function loadSpend(next = false) {
   }
 }
 watch([key, platform, () => session.workspaceId], () => void loadSpend(), { immediate: true })
+// an ad account was read, a day was typed: the first page again, under it what was read already
+useLive('profit', async () => {
+  const mine = run
+  if (loadingSpend.value) return
+  const res = await call(useApi().GET('/profit/ad-spend', { params: { ...inWorkspace(), query: { ...range.value, per_page: 20, ...(platform.value ? { platform: platform.value as Platform } : {}) } } }))
+  if (mine !== run) return
+  if (spend.value.length <= res.data.length) cursor.value = res.meta.next_cursor ?? null
+  spend.value = firstPageOver(spend.value, res.data, !!res.meta.next_cursor)
+}, { gap: 5_000 })
 function changed() {
   reload.value++
   void report.refresh()

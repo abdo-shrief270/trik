@@ -182,6 +182,7 @@ got a message twice, the counters agreed, and no number passed 77 a second.
 
 A killed worker leaves what it had on its way as "may have arrived", never sent again: 7 to 22 customers each time (one message at a time: 1 or 2). PostgreSQL's kill cost 29 and 30 more in the first two runs, because a connection that came back without its
 workspace lost the workers' answers; with that fixed, none in the third.
+Four more runs with 20 customers' messages a second, 120 seconds each: 64 and 66 a second with the same three kills, 67 and 73 without any. On Meta's numbers a receipt then settles who has the message (`LateReceipts`).
 
 For each message PostgreSQL runs 0.33 statements on the sends' table where it ran 2.3, and writes 2 rows of it where it wrote 3.9 (both measured, one campaign).
 

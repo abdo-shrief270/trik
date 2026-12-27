@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Application\Alerts;
 
+use App\Support\Queue\LongQueue;
 use App\Support\Sharding\Catalog;
 use Illuminate\Queue\RedisQueue;
 use Illuminate\Support\Facades\Queue;
@@ -12,7 +13,8 @@ use Modules\Platform\Domain\AlertLevel;
 
 /**
  * `queue.lag.<queue>`: how long the oldest job waiting on each queue the workers serve has waited (Redis: LINDEX 0
- * and LLEN per queue, nothing else). 300 s → alert, closes under 120 s; 150 s → warn.
+ * and LLEN per queue, nothing else). 300 s → alert, closes under 120 s; 150 s → warn. `long` (LongQueue), where a job may wait for an
+ * import of an hour: 3 hours, 2 hours.
  *
  * A job's wait starts when it became available, not when it was created: a delayed job (a reminder due in an hour)
  * reaches the list an hour after `createdAt`, so its `delay` is added. A job released for a retry carries no time of
@@ -35,7 +37,13 @@ final class QueueLagSource extends OpsSource
             return [];
         }
 
-        return array_map(fn (string $q): string => self::FAMILY.".{$q}", SystemHealth::queueNames());
+        return array_map(fn (string $q): string => self::FAMILY.".{$q}", self::queues());
+    }
+
+    /** @return list<string> also `long`, which nobody would miss for hours if no worker read it */
+    private static function queues(): array
+    {
+        return array_values(array_unique([...SystemHealth::queueNames(), LongQueue::name()]));
     }
 
     /** @return array<string, array<string, mixed>> */
@@ -51,7 +59,7 @@ final class QueueLagSource extends OpsSource
         $now = now()->getTimestamp();
 
         $readings = [];
-        foreach (SystemHealth::queueNames() as $name) {
+        foreach (self::queues() as $name) {
             $key = self::FAMILY.".{$name}";
             $list = $queue->getQueue($name);
             $pending = (int) $redis->llen($list);
@@ -82,8 +90,11 @@ final class QueueLagSource extends OpsSource
     /** @param array<string, mixed> $reading */
     public function rule(string $key, AlertLevel $current, array $reading): AlertLevel
     {
-        return AlertLevel::forValue($current, (int) ($reading['oldest_seconds'] ?? 0),
-            self::number('queue_lag.warn_seconds', 150), self::number('queue_lag.alert_seconds', 300), self::number('queue_lag.recover_seconds', 120));
+        $oldest = (int) ($reading['oldest_seconds'] ?? 0);
+
+        return $key === self::FAMILY.'.'.LongQueue::NAME
+            ? AlertLevel::forValue($current, $oldest, self::number('queue_lag.long.warn_seconds', 7200), self::number('queue_lag.long.alert_seconds', 10800), self::number('queue_lag.long.recover_seconds', 7200))
+            : AlertLevel::forValue($current, $oldest, self::number('queue_lag.warn_seconds', 150), self::number('queue_lag.alert_seconds', 300), self::number('queue_lag.recover_seconds', 120));
     }
 
     /**

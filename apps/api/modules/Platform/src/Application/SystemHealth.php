@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Platform\Application;
 
 use App\Support\Queue\CampaignQueue;
+use App\Support\Queue\LongQueue;
 use App\Support\Realtime\CentrifugoRealtime;
 use App\Support\Sharding\Catalog;
 use App\Support\Sharding\ShardRouter;
@@ -134,7 +135,7 @@ final class SystemHealth
         }, $lanes);
     }
 
-    /** @return list<string> the queues the workers serve */
+    /** @return list<string> the queues the workers serve, where nothing should wait long (not `long`, whose jobs take minutes) */
     public static function queueNames(): array
     {
         return array_values(array_unique(array_filter([
@@ -170,7 +171,7 @@ final class SystemHealth
             }
 
             return $row;
-        }, self::queueNames());
+        }, array_values(array_unique([...self::queueNames(), LongQueue::name()])));
 
         // campaigns wait behind all of these, each in a queue of its own (CampaignQueue): one row for all of them. How long they
         // have waited says nothing: they take turns for as long as a campaign lasts

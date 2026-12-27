@@ -18,6 +18,7 @@ interface SendsConcurrently
     /**
      * As send(), but returns at once. The answer comes while $handler is driven (OpenCalls::tick()).
      *
+     * @param  string  $rowId  Trik's id of the message, as send() has it: without it a receipt can't find a message whose answer never came
      * @param  callable  $handler  the Guzzle handler that keeps the calls and the connections
      * @param  Closure(): bool  $leaves  asked right before the request goes out, each time it would: false stops it
      * @return PromiseInterface a SendResult, or rejected with ProviderRequestFailed
@@ -26,5 +27,5 @@ interface SendsConcurrently
      * @see ProviderRequestFailed
      * @see SendResult
      */
-    public function sendLater(PhoneNumber $to, OutgoingMessage $message, callable $handler, Closure $leaves): PromiseInterface;
+    public function sendLater(PhoneNumber $to, OutgoingMessage $message, string $rowId, callable $handler, Closure $leaves): PromiseInterface;
 }

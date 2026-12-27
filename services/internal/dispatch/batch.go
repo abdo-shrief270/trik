@@ -129,7 +129,8 @@ func (b *Batch) ids(sends []Send) []string {
 
 // Body is the provider's request, as Modules\WhatsApp\Infrastructure\Providers\CloudApiPayload builds it
 // (packages/contracts/fixtures/whatsapp.send_batch.v1.json holds both to it).
-func (b *Batch) Body(to string, components json.RawMessage) ([]byte, error) {
+// tag comes back with every status of the message (Number.tag); "" for a provider that doesn't document it.
+func (b *Batch) Body(to string, components json.RawMessage, tag string) ([]byte, error) {
 	t := b.tmpl
 	if len(components) > 0 {
 		t.Components = components
@@ -140,5 +141,6 @@ func (b *Batch) Body(to string, components json.RawMessage) ([]byte, error) {
 		To        string   `json:"to"`
 		Type      string   `json:"type"`
 		Template  template `json:"template"`
-	}{"whatsapp", "individual", to, "template", t})
+		Tag       string   `json:"biz_opaque_callback_data,omitempty"`
+	}{"whatsapp", "individual", to, "template", t, tag})
 }

@@ -178,6 +178,7 @@
     "staff": "Staff",
     "signOut": "Sign out",
     "skip": "Skip to the content",
+    "liveAway": "Live updates are paused. HQ is reconnecting, and checks for news every minute until then.",
     "openMenu": "Open the menu",
     "closeMenu": "Close the menu",
     "areas": {

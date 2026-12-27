@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Support\Queue\CampaignQueue;
+use App\Support\Queue\LongQueue;
 use App\Support\Sharding\Shards;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Contracts\Cache\Repository;
@@ -24,6 +25,7 @@ use Modules\WhatsApp\Application\CampaignHold;
 use Modules\WhatsApp\Application\CancelBroadcast;
 use Modules\WhatsApp\Application\Dispatcher\NumberPace;
 use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
+use Modules\WhatsApp\Application\Jobs\ProcessWebhookEvents;
 use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Application\SendBroadcast;
 use Modules\WhatsApp\Application\Sending\BroadcastSends;
@@ -33,6 +35,7 @@ use Modules\WhatsApp\Application\SendRate;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
 use Modules\WhatsApp\Domain\Provider;
+use Modules\WhatsApp\Domain\SendTag;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 use Modules\WhatsApp\Tests\Fixtures\GraphApi;
 use Modules\Workspaces\Application\WorkspaceSuspensions;
@@ -148,6 +151,15 @@ function csMostInASecond(array $times): int
     return $most;
 }
 
+/** Sends that are begun and not called yet at most: a tenth of a second's worth, and half of the one before. */
+const CS_BEGUN = 12;
+
+/** How many were called after that moment: a number, not a time, so a busy machine changes nothing. */
+function csCalledAfter(float $moment): int
+{
+    return count(array_filter(test()->calledAt, fn (float $at): bool => $at > $moment));
+}
+
 describe('one run', function (): void {
     beforeEach(fn () => Queue::fake([DrainBroadcast::class]));
 
@@ -182,6 +194,9 @@ describe('one run', function (): void {
             // on kept connections, with the number's own key
             ->and(count(array_filter($asked, fn (array $a): bool => $a['kept'] > 0)))->toBeGreaterThan(150)
             ->and($asked[199]['head'])->toContain($provider === Provider::MetaCloud ? 'Bearer meta-token' : 'd360-key')
+            // Meta gives the row's id back with each receipt: also for a message whose answer never comes (LateReceiptsTest)
+            ->and($asked[199]['tag'])->toBe($provider === Provider::MetaCloud ? SendTag::of(csSend($campaign, (int) $asked[199]['to'] - (int) csPhone(0))->id) : null)
+            ->and(count(array_unique(array_column($asked, 'tag'))))->toBe($provider === Provider::MetaCloud ? 200 : 1)
             ->and($statements / 200)->toBeLessThan(1.2)->and($commits / 200)->toBeLessThan(0.5) // it was 3.2 and 1, and as many begins on their own
             ->and(csSend($campaign, 7))->provider_message_id->toBe('wamid.'.csPhone(7))->attempts->toBe(1)->lease_until->toBeNull()->sent_at->not->toBeNull();
     })->with([Provider::MetaCloud, Provider::Dialog360]);
@@ -239,7 +254,7 @@ describe('one run', function (): void {
 
         $asked = $graph->asked();
         $refused = collect($asked)->firstWhere('to', csPhone(20))['at'];
-        expect(end($asked)['at'] - $refused)->toBeLessThan(0.2)
+        expect(csCalledAfter($refused + 0.01))->toBeLessThanOrEqual(CS_BEGUN) // the answer took 10 ms
             ->and(csCounts($campaign))->toEqual(['queued' => 101 - count($asked), 'sent' => count($asked) - 1])
             ->and(SendRate::coolingFor($campaign['number']->id))->toBeGreaterThan(27);
         // what was begun and not sent yet is free, and counts no attempt
@@ -296,7 +311,7 @@ describe('one run', function (): void {
         csRun($campaign);
 
         $asked = $graph->asked();
-        expect($cancelled)->not->toBeNull()->and(end($asked)['at'] - $cancelled)->toBeLessThan(0.25)
+        expect($cancelled)->not->toBeNull()->and(csCalledAfter($cancelled))->toBeLessThanOrEqual(CS_BEGUN)
             ->and(csCounts($campaign))->toEqual(['sent' => count($asked), 'cancelled' => 200 - count($asked)]);
     });
 
@@ -312,7 +327,7 @@ describe('one run', function (): void {
         });
         csRun($campaign);
         $asked = $graph->asked();
-        expect($stopped)->not->toBeNull()->and(end($asked)['at'] - $stopped)->toBeLessThan(0.3)
+        expect($stopped)->not->toBeNull()->and(csCalledAfter($stopped))->toBeLessThanOrEqual(CS_BEGUN)
             ->and(csCounts($campaign))->toEqual(['sent' => count($asked), 'queued' => 150 - count($asked)])
             ->and(inWs($campaign['ws'], fn () => DB::table('whatsapp_broadcast_sends')->whereNotNull('lease_until')->count()))->toBe(0);
     })->with([
@@ -482,6 +497,20 @@ describe('in a worker', function (): void {
         expect(csCounts($campaign))->toEqual(['queued' => 100 - $done - $open, 'sent' => $done + $open])->and(max($graph->times()))->toBe(1);
     });
 
+    it('has no call open when a job that takes minutes begins', function (): void {
+        csGraph(['ms' => 600]);
+        $campaign = csCampaign(20);
+        config(['whatsapp.broadcast_run_seconds' => 0]); // one message a run: the call stays open
+        ($this->work)();
+        expect(app(OpenCalls::class)->open())->toBe(1);
+        $long = new CustomersJob;
+        $long->queue = LongQueue::NAME;
+        dispatch($long);
+        config(['whatsapp.queue' => 'nothing-of-the-campaign']);
+        $this->worker->runNextJob('redis', LongQueue::NAME, new WorkerOptions(sleep: 0));
+        expect(CustomersJob::$ranAt)->not->toBeNull()->and(CustomersJob::$open)->toBe(0)->and(csCounts($campaign))->toBe(['queued' => 19, 'sent' => 1]);
+    });
+
     it('reads the answers that came while it did something long, before it gives up any', function (): void {
         $graph = csGraph(['ms' => 400]);
         $campaign = csCampaign(20);
@@ -644,6 +673,16 @@ describe('a worker that is killed', function (): void {
             ->and(max($this->graph->times()))->toBe(1)
             ->and((array) ($this->owner)()->table('whatsapp_broadcast_stats')->where('broadcast_id', $this->broadcast)->first(['queued', 'sent', 'failed']))->toBe(['queued' => 0, 'sent' => 150 - count($unknown), 'failed' => count($unknown)])
             ->and(($this->owner)()->table('whatsapp_broadcast_sends')->where('broadcast_id', $this->broadcast)->where('status', 'failed')->distinct()->pluck(DB::raw("error->>'code' as code"))->all())->toBe(['send-outcome-unknown']);
+
+        // and when WhatsApp reports on those it has, they count as delivered (LateReceipts); who was begun and never called stays failed
+        $tags = array_filter(array_column($this->graph->asked(), 'tag', 'to'), fn (string $to): bool => in_array($to, $unknown, false), ARRAY_FILTER_USE_KEY);
+        $statuses = array_map(fn (int|string $to, string $tag): array => ['id' => 'wamid.'.$to, 'status' => 'delivered', 'timestamp' => (string) time(), 'recipient_id' => (string) $to, 'biz_opaque_callback_data' => $tag], array_keys($tags), $tags);
+        ($this->owner)()->table('whatsapp_webhook_events')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => $this->ws, 'number_id' => $this->number, 'provider' => 'meta_cloud', 'only_statuses' => true, 'created_at' => now(),
+            'payload' => json_encode(['object' => 'whatsapp_business_account', 'entry' => [['id' => '1', 'changes' => [['field' => 'messages', 'value' => ['messaging_product' => 'whatsapp', 'metadata' => ['phone_number_id' => 'killed'], 'statuses' => $statuses]]]]]])]);
+        inWs($this->ws, fn () => ProcessWebhookEvents::wake($this->ws));
+        for ($until = microtime(true) + 20; (($this->status)()['delivered'] ?? 0) < count($tags) && microtime(true) < $until; usleep(50_000));
+        expect($tags)->not->toBe([])->and(($this->status)())->toEqual(array_filter(['sent' => 150 - count($unknown), 'delivered' => count($tags), 'failed' => count($unknown) - count($tags)]))
+            ->and((array) ($this->owner)()->table('whatsapp_broadcast_stats')->where('broadcast_id', $this->broadcast)->first(['sent', 'delivered', 'failed']))->toBe(['sent' => 150 - count($unknown), 'delivered' => count($tags), 'failed' => count($unknown) - count($tags)]);
     });
 
     it('and one whose PostgreSQL or Redis is away for two seconds loses no answer', function (string $server, string $variable): void {

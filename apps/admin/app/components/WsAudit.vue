@@ -37,6 +37,14 @@ async function load(cursor?: string) {
 }
 onMounted(() => load())
 watch([who, days], () => load())
+useLive(['workspaces', 'features', 'support_access'], async () => {
+  const mine = run
+  if (loading.value || loadingMore.value || items.value.length > 50 || action.value.trim()) return
+  const res = await adminCall(() => useAdminApi().GET('/admin/workspaces/{workspace}/audit', { params: { path: { workspace: props.ws.id }, query: { per_page: 50, who: who.value as 'all', days: Number(days.value) } } }), false, true)
+  if (mine !== run) return
+  items.value = res.data
+  next.value = res.meta?.next_cursor ?? null
+}, { gap: 10_000 })
 const sides = computed(() => (['all', 'staff', 'team'] as const).map((s) => ({ id: s, label: t(`wa.who.${s}`) })))
 const periods = computed(() => ['7', '30', '90', '365'].map((d) => ({ value: d, label: t('wa.lastDays', { n: d }, Number(d)) })))
 const facts = (e: Event) => Object.entries(e.data_summary ?? {}).filter(([, v]) => v !== '')

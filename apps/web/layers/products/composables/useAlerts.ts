@@ -16,7 +16,7 @@ export function useAlerts(query: () => { status?: StockAlert['status']; product_
   const list = useCursorPages<StockAlert>(async (cursor) => {
     const res = await call(useApi().GET('/selling/stock-alerts', { params: { ...inWorkspace(), query: { ...query(), per_page: per, ...(cursor ? { cursor } : {}) } } }))
     return { data: res.data ?? [], next: res.meta?.next_cursor ?? null }
-  }, () => JSON.stringify([query(), session.workspaceId, allowed.value]), () => allowed.value && query() !== null)
+  }, () => JSON.stringify([query(), session.workspaceId, allowed.value]), () => allowed.value && query() !== null, ['stock_alerts'])
   const people = useNamed<components['schemas']['ContactProfile']>(async (contact) => (await call(useApi().GET('/contacts/{contact}', { params: { ...inWorkspace(), path: { contact } } }))).data)
   const products = useNamed<Product>(async (product) => (await call(useApi().GET('/catalog/products/{product}', { params: { ...inWorkspace(), path: { product } } }))).data)
   watch([list.rows, () => can('contacts.contacts.view')], () => {

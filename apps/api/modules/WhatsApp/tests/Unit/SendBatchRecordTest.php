@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Modules\WhatsApp\Application\Dispatcher\SendBatch;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
+use Modules\WhatsApp\Domain\SendTag;
 use Modules\WhatsApp\Infrastructure\Providers\CloudApiPayload;
 use Tests\Support\JsonSchemaLite;
 use Tests\TestCase;
@@ -61,6 +62,12 @@ it('is the request PHP sends', function (): void {
         $t = $r['body']['template'];
         expect(CloudApiPayload::message(PhoneNumber::fromString($r['phone']), new TemplateMessage($t['name'], $t['language']['code'], $t['components'])))->toBe($r['body']);
     }
+});
+
+it('gives Meta the send\'s id, as the Go dispatcher does', function (): void {
+    ['callback_data' => $tag, 'requests' => $requests] = sendBatchContract('fixtures/whatsapp.send_batch.v1.json');
+    expect(SendTag::of($requests[0]['id']))->toBe($tag)->and(SendTag::read($tag))->toBe($requests[0]['id'])
+        ->and(array_map(SendTag::read(...), [null, '', 'trik:', 'other:'.$requests[0]['id'], $tag."\n", 'trik:x', ['a']]))->each->toBeNull();
 });
 
 it('puts at most 200 sends, and at most what Redpanda takes, in one record', function (): void {

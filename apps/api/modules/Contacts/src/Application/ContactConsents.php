@@ -481,6 +481,9 @@ final class ContactConsents
      * contacts_consents_current_idx), then hash joins. A correlated `order by id desc limit 1` per contact let a stale
      * plan (a bulk import autovacuum hasn't analysed: the table looks empty) walk the primary key backwards over every
      * consent written so far, for each contact: O(n²), 130 s for a 50,000-row import in CI instead of 4 s.
+     *
+     * With the same stale plan even this one pass reads all of the shop's consents (contacts_consents_recent_idx), so it isn't made for contacts this
+     * very statement created, which have none (`new`): the greater part of an import, whose chunks cost more with each one before.
      */
     private function latestOfBatch(ConsentChannel $channel, ConsentPurpose $purpose, bool $withMarketing): string
     {
@@ -488,7 +491,7 @@ final class ContactConsents
 
         return ', k as materialized (select distinct on (c.contact_id, c.purpose) c.contact_id, c.purpose, c.status from contacts_consents c'
             ." where c.workspace_id = ?::uuid and c.channel = '{$channel->value}' and c.purpose in ('".implode("', '", $purposes)."')"
-            .' and c.contact_id = any(array(select id from t)) order by c.contact_id, c.purpose, c.id desc),'
+            .' and (select not bool_and(new) from t) and c.contact_id = any(array(select id from t where not new)) order by c.contact_id, c.purpose, c.id desc),'
             .' latest as (select t.id, p.status, '.($withMarketing ? 'm.status' : 'null::varchar').' as marketing from t'
             ." left join k p on p.contact_id = t.id and p.purpose = '{$purpose->value}'"
             .($withMarketing ? " left join k m on m.contact_id = t.id and m.purpose = '".ConsentPurpose::Marketing->value."'" : '').')';
@@ -502,7 +505,7 @@ final class ContactConsents
     }
 
     /**
-     * A `with t as (…)` CTE: the contacts of these phones (id, workspace_id), created when new. The no-op update makes
+     * A `with t as (…)` CTE: the contacts of these phones (id, workspace_id), created when new (`new`). The no-op update makes
      * an existing row come back too, even one a concurrent transaction just created.
      *
      * @param  list<string>  $phones
@@ -524,8 +527,8 @@ final class ContactConsents
             // the customer out
             'with t0 as (insert into contacts_contacts (id, workspace_id, phone, created_at, updated_at) values '.implode(', ', $values)
             .' on conflict (workspace_id, phone) do update set updated_at = contacts_contacts.updated_at'
-            .' returning coalesce(contacts_contacts.merged_into_id, contacts_contacts.id) as id, contacts_contacts.workspace_id),'
-            .' t as (select distinct id, workspace_id from t0)',
+            .' returning coalesce(contacts_contacts.merged_into_id, contacts_contacts.id) as id, contacts_contacts.workspace_id, old.id is null as new),'
+            .' t as (select id, workspace_id, bool_and(new) as new from t0 group by id, workspace_id)',
             $bindings,
         ];
     }

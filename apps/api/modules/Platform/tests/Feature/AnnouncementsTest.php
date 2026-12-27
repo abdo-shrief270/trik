@@ -2,10 +2,15 @@
 
 declare(strict_types=1);
 
+use App\Support\Realtime\Live;
+use App\Support\Realtime\Realtime;
 use App\Support\Sharding\Catalog;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Modules\Platform\Application\Jobs\TellWhatTurned;
 use Modules\Platform\Domain\PlatformRole;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Domain\Provider;
@@ -27,6 +32,12 @@ function asUser(array $who): TestCase
     return test()->flushHeaders()->withHeaders($who['headers']);
 }
 
+/** The channels that were told, HQ's own aside. @return list<string> */
+function sellersHeard(RecordingRealtime $rt): array
+{
+    return array_values(array_filter(array_column($rt->live, 'channel'), fn (string $c): bool => ! str_starts_with($c, 'workspace:hq:')));
+}
+
 function announce(array $staff, array $extra = []): array
 {
     return paAs($staff)->postJson('/v1/admin/announcements', [
@@ -35,6 +46,49 @@ function announce(array $staff, array $extra = []): array
 }
 
 describe('announcements (#434)', function (): void {
+    it('tells the open screens at once, and only those it is for; one that begins or ends by itself, at that second', function (): void {
+        app()->instance(Realtime::class, $rt = new RecordingRealtime);
+        $told = function () use ($rt): array {
+            $channels = sellersHeard($rt);
+            $rt->live = [];
+            foreach ($channels as $channel) { // the next one is not in the same burst
+                Cache::forget("live:{$channel}|notices");
+            }
+
+            return $channels;
+        };
+        $all = announce($this->engineer);
+        expect($rt->live)->toContain(['channel' => Live::EVERYONE, 'data' => ['type' => 'changed', 'area' => 'notices', 'spread' => Live::SPREAD_MS]])
+            ->and($told())->toBe([Live::EVERYONE]);
+        $this->travel(3)->seconds();
+        paAs($this->engineer)->postJson("/v1/admin/announcements/{$all['id']}/end", ['reason' => 'done'])->assertOk();
+        expect($told())->toBe([Live::EVERYONE]);
+
+        $this->freezeSecond();
+        announce($this->engineer, ['workspace_ids' => [$this->other['workspace']], 'starts_at' => now()->addSeconds(40)->toIso8601String(), 'ends_at' => now()->addMinutes(5)->toIso8601String()]);
+        expect($told())->toBe(['workspace:'.$this->other['workspace']]);
+
+        Queue::fake();
+        $this->artisan('platform:features-tick')->assertSuccessful();
+        $this->travel(20)->seconds();
+        $this->artisan('platform:features-tick')->assertSuccessful(); // not a second time
+        Queue::assertPushedTimes(TellWhatTurned::class, 1);
+        $job = Queue::pushed(TellWhatTurned::class)->first();
+        expect($job->area)->toBe('notices')->and($job->workspaceIds)->toBe([$this->other['workspace']])->and($job->delay->getTimestamp())->toBe(now()->addSeconds(20)->getTimestamp());
+        $told();
+        $job->handle();
+        expect($told())->toBe(['workspace:'.$this->other['workspace']]);
+        $this->travel(230)->seconds(); // it ends in less than a minute
+        $this->artisan('platform:features-tick')->assertSuccessful();
+        Queue::assertPushedTimes(TellWhatTurned::class, 2);
+    });
+
+    it('tells every open screen that maintenance mode came or went', function (): void {
+        app()->instance(Realtime::class, $rt = new RecordingRealtime);
+        paAs($this->engineer)->putJson('/v1/admin/maintenance', ['enabled' => true, 'message_ar' => 'صيانة', 'message_en' => 'Maintenance', 'reason' => 'an upgrade'])->assertOk();
+        expect(sellersHeard($rt))->toBe([Live::EVERYONE])->and(array_column($rt->live, 'channel'))->toContain('workspace:hq:announcements');
+    });
+
     it('shows a banner to everyone, or only to the workspaces it names, between its start and end', function (): void {
         paAs($this->engineer)->postJson('/v1/admin/announcements', ['tone' => 'warning', 'body_ar' => 'x', 'reason' => 'x x x'])
             ->assertUnprocessable()->assertJsonValidationErrors(['body_ar', 'body_en']);

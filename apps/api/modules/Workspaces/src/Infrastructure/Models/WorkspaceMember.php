@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Workspaces\Infrastructure\Models;
 
+use App\Support\Realtime\Live;
 use App\Support\Sharding\OnCatalog;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -29,6 +30,18 @@ final class WorkspaceMember extends Model
     protected $table = 'workspaces_members';
 
     protected $fillable = ['workspace_id', 'user_id', 'role', 'custom_role_id'];
+
+    /** Another role, or none: the person's screens and their live channels follow (their token names what the old one opened). */
+    protected static function booted(): void
+    {
+        $changed = static function (self $m): void {
+            Live::accessChanged($m->user_id, $m->workspace_id);
+            Live::changed($m->workspace_id, 'members'); // an invitation is accepted outside the workspace
+        };
+        self::created($changed);
+        self::updated($changed);
+        self::deleted($changed);
+    }
 
     /** @return array<string, string> */
     protected function casts(): array

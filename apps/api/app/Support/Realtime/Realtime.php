@@ -13,4 +13,11 @@ interface Realtime
 {
     /** @param list<array{channel: string, data: array<string, mixed>}> $messages */
     public function publish(array $messages): void;
+
+    /**
+     * This person's open connections leave these channels.
+     *
+     * @param  list<string>  $channels
+     */
+    public function leave(string $userId, array $channels): void;
 }

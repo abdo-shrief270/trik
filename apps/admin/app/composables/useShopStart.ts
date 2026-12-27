@@ -16,6 +16,14 @@ export function useShopStart(workspace: () => string) {
     }
   }
 
+  useLive(['workspaces', 'channels', 'features'], async () => {
+    if (!start.value || askingWhatsApp.value) return
+    const fresh = (await adminCall(() => api.GET('/admin/workspaces/{workspace}/start', { params: { path: { workspace: workspace() } } }), false, true)).data
+    // what WhatsApp said about the message when somebody asked is not asked again here
+    const asked = start.value.steps.find((s) => s.id === 'template')
+    start.value = { ...fresh, steps: fresh.steps.map((s) => (s.id === 'template' && s.note === 'not_asked' && asked ? asked : s)) }
+  }, { gap: 10_000 })
+
   /** Whether WhatsApp approved the message, when Trik doesn't know: asked with the shop's credentials, so only when somebody presses. */
   const askingWhatsApp = ref(false)
   async function askWhatsApp() {
@@ -35,6 +43,8 @@ export function useShopStart(workspace: () => string) {
   const phone = (v: string) => `⁦${v}⁩`
   const platform = (p: string) => t(`start.platforms.${p}`)
 
+  /** Trik counts orders up to 1,000 here: "1,000+" beyond. */
+  const many = (s: StartStep) => (s.more ? `⁦${num(s.count)}+⁩` : num(s.count))
   /** The line beside a step's title. */
   function meta(s: StartStep): string | undefined {
     const at = s.at ? date(s.at) : null
@@ -49,11 +59,11 @@ export function useShopStart(workspace: () => string) {
       case 'store': {
         if (s.state !== 'done') return t('start.steps.store.none')
         if (s.note === 'without_store') return t('start.steps.store.without')
-        const orders = !s.count ? t('start.steps.store.noOrders') : s.last_at && s.count > 20 ? t('start.steps.store.last', { ago: ago(s.last_at) }) : t('start.steps.store.orders', { n: num(s.count) }, s.count)
+        const orders = !s.count ? t('start.steps.store.noOrders') : s.last_at && s.count > 20 ? t('start.steps.store.last', { ago: ago(s.last_at) }) : t('start.steps.store.orders', { n: many(s) }, s.count)
         return [s.platforms.map(platform).join(t('states.listSep')), orders].join(' · ')
       }
       case 'confirmation': return s.state === 'done' ? (at ? t('start.steps.confirmation.since', { when: at }) : undefined) : t('start.steps.confirmation.none')
-      case 'first_order': return s.state === 'done' ? [t('start.steps.first_order.count', { n: num(s.count) }, s.count ?? 0), at && t('start.steps.first_order.first', { when: at })].filter(Boolean).join(' · ') : t('start.steps.first_order.none')
+      case 'first_order': return s.state === 'done' ? [t('start.steps.first_order.count', { n: many(s) }, s.count ?? 0), at && t('start.steps.first_order.first', { when: at })].filter(Boolean).join(' · ') : t('start.steps.first_order.none')
       case 'team': return s.state === 'pending' ? t('start.steps.team.open', { n: num(s.count) }, s.count ?? 0) : s.state === 'done' ? t('start.steps.team.members', { n: num(s.count) }, s.count ?? 0) : t('start.steps.team.alone')
       case 'two_factor': return s.state === 'done' ? at ?? undefined : t('start.steps.two_factor.optional')
       default: return s.state === 'done' ? at ?? undefined : t('start.steps.email.none')

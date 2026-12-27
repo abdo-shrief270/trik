@@ -66,9 +66,26 @@ final class RecordingRealtime implements Realtime
     /** @var list<array{channel: string, data: array<string, mixed>}> */
     public array $sent = [];
 
+    /** @var list<array{channel: string, data: array<string, mixed>}> the "this changed" messages (Live), beside the events */
+    public array $live = [];
+
+    /** @var list<array{0: string, 1: list<string>}> who left which channels */
+    public array $left = [];
+
+    public function leave(string $userId, array $channels): void
+    {
+        $this->left[] = [$userId, $channels];
+    }
+
     public function publish(array $messages): void
     {
-        array_push($this->sent, ...$messages);
+        foreach ($messages as $message) {
+            if (($message['data']['type'] ?? null) === 'changed') {
+                $this->live[] = $message;
+            } else {
+                $this->sent[] = $message;
+            }
+        }
     }
 }
 
@@ -310,7 +327,8 @@ function useRedisQueue(): string
 {
     $name = 'test-'.Str::lower(Str::random(12));
     config(['queue.default' => 'redis', 'queue.connections.redis.queue' => $name, 'whatsapp.queue' => $name, 'ai.queue' => $name]);
-    Queue::connection('redis')->getConnection()->del('campaign-queues', 'campaign-queues:way');
+    Queue::connection('redis')->getConnection()->del('campaign-queues', 'campaign-queues:way',
+        'queues:long', 'queues:long:delayed', 'queues:long:reserved', 'queues:long:notify', 'queue-workers', 'queue-workers:long');
 
     return $name;
 }

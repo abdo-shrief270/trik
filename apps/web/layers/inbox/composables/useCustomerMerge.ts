@@ -347,8 +347,8 @@ export function useDuplicatePairs(status: () => PairStatus) {
     pairs.value = pairs.value.filter((p) => p.id !== id)
   }
   /**
-   * A scan was just queued and nothing says when it is done: look a few times, further and further apart, until the time
-   * of the last scan moves, then show what it found. Leaving the page, the tab or the workspace ends it.
+   * A scan was just queued. The live area `duplicates` says when it is done; while live updates are away: look a few times, further
+   * and further apart, until the time of the last scan moves, then show what it found. Leaving the page, the tab or the workspace ends it.
    */
   const SCAN_LOOKS = [2, 3, 5, 10, 20, 40, 60]
   let look: ReturnType<typeof setTimeout> | undefined
@@ -359,6 +359,7 @@ export function useDuplicatePairs(status: () => PairStatus) {
       const seconds = SCAN_LOOKS[at]
       if (seconds === undefined) return
       look = setTimeout(async () => {
+        if (liveConnected.value) return next(at + 1)
         const mine = run
         const last = (await page().catch(() => null))?.meta?.last_scan?.at ?? before
         if (last === before || mine !== run) return next(at + 1)
@@ -368,6 +369,18 @@ export function useDuplicatePairs(status: () => PairStatus) {
     next(0)
   }
   onScopeDispose(() => clearTimeout(look))
+  // a scan found something, a teammate merged or dismissed a pair
+  useLive('duplicates', async () => {
+    const mine = run
+    if (loading.value || loadingMore.value || error.value || refused.value) return
+    const res = await page()
+    if (mine !== run) return
+    const fresh = res.data ?? []
+    if (pairs.value.length <= fresh.length) cursor.value = res.meta?.next_cursor ?? null
+    pairs.value = firstPageOver(pairs.value, fresh, !!res.meta?.next_cursor)
+    totals.value = res.meta?.totals ?? null
+    lastScan.value = res.meta?.last_scan ?? null
+  }, { gap: 2_000, when: () => allowed.value })
   watch([status, allowed, () => session.workspaceId], () => { clearTimeout(look); void reload() }, { immediate: true })
   return { followScan, pairs, totals, lastScan, loading, loadingMore, error, refused, hasMore: computed(() => !!cursor.value), reload, more, remove }
 }

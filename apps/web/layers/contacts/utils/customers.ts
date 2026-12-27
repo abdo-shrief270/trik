@@ -463,7 +463,6 @@ export const importActive = (status: ImportReport['status']): boolean => status 
 export function exportTone(status: ContactExport['status']): BadgeTone {
   return status === 'ready' ? 'success' : status === 'failed' ? 'danger' : status === 'expired' ? 'neutral' : 'info'
 }
-export const exportActive = (status: ContactExport['status']): boolean => status === 'queued' || status === 'running'
 /** "13.0 MB", "412 KB": the number and the unit apart, for the page to format and translate. */
 export function fileSize(bytes: number | null | undefined): { value: number; unit: 'kb' | 'mb' } | null {
   if (bytes === null || bytes === undefined) return null
