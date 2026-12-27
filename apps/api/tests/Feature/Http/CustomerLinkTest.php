@@ -60,6 +60,13 @@ it('counts one link for itself, whoever reads it', function (): void {
     openLink('right-two')->assertOk();
 });
 
+it('counts one link once, however its address is spelt', function (): void {
+    foreach (range(1, 60) as $i) {
+        openLink($i % 2 === 0 ? 'right-one' : '%72ight-one')->assertOk();
+    }
+    openLink('righ%74-one')->assertStatus(429);
+});
+
 it('forgets a link that is gone, so it counts as wrong again', function (): void {
     openLink('right-x')->assertOk();
     Route::get('probe/{token}', fn () => abort(404))->middleware(['customer-link:probe,20,60']);
@@ -80,8 +87,8 @@ it('has a much higher limit for the address itself', function (): void {
 });
 
 it('is on every page a customer opens, in place of the limits by address alone', function (): void {
-    foreach (['payments.page' => 'customer-link:pay,20,60', 'orders.track' => 'customer-link:track,20,60', 'channels.public.chat' => 'customer-link:chat-links,60',
-        'channels.public.tracked' => 'customer-link:chat-links,60', 'channels.public.script' => 'customer-link:chat-links,60'] as $name => $limit) {
+    foreach (['payments.page' => 'customer-link:pay,300,60', 'orders.track' => 'customer-link:track,300,60', 'channels.public.chat' => 'customer-link:chat-links,60',
+        'channels.public.tracked' => 'customer-link:chat-links,60', 'channels.public.script' => 'customer-link:button-scripts,60'] as $name => $limit) {
         $route = Route::getRoutes()->getByName($name);
         $used = array_diff($route->gatherMiddleware(), $route->excludedMiddleware());
         expect($used)->toContain($limit);

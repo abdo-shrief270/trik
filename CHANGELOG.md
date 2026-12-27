@@ -57,13 +57,13 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - **A customer who writes a stop word stays opted out, also while an import with their number is being saved.** An import of opt-ins that met the stop word at the very same moment didn't see it and could store
   the opt-in after it, so they would have got campaigns again. The same for a team member's grant of that moment, and for a customer with two merged numbers. What was already stored isn't changed by this
   release: a customer's page shows their consent and its history. Imports, chats, merges and erasures now also take customers in one order; an import with numbers of several lengths (Egypt and Kuwait) and a chat could
-  stop each other, and one of them had to begin again or failed.
+  stop each other, and one of them had to begin again or failed. When a merge of two customers is undone, what they refused while they were one now holds for both.
 - **A shop's customers behind one mobile network can all open their payment and tracking pages.** The pages read again every 15 seconds since this release, and the limit was 60 reads a minute for everybody at one
-  address, so about the sixteenth saw "too busy". Now a minute allows 60 reads of one link and 1,200 of one address; wrong links are counted apart, 20 a minute per address, and above that a link the address hasn't
+  address, so about the sixteenth saw "too busy". Now a minute allows 60 reads of one link and 1,200 of one address; wrong links are counted apart, 300 a minute per address, and above that a link the address hasn't
   opened is refused without looking it up. The same for chat links, campaign links and the website button (`CHAT_LINKS_PER_MINUTE` is 1,200 by default; 60 wrong codes a minute), where a campaign's customers met the same limit, and
   for opening the website chat (`WEBCHAT_SESSIONS_PER_MINUTE`, 300).
 - **Trik HQ no longer reads the health of the servers every minute on each open tab.** It is told when an alert or a scheduled task changes its state, and looks by itself every five minutes (Health: every 15 seconds,
-  as before). In the audit log an open Health or Operations page is one view, a row per session every 15 minutes, not one per read.
+  as before). In the audit log an open Health or Operations page is one view, a row per session, address and browser every 15 minutes, not one per read.
 - **What search engines show of trik.chat says only what every shop has.** The home page's description promised a deposit for risky orders and the real profit of each order; both are off until they are turned on for a shop. So did
   the features page's (refusal risk, store connectors) and "How it works" (connect your store).
 - **An import of phone numbers that opted in doesn't get slower with every thousand** (`POST /v1/contacts/consent/imports`): for the numbers it had just created it read all consents of the shop, once per 1,000 numbers, until

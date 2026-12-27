@@ -141,7 +141,9 @@ number as opted out; a team member's grant that waited for one writes nothing (t
 contacts: numbers from small to large as numbers (`ContactDirectory`, `ContactImports`, `ContactConsents`), and where rows are found by id
 `ContactConsents::LOCK_ORDER`, merged-away contacts first (`ContactMerges`, the erasure). The stop word's listener runs after the inbox's, which has
 locked the whole batch. One case is left to the database: both numbers of a merged customer in one file, and that customer's message at the same
-time, can deadlock; everybody with several contacts tries three times (`ConsentRaceTest` runs it all with real processes).
+time, can deadlock; everybody with several contacts tries three times (`ConsentRaceTest` runs it all with real processes). The webhook drain then
+takes its deliveries one by one and again later, so a stop word waits but isn't lost. Undoing a merge gives both customers what the merged one
+refused: a stop word in between came from one of the two numbers, and the ledger doesn't say which.
 
 **"Do not message" tombstones (owner decision 2026-12-18).** Erasing a customer (#293, Compliance) deletes their contact
 and ledger. Before that, `ContactsPersonalData` calls `OptOutTombstones::bury()`: each opt-out the contact had (the

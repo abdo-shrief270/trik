@@ -144,6 +144,7 @@ final class ContactMerges
             $conversation = ($folded['mode'] ?? null) === 'folded' ? ['from' => (string) $folded['from'], 'into' => (string) $folded['into']] : null;
 
             $source->forceFill(['merged_into_id' => null, 'merged_at' => null])->save();
+            $this->keepOptOuts($targetId, $sourceId, $actorId);
             try {
                 $this->conversations->restore($sourceId, $folded);
             } catch (UniqueConstraintViolationException $e) {
@@ -168,6 +169,20 @@ final class ContactMerges
             $this->activity->record($targetId, 'merge_undone', $actorId, ['merge_id' => $mergeId, 'source_id' => $sourceId]);
             $this->activity->audit('contacts.merge_undone', $actorId, ['merge_id' => $mergeId, 'target_id' => $targetId, 'source_id' => $sourceId]);
         }, 3);
+    }
+
+    /**
+     * While they were one customer, a stop word from either number belonged to the target, and wrote nothing when the target had opted out
+     * already. So nobody can tell afterwards which number it came from, or that it came: what the target refuses now holds for both.
+     * The team can grant it again by hand, for the one who agreed.
+     */
+    private function keepOptOuts(string $targetId, string $sourceId, ?string $actorId): void
+    {
+        foreach ($this->consents->current($targetId) as $purpose => $state) {
+            if ($state->status === ConsentStatus::Revoked) {
+                $this->consents->revoke($sourceId, ConsentPurpose::from($purpose), $state->source ?? ConsentSource::Manual, $state->source === ConsentSource::StopWord ? null : $actorId);
+            }
+        }
     }
 
     /**

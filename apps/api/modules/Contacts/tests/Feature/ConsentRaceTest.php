@@ -39,6 +39,13 @@ const RACERS = [
         [, $r] = app(Modules\Contacts\Application\ContactImports::class)->run("phone\n".implode("\n", $phones)."\n", false, ['overwrite' => false, 'marketing_consent' => true], null);
         $said = "granted {$r['consent']['granted']}, opted out {$r['consent']['opted_out']}";
         PHP,
+    'revocation by hand' => <<<'PHP'
+        $said = $consents->revoke($id, $purpose, Modules\Contacts\Domain\ConsentSource::Manual, null) ? 'revoked' : 'nothing';
+        PHP,
+    'merge' => <<<'PHP'
+        app(Modules\Contacts\Application\ContactMerges::class)->merge(DB::table('contacts_contacts')->where('phone', $phones[1])->value('id'), $id, null);
+        $said = 'merged';
+        PHP,
     'chat' => <<<'PHP'
         app(Modules\Contacts\Application\ContactDirectory::class)->resolve(array_fill_keys($phones, null));
         $said = 'chat';
@@ -152,6 +159,17 @@ it('keeps a stop word from a number whose customer was merged into another one',
 
     expect(stream_get_contents(consentRacer('import', [RACED])))->toBe('granted 0, opted out 1')
         ->and(stream_get_contents($stop))->toBe('stopped')
+        ->and(consentRaceState(RACED))->toBe('revoked');
+});
+
+it('gives a revocation by hand that waited for a merge to the customer they are now', function (): void {
+    consentRaceEntry(consentRaceContact(RACED), 'granted');
+    consentRaceEntry(consentRaceContact('201099999999'), 'granted');
+    $merge = consentRacer('merge', [RACED, '201099999999'], holds: true);
+    expect(fgets($merge))->toBe("written\n");
+
+    expect(stream_get_contents(consentRacer('revocation by hand', [RACED])))->toBe('revoked')
+        ->and(stream_get_contents($merge))->toBe('merged')
         ->and(consentRaceState(RACED))->toBe('revoked');
 });
 
