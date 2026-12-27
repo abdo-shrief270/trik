@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
 
-/** System health (#425): what used to take an ssh session. Refreshes every 30 seconds while open. */
+/** System health (#425): what used to take an ssh session. Measured when it is asked for (queues, memory, backlogs), so it is read every 15 seconds while somebody looks, and at once when an alert changes. */
 type Health = components['schemas']['AdminHealth']
 
 const { t, locale } = useI18n()
@@ -24,11 +24,10 @@ async function loadHealth(manual = false) {
     if (manual) refreshing.value = false
   }
 }
+onMounted(() => loadHealth())
+const { changed } = useLive('health', () => loadHealth(), { gap: 5_000, poll: 15_000 })
 let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => {
-  loadHealth()
-  timer = setInterval(() => loadHealth(), 30_000)
-})
+onMounted(() => (timer = setInterval(() => document.visibilityState === 'visible' && changed(), 15_000)))
 onBeforeUnmount(() => clearInterval(timer))
 
 const { ago, when, clock } = useWhen()

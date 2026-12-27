@@ -106,6 +106,7 @@ final class OutboundWebhooks
     {
         $eventId = (string) Str::uuid();
         $row = self::row($endpoint, 'ping', $eventId, ['id' => $eventId, 'type' => 'ping', 'created_at' => now()->toIso8601String(), 'store_id' => $endpoint->store_id, 'data' => (object) []]);
+        DeliverStoreWebhooks::turns()->wake($endpoint->id);
         $this->queue([$row]);
 
         return WebhookDelivery::query()->where('id', $row['id'])->firstOrFail();
@@ -119,6 +120,7 @@ final class OutboundWebhooks
         }
         $endpoint = WebhookEndpoint::query()->findOrFail($delivery->endpoint_id);
         $row = self::row($endpoint, $delivery->event, $delivery->event_id, $delivery->payload);
+        DeliverStoreWebhooks::turns()->wake($endpoint->id);
         $this->queue([$row]);
 
         return WebhookDelivery::query()->where('id', $row['id'])->firstOrFail();

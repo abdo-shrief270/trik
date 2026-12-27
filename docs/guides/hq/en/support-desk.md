@@ -32,7 +32,7 @@ Requests come from the app only for now. The WhatsApp channel (Trik's support nu
 3. To find a ticket, search by subject, seller email, workspace or `#number`.
 4. Select a ticket. On a computer the list stays beside it.
 
-The list has the latest activity first and refreshes every 30 seconds. Start with **Unassigned**: filter **Priority** by
+The list has the latest activity first. A new ticket or an answer shows at once, in the list and in the ticket. Start with **Unassigned**: filter **Priority** by
 **Urgent**, then **High**.
 
 ## Answer a ticket
