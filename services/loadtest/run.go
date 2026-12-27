@@ -65,6 +65,7 @@ type faultRate struct {
 	Busy        int `json:"busy"`      // 500 with the API's own error, not taken: worth another try
 	Gateway     int `json:"gateway"`   // 502 from something in between, half of them taken
 	NeverAnswer int `json:"no_answer"` // taken, and the connection ends without an answer
+	Hang        int `json:"hang"`      // taken, and nothing is said until the caller gives up
 }
 
 type contact struct {
@@ -378,7 +379,7 @@ func (r *run) graph(w http.ResponseWriter, req *http.Request) {
 		wait *= 5
 	}
 	fault := r.fault()
-	taken := fault == "" || fault == "no answer" || (fault == "gateway" && rand.N(2) == 0)
+	taken := fault == "" || fault == "no answer" || fault == "hang" || (fault == "gateway" && rand.N(2) == 0)
 	r.mu.Lock()
 	r.calls++
 	if !strings.HasPrefix(req.UserAgent(), "Go-http-client/") {
@@ -436,6 +437,11 @@ func (r *run) graph(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "<html>502 Bad Gateway</html>", http.StatusBadGateway)
 	case "no answer":
 		panic(http.ErrAbortHandler)
+	case "hang":
+		select {
+		case <-req.Context().Done():
+		case <-r.ctx.Done():
+		}
 	default:
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"messaging_product": "whatsapp", "contacts": []any{map[string]string{"input": message.To, "wa_id": message.To}}, "messages": []any{map[string]string{"id": wamid}}})
@@ -447,7 +453,7 @@ func (r *run) fault() string {
 	for _, x := range []struct {
 		rate int
 		name string
-	}{{f.Throttled, "throttled"}, {f.Refused, "refused"}, {f.Busy, "busy"}, {f.Gateway, "gateway"}, {f.NeverAnswer, "no answer"}} {
+	}{{f.Throttled, "throttled"}, {f.Refused, "refused"}, {f.Busy, "busy"}, {f.Gateway, "gateway"}, {f.NeverAnswer, "no answer"}, {f.Hang, "hang"}} {
 		if n -= x.rate; n < 0 {
 			return x.name
 		}

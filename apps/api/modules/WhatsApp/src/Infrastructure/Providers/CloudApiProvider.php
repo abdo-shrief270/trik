@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Modules\WhatsApp\Infrastructure\Providers;
 
+use Closure;
 use DateTimeInterface;
 use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Promises\LazyPromise;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Modules\WhatsApp\Application\ConnectedNumber;
+use Modules\WhatsApp\Application\Contracts\SendsConcurrently;
 use Modules\WhatsApp\Application\Contracts\WhatsAppProvider;
 use Modules\WhatsApp\Application\Exceptions\MediaTooLarge;
 use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
@@ -25,7 +29,7 @@ use Psr\Http\Message\ResponseInterface;
 use Throwable;
 
 /** Shared behaviour for providers that speak the Cloud API wire format. */
-abstract class CloudApiProvider implements WhatsAppProvider
+abstract class CloudApiProvider implements SendsConcurrently, WhatsAppProvider
 {
     /**
      * Meta error codes that are worth retrying: throttling, temporary errors, pair rate limits.
@@ -36,6 +40,9 @@ abstract class CloudApiProvider implements WhatsAppProvider
     private const int TIMEOUT_SECONDS = 15;
 
     private const int CONNECT_TIMEOUT_SECONDS = 5;
+
+    /** A connection that did nothing for longer isn't used again: the other side may be about to close it. */
+    private const int KEEP_SECONDS = 30;
 
     public function __construct(
         protected readonly ConnectedNumber $number,
@@ -151,7 +158,41 @@ abstract class CloudApiProvider implements WhatsAppProvider
             $this->guard(Capability::InteractiveMessages);
         }
 
-        $response = $this->request('post', $this->messagesPath(), [...CloudApiPayload::message($to, $message, $replyToMessageId), ...($rowId === null ? [] : $this->tag($rowId))]);
+        return $this->accepted($this->request('post', $this->messagesPath(), $this->body($to, $message, $replyToMessageId, $rowId)));
+    }
+
+    public function sendLater(PhoneNumber $to, OutgoingMessage $message, string $rowId, callable $handler, Closure $leaves): PromiseInterface
+    {
+        if ($message->type() === 'interactive') {
+            $this->guard(Capability::InteractiveMessages);
+        }
+        $left = false;
+        // no time limit of curl's: it would count what the worker does in between, with the answer already there (OpenCalls has its own)
+        $request = $this->client()->async()->setHandler($handler)->timeout(0)->withOptions(['curl' => [
+            CURLOPT_MAXAGE_CONN => self::KEEP_SECONDS,
+            // curl sends a request again by itself when a kept connection closes without an answer. This is asked before each time
+            CURLOPT_PREREQFUNCTION => static function () use ($leaves, &$left): int {
+                $go = $leaves();
+                $left = true;
+
+                return $go ? CURL_PREREQFUNC_OK : CURL_PREREQFUNC_ABORT;
+            },
+        ]])->post($this->messagesPath(), $this->body($to, $message, null, $rowId));
+
+        return ($request instanceof LazyPromise ? $request->buildPromise() : $request)->then(function (Response|Throwable $answer) use (&$left): SendResult {
+            return $this->accepted($this->read($answer, $left));
+        });
+    }
+
+    /** @return array<string, mixed> */
+    private function body(PhoneNumber $to, OutgoingMessage $message, ?string $replyToMessageId, ?string $rowId): array
+    {
+        return [...CloudApiPayload::message($to, $message, $replyToMessageId), ...($rowId === null ? [] : $this->tag($rowId))];
+    }
+
+    /** @param array<string, mixed> $response */
+    private function accepted(array $response): SendResult
+    {
         $id = data_get($response, 'messages.0.id');
 
         if (! is_string($id) || $id === '') {
@@ -212,26 +253,53 @@ abstract class CloudApiProvider implements WhatsAppProvider
         }
 
         try {
-            $response = match ($method) {
+            $answer = match ($method) {
                 'get' => $client->get($path, $data),
                 'post' => $client->post($path, $data),
                 'delete' => ($data === [] ? $client : $client->withQueryParameters($data))->delete($path),
             };
-        } catch (ConnectionException $e) {
+        } catch (ConnectionException|RequestException $e) {
+            $answer = $e;
+        }
+
+        return $this->read($answer);
+    }
+
+    /**
+     * What came back for a request, or what came instead.
+     *
+     * @param  bool  $left  it is known that the request went out
+     * @return array<string, mixed>
+     *
+     * @throws ProviderRequestFailed
+     */
+    private function read(Response|Throwable $answer, bool $left = false): array
+    {
+        if ($answer instanceof ConnectionException) {
             // only a connection that was never made leaves no doubt: name lookup, connect, TLS (Guzzle's ConnectException)
-            throw new ProviderRequestFailed('Could not reach '.$this->provider()->value.': '.self::withoutQuery($e->getMessage()), retryable: true, previous: $e,
-                mayHaveArrived: ! $e->getPrevious() instanceof ConnectException);
-        } catch (RequestException $e) {
-            // the answer broke off after its first lines: only a refusal is one without the rest
-            throw new ProviderRequestFailed('The answer of '.$this->provider()->value.' broke off.', retryable: true, httpStatus: $e->response->status(), previous: $e,
-                mayHaveArrived: ! $e->response->clientError() || $e->response->status() === 429);
+            throw new ProviderRequestFailed('Could not reach '.$this->provider()->value.': '.self::withoutQuery($answer->getMessage()), retryable: true, previous: $answer,
+                mayHaveArrived: $left || ! $answer->getPrevious() instanceof ConnectException);
+        }
+        // the answer broke off after its first lines: an exception, or (asked for later) an answer with curl's error beside it
+        $cut = match (true) {
+            $answer instanceof RequestException => $answer->response,
+            $answer instanceof Response && ! in_array($answer->transferStats?->getHandlerErrorData(), [null, 0], true) => $answer,
+            default => null,
+        };
+        if ($cut !== null) {
+            // only a refusal is one without the rest
+            throw new ProviderRequestFailed('The answer of '.$this->provider()->value.' broke off.', retryable: true, httpStatus: $cut->status(), previous: $answer instanceof Throwable ? $answer : null,
+                mayHaveArrived: ! $cut->clientError() || $cut->status() === 429);
+        }
+        if ($answer instanceof Throwable) {
+            throw $answer;
         }
 
-        if ($response->failed()) {
-            throw $this->failure($response);
+        if ($answer->failed()) {
+            throw $this->failure($answer);
         }
 
-        $json = $response->json();
+        $json = $answer->json();
 
         return is_array($json) ? $json : [];
     }

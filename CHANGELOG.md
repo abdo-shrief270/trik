@@ -47,6 +47,15 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   The workers' command stays as it is; HQ › Health has a row for the queue. An alert tells
   when something has waited there for 3 hours. **Going back to v1.13.0:** it doesn't read `long`; one command has what waits there done (`docs/runbooks/rollback.md`).
 - An idle worker looks for work five times a second instead of once, so a message or an order shows about half a second sooner.
+- **Campaigns go out at the number's own rate from one worker.** A worker had one message on its way to WhatsApp at a time, about six a second; now it has as many as the number's rate and WhatsApp's answer time need
+  (18 at 150 ms, 100 at most) and keeps an ordinary number at 76 a second, 95% of Meta's 80. The database gets a batch where it got a transaction for each message. Everything else stays: nobody
+  gets a message twice, also when the worker is killed (what was on its way counts as "may have arrived" after 2 minutes), a cancel, a throttle or a suspension stops within a tenth of a second or so, and sellers take turns. For Meta and 360dialog. No
+  setting, no migration, no Ansible run. `WHATSAPP_BROADCAST_DRAINS` (8) stays the most jobs of one campaign: one for every 2,000 messages now, not for every 200.
+- **A slow or hanging WhatsApp keeps no worker from customers' messages.** A campaign makes way within about a second and leaves its open calls behind; their answers are written down between the next jobs. Before, a
+  customer could wait for one answer, up to 15 seconds.
+- **One clock per number for everybody who sends from it**, single messages included: they didn't count against Meta's limit before.
+- A campaign's message is no longer given up because WhatsApp throttled the number five times.
+- The load test can let WhatsApp answer slowly or never (`ANSWER_MS`, `HANG`).
 
 ### Fixed
 - **An import of phone numbers that opted in doesn't get slower with every thousand** (`POST /v1/contacts/consent/imports`): for the numbers it had just created it read all consents of the shop, once per 1,000 numbers, until
@@ -77,6 +86,8 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   not up to two. No setting, no migration.
 - **Trik HQ counts a shop's orders up to 1,000** on its Summary and Start tabs ("1,000+" beyond), instead of all of them on every open. `more` says so in `GET /v1/admin/workspaces/{workspace}/start`; when the first order
   was confirmed is said up to there.
+- **Redis going away costs a campaign no answers.** What WhatsApp said is written down first, and a worker that ends because Redis is gone waits for its last answers.
+- An answer that finds no message to be written to is reported.
 
 ## [1.13.1] - not published yet
 

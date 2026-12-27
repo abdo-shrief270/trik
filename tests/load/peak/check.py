@@ -105,7 +105,7 @@ if planned:
     check("Every campaign message has an outcome", abs(planned - sum(status.values())) + open_ + (status["cancelled"] if times["on_time"] else 0), ", ".join(f"{n:,} {s}" for s, n in status.most_common()))
     check("Trik's outcome is what happened", wrong + (len(got) if times["on_time"] else 0), f"{status['failed'] - unknown:,} refused by Meta")
     # Trik may only say "I don't know" when Meta said nothing, or for what was on its way when something was killed: two seconds of it at most
-    silent = state["faults"].get("gateway", 0) + state["faults"].get("no answer", 0)
+    silent = state["faults"].get("gateway", 0) + state["faults"].get("no answer", 0) + state["faults"].get("hang", 0)
     check("\"May have arrived\" is only said when Trik can't know", max(0, unknown + died - silent - 2 * plan["sends_per_second"] * len(kills)), f"{unknown:,} are, and are not sent again; Meta left {silent:,} without an answer, the rest was on its way at a kill")
     check("\"May have arrived\" is settled by the first receipt", unsettled if times["on_time"] else 0, f"{unknown:,} are left, and Meta never reported on them")
     check("Every receipt that got a 200 is applied", unread, "each message is as far as its receipts")

@@ -184,12 +184,12 @@ func TestItTellsTheTruthAboutWhatItDid(t *testing.T) {
 }
 
 func TestFaultsComeAtTheirRate(t *testing.T) {
-	r := &run{plan: plan{Faults: faultRate{Throttled: 10_000, Refused: 20_000, Busy: 5_000, Gateway: 5_000, NeverAnswer: 10_000}}}
+	r := &run{plan: plan{Faults: faultRate{Throttled: 10_000, Refused: 20_000, Busy: 5_000, Gateway: 5_000, NeverAnswer: 10_000, Hang: 5_000}}}
 	got := map[string]int{}
 	for range 100_000 {
 		got[r.fault()]++
 	}
-	for name, want := range map[string]int{"throttled": 10_000, "refused": 20_000, "busy": 5_000, "gateway": 5_000, "no answer": 10_000, "": 50_000} {
+	for name, want := range map[string]int{"throttled": 10_000, "refused": 20_000, "busy": 5_000, "gateway": 5_000, "no answer": 10_000, "hang": 5_000, "": 45_000} {
 		if n := got[name]; n < want*9/10 || n > want*11/10 {
 			t.Errorf("%q came %d times, not about %d", name, n, want)
 		}

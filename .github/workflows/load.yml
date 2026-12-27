@@ -19,13 +19,15 @@ on:
   workflow_dispatch:
     inputs:
       way: { description: "go: the Go services; laravel: the same without them", type: choice, options: ["go", "laravel"], default: "go" }
-      sends: { description: "Campaign messages a second, each brings three receipts (empty: 760, Laravel 45)" }
+      sends: { description: "Campaign messages a second, each brings three receipts (empty: 760, Laravel 152)" }
       customers: { description: "Messages customers write, a second (empty: 750, Laravel 80)" }
       seconds: { description: "How long, in seconds", default: "300" }
       kills: { description: "Kill the services on the way (usual: yes)", type: choice, options: ["usual", "yes", "no"], default: "usual" }
       victims: { description: "What to kill, in turn, at most six, e.g. worker,worker,worker (empty: each service once)" }
       reactions: { description: "Each customer's message sets something off, and the check counts it", type: choice, options: ["no", "yes"], default: "no" }
-      workers: { description: "Queue workers (empty: 3, Laravel 12)" }
+      workers: { description: "Queue workers (empty: 3, Laravel 2, as production)" }
+      answer: { description: "How long Meta takes to answer a campaign's message, in milliseconds (empty: 150)" }
+      hang: { description: "Of 100,000 campaign messages, how many Meta takes and never answers (empty: none)" }
       patience: { description: "How long after that it may take to finish, in seconds", default: "1500" }
 
 permissions:
@@ -49,20 +51,22 @@ jobs:
       LOAD_TOKEN: ci-load-test-token
       LOAD_DIR: /tmp/trik-load
       WAY: ${{ matrix.way }}
-      # a Laravel worker sends one campaign message after the other, about six a second
-      SENDS: ${{ inputs.sends || (matrix.way == 'go' && (inputs.way && '760' || '152') || (inputs.way && '45' || '6')) }}
+      # a Laravel worker keeps one number's rate, 76 a second
+      SENDS: ${{ inputs.sends || (matrix.way == 'go' && (inputs.way && '760' || '152') || (inputs.way && '152' || '76')) }}
       CUSTOMERS: ${{ inputs.customers || (matrix.way == 'go' && (inputs.way && '750' || '150') || '80') }}
       SECONDS_LONG: ${{ inputs.seconds || '70' }}
-      # Laravel's way is killed when it is started by hand; not for a pull request: what a dead worker had taken waits 5 minutes, twice the time of the check
+      # Laravel's way is killed when it is started by hand; not for a pull request: what a dead worker had on its way waits 2 minutes, twice the time of the check
       KILLS: ${{ (inputs.kills == 'yes' || inputs.kills == 'no') && inputs.kills || ((matrix.way == 'go' || inputs.way) && 'yes' || 'no') }}
       VICTIMS: ${{ inputs.victims }}
       REACTIONS: ${{ inputs.reactions || 'yes' }}
-      WORKERS: ${{ inputs.workers || (inputs.way == 'go' && '3' || inputs.way && '12' || '2') }}
+      ANSWER_MS: ${{ inputs.answer || '150' }}
+      HANG: ${{ inputs.hang || '0' }}
+      WORKERS: ${{ inputs.workers || (inputs.way == 'go' && '3' || '2') }}
       GOALS: "no" # a shared runner can't promise a speed: the table says it, it doesn't fail
       INTAKE_IMAGE: trik-webhook-intake:check
       WRITER_IMAGE: trik-message-writer:check
       DISPATCHER_IMAGE: trik-dispatcher:check
-      # what a dead worker of Laravel's had taken stands still for 5 minutes, until the campaigns' tick finds it
+      # what a dead worker of Laravel's had on its way waits 2 minutes before it is given up, and at most 5 more for the campaigns' tick
       PATIENCE: ${{ inputs.patience || (matrix.way == 'go' && '240' || '420') }}
       API_IMAGE: trik-api:check
       EDGE_PORT: 10443 # something has 443 on some of GitHub's machines

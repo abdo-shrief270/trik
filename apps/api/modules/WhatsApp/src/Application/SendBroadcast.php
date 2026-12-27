@@ -18,13 +18,13 @@ use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
 
 /**
  * Queues one template to many contacts from one number (the Campaigns module calls this).
- * Rows are inserted in bulk, then drain jobs claim them a few at a time and send within the number's rate
+ * Rows are inserted in bulk, then drain jobs send them, many at once and within the number's rate
  * (DrainBroadcast), or, where `go_dispatcher` is on, hand them to the Go dispatcher (ADR 0017); the table is the same.
  */
 final class SendBroadcast
 {
-    /** Sends a drain job sends at most before the next one goes on. */
-    public const CHUNK = 200;
+    /** One drain job for so many sends: one worker keeps an ordinary number's rate, and this is half a minute of it. */
+    private const int PER_DRAIN = 2000;
 
     /** Rows per insert statement. */
     private const INSERT_CHUNK = 1000;
@@ -146,13 +146,13 @@ final class SendBroadcast
     {
         // one job is enough to plan for the Go dispatcher
         $plans = BroadcastHandover::takes($number);
-        $jobs = $plans ? 1 : min(self::drains(), (int) ceil($sends / self::CHUNK));
+        $jobs = $plans ? 1 : min(self::drains(), (int) ceil($sends / self::PER_DRAIN));
         foreach (range(1, $jobs) as $_) {
             DrainBroadcast::dispatch($number->id, $broadcastId, $template)->onQueue(BroadcastHandover::queue($plans, $broadcastId))->afterCommit();
         }
     }
 
-    /** Drain jobs working on one broadcast at once (the number's send rate is shared between them). */
+    /** Drain jobs of one broadcast at most (the number's rate is shared between them). */
     private static function drains(): int
     {
         return max(1, (int) config('whatsapp.broadcast_drains', 8));
