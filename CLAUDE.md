@@ -238,7 +238,7 @@ caches routes and config (`RouteCacheTest` guards duplicate route names). Migrat
 working. Server setup is Ansible (`infra/ansible`, run as `deploy`; passwords are off for everyone, root may sign in with a key only when `root_ssh_keys` lists one).
 #387 (waitlist API) is closed: there is no waitlist.
 
-**v1.12.0 is live** (published 2026-12-26 from `cb6e743`; notes in `docs/releases/v1.12.0.md`): campaigns no longer hold up customers' messages and are never sent twice, and the prices are on the
+v1.13.0 holds v1.12.0 (published 2026-12-26 from `cb6e743`; notes in `docs/releases/v1.12.0.md`): campaigns no longer hold up customers' messages and are never sent twice, and the prices are on the
 website. It holds v1.11.0 (2026-12-25, from `d8abbf8`; notes in `docs/releases/v1.11.0.md`): Redpanda and the Go services (ADR 0017), off in
 production (`go_services: false`) until the owner takes the steps of `docs/runbooks/go-services.md`; the load test (`docs/runbooks/load-test.md`) comes first. The edge is on
 `172.30.0.250`. It holds v1.9.2 (the same day, from `c635db9`: a customer's messages, what they set off and the replies keep their order; prepared as v1.10.0, a number that is not
@@ -248,7 +248,9 @@ used; notes in `docs/releases/v1.9.2.md`), v1.9.1 (2026-12-24, from `85f9fba`: m
 refresh of every screen and email, feature flags v2, and the APIs behind the new screens (#603 to #637). Nearly every feature is off in
 production; they are turned on in **HQ › Features**, not with `FEATURE_*` settings: `docs/runbooks/feature-rollout.md`.
 
-**v1.13.0 is next** (from `main`; notes in `docs/releases/v1.13.0.md`): the order form in a chat, "Start a shop" in HQ, stores hear what was agreed, reel links, and quick recovery after a crash. No Ansible run.
+**v1.13.0 is live** (published 2026-12-27 from `681a44f`; notes in `docs/releases/v1.13.0.md`): the order form in a chat, "Start a shop" in HQ, stores hear what was agreed, reel links, and quick recovery after a crash.
+**v1.13.1 is next** (branch `release/v1.13.1`: v1.13.0 and one correction for database outages; notes in `docs/releases/v1.13.1.md`), then **v1.14.0** (from `main`; notes in `docs/releases/v1.14.0.md`): everything on
+the screen updates by itself, campaigns about six times as fast, long jobs in a queue of their own (`long`), stored messages always sent or marked failed. No Ansible run needed.
 
 **Measured on 2026-12-26** (8 CPUs, ADR 0017): about 2,300 events a second in comfort with the Go services, 5,000 at most; about 300 and 850 without them. Nothing was lost or out of order in any run. The peak of 15,000 isn't proven.
 
