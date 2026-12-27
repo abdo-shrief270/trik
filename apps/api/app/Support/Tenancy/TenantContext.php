@@ -207,6 +207,9 @@ final class TenantContext
                     $this->applyBindings($open[$name], $this->bindingsFor(null, []));
                 } catch (Throwable $e) {
                     $failed ??= $e;
+                    if ($open[$name]->transactionLevel() > 0) {
+                        continue; // its transaction is broken and still to be ended: cleared the next time
+                    }
                 }
             }
             unset($this->carrying[$name]);
@@ -251,10 +254,10 @@ final class TenantContext
      */
     public function apply(Connection $connection): void
     {
-        $this->applyBindings($connection, $this->bindings());
         if ($this->isActive()) {
             $this->carrying[(string) $connection->getName()] = true;
         }
+        $this->applyBindings($connection, $this->bindings());
     }
 
     /** For a replica connection that just opened (it is not the primary's PDO, so statement() can't reach it). */
@@ -278,30 +281,46 @@ final class TenantContext
             return;
         }
 
+        $failed = null;
         try {
             $connection->statement(self::SQL, $bindings);
-
-            $read = $connection->getRawReadPdo();
-            if ($read instanceof PDO && $read !== $connection->getRawPdo()) {
-                $read->prepare(self::SQL)->execute($bindings);
-            }
         } catch (Throwable $e) {
-            self::giveUp($connection);
+            if (self::giveUp($connection)) {
+                throw $e;
+            }
+            // In a transaction. If it was not PostgreSQL that failed, it is told directly. If it was, nothing runs in this transaction any more,
+            // and its end brings back the workspace it began in
+            rescue(fn () => $connection->getRawPdo()->prepare(self::SQL)->execute($bindings), report: false);
+            $failed = $e;
+        }
 
-            throw $e;
+        $read = $connection->getRawReadPdo(); // also after a failure: the replica's session has no part in the transaction, and nothing brings it back
+        if ($read instanceof PDO && $read !== $connection->getRawPdo()) {
+            try {
+                $read->prepare(self::SQL)->execute($bindings);
+            } catch (Throwable $e) {
+                self::giveUp($connection) || $connection->setReadPdo(null); // the primary answers instead
+                $failed ??= $e;
+            }
+        }
+        if ($failed !== null) {
+            throw $failed;
         }
     }
 
     /**
      * The database is away, or starts again. Kept, a connection that wasn't open yet would open for the next statement without being announced: a
      * session without its workspace, whose reads find nothing and whose writes match no row, and nobody hears of it. Given up, it is announced again.
-     * One that is in a transaction is Laravel's to end.
+     * One that is in a transaction is Laravel's to end: then false.
      */
-    private static function giveUp(Connection $connection): void
+    private static function giveUp(Connection $connection): bool
     {
-        if ($connection->transactionLevel() === 0 || ! $connection->getRawPdo() instanceof PDO) {
-            $connection->disconnect();
+        if ($connection->transactionLevel() > 0 && $connection->getRawPdo() instanceof PDO) {
+            return false;
         }
+        $connection->disconnect();
+
+        return true;
     }
 
     /** @return list<string> */

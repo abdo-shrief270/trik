@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Support\Tenancy\StartWithoutWorkspace;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
+use Laravel\Octane\Events\RequestReceived;
 
 /*
  * PostgreSQL goes away or starts again while a workspace is active, and whoever works in it goes on (a job that tries again, a loop that
@@ -131,4 +134,50 @@ it('goes back to the workspace that was active when another one couldn\'t be set
         }
     });
     expect(app(TenantContext::class)->id())->toBeNull();
+});
+
+it('brings a replica\'s session back, too, after an error in a transaction', function (): void {
+    $c = splitConnection('away');
+    DB::setDefaultConnection('away');
+    inWs($this->ws, function () use ($c): void {
+        ($this->has)($c);
+        expect(fn () => $c->transaction(fn () => inWs((string) Str::uuid7(), fn () => $c->statement('select 1/0'))))->toThrow(QueryException::class)
+            ->and(($this->has)($c))->toBe($this->ws)
+            ->and($c->selectOne("select current_setting('app.workspace_id', true) as w", [], false)->w)->toBe($this->ws);
+    });
+});
+
+it('doesn\'t go on in another workspace inside a transaction, when it was not PostgreSQL that failed', function (): void {
+    $c = ($this->connect)();
+    $away = 0;
+    $c->beforeExecuting(function (string $sql) use (&$away): void {
+        if (str_contains($sql, 'set_config') && $away-- > 0) {
+            throw new RuntimeException(STARTING);
+        }
+    });
+    inWs($this->ws, fn () => $c->transaction(function () use ($c, &$away): void {
+        expect(function () use (&$away): void {
+            inWs((string) Str::uuid7(), function () use (&$away): void {
+                $away = 1; // on the way back
+            });
+        })->toThrow(RuntimeException::class)->and(($this->has)($c))->toBe($this->ws);
+    }));
+});
+
+it('starts every request without a workspace, and says so when the one before left one', function (): void {
+    Exceptions::fake();
+    $start = fn () => (new StartWithoutWorkspace)->handle(new RequestReceived(app(), app(), request()));
+    $queries = 0;
+    DB::listen(function () use (&$queries): void {
+        $queries++;
+    });
+    $start();
+    expect($queries)->toBe(0);
+    Exceptions::assertNothingReported();
+
+    app(TenantContext::class)->set($this->ws);
+    $start();
+    expect(app(TenantContext::class)->isActive())->toBeFalse()->and((string) DB::scalar("select current_setting('app.workspace_id', true)"))->toBe('')
+        ->and(config('octane.listeners.'.RequestReceived::class))->toContain(StartWithoutWorkspace::class);
+    Exceptions::assertReportedCount(1);
 });
