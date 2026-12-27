@@ -20,6 +20,23 @@ const trial = computed(() => t('pricing.trial', { days: TRIAL.days, n: formatNum
 const shared = computed(() => list('pricing.shared'))
 const faq = computed(() => list<{ q: string; a: string }>('pricing.faq'))
 
+// The same prices, limits and questions for search engines, from the same places as the page
+const { siteUrl } = useRuntimeConfig().public
+const here = `${siteUrl}${useLocalePath()('/pricing')}`
+useSchema(() => [
+  organization(siteUrl),
+  softwareApplication(siteUrl, {
+    description: t('pricing.sub'),
+    features: shared.value,
+    plans: {
+      terms: PLANS,
+      url: here,
+      copy: plans.value.map((p) => ({ name: p.name, description: [t('pricing.bundle', { n: formatNumber(p.includedOrders) }), t('pricing.overage', { price: price(p.overagePrice) }), ...p.limits].join(' · ') })),
+    },
+  }),
+  faqPage(here, faq.value),
+])
+
 const MIN = 50
 const MAX = 8000
 const orders = ref(800)

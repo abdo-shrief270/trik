@@ -16,7 +16,7 @@ if (!guide || !load) {
 }
 const html = (await load()).default
 
-usePageSeo('help', { title: `${guide.title} · ${t('help.eyebrow')} · ${t('brand.name')}`, description: guide.description })
+usePageSeo('help', { title: `${guide.title} · ${t('help.eyebrow')} · ${t('brand.name')}`, description: guide.description, updated: guide.updated })
 
 const date = computed(() => formatHelpDate(guide.updated, locale.value))
 const position = guides.value.findIndex((g) => g.slug === slug)

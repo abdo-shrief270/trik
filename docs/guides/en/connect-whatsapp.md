@@ -291,6 +291,7 @@ Your role can't manage numbers. Ask an owner or admin. Where **Connect WhatsApp*
 
 ## Related guides
 
+- [Pay Meta for messages](./pay-meta.md)
 - [Use your own Meta app](./own-meta-app.md)
 - [Set up step by step](./guided-setup.md)
 - [Message templates](./message-templates.md)
