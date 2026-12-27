@@ -37,13 +37,13 @@ counts.
 dispatches inside its transaction with every message that became delivered. It writes **one statement per batch**
 (a CTE: group, look up the rates, upsert `message_costs_daily` and `message_costs_broadcasts`, read the month's
 spend against the budget). Nothing runs when nothing was delivered. A budget level crossed queues `BudgetAlertsJob`
-after commit; the inbox channel gets `message_costs.changed` (no amounts).
+after commit; open screens hear of it on the live area `costs` (no amounts, only who may see reports).
 
 ## Budgets (#136)
 
 A monthly budget and optional caps per category (`PUT /v1/message-costs/budget`, owners and admins). Alerts at 50, 80
 and 100% of each, **once each per month** (`message_costs_alerts` is unique per workspace, month, scope and level), in
-the app (`message_costs.budget_alert`) and by email to owners and admins. With `hard_stop_marketing`:
+the app (the live area `costs`) and by email to owners and admins. With `hard_stop_marketing`:
 - `POST /v1/campaigns/{id}/send` refuses a marketing campaign whose estimate would pass the budget or the marketing cap:
   403 `message-budget-reached` with `scope`, `limit_micros`, `spent_micros`, `estimate_micros`;
 - a scheduled marketing campaign that starts after the budget is spent fails with that code (`failure.code`);
@@ -74,7 +74,7 @@ Utility campaigns and replies are never blocked.
 
 | Emits | Listens to |
 |---|---|
-| realtime `message_costs.changed`, `message_costs.budget_alert` | `WhatsApp\Application\Events\MessagesDelivered` |
+| the live area `costs` (`config/live.php`) | `WhatsApp\Application\Events\MessagesDelivered` |
 
 ## Tables
 

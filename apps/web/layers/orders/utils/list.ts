@@ -93,8 +93,6 @@ export function courierChoices(counts: readonly { courier: string; count: number
 // ---------- exports ----------
 
 export interface ExportLike { status: string; expires_at?: string | null }
-/** Still being built: worth asking again. */
-export const exportBuilding = (status: string): boolean => status === 'queued' || status === 'running'
 export const exportChip = (status: string): 'ok' | 'info' | 'bad' | 'mute' => (status === 'ready' ? 'ok' : status === 'failed' ? 'bad' : status === 'expired' ? 'mute' : 'info')
 /** The words for a refused export or download (`orders.export.errors.*`), or null for the general ones. */
 export function exportErrorKey(code: string | null | undefined): string | null {

@@ -87,6 +87,12 @@ usePageMotion(main, () => route.path)
 // What every page stands on: which features are on, and whether the workspace is suspended (area `workspace`).
 useLive('features', () => refreshNuxtData(`features:${session.workspaceId}`), { poll: 300_000 })
 useLive('workspace', () => session.recheck(), { poll: 300_000 })
+useLiveData()
+// This person's role changed: another set of channels. What they may do is read again with the rest (permissions: LIVE_DATA).
+useLive('access', async () => {
+  await session.load()
+  await renewLive()
+}, { poll: 0 })
 
 // Badges arrive live (badges.updated on user:{id}); poll only while live updates aren't flowing.
 onRealtime((e) => {

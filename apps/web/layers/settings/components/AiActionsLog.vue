@@ -23,6 +23,12 @@ async function load(more = false) {
   }
 }
 watch(open, (v) => { if (v) { list.value = []; void load() } })
+useLive('ai', async () => {
+  if (loading.value) return
+  const res = await call(useApi().GET('/ai/actions', { params: { ...inWorkspace(), query: { per_page: 30 } } }))
+  if (list.value.length <= res.data.length) next.value = res.meta?.next_cursor ?? null
+  list.value = firstPageOver(list.value, res.data, !!res.meta?.next_cursor)
+}, { gap: 5_000, when: () => open.value })
 const name = (action = '') => { const key = `ai.actionsLog.names.${action.replace(/\./g, '_')}`; return te(key) ? t(key) : action.replace(/[_.]/g, ' ') }
 const TONE = { ok: 'ok', refused: 'warn', error: 'bad' } as const
 </script>

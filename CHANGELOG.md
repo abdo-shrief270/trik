@@ -11,6 +11,13 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   off for one shop or for all, a workspace suspended or active again. Announcements took up to five minutes until now, features a reload. The API only says "this changed"
   (`Live`, `docs/architecture/notes/2026-12-live-updates.md`) on two channels every member is on; the app reads it again. No migration, no setting. With the next Ansible run Centrifugo also
   keeps these messages for five minutes (`centrifugo.json`); until then the app reads what it shows again after every reconnect.
+- **Every list, number and state in the seller app follows changes by itself**, within a second or two and whoever or whatever made them: orders and their counts, confirmations, the call queue,
+  deposits and payment links, courier news and returns, campaigns and their counters, automations and runs, customers, segments, deals and tasks, products and stock alerts, templates' approval,
+  numbers, stores and their imports, exports, comments, deliveries of webhooks, knowledge the AI reads, plan and invoices, team, roles, answers from Trik support, and the ticks of a message (sent, delivered, read; every 30 seconds until now).
+  Reports and summaries follow every half minute to two minutes. A write to a table of `config/live.php` tells its area after the commit, twice at most in two seconds however many rows
+  (an import, a campaign); the message holds no id and no name. A new table or a new screen without this fails a test. Forms are left alone while somebody types.
+- **A role hears only what it can see**: a channel per part of the shop, and somebody who sees only conversations or only orders gets that half of the inbox's events. A role that changes, or a member
+  who is removed, takes effect on open screens at once, with the menu and the live channels.
 - The app says quietly when live updates are away for more than ten seconds, and asks every minute until they are back.
 
 ### Fixed

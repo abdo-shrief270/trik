@@ -10,24 +10,25 @@ export function useCustomerProfile(id: () => string | null | undefined, allowed:
   const loading = ref(false)
   const error = ref<ApiError | null>(null)
   let run = 0
-  async function load() {
+  async function load(quiet = false) {
     const contact = id()
     const mine = ++run // the last question asked is the one answered: the customer or the workspace may have changed
-    profile.value = null
-    error.value = null
+    if (!quiet) profile.value = null
+    if (!quiet) error.value = null
     if (!contact || !allowed()) return void (loading.value = false)
-    loading.value = true
+    if (!quiet) loading.value = true
     try {
       const data = (await call(useApi().GET('/contacts/{contact}', { params: { ...inWorkspace(), path: { contact } } }))).data
       if (mine === run) profile.value = data
     } catch (e) {
-      if (mine === run) error.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
+      if (mine === run && !quiet) error.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
     } finally {
       if (mine === run) loading.value = false
     }
   }
-  watch([id, () => session.workspaceId, allowed], load, { immediate: true })
-  return { profile, loading, error, load }
+  watch([id, () => session.workspaceId, allowed], () => load(), { immediate: true })
+  useLive('contacts', () => load(!loading.value), { gap: 3_000, when: () => !!id() && allowed() })
+  return { profile, loading, error, load: () => load() }
 }
 
 /** A customer's latest orders (their own filter of the orders list), for someone who may see orders. */
@@ -39,21 +40,22 @@ export function useCustomerOrders(id: () => string | null | undefined, count: nu
   const orders = ref<Order[] | null>(null)
   const failed = ref(false)
   let run = 0
-  async function load() {
+  async function load(quiet = false) {
     const contact = id()
     const mine = ++run
-    orders.value = null
+    if (!quiet) orders.value = null
     failed.value = false
     if (!allowed.value || !contact) return
     try {
       const res = await call(useApi().GET('/orders', { params: { ...inWorkspace(), query: { contact_id: contact, per_page: count } } }))
       if (mine === run) orders.value = (res.data ?? []).slice(0, count)
     } catch {
-      if (mine === run) failed.value = true
+      if (mine === run) failed.value = orders.value === null
     }
   }
-  watch([id, allowed, () => session.workspaceId], load, { immediate: true })
-  return { orders, failed, load, allowed }
+  watch([id, allowed, () => session.workspaceId], () => load(), { immediate: true })
+  useLive('orders', () => load(true), { gap: 3_000, when: () => !!id() && allowed.value })
+  return { orders, failed, load: () => load(), allowed }
 }
 
 /**
@@ -69,9 +71,9 @@ export function useCustomerConversation(id: () => string | null | undefined) {
   const conversation = ref<components['schemas']['Conversation'] | null>(null)
   const saving = ref(false)
   const mayTag = computed(() => can('inbox.conversations.reply') && !!conversation.value && !session.suspended)
-  async function load() {
+  async function load(quiet = false) {
     const c = id()
-    conversation.value = null
+    if (!quiet) conversation.value = null
     if (!c || !can('inbox.conversations.view') || !enabled('inbox')) return
     try {
       const data = (await call(useApi().GET('/inbox/conversations/{conversation}', { params: { ...inWorkspace(), path: { conversation: c } } }))).data
@@ -80,7 +82,9 @@ export function useCustomerConversation(id: () => string | null | undefined) {
       // the page works without it: no tags, no assignee
     }
   }
-  watch([id, () => can('inbox.conversations.view'), () => enabled('inbox')], load, { immediate: true })
+  watch([id, () => can('inbox.conversations.view'), () => enabled('inbox')], () => load(), { immediate: true })
+  const soon = settle(() => load(true))
+  onRealtime((e) => !saving.value && ((e.type === 'conversation.updated' && e.id === id()) || e.type === 'resync') && soon())
   async function setTags(tag_ids: string[]): Promise<boolean> {
     const c = conversation.value?.id
     if (!c || saving.value) return false

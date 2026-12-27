@@ -8,25 +8,35 @@ Everything goes through one Centrifugo connection per browser tab. The server pi
 | `workspace:everyone` | every signed-in person | "this area changed", for everybody: announcements, maintenance, features |
 | `workspace:{id}` | every member of the workspace | "this area changed": features, the workspace itself |
 | `workspace:{id}:{area}` | members whose role can see that area (`config/live.php`) | "this area changed" |
-| `inbox:{id}` | members who can see conversations or orders | events with ids (`conversation.updated`, `order.updated`…) |
+| `inbox:{id}` | members who can see conversations and orders | events with ids (`conversation.updated`, `order.updated`, `message.status`…) |
+| `inbox:{id}:chats`, `orders:{id}` | members who can see only one of the two | that half of the same events (`LiveChannels::withCopies()`) |
 | `user:{id}` | that person, in every workspace | badges, notifications |
 
 **"This changed" (`App\Support\Realtime\Live`).** `{"type": "changed", "area": "features"}`: no id, no name, nobody's name. The screen
-reads the API again, which answers what that person may see. In code: `Live::changed($workspaceId, 'features')`, `Live::everyone('notices')`,
-`Live::person($userId, …)`. It is told after the commit of the outermost transaction, once per area.
+reads the API again, which answers what that person may see. It is told after the commit of the outermost transaction, once per area.
+
+**Nobody has to remember it.** `config/live.php` says for every table which area it belongs to, and `TrikPostgresConnection` tells the area
+of each write inside a workspace, whichever page, job, webhook or scheduled command it came from. A new table must be listed there
+(`LiveTablesTest`), with an area or with why it has none. What isn't written inside the workspace, or isn't a table, says so itself:
+`Live::changed($workspaceId, 'features')`, `Live::everyone('notices')`, `Live::person($userId, 'support')`. Not seen are writes the database
+does by itself (triggers, `security definer` functions) and what other programs write: the Go dispatcher's counters show with the receipts.
 
 **A burst is two messages** per channel and area every two seconds, however many workers write. The first change is told at once. The
 second carries `again`: look once more when those two seconds are over, and everything until then is in that look. The rest says
 nothing. So an import of 10,000 orders costs a message a second, not 10,000, and its last change is never missed.
 
-**On the screen:** `useLive('features', refresh)` (`apps/web/layers/ui/composables/useLive.ts`). It reads soon after a message, one read at a
-time, at most every three seconds during a burst; not while the tab is hidden (then when somebody looks again); after a gap that
+**On the screen:** what is read with `useAsyncData` is in `LIVE_DATA` (`apps/web/app/utils/liveData.ts`): its areas, or why it stands still
+(a form is never replaced under the person who is typing). Anything else calls `useLive('features', refresh)`
+(`apps/web/layers/ui/composables/useLive.ts`). `tests/unit/liveCoverage.spec.ts` fails for a screen that reads and does neither. It reads soon after a message, one read at a
+time, at most every five seconds during a burst; not while the tab is hidden (then when somebody looks again); after a gap that
 Centrifugo's history didn't fill; and every minute only while there is no connection. A screen never sets a timer of its own beside it.
 When live updates have been away for ten seconds, a quiet line above the page says so (`AppBanners`).
 
 **What begins or ends by the clock** (a planned announcement, a planned release) is written by nobody at that moment:
 `platform:features-tick` looks a minute ahead and queues a job for that very second (`Platform\Application\Turning`).
 
-**A new area:** a line in `config/live.php` with the permissions that open it (null: every member), `Live::changed()` where it changes, and
-`useLive()` where it shows. No new Centrifugo namespace: the server's `centrifugo.json` only changes with an Ansible run, and a token
+**A role that changes** (`Live::accessChanged()`): the person's screens read what they may do again and ask for a new token, and Centrifugo takes
+their open connections off the channels the role no longer opens. An app that keeps its old token has it for ten minutes at most.
+
+**A new area:** a line in `config/live.php` with the permissions that open it (null: every member), its tables below, and `useLive()` where it shows. No new Centrifugo namespace: the server's `centrifugo.json` only changes with an Ansible run, and a token
 with a channel of an unknown namespace is refused altogether (102), the person's other channels with it.

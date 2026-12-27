@@ -42,6 +42,7 @@ async function loadAccounts() {
   }
 }
 watch([() => session.workspaceId, showLinks], () => { accounts.value = []; void loadAccounts() }, { immediate: true })
+useLive('payments', loadAccounts, { when: () => showLinks.value })
 const free = computed(() => providers.value.filter((p) => !accounts.value.some((a) => a.provider === p.key && a.status === 'active')))
 const nameOf = (a: Account) => a.name ?? providers.value.find((p) => p.key === a.provider)?.name ?? a.provider
 const gateway = computed(() => { const a = accounts.value.find((x) => x.is_default && x.status === 'active'); return a ? nameOf(a) : null })

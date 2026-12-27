@@ -27,6 +27,7 @@ async function load() {
   }
 }
 watch(() => props.run.id, () => { detail.value = null; void load() }, { immediate: true })
+useLive('automations', load, { gap: 3_000 })
 const when = useWhen()
 const at = (iso?: string | null) => when(iso, true)
 const text = (id: unknown) => (typeof id === 'string' && id ? id : null)

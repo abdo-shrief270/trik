@@ -3,13 +3,16 @@
 declare(strict_types=1);
 
 use App\Support\Authorization\PermissionRegistry;
+use App\Support\Database\TrikPostgresConnection;
 use App\Support\Features\Features;
 use App\Support\Features\Registry;
 use App\Support\Maintenance\Maintenance;
 use App\Support\Realtime\CentrifugoRealtime;
 use App\Support\Realtime\Live;
+use App\Support\Realtime\LiveChannels;
 use App\Support\Realtime\NullRealtime;
 use App\Support\Realtime\Realtime;
+use App\Support\Tenancy\TenantContext;
 use App\Support\Workspaces\WorkspaceStatus;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
@@ -131,4 +134,58 @@ it('does not wait for a Centrifugo that is away again and again', function (): v
         $rt->publish([['channel' => 'user:x', 'data' => ['type' => 'ping']]]);
     }
     expect($calls)->toBe(1);
+});
+
+describe('a write tells its area by itself', function (): void {
+    it('reads the tables off a statement', function (string $sql, array $tables): void {
+        expect(TrikPostgresConnection::written($sql))->toBe($tables);
+    })->with([
+        ['insert into "orders_orders" ("id") values (?)', ['orders_orders']],
+        ["\n  update only commerce_stores set backfill = ?", ['commerce_stores']],
+        ['delete from "contacts_tasks" where "id" = ?', ['contacts_tasks']],
+        ['with n as (insert into contacts_contacts (id) values (?) on conflict do nothing returning id), u as (update orders_orders set a = 1 returning id) select * from n', ['contacts_contacts', 'orders_orders']],
+        ['select * from orders_orders for update skip locked', []],
+        ['select set_config(?, ?, false)', []],
+        // a customer's words are bindings, and what is inside a statement is not its table
+        ["insert into inbox_notes (body) values ('update orders_orders set x')", ['inbox_notes']],
+    ]);
+
+    it('whatever wrote it, after the commit and only for its workspace', function (): void {
+        $mine = ownerWithWorkspace();
+        $this->rt->live = [];
+        inWs($mine['workspace'], function (): void {
+            DB::transaction(function (): void {
+                DB::table('commerce_collections')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => app(TenantContext::class)->id(), 'name' => 'Summer']);
+                expect($this->rt->live)->toBe([]);
+            });
+            DB::table('commerce_collections')->where('name', 'nobody')->delete(); // nothing changed
+        });
+        expect(told($this->rt))->toBe([["workspace:{$mine['workspace']}:catalog", 'catalog', null]]);
+
+        // system work outside a workspace, and a table that tells nothing
+        DB::table('platform_whats_new')->count();
+        inWs($mine['workspace'], fn () => DB::table('media_usage')->insertOrIgnore(['workspace_id' => $mine['workspace']]));
+        expect($this->rt->live)->toHaveCount(1);
+    });
+
+    it('two messages for ten thousand orders, not ten thousand', function (): void {
+        $mine = ownerWithWorkspace();
+        $this->rt->live = [];
+        inWs($mine['workspace'], function (): void {
+            foreach (range(1, 300) as $i) {
+                DB::table('contacts_contacts')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => app(TenantContext::class)->id(), 'phone' => '2010000'.str_pad((string) $i, 5, '0', STR_PAD_LEFT)]);
+            }
+        });
+        expect(array_filter(told($this->rt), fn (array $m): bool => $m[1] === 'contacts'))->toHaveCount(2);
+    });
+});
+
+it('gives a role that sees one half of the inbox channel its half', function (): void {
+    $of = fn (string $type): array => array_column(LiveChannels::withCopies([['channel' => 'inbox:w1', 'data' => ['type' => $type]]]), 'channel');
+    expect($of('order.updated'))->toBe(['inbox:w1', 'orders:w1'])
+        ->and($of('conversation.updated'))->toBe(['inbox:w1', 'inbox:w1:chats'])
+        ->and($of('presence.updated'))->toBe(['inbox:w1', 'inbox:w1:chats'])
+        ->and($of('something.new'))->toBe(['inbox:w1', 'inbox:w1:chats']) // never to the half that doesn't belong here
+        ->and($of('agent.status_changed'))->toBe(['inbox:w1', 'orders:w1', 'inbox:w1:chats'])
+        ->and(array_column(LiveChannels::withCopies([['channel' => 'user:u1', 'data' => ['type' => 'order.updated']]]), 'channel'))->toBe(['user:u1']);
 });

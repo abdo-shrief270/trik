@@ -1,8 +1,7 @@
 /**
  * What WhatsApp has cost today and this month, the free allowance and the budget (GET /message-costs/meter, #133).
  * One request shared by everything that shows it (home, the dashboard, the composer's marker). It follows the live
- * `message_costs.changed` hint (no amounts in it: we ask again, once per burst), and asks every minute while live
- * updates are down. Null where reports are off, or for someone who may not see them: callers show nothing.
+ * area `costs` (no amounts in it: we ask again, once per burst), and asks every minute while live updates are down. Null where reports are off, or for someone who may not see them: callers show nothing.
  */
 export function useCostMeter() {
   const session = useSessionStore()
@@ -23,12 +22,7 @@ export function useCostMeter() {
     { watch: [() => session.workspaceId, allowed] },
   )
 
-  const soon = settle(() => refresh(), 2000)
-  onRealtime((e) => (e.type === 'message_costs.changed' || e.type === 'message_costs.budget_alert' || e.type === 'resync') && allowed.value && soon())
-
-  let timer: ReturnType<typeof setInterval> | undefined
-  onMounted(() => (timer = setInterval(() => !realtimeConnected.value && allowed.value && document.visibilityState === 'visible' && void refresh(), 60_000)))
-  onBeforeUnmount(() => clearInterval(timer))
+  useLive('costs', () => refresh(), { gap: 3_000, when: () => allowed.value })
 
   return { meter: data, status, refresh, allowed }
 }

@@ -46,6 +46,7 @@ async function load() {
   }
 }
 watch([archived, () => session.workspaceId, () => can('selling.settings.view')], () => void load(), { immediate: true })
+useLive('selling', load, { when: () => can('selling.settings.view') })
 const { item, panel, dirty, open } = useDirtyPanel<Discount>()
 async function saved(d: Discount) {
   discounts.value = discounts.value.some((x) => x.id === d.id) ? discounts.value.map((x) => (x.id === d.id ? d : x)) : [d, ...discounts.value]

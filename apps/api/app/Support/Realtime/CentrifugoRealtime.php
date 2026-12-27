@@ -25,18 +25,27 @@ final class CentrifugoRealtime implements Realtime
 
     public function publish(array $messages): void
     {
-        if ($messages === [] || hrtime(true) / 1e9 < $this->restsUntil) {
+        $this->send(array_map(fn (array $m): array => ['publish' => $m], LiveChannels::withCopies($messages)));
+    }
+
+    public function leave(string $userId, array $channels): void
+    {
+        $this->send(array_map(fn (string $channel): array => ['unsubscribe' => ['user' => $userId, 'channel' => $channel]], $channels));
+    }
+
+    /** @param list<array<string, array<string, mixed>>> $commands */
+    private function send(array $commands): void
+    {
+        if ($commands === [] || hrtime(true) / 1e9 < $this->restsUntil) {
             return;
         }
 
         try {
-            foreach (array_chunk($messages, self::COMMANDS_PER_CALL) as $some) {
+            foreach (array_chunk($commands, self::COMMANDS_PER_CALL) as $some) {
                 Http::withHeaders(['X-API-Key' => $this->apiKey])
                     ->timeout(2)
                     ->connectTimeout(1)
-                    ->post(self::endpoint($this->url, 'batch'), [
-                        'commands' => array_map(fn (array $m): array => ['publish' => $m], $some),
-                    ])
+                    ->post(self::endpoint($this->url, 'batch'), ['commands' => $some])
                     ->throw();
             }
         } catch (Throwable $e) {

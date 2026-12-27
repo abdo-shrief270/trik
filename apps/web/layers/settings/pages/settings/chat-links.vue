@@ -45,6 +45,7 @@ async function load() {
   }
 }
 watch([() => session.workspaceId, canView], () => void load(), { immediate: true })
+useLive('chat_links', load, { when: () => canView.value })
 
 const { item: current, panel, dirty, open } = useDirtyPanel<ChatLink>()
 async function saved(link: ChatLink) {

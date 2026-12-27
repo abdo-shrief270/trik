@@ -67,6 +67,13 @@ async function opsChanged() {
   await refresh()
   activityKey.value++
 }
+// What has no event with this order's id (its deposit, a payment, the courier's news): the area says that some order moved. The
+// parts beside the order are read again only when this one did.
+useLive('orders', async () => {
+  const before = JSON.stringify(order.value)
+  await refresh()
+  if (JSON.stringify(order.value) !== before) activityKey.value++
+}, { gap: 4_000 })
 
 // "Resend confirmation" (#105): the confirmation message again, now.
 const resending = ref(false)

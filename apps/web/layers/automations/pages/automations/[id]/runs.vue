@@ -67,6 +67,23 @@ async function load() {
   }
 }
 
+// a run began, waits or ended; a teammate paused or published it
+useLive('automations', async () => {
+  const [mine, of] = [asked, id.value]
+  if (!automation.value || loading.value) return
+  void loadStats()
+  void loadVersions()
+  const [now, r] = await Promise.all([
+    call(useApi().GET('/automations/{automation}', path())),
+    call(useApi().GET('/automations/{automation}/runs', { params: { ...path().params, query: { per_page: 25, ...(status.value === 'all' ? {} : { status: status.value }) } } })),
+  ])
+  if (of !== id.value) return
+  automation.value = now.data
+  if (mine !== asked) return
+  if (runs.value.length <= (r.data ?? []).length) next.value = r.meta?.next_cursor ?? null
+  runs.value = firstPageOver(runs.value, r.data ?? [], !!r.meta?.next_cursor)
+}, { gap: 3_000 })
+
 // ---- the runs --------------------------------------------------------------------------------------------------------
 const status = computed<RunStatus | 'all'>(() => (RUN_STATUSES.includes(route.query.status as RunStatus) ? (route.query.status as RunStatus) : 'all'))
 const chip = computed<string | string[] | undefined>({ get: () => status.value, set: (v) => void router.replace({ query: { ...route.query, status: typeof v === 'string' && v !== 'all' ? v : undefined }, hash: '' }) })

@@ -38,6 +38,8 @@ async function load(older = false) {
 }
 // a note half written for one person must not end up under another
 watch(() => [props.agent, session.workspaceId], () => { notes.value = []; next.value = null; text.value = ''; void load() }, { immediate: true })
+// a new one for this person shows while they look at their page
+onRealtime((e) => !props.agent && ((e.type === 'coaching_note.created' && e.workspace_id === session.workspaceId) || e.type === 'resync') && void load())
 
 const attempt = useAttempt((key: string, user: string, body: string) => call(useApi().POST('/team/supervision/agents/{user}/notes', { params: { path: { user }, header: { ...inWorkspace().header, 'Idempotency-Key': key } }, body: { body } })))
 const saving = attempt.busy

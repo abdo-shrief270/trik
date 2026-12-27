@@ -64,6 +64,8 @@ export function useDealBoard(owner: () => string | undefined) {
       if (mine === run) c.loading = false
     }
   }
+  // a teammate moved a card, a won deal came in: each open column's first page again
+  useLive('deals', () => Promise.all(Object.keys(columns).filter((stage) => columns[stage]!.loaded).map((stage) => load(stage))), { gap: 2_000 })
   function reset() {
     run++
     placed.clear()
@@ -136,5 +138,6 @@ export function useDealTasks() {
     }
   }
   watch([() => session.workspaceId, () => can('contacts.tasks.view'), () => view('crm')], reload, { immediate: true })
+  useLive('tasks', reload)
   return { due: computed(() => dealTasks(tasks.value, new Date(now.value), timeZone.value)), reload }
 }

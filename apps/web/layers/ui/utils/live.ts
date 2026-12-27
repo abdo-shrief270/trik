@@ -55,7 +55,7 @@ export function settle(fn: () => unknown, ms = 400, most = Math.max(2_000, ms * 
 export function createLiveFeed(read: () => unknown, opts: { soon?: number; gap?: number; slow?: number; now?: () => number } = {}) {
   const soon = opts.soon ?? 200
   const least = opts.gap ?? 1_000
-  const slow = Math.max(least, opts.slow ?? 3_000)
+  const slow = Math.max(least, opts.slow ?? 5_000)
   const now = opts.now ?? Date.now
   let gap = least
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -103,4 +103,11 @@ export function createLiveFeed(read: () => unknown, opts: { soon?: number; gap?:
       clearTimeout(timer)
     },
   }
+}
+
+/** A list's first page read again, over the rows that were there: what "Load more" brought stays where it is, what left goes. */
+export function firstPageOver<T extends { id?: string | null }>(have: readonly T[], fresh: readonly T[], more: boolean): T[] {
+  if (!more) return [...fresh]
+  const seen = new Set(fresh.map((x) => x.id))
+  return [...fresh, ...have.slice(fresh.length).filter((x) => !seen.has(x.id))]
 }

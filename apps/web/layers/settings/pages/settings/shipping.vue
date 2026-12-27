@@ -95,6 +95,8 @@ async function loadAccounts() {
 }
 watch([() => session.workspaceId, () => show.value.rates], ([ws], before) => { if (ws !== before?.[0]) { rates.value = []; weight.value = savedWeight.value = '' } void loadRates() }, { immediate: true })
 watch([() => session.workspaceId, () => show.value.couriers], () => { accounts.value = []; void loadAccounts() }, { immediate: true })
+useLive('selling', loadRates, { when: () => show.value.rates })
+useLive('couriers', loadAccounts, { when: () => show.value.couriers })
 const courierName = (key: string) => providers.value.find((p) => p.key === key)?.name ?? accounts.value.find((a) => a.provider === key)?.name ?? key.replace(/^./, (c) => c.toUpperCase())
 const free = computed(() => providers.value.filter((p) => !accounts.value.some((a) => a.provider === p.key && a.status === 'active')))
 const broken = computed(() => accounts.value.find((a) => a.status === 'active' && a.last_error))

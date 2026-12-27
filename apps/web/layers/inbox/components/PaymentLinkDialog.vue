@@ -40,6 +40,7 @@ async function load() {
     failed.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
   }
 }
+useLive('orders', load, { when: () => !!open.value })
 watch([open, () => props.order?.id], ([on]) => {
   links.value = null
   problem.value = ''
