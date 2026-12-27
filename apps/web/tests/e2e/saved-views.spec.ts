@@ -124,6 +124,22 @@ test('every refusal is said in the window, which stays as it was filled in', asy
   }
 })
 
+test('a name the API refuses is said at its box, and one with tags is only text', async ({ page }) => {
+  await open(page, '/orders')
+  await page.locator('[data-save-view-top]').click()
+  const window = page.locator('dialog[open]')
+  const refuseName = (r: import('@playwright/test').Route) => (r.request().method() === 'POST' ? r.fulfill({ status: 422, contentType: 'application/problem+json', body: JSON.stringify({ code: 'validation-failed', status: 422, title: 'Invalid', errors: { name: ['The name format is invalid.'] } }) }) : r.fallback())
+  await page.route('**/v1/order-views**', refuseName)
+  await window.getByLabel('Name').fill('<b>Cairo</b>')
+  await window.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(window.getByLabel('Name')).toHaveAttribute('aria-invalid', 'true')
+  await expect(window).toContainText('This name can\'t be used')
+  await page.unroute('**/v1/order-views**', refuseName)
+  await window.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(side(page).getByRole('link', { name: '<b>Cairo</b>' })).toBeVisible()
+  await expect(page.getByText('View "<b>Cairo</b>" saved.')).toBeVisible()
+})
+
 test('a view this role can\'t use is there, locked, and says why', async ({ page }) => {
   await open(page, '/orders', 1440, () => page.route('**/v1/order-views?**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [{ id: 'v1', kind: 'orders', name: 'Losses', filters: { profit: 'loss' }, shared: true, author_id: 'x', mine: false, can_change: false, can_delete: false, author_left: false, usable: false }, { id: 'v2', kind: 'orders', name: 'Old giant', filters: { courier: 'Bosta' }, shared: true, author_id: 'y', mine: false, can_change: true, can_delete: true, author_left: true, usable: true }] }) })))
   await expect(side(page).getByRole('link', { name: 'Losses' })).toHaveCount(0)

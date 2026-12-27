@@ -34,9 +34,10 @@ export const viewOnScreen = <V extends { id: string }>(views: readonly V[], fits
 
 const KNOWN = ['view-exists', 'too-many-views', 'too-many-shared-views', 'search-not-shareable', 'not-your-view'] as const
 /** The words for a refused change of a view (`views.errors.*`), or null for the general ones. */
-export function viewErrorKey(problem: { status: number; code?: string | null }): string | null {
+export function viewErrorKey(problem: { status: number; code?: string | null; errors?: Record<string, string[]> }): string | null {
   const known = KNOWN.find((c) => c === problem.code)
   if (known) return `views.errors.${known}`
+  if (problem.status === 422 && problem.errors?.name) return 'views.errors.name'
   return problem.status === 404 ? 'views.errors.gone' : problem.status === 422 ? 'views.errors.invalid' : null
 }
 /** After these the list of views here is old: a teammate deleted or changed it. */

@@ -12842,7 +12842,8 @@
       "search-not-shareable": "A view with a search can't be shared: it may hold a customer's name or number. Take the search off first.",
       "not-your-view": "Only the person who saved this view can change it; shop owners and admins can delete it.",
       "gone": "This view isn't there any more: somebody deleted it, or stopped sharing it.",
-      "invalid": "One of these filters isn't accepted any more. Take it off, then save again."
+      "invalid": "One of these filters isn't accepted any more. Take it off, then save again.",
+      "name": "This name can't be used. Write it again as plain text on one line."
     }
   }
 }

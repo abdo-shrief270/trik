@@ -36,6 +36,8 @@ const replace = ref(false)
 const editing = ref<ListView | null>(null)
 const busy = ref(false)
 const error = ref<{ key: string | null; text: string } | null>(null)
+/** The refusal is about the name: said at its box. */
+const ofName = computed(() => ['views.errors.view-exists', 'views.errors.name'].includes(error.value?.key ?? ''))
 const field = ref<{ focus: () => void } | null>(null)
 watch(open, (v) => { if (v) start() })
 function start(view: ListView | null = null) {
@@ -126,7 +128,7 @@ const under = (v: ListView) => (!v.usable ? t('views.unusable') : v.mine ? (v.sh
         {{ t(opened.shared ? 'views.changedShared' : 'views.changedMine') }}
         <template #action><UiButton size="sm" variant="secondary" :disabled="busy" @click="updateOpened">{{ t('views.updateIt') }}</UiButton></template>
       </UiAlert>
-      <UiInput ref="field" v-model="name" dir="auto" :maxlength="VIEW_NAME_MAX" :label="t('views.name')" :placeholder="t(`views.placeholder.${list}`)" :error="error?.key === 'views.errors.view-exists' ? error.text : undefined" :hint="full ? t('views.full') : undefined" :disabled="full" />
+      <UiInput ref="field" v-model="name" dir="auto" :maxlength="VIEW_NAME_MAX" :label="t('views.name')" :placeholder="t(`views.placeholder.${list}`)" :error="ofName ? error?.text : undefined" :hint="full ? t('views.full') : undefined" :disabled="full" />
       <div data-view-keeps>
         <p class="pb-1.5 text-caption font-semibold">{{ t('views.keeps') }}</p>
         <ul class="flex flex-wrap gap-1.5"><li v-for="k in editing && !replace ? describe(editing) : keeps" :key="k" class="max-w-full"><UiChip tone="info" class="max-w-full"><bdi class="truncate">{{ k }}</bdi></UiChip></li></ul>
@@ -135,7 +137,7 @@ const under = (v: ListView) => (!v.usable ? t('views.unusable') : v.mine ? (v.sh
       </div>
       <UiSwitch v-model="sharing" :label="t('views.share')" :description="t(search ? 'views.shareSearch' : 'views.shareHint', { q: search ?? '' })" :disabled="!!search || full" data-view-share />
       <p v-if="editing?.author_left" class="text-caption text-muted">{{ t('views.takeOver') }}</p>
-      <UiAlert v-if="error && error.key !== 'views.errors.view-exists'" tone="danger" live="assertive" data-view-error>{{ error.text }}</UiAlert>
+      <UiAlert v-if="error && !ofName" tone="danger" live="assertive" data-view-error>{{ error.text }}</UiAlert>
     </form>
     <section v-if="views.length && !editing" class="mt-4 border-t border-line pt-3">
       <h3 class="mb-1 flex items-center gap-1 text-caption font-medium text-muted">

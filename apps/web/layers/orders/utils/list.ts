@@ -27,10 +27,11 @@ export const regionsFrom = (v: unknown): string[] => words(v).filter((c) => REGI
 
 /**
  * The regions to offer: those with orders, most first, then every other by name, and the orders without one last. `counts` null: not
- * known, so no numbers. `counted` false: the order they come in is still right, the numbers would not be this list's.
+ * known, so no numbers. A code `all` has no name for isn't offered (a Gulf region, which the list is refused for where the Gulf is off);
+ * one that is chosen stays, to be taken off. `counted` false: the order they come in is still right, the numbers would not be this list's.
  */
 export function regionChoices(counts: readonly { code: string | null; count: number }[] | null | undefined, all: readonly { value: string; label: string }[], chosen: readonly string[], none: string, counted = true): { value: string; label: string; count?: number }[] {
-  const known = (counts ?? []).filter((c): c is { code: string; count: number } => !!c.code && c.code !== NO_REGION)
+  const known = (counts ?? []).filter((c): c is { code: string; count: number } => !!c.code && c.code !== NO_REGION && (all.some((r) => r.value === c.code) || chosen.includes(c.code)))
   const n = (count: number) => (counts && counted ? { count } : {})
   const label = (code: string) => all.find((r) => r.value === code)?.label ?? code
   const busy = known.map((c) => ({ value: c.code, label: label(c.code), ...n(c.count) }))

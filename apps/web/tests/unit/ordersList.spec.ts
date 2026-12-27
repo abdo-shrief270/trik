@@ -32,8 +32,9 @@ describe('the orders list\'s filters', () => {
   it('offers the regions with orders first, then every other, and "none" last', () => {
     const all = [{ value: 'ALX', label: 'Alexandria' }, { value: 'C', label: 'Cairo' }, { value: 'GZ', label: 'Giza' }]
     expect(regionChoices([{ code: 'GZ', count: 9 }, { code: 'none', count: 4 }, { code: 'C', count: 2 }, { code: 'SA-01', count: 1 }], all, [], 'None').map((r) => [r.value, r.label, r.count])).toEqual([
-      ['GZ', 'Giza', 9], ['C', 'Cairo', 2], ['SA-01', 'SA-01', 1], ['ALX', 'Alexandria', 0], ['none', 'None', 4],
-    ])
+      ['GZ', 'Giza', 9], ['C', 'Cairo', 2], ['ALX', 'Alexandria', 0], ['none', 'None', 4],
+    ]) // not SA-01: the list has no name for it, and where the Gulf is off the API refuses it
+    expect(regionChoices([{ code: 'SA-01', count: 1 }], all, ['SA-01'], 'None')[0]).toEqual({ value: 'SA-01', label: 'SA-01', count: 1 }) // chosen: it can be taken off
     // the numbers not known, or not this list's: no numbers; a chosen region Trik has no name for here stays
     expect(regionChoices(null, all.slice(0, 1), ['AE-DU', 'none'], 'None')).toEqual([{ value: 'ALX', label: 'Alexandria' }, { value: 'AE-DU', label: 'AE-DU' }, { value: 'none', label: 'None' }])
     expect(regionChoices([{ code: null, count: 4 }, { code: 'C', count: 2 }], all, [], 'None', false).every((r) => r.count === undefined)).toBe(true)

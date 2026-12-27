@@ -30,6 +30,7 @@ describe('saved views', () => {
     }
     expect(viewErrorKey({ status: 404, code: 'not-found' })).toBe('views.errors.gone')
     expect(viewErrorKey({ status: 422, code: 'validation-failed' })).toBe('views.errors.invalid')
+    expect(viewErrorKey({ status: 422, code: 'validation-failed', errors: { name: ['x'] } })).toBe('views.errors.name')
     expect(viewErrorKey({ status: 500, code: 'server-error' })).toBeNull()
     expect([staleViews({ status: 404 }), staleViews({ status: 403, code: 'not-your-view' }), staleViews({ status: 409, code: 'view-exists' })]).toEqual([true, true, false])
   })

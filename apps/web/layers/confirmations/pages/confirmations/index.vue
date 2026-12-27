@@ -74,7 +74,7 @@ const riskOptions = computed(() => {
 // the risk score is off here but the address still filters by it (a kept link, or turned off a moment ago): the filter's boxes are gone, and the API refuses the whole list with it
 watch(() => featuresLoaded.value && !enabled('risk') && filters.value.risk.length > 0, (stale) => { if (stale) filters.value = { ...filters.value, risk: [] } }, { immediate: true })
 /** The cities with the most orders still to confirm first; every other one after them. */
-const cityOptions = computed(() => (governorates.options.value.length || summary.value ? regionChoices(summary.value?.governorates.map((g) => ({ code: g.code ?? null, count: g.count })), governorates.options.value, filters.value.governorate, t('board.noGovernorate'), counted.value) : []))
+const cityOptions = computed(() => (governorates.options.value.length ? regionChoices(summary.value?.governorates.map((g) => ({ code: g.code ?? null, count: g.count })), governorates.options.value, filters.value.governorate, t('board.noGovernorate'), counted.value) : []))
 /** Deposits that came in today, per currency. Null where deposits are off. */
 const deposits = computed(() => {
   const list = summary.value?.deposits_today
