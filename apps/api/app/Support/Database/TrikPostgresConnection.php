@@ -36,7 +36,13 @@ class TrikPostgresConnection extends PostgresConnection
     /** Kept statements of a session, at most: their texts are fixed, so it never gets near. */
     private const int KEPT = 100;
 
-    /** @var array<string, PDOStatement> */
+    /**
+     * How old a plan may get. It is made for the table as it was: an empty one is read from end to end, and this month's part of a
+     * table is empty until its first day. PostgreSQL plans anew once it has counted the rows again, a minute or more later.
+     */
+    private const int KEPT_SECONDS = 30;
+
+    /** @var array<string, array{PDOStatement, int}> with the time it was prepared */
     private array $kept = [];
 
     /** The session the kept statements belong to. */
@@ -154,13 +160,14 @@ class TrikPostgresConnection extends PostgresConnection
         if ($pdo !== $this->keptOn) {
             [$this->kept, $this->keptOn] = [[], $pdo];
         }
-        if (! isset($this->kept[$query])) {
+        [$statement, $since] = $this->kept[$query] ?? [null, 0];
+        if ($statement === null || hrtime(true) - $since > self::KEPT_SECONDS * 1_000_000_000) {
+            unset($this->kept[$query]);
             if (count($this->kept) >= self::KEPT) {
                 array_shift($this->kept);
             }
-            $this->kept[$query] = $pdo->prepare($query, [Pgsql::ATTR_DISABLE_PREPARES => false]);
+            $this->kept[$query] = [$statement = $pdo->prepare($query, [Pgsql::ATTR_DISABLE_PREPARES => false]), hrtime(true)];
         }
-        $statement = $this->kept[$query];
         $this->bindValues($statement, $this->prepareBindings($bindings));
         try {
             $statement->execute();

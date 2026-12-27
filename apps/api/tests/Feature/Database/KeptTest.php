@@ -1,0 +1,144 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Support\Database\Kept;
+use App\Support\Database\TrikPostgresConnection;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/*
+ * Statements that keep their plan (App\Support\Database\Kept), and a session that is told its workspace only when that changed. On a connection of
+ * its own: the tests' runs in a transaction, where a session promises nothing.
+ */
+
+beforeEach(function (): void {
+    config(['database.connections.kept' => config('database.connections.'.DB::getDefaultConnection())]);
+    $this->db = DB::connection('kept');
+    assert($this->db instanceof TrikPostgresConnection);
+    $this->prepared = fn (): array => array_column($this->db->select('select name, statement from pg_prepared_statements'), 'statement', 'name');
+    $this->said = [];
+    $this->db->listen(function ($query): void {
+        if (str_contains($query->sql, 'set_config')) {
+            $this->said[] = $query->bindings[1];
+        }
+    });
+    $this->workspace = fn (): string => (string) $this->db->scalar("select current_setting('app.workspace_id', true)");
+});
+afterEach(fn () => DB::purge('kept'));
+
+describe('a kept statement', function (): void {
+    it('is prepared once, whatever its values; others are not prepared at all', function (): void {
+        foreach ([1, 2, 3] as $n) {
+            expect(Kept::select('select ?::int + 1 as n', [$n], $this->db)[0]->n)->toBe($n + 1)
+                ->and($this->db->select('select ?::int + 2 as n', [$n])[0]->n)->toBe($n + 2);
+        }
+        expect(($this->prepared)())->toHaveCount(1)->each->toContain('+ 1');
+    });
+
+    it('takes lists as one value, whatever is in them', function (): void {
+        $words = ['plain', 'a "quote"', 'back\\slash', 'a,comma {and} braces', '', 'null', 'عربي', "two\nlines", null];
+        expect(array_column(Kept::select('select w from unnest(?::text[]) with ordinality as u (w, n) order by n', [Kept::array($words)], $this->db), 'w'))->toBe($words)
+            ->and(Kept::select('select w from unnest(?::text[]) as u (w)', [Kept::array([])], $this->db))->toBe([]);
+    });
+
+    it('says how many rows it changed', function (): void {
+        $this->db->statement('create temporary table kept_rows (n int)');
+        expect(Kept::affect('insert into kept_rows select * from generate_series(1, ?::int)', [3], $this->db))->toBe(3)
+            ->and(Kept::affect('delete from kept_rows where n > ?', [1], $this->db))->toBe(2);
+    });
+
+    it('is prepared again when a migration changed what it returns', function (): void {
+        $this->db->statement('create temporary table kept_rows (n int)');
+        $this->db->statement('insert into kept_rows values (7)');
+        $read = fn (): mixed => Kept::select('select n from kept_rows', [], $this->db)[0]->n;
+        expect($read())->toBe(7);
+        $this->db->statement('alter table kept_rows alter n type text');
+        expect($read())->toBe('7');
+
+        $this->db->statement('alter table kept_rows alter n type bigint using n::bigint');
+        expect(fn () => $this->db->transaction($read))->toThrow(QueryException::class) // the transaction is lost: its next try is good
+            ->and($this->db->transaction($read))->toBe(7);
+    });
+
+    it('is as good as new after an error in it', function (): void {
+        $divide = fn (int $by): int => Kept::select('select 6 / ?::int as n', [$by], $this->db)[0]->n;
+        expect($divide(2))->toBe(3)->and(fn () => $divide(0))->toThrow(QueryException::class)->and($divide(3))->toBe(2)
+            ->and(($this->prepared)())->toHaveCount(1);
+    });
+
+    it('gets a new plan after half a minute, when the tables may look different', function (): void {
+        Kept::select('select 1 as n', [], $this->db);
+        $first = array_keys(($this->prepared)());
+        Kept::select('select 1 as n', [], $this->db);
+        expect(array_keys(($this->prepared)()))->toBe($first);
+        (function (): void {
+            foreach ($this->kept as $sql => $k) {
+                $this->kept[$sql][1] -= 31_000_000_000;
+            }
+        })->call($this->db);
+        Kept::select('select 1 as n', [], $this->db);
+        expect(($this->prepared)())->toHaveCount(1)->and(array_keys(($this->prepared)()))->not->toBe($first);
+    });
+
+    it('doesn\'t hold a closed session open, and works on the next one', function (): void {
+        $pid = Kept::select('select pg_backend_pid() as pid', [], $this->db)[0]->pid;
+        $this->db->disconnect();
+        $gone = fn (): bool => DB::scalar('select count(*) from pg_stat_activity where pid = ?', [$pid]) === 0;
+        for ($i = 0; $i < 200 && ! $gone(); $i++) {
+            usleep(10_000);
+        }
+        expect($gone())->toBeTrue();
+        expect(Kept::select('select pg_backend_pid() as pid', [], $this->db)[0]->pid)->not->toBe($pid);
+    });
+});
+
+describe('the session\'s workspace', function (): void {
+    beforeEach(function (): void {
+        [$this->a, $this->b] = [(string) Str::uuid7(), (string) Str::uuid7()];
+        // what the context tells each connection that carries it
+        $this->tell = function (string $id): void {
+            $db = $this->db;
+            (fn () => $this->applyBindings($db, $this->bindingsFor($id, [$id])))->call(app(TenantContext::class));
+        };
+    });
+
+    it('is told once, and again when it changed', function (): void {
+        ($this->tell)($this->a);
+        ($this->tell)($this->a);
+        expect($this->said)->toBe([$this->a])->and(($this->workspace)())->toBe($this->a);
+        ($this->tell)($this->b);
+        ($this->tell)($this->a);
+        expect($this->said)->toBe([$this->a, $this->b, $this->a])->and(($this->workspace)())->toBe($this->a);
+    });
+
+    it('is told again after a transaction that set it, whether it was committed or rolled back', function (): void {
+        ($this->tell)($this->a);
+        rescue(fn () => $this->db->transaction(function (): void {
+            ($this->tell)($this->b);
+            expect(($this->workspace)())->toBe($this->b);
+
+            throw new RuntimeException('no');
+        }), report: false);
+        expect(($this->workspace)())->toBe($this->a); // PostgreSQL took it back
+        ($this->tell)($this->b);
+        expect(($this->workspace)())->toBe($this->b)->and($this->said)->toBe([$this->a, $this->b, $this->b]);
+
+        $this->db->transaction(fn () => ($this->tell)($this->a));
+        ($this->tell)($this->a);
+        expect(($this->workspace)())->toBe($this->a)->and($this->said)->toBe([$this->a, $this->b, $this->b, $this->a, $this->a]);
+    });
+
+    it('is told again to a new session, and to one that was only pretended to', function (): void {
+        ($this->tell)($this->a);
+        $this->db->disconnect();
+        ($this->tell)($this->a);
+        expect(($this->workspace)())->toBe($this->a);
+        $this->db->pretend(fn () => ($this->tell)($this->b));
+        expect(($this->workspace)())->toBe($this->a);
+        ($this->tell)($this->b);
+        expect(($this->workspace)())->toBe($this->b);
+    });
+});
