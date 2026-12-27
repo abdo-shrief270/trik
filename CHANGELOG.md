@@ -30,6 +30,8 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   after 10 minutes, everything else after 2 hours. One migration: the table `queue_stored_jobs`.
 - **Replies on Messenger and Instagram keep their order**, as on WhatsApp: a retry of the first no longer lets the second go before it.
 - **A one-time code by SMS goes out once**, also when its worker is killed at the gateway or the gateway gives no clear answer (`developer_otp_codes.sms_claimed_at`). No SMS provider is connected yet.
+- **Work that meets a database outage goes on correctly, or stops with an error.** A connection that was opened again while PostgreSQL was still starting could lack the workspace it worked for, and what it wrote
+  was lost without an error. Such a connection isn't used any more: it is opened again with its workspace, or the work stops with an error. No setting and no migration.
 
 ## [1.13.0] - not published yet
 
