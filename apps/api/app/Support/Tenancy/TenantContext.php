@@ -290,7 +290,8 @@ final class TenantContext
             }
             // In a transaction. If it was not PostgreSQL that failed, it is told directly. If it was, nothing runs in this transaction any more,
             // and its end brings back the workspace it began in
-            rescue(fn () => $connection->getRawPdo()->prepare(self::SQL)->execute($bindings), report: false);
+            $pdo = $connection->getRawPdo();
+            rescue(fn (): bool => $pdo instanceof PDO && $pdo->prepare(self::SQL)->execute($bindings), report: false);
             $failed = $e;
         }
 

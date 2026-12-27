@@ -155,13 +155,15 @@ it('doesn\'t go on in another workspace inside a transaction, when it was not Po
             throw new RuntimeException(STARTING);
         }
     });
-    inWs($this->ws, fn () => $c->transaction(function () use ($c, &$away): void {
-        expect(function () use (&$away): void {
-            inWs((string) Str::uuid7(), function () use (&$away): void {
-                $away = 1; // on the way back
-            });
-        })->toThrow(RuntimeException::class)->and(($this->has)($c))->toBe($this->ws);
-    }));
+    inWs($this->ws, function () use ($c, &$away): void {
+        $c->transaction(function () use ($c, &$away): void {
+            expect(function () use (&$away): void {
+                inWs((string) Str::uuid7(), function () use (&$away): void {
+                    $away = 1; // on the way back
+                });
+            })->toThrow(RuntimeException::class)->and(($this->has)($c))->toBe($this->ws);
+        });
+    });
 });
 
 it('starts every request without a workspace, and says so when the one before left one', function (): void {
