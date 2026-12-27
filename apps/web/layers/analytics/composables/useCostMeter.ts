@@ -22,7 +22,7 @@ export function useCostMeter() {
     { watch: [() => session.workspaceId, allowed] },
   )
 
-  useLive('costs', () => refresh(), { gap: 3_000, when: () => allowed.value })
+  useLive('costs', () => refreshQuietly([`cost-meter:${session.workspaceId}`]), { gap: 3_000, when: () => allowed.value })
 
   return { meter: data, status, refresh, allowed }
 }

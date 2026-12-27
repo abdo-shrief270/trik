@@ -40,7 +40,7 @@ async function load() {
     } while (cursor && all.length < 500)
     if (ws === session.workspaceId) discounts.value = all
   } catch (e) {
-    list.error = t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic')
+    if (!discounts.value.length) list.error = t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic')
   } finally {
     list.loading = false
   }

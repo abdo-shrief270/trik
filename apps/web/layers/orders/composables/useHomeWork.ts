@@ -60,7 +60,7 @@ export function useHomeWork() {
 
   // A busy shop changes an order every second, and one refresh is five requests: a change shows within two seconds, a stream of
   // them every five to fifteen.
-  const { changed } = useLive('orders', () => refresh(), { gap: 5_000 })
+  const { changed } = useLive('orders', () => refreshQuietly([`home-work:${session.workspaceId}`]), { gap: 5_000 })
   onRealtime((e) => e.type === 'conversation.updated' && e.assignee_id === session.user?.id && changed())
 
   // A rescue an agent finished here stays "needs an agent" in the API: it is done for this person

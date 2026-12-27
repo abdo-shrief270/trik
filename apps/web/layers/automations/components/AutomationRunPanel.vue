@@ -23,7 +23,7 @@ async function load() {
     const data = (await call(useApi().GET('/automations/{automation}/runs/{run}', { params: { ...inWorkspace(), path: { automation: automation_id, run: id } } }))).data
     if (id === props.run.id) detail.value = data
   } catch {
-    if (id === props.run.id) error.value = true
+    if (id === props.run.id && !detail.value) error.value = true
   }
 }
 watch(() => props.run.id, () => { detail.value = null; void load() }, { immediate: true })

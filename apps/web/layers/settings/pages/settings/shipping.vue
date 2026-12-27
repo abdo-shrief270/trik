@@ -59,7 +59,7 @@ async function loadRates() {
     if (weight.value === savedWeight.value) weight.value = String(settings.default_weight_grams)
     savedWeight.value = String(settings.default_weight_grams)
   } catch (e) {
-    ratesState.error = t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic')
+    if (!rates.value.length) ratesState.error = t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic')
   } finally {
     ratesState.loading = false
   }
@@ -83,7 +83,7 @@ async function loadAccounts() {
     accounts.value = res.data
     providers.value = res.meta?.providers ?? []
   } catch (e) {
-    accountsState.error = t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic')
+    if (!accounts.value.length) accountsState.error = t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic')
   } finally {
     accountsState.loading = false
   }
