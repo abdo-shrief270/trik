@@ -3,6 +3,11 @@
 use App\Support\Sharding\ShardConnections;
 use Illuminate\Support\Str;
 use Pdo\Mysql;
+use Pdo\Pgsql;
+
+// One trip to PostgreSQL for a query, not three (prepare, execute, deallocate); the values still travel apart from the SQL. What
+// runs again and again keeps its prepared statement and its plan (App\Support\Database\Kept).
+$oneTrip = extension_loaded('pdo_pgsql') ? [Pgsql::ATTR_DISABLE_PREPARES => true] : [];
 
 $config = [
 
@@ -87,6 +92,7 @@ $config = [
 
         'pgsql' => [
             'driver' => 'pgsql',
+            'options' => $oneTrip,
             'url' => env('DB_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '5432'),
@@ -124,6 +130,7 @@ $config = [
         // Owns the tables. Used for migrations and for system work across workspaces only.
         'owner' => [
             'driver' => 'pgsql',
+            'options' => $oneTrip,
             'url' => env('DB_OWNER_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '5432'),

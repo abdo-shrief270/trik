@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Tenancy;
 
+use App\Support\Database\TrikPostgresConnection;
 use App\Support\Sharding\ShardDirectory;
 use App\Support\Sharding\Shards;
 use Illuminate\Database\Connection;
@@ -249,7 +250,14 @@ final class TenantContext
             return;
         }
 
+        $ours = $connection instanceof TrikPostgresConnection;
+        if ($ours && $connection->holds($bindings)) {
+            return; // a job runs inside the workspace the queue opened for it, and so on: nothing to say
+        }
         $connection->statement(self::SQL, $bindings);
+        if ($ours) {
+            $connection->nowHolds($bindings);
+        }
 
         $read = $connection->getRawReadPdo();
         if ($read instanceof PDO && $read !== $connection->getRawPdo()) {

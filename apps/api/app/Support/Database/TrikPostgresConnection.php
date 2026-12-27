@@ -8,6 +8,9 @@ use Closure;
 use Generator;
 use Illuminate\Database\PostgresConnection;
 use PDO;
+use Pdo\Pgsql;
+use PDOException;
+use PDOStatement;
 
 /**
  * The app's PostgreSQL connection, ready for read replicas (ADR 0015).
@@ -20,12 +23,29 @@ use PDO;
  *     advisory locks, sequences. On a replica they would fail (read-only), or lock the wrong server.
  *  2. **The read connection announces itself when it opens** (ReadConnectionEstablished), so the tenant settings that
  *     row-level security reads are applied to it too. Laravel only announces the connection as a whole.
+ *
+ * And two that save PostgreSQL work: statements that run again and again keep their plan (Kept), and the session is told its
+ * workspace only when that changed (holds(), for TenantContext).
  */
 class TrikPostgresConnection extends PostgresConnection
 {
     /** SQL that must run on the primary even when it is sent through select(). */
     private const string WRITES = '/^\s*(?:with\b.*\b(?:insert|update|delete|merge)\b|insert\b|update\b|delete\b|merge\b|call\b)'
         .'|\bfor\s+(?:no\s+key\s+)?(?:update|share)\b|\bfor\s+key\s+share\b|pg_(?:try_)?advisory|\bnextval\s*\(|\bsetval\s*\(/is';
+
+    /** Kept statements of a session, at most: their texts are fixed, so it never gets near. */
+    private const int KEPT = 100;
+
+    /** @var array<string, PDOStatement> */
+    private array $kept = [];
+
+    /** The session the kept statements belong to. */
+    private ?PDO $keptOn = null;
+
+    /** @var list<string>|null the tenant settings the session has; null: not known */
+    private ?array $settings = null;
+
+    private ?PDO $settingsOn = null;
 
     public static function writes(string $query): bool
     {
@@ -86,5 +106,107 @@ class TrikPostgresConnection extends PostgresConnection
         }
 
         return $pdo;
+    }
+
+    /**
+     * Runs a statement that this session prepares once, on the primary (Kept says for which).
+     *
+     * @param  list<mixed>  $bindings
+     * @return list<\stdClass>
+     */
+    public function selectKept(string $query, array $bindings = []): array
+    {
+        return $this->run($query, $bindings, function (string $query, array $bindings): array {
+            if ($this->pretending()) {
+                return [];
+            }
+            $statement = $this->executeKept($query, $bindings);
+            $rows = array_values($statement->fetchAll(PDO::FETCH_OBJ));
+            $statement->closeCursor(); // the statement stays, its rows don't
+
+            return $rows;
+        });
+    }
+
+    /**
+     * The same for a statement that returns nothing.
+     *
+     * @param  list<mixed>  $bindings
+     * @return int the rows it changed
+     */
+    public function affectKept(string $query, array $bindings = []): int
+    {
+        return $this->run($query, $bindings, function (string $query, array $bindings): int {
+            if ($this->pretending()) {
+                return 0;
+            }
+            $count = $this->executeKept($query, $bindings)->rowCount();
+            $this->recordsHaveBeenModified($count > 0);
+
+            return $count;
+        });
+    }
+
+    /** @param array<array-key, mixed> $bindings */
+    private function executeKept(string $query, array $bindings, bool $again = false): PDOStatement
+    {
+        $pdo = $this->getPdo();
+        if ($pdo !== $this->keptOn) {
+            [$this->kept, $this->keptOn] = [[], $pdo];
+        }
+        if (! isset($this->kept[$query])) {
+            if (count($this->kept) >= self::KEPT) {
+                array_shift($this->kept);
+            }
+            $this->kept[$query] = $pdo->prepare($query, [Pgsql::ATTR_DISABLE_PREPARES => false]);
+        }
+        $statement = $this->kept[$query];
+        $this->bindValues($statement, $this->prepareBindings($bindings));
+        try {
+            $statement->execute();
+        } catch (PDOException $e) {
+            unset($this->kept[$query]);
+            // "cached plan must not change result type": a migration changed a column it returns. Prepared again it is good; inside
+            // a transaction that has to wait for the next try
+            if (! $again && $e->getCode() === '0A000' && ! $pdo->inTransaction()) {
+                return $this->executeKept($query, $bindings, again: true);
+            }
+
+            throw $e;
+        }
+
+        return $statement;
+    }
+
+    /**
+     * Does the session have these tenant settings already? Only when they were the last ones set, on this very session and outside
+     * a transaction (a rollback takes a setting back), so when in doubt: no.
+     *
+     * @param  list<string>  $settings
+     */
+    public function holds(array $settings): bool
+    {
+        return $this->settings === $settings && $this->settingsOn !== null && $this->settingsOn === $this->getRawPdo() && ! $this->hasReadReplica();
+    }
+
+    /** @param list<string> $settings what was just set */
+    public function nowHolds(array $settings): void
+    {
+        $pdo = $this->getRawPdo();
+        [$this->settings, $this->settingsOn] = $pdo instanceof PDO && ! $pdo->inTransaction() && ! $this->pretending() ? [$settings, $pdo] : [null, null];
+    }
+
+    /**
+     * A closed session takes what belongs to it along: a statement that is kept would hold it open.
+     *
+     * @param  PDO|(Closure(): PDO)|null  $pdo
+     */
+    public function setPdo($pdo)
+    {
+        $this->kept = [];
+        $this->settings = null;
+        $this->keptOn = $this->settingsOn = null;
+
+        return parent::setPdo($pdo);
     }
 }
