@@ -61,7 +61,7 @@ Laravel (plans a campaign's batch) ─► Redpanda (trik.whatsapp.sends) ─► 
      since 2026-12-26 it follows the same rule (`packages/contracts/fixtures/whatsapp-send-answers.json` holds both to it), and holds a number's campaigns after eight failures in a row as the dispatcher does. Single messages are still tried again.
    - **The rate and the pauses are in PostgreSQL** (`whatsapp_number_pace`), not in Redis: each sender of a number (the dispatcher, a PHP drain, one message of
      an agent) takes the number's next free moment from its row, at 95% of Meta's rate. A Redis password would have opened the queues and sessions to the
-     dispatcher. A number that was never handed over keeps the limiter in Redis; one that was keeps its row, also with the switch off.
+     dispatcher. A number that was never handed over has the same clock in Redis; one that was keeps its row, also with the switch off.
    - **One dispatcher per number:** the partition gives it, and the row names the holder: another one waits until a second after the last moment taken.
    - **Laravel hands over 20 seconds of a campaign at a time**, so little is in Redpanda at a cancel or a switch-off, and no lease (5 minutes) ends in the queue.
    - **A campaign doesn't fail a reply:** the reply takes its moment from the same row, and a pause of the number costs it no try, however many come (only

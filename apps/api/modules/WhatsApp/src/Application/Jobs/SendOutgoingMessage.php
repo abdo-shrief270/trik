@@ -168,9 +168,8 @@ class SendOutgoingMessage implements InOrder, ShouldQueue
                 $message = $message->withMediaId($this->providerMediaId($file, $number, $providers), $kind, $file->filename);
             }
             $adapter = $providers->for($number->toConnected());
-            // the number's rate is shared with a campaign the Go dispatcher sends (ADR 0017); paused meanwhile: not sent,
-            // no attempt spent
-            if (($wait = SendRate::turn($number->id)) > 0) {
+            // the number's rate is shared with its campaigns; paused meanwhile: not sent, no attempt spent
+            if (($wait = SendRate::turn($number)) > 0) {
                 $row->decrement('attempts');
                 $this->waitOut($wait);
 

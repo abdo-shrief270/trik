@@ -31,6 +31,20 @@ final class CampaignHold
         return is_numeric($until) ? max(0, (int) $until - now()->getTimestamp()) : 0;
     }
 
+    /** Failures in a row. IN_A_ROW and more: the number was held, and no message has had a clear answer since. */
+    public static function failures(string $numberId): int
+    {
+        $failures = Cache::get(self::key('failures', $numberId));
+
+        return is_numeric($failures) ? (int) $failures : 0;
+    }
+
+    /** How many calls may be open while $failures came in a row: none more than it takes to hold the number, then one, the probe. */
+    public static function callsAfter(int $failures): int
+    {
+        return $failures === 0 ? PHP_INT_MAX : max(1, self::IN_A_ROW - $failures);
+    }
+
     /** WhatsApp couldn't be reached, failed, or gave no clear answer. */
     public static function failed(string $numberId): void
     {

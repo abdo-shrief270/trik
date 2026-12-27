@@ -39,19 +39,20 @@ final class NumberPace
     }
 
     /**
-     * The number's next moment, taken: seconds until then (`wait`), or how long it is paused (`cooling`; nothing taken).
+     * The number's next $count moments, taken: seconds until the first (`wait`) and from one to the next (`gap`), or how long it is paused
+     * (`cooling`; nothing taken). Nothing is taken either when the first is more than $within seconds away.
      *
-     * @return array{wait: float, cooling: int}|null null: the number isn't shared with the dispatcher
+     * @return array{wait: float, gap: float, cooling: int}|null null: the number isn't shared with the dispatcher
      */
-    public static function take(string $numberId): ?array
+    public static function take(string $numberId, int $count = 1, float $within = 3600.0): ?array
     {
         $row = DB::selectOne(
-            'update whatsapp_number_pace set next_at = case when cool_until > clock_timestamp() then next_at else greatest(next_at, clock_timestamp()) + make_interval(secs => 1.0 / per_second) end'
-            .' where number_id = ? returning greatest(0, extract(epoch from old.next_at - clock_timestamp())) as wait, greatest(0, ceil(extract(epoch from cool_until - clock_timestamp()))) as cooling',
-            [$numberId],
+            "update whatsapp_number_pace set next_at = case when cool_until > clock_timestamp() or next_at > clock_timestamp() + make_interval(secs => ?) then next_at else greatest(next_at, clock_timestamp()) + make_interval(secs => ?::double precision / per_second) end"
+            .' where number_id = ? returning greatest(0, extract(epoch from old.next_at - clock_timestamp())) as wait, greatest(0, ceil(extract(epoch from cool_until - clock_timestamp()))) as cooling, new.next_at = old.next_at as refused, 1.0 / per_second as gap',
+            [$within, $count, $numberId],
         );
 
-        return $row === null ? null : ['wait' => (float) $row->wait, 'cooling' => (int) $row->cooling];
+        return $row === null ? null : ['wait' => $row->refused ? max((float) $row->wait, $within + 0.001) : (float) $row->wait, 'gap' => (float) $row->gap, 'cooling' => (int) $row->cooling];
     }
 
     /** Seconds the number is paused for: after a throttle; with $campaigns also while the provider is failing. */

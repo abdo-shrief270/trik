@@ -14,6 +14,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Modules\WhatsApp\Application\FailOvertakenMessage;
+use Modules\WhatsApp\Application\Sending\OpenCalls;
+use Modules\WhatsApp\Application\Sending\SettleOpenCalls;
 use Modules\WhatsApp\Application\TemplateSendLimit;
 use Modules\WhatsApp\Application\WhatsAppPersonalData;
 use Modules\WhatsApp\Infrastructure\Console\DispatcherCommand;
@@ -28,6 +30,7 @@ final class WhatsAppServiceProvider extends ModuleServiceProvider
     protected function registerModule(): void
     {
         $this->app->singleton(FakeWhatsApp::class);
+        $this->app->singleton(OpenCalls::class);
     }
 
     protected function permissions(): array
@@ -45,6 +48,8 @@ final class WhatsAppServiceProvider extends ModuleServiceProvider
     protected function bootModule(): void
     {
         app(PersonalDataRegistry::class)->register(WhatsAppPersonalData::class); // privacy requests (#293)
+
+        SettleOpenCalls::register($this->app->make('events'));
 
         // a message that held a customer's later ones too long never leaves after them
         Event::listen(TurnLapsing::class, FailOvertakenMessage::class);

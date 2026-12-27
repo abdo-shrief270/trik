@@ -105,18 +105,19 @@ SENDS=1500 CUSTOMERS=1500 SECONDS_LONG=300 tests/load/peak/trik.sh <address of B
 **Without the Go services:** `WAY=laravel` in front of the same line runs Trik as it is with `go_services: false`: Laravel receives and sends. v1.11.0 doesn't know `WAY` and would run the Go services all
 the same: on A, take `main` until a newer release is out (`git fetch --depth 1 origin main && git checkout FETCH_HEAD`; B can stay). The table's title must end with "Laravel alone".
 
-Ask for much less. A worker sends one campaign message after the other and waits for Meta each time, about five a second with an answer in 150 ms. At most 8 workers send for one campaign
-(`whatsapp.broadcast_drains`), so one number gets to about 40 a second however many there are. Customers' messages don't wait behind a campaign: it makes way within about a second, and sellers take turns
-(before the release after v1.11.0 they waited for a minute and more).
+Ask for less. A worker keeps an ordinary number's own rate (76 a second), but serves one campaign at a time: two workers, as in production, send for two sellers at full rate, and more sellers take turns.
+Until v1.13.0 a worker sent about six a second and a campaign 45 at most. Customers' messages don't wait behind a campaign: it makes way within about a second.
 
 ```bash
 WAY=laravel SECONDS_LONG=300 SENDS=0 CUSTOMERS=300 tests/load/peak/trik.sh <address of B> <token> first               # receiving only
-WAY=laravel SECONDS_LONG=300 SENDS=45 CUSTOMERS=100 WORKERS=16 tests/load/peak/trik.sh <address of B> <token> first   # with a campaign
+WAY=laravel SECONDS_LONG=300 SENDS=152 CUSTOMERS=100 WORKERS=2 tests/load/peak/trik.sh <address of B> <token> first   # with two campaigns, as production
 ```
+
+`ANSWER_MS=1500` lets Meta take that long to answer a campaign's message, and `HANG=500` lets it take 500 of 100,000 and never answer.
 
 It kills the API, a worker and PostgreSQL on the way (`VICTIMS=worker,worker,worker` chooses others, up to six). The table says for each kill how long customers' messages waited after it.
 
-- **The campaign's last messages come 5 minutes later.** The few that a dead worker had taken belong to it for that long, so that nobody gets one twice; then the campaigns' tick finds them. That is meant to be.
+- **A campaign ends about 2 minutes later.** What a dead worker had on its way to Meta, a dozen as a rule, may have arrived: nobody sends it again, and after 2 minutes it counts as "may have arrived". That is meant to be.
 - **Customers' messages of one number wait up to about 5 seconds**, when the worker died while it had them (v1.12.0 and before: 75 seconds and more). For the speed, run it with `KILLS=no`.
 
 Meta answers some calls with a 502 or not at all here too. Such a message is given up and never sent again, as the dispatcher does (ADR 0017): the customer may have it.
@@ -133,7 +134,7 @@ Only one server left, or you want to start again on it: `tests/load/peak/trik.sh
 
 The workflow **Load** runs the same scripts, small, only for changes of the services, the drain and the production files: 600 deliveries a second for 70 seconds with the same five kills, on one shared
 runner that also plays WhatsApp. Then it breaks what the run left, one thing at a time (`mutate.py`: a message gone, two swapped, a counter one off, a campaign message twice, …), and expects the check to see
-each. Beside it the same without the Go services, much smaller and without the kills (after one, a campaign needs 5 minutes more; started by hand, it kills there too). It takes about 5 minutes; what bigger runs reached there is in the ADR. A longer one: **Actions › Load › Run workflow**. The table is on the run's page.
+each. Beside it the same without the Go services, smaller and without the kills (after one, a campaign needs 2 minutes more; started by hand, it kills there too). It takes about 5 minutes; what bigger runs reached there is in the ADR. A longer one: **Actions › Load › Run workflow**. The table is on the run's page.
 
 ## How it works
 

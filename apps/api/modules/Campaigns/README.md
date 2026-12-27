@@ -99,7 +99,7 @@ move to the workspace audit log: `campaign.created`, `updated`, `scheduled`, `de
   turns across workspaces (each one's first, then each one's second…, the order rotating every minute): one busy
   workspace can't starve the others.
 - **Cancel:** a draft or scheduled campaign never starts; a sending one stops at once (`CancelBroadcast`: every queued
-  message becomes `cancelled` in one statement, and a drain checks each message is still queued right before sending it).
+  message becomes `cancelled` in one statement, and a drain begins only what is still queued, a tenth of a second's worth at a time).
 - **Lab:** campaigns in System Lab workspaces send through the lab provider (the `ProviderRegistry` fence): they never
   reach WhatsApp. The Lab has a "Customer replies إيقاف" scenario (stop word → marketing and utility opt-out).
 - **Messaging tier:** Meta's per-number tier (1K/10K/100K unique customers a day) isn't stored yet (360dialog has no
@@ -116,7 +116,7 @@ move to the workspace audit log: `campaign.created`, `updated`, `scheduled`, `de
 | Daily broadcast limit | the plan's (10,000 / 50,000 / 250,000), else 50,000; HQ overrides; the workspace's day | Trik HQ plans, `BROADCAST_DAILY_CAP` |
 | Over the limit | send what fits today, the rest in parts on the next days | `StartCampaign`, `CampaignParts` |
 | Consent re-check | per later part (the first part is frozen at its start) | `CampaignRecipients::take` |
-| Parallel drain jobs per broadcast | 8 | `WHATSAPP_BROADCAST_DRAINS` |
+| Parallel drain jobs per broadcast (one for every 2,000 messages) | 8 at most | `WHATSAPP_BROADCAST_DRAINS` |
 | Who | owners and admins (`campaigns.campaigns.*`), not agents | `WorkspaceRole` |
 | Message budget (#136) | with the seller's hard stop on, a marketing send whose estimate passes the budget or the marketing cap is refused (403 `message-budget-reached`), a scheduled start fails and the remaining parts stop with that code; the preview's `cost_estimate` shows the cost by market and the budget impact (#125) | `MessageCosts\Application\BudgetGate`, `CampaignCost` |
 
