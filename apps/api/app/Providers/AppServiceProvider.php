@@ -128,6 +128,7 @@ final class AppServiceProvider extends ServiceProvider
                 ? Limit::perMinute((int) config('trik.api.rate_per_minute'))->by('user:'.$person)
                 : Limit::perMinute((int) config('trik.api.guest_rate_per_minute'))->by('ip:'.$request->ip());
         });
+        RateLimiter::for('customer-pages', fn (Request $request) => Limit::perMinute((int) config('trik.api.customer_pages_per_minute'))->by('customer-pages:'.$request->ip()));
         RateLimiter::for('auth', fn (Request $request) => Limit::perMinute(20)->by((string) $request->ip()));
         RateLimiter::for('health', fn (Request $request) => Limit::perMinute(60)->by((string) $request->ip()));
     }

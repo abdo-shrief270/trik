@@ -72,7 +72,7 @@ conversation from the inbox (`POST /inbox/conversations/{id}/merge`) is 422: lin
 | `GET/PUT /v1/website-button` | `channels.links.view` / `channels.links.manage` |
 | `GET /v1/inbox/conversations/{conversation}/source` | `inbox.conversations.view` (feature `inbox`) |
 | `GET /v1/campaigns/{campaign}/clicks` (Campaigns module) | `campaigns.campaigns.view` |
-| `GET /c/{code}`, `GET /r/{code}{token}`, `GET /w/{key}.js` (public, no `/v1`) | none; `throttle:channels-public` (`CHAT_LINKS_PER_MINUTE`, 60 per IP) |
+| `GET /c/{code}`, `GET /r/{code}{token}`, `GET /w/{key}.js` (public, no `/v1`) | none; `throttle:channels-public` (`CHAT_LINKS_PER_MINUTE`, 1,200 per IP) and `customer-link` (60 codes a minute per IP that lead nowhere) |
 
 The public routes find the workspace through `channels_link_route(kind, code)`, a `SECURITY DEFINER` function that
 returns ids only, asked on each shard (`ShardRouter`). An unknown code, a link that is off, a disconnected number or a
@@ -91,7 +91,7 @@ a code that exists from one that doesn't.
 |---|---|---|
 | `CHAT_LINKS_URL` | `APP_URL` | Base of the public links. Changing it breaks printed QR codes and approved campaign templates |
 | `ANALYTICS_ATTRIBUTION_DAYS` | 7 | Attribution window (shared with Analytics) |
-| `CHAT_LINKS_PER_MINUTE` | 60 | Public opens a minute per IP |
+| `CHAT_LINKS_PER_MINUTE` | 1200 | Public opens a minute per IP |
 | `CHAT_LINKS_MAX` | 500 | Links per workspace (422 `chat-link-limit`) |
 
 # More channels (WP26)
@@ -246,7 +246,7 @@ Widgets (`POST /v1/channels/web-widgets`, `PATCH …/{id}`; `channels.accounts.m
 `WEBCHAT_MAX_WIDGETS`, 10): a name, **allowed origins** (`https://host[:port]`, http only for localhost; matched exactly
 against the browser's `Origin`), an optional chat link for the WhatsApp hand-off, a greeting (ar, en), on/off.
 
-The public API (outside `/v1`; no session, no cookies; `throttle:webchat-public`, 120 a minute per IP first):
+The public API (outside `/v1`; no session, no cookies; `throttle:webchat-public`, 1,200 a minute per IP first):
 
 | Route | |
 |---|---|
@@ -262,7 +262,7 @@ message in one transaction). An unknown key, a widget that is off, the flag off 
 `webchat-not-found`; another site 403 `origin-not-allowed` without CORS headers; a bad token 401
 `visitor-token-invalid`. Limits: `WEBCHAT_MESSAGES_PER_MINUTE` (12) per visitor, `WEBCHAT_IP_MESSAGES_PER_MINUTE` (30)
 per IP, `WEBCHAT_WIDGET_MESSAGES_PER_MINUTE` (600) per widget, `WEBCHAT_NEW_VISITORS_PER_HOUR` (20) per IP,
-`WEBCHAT_SESSIONS_PER_MINUTE` (30) per IP, 5 hand-offs an hour per visitor.
+`WEBCHAT_SESSIONS_PER_MINUTE` (300) per IP, 5 hand-offs an hour per visitor.
 
 **Real time**: a team reply is published (after commit) on `webchat:{visitor}` (`message.created` with the visitor's
 shape). The visitor's connection token names only that channel (Centrifugo namespace `webchat`). The widget's page must

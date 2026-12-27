@@ -230,7 +230,7 @@ Arabic-Indic or Persian digits) and matches the start of `customer_phone` (`orde
 
 ## Tracking steps and the shop's chat (C1), the command bar's orders (M5)
 
-- The tracking page (`GET /v1/track/{token}`) adds `steps` (placed, confirmed, shipped, out for delivery, delivered,
+- The tracking page (`GET /v1/track/{token}`; limits as the payment page's, see Payments) adds `steps` (placed, confirmed, shipped, out for delivery, delivered,
   each with its time or null; the courier's steps are the first time each delivery status was recorded on the order's
   timeline; a cancelled or returned order ends with that step, after the ones it reached) and `whatsapp_url` (wa.me to the workspace's first
   connected number, never a test number, the order number as the message).
