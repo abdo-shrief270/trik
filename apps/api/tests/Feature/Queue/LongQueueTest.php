@@ -29,6 +29,7 @@ function anotherWorker(): Closure
 
     return function (bool $lives = true) use ($queue, $session, $worker, $db): ?Job {
         if (! $lives) {
+            (new ReflectionProperty($session, 'session'))->setValue($session, null); // both hold the connection, which ends with the last of them
             $db->purge(app(Shards::class)->catalog());
 
             return null;
