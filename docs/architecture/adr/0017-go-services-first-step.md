@@ -86,7 +86,7 @@ Laravel (plans a campaign's batch) ─► Redpanda (trik.whatsapp.sends) ─► 
 
 ## Records
 
-`trik.whatsapp.deliveries` and `trik.whatsapp.statuses`: key = phone number id or `waba:<id>`; value = the part's JSON exactly as Laravel's `splitByNumber()` builds it; headers `id`
+`trik.whatsapp.deliveries` and `trik.whatsapp.statuses`: key = phone number id or `waba:<id>`; value = the part's JSON exactly as Laravel's `MetaDelivery::split()` builds it; headers `id`
 (UUIDv7), `received_at` (RFC 3339, UTC, microseconds), `v` = `1`. One HTTP delivery with several numbers makes several records, all acknowledged before the 200.
 Redpanda has a user for each service with the rights it needs and no more (`infra/production/redpanda/setup.sh`), on an internal network without a port on the server.
 The topics must have `write.caching=false` (otherwise Redpanda may answer before the disk has it) and `max.message.bytes` of 8 MiB (Redpanda's 1 MiB would refuse

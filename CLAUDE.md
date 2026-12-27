@@ -162,6 +162,8 @@ Agents never move tasks between columns. When finished: tick their subtasks, pos
   (`BoardStage::of`) and keep a test that both agree.
 - **A killed worker's job runs again** after its own time (`$timeout`, else 60 s) and 5 seconds, not after an hour (`RecoveringRedisQueue`): a job reads the
   state it finds, and a lock or claim it leaves must end by then or be its own to take back. A new scheduled command gets its time in `Support\Scheduling\Overlap`.
+- **What runs for every message goes through `App\Support\Database\Kept`:** a fixed text (lists as one array or JSON value, columns by name), so PostgreSQL plans it once and not for each batch: planning was two
+  thirds of its work. A listener of a webhook batch looks whether it has anything to do before it is built. `BatchProcessingTest` counts the statements: don't raise its number, find another place.
 - **Mail and other slow I/O never run inside a request:** notifications are queued (`afterCommit`).
 - **Operational alerts never use the queue:** `platform:watch` sends them synchronously from the scheduler, and
   `PLATFORM_ALERT_URL` is an external dead man's switch (the one exception to "notifications are queued").

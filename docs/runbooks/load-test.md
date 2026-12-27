@@ -90,6 +90,8 @@ Then the parts:
 - **Everything was processed N s after…**: how long Trik needs to catch up. When it isn't done half an hour after the last message, the run is cut off: Meta stops, the rest of the campaigns is cancelled, and what was done until then is compared.
 - **Service**: the one near its limit is the one to give more, or to split onto a server of its own. `worker` is Laravel applying what arrived: more CPUs, then `WORKERS=64 tests/load/peak/trik.sh …`
   (it takes as many as there are CPUs).
+- **CPU for one event** and **What one event costs PostgreSQL** compare two versions of Trik: statements, plans and WAL don't depend on how fast the machine is, only on the code and on how many messages come
+  together. They are missing after a run that killed PostgreSQL (its counts end with it).
 - **crashed** counts the restarts: 1 for each that was killed. The workers may show some too: they end when PostgreSQL goes, and start again.
 
 Put the tables into the ADR (a pull request, or send them to the developers). Production is not turned on above what was measured.

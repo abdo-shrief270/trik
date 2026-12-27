@@ -58,6 +58,8 @@ final class CentrifugoRealtime implements Realtime
     /**
      * A server API method's URL. CENTRIFUGO_API_URL may be the server (`http://centrifugo:8000`) or its API
      * (`http://centrifugo:8000/api`, as production's app.env has it): both work, never `/api/api/...`.
+     *
+     * @return non-empty-string
      */
     public static function endpoint(string $url, string $method): string
     {
