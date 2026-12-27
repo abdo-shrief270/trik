@@ -466,7 +466,7 @@ final class ContactConsents
 
     /**
      * One entry when the newest one has another status (two statements: the lock, then what depends on it). A grant that waited here for a
-     * revocation doesn't undo it: whoever granted hadn't seen it.
+     * revocation doesn't undo it: whoever granted hadn't seen it. A revocation that waited for a merge goes to the customer they are now.
      */
     private function append(string $contactId, ConsentChannel $channel, ConsentPurpose $purpose, ConsentStatus $status, ConsentSource $source, bool $attested, ?string $actorId): bool
     {
@@ -479,7 +479,11 @@ final class ContactConsents
             $newest = fn (string $column): string => "(select k.{$column} from contacts_consents k where k.workspace_id = c.workspace_id and k.channel = '{$channel->value}'"
                 ." and k.purpose = '{$purpose->value}' and k.contact_id = c.id order by k.id desc limit 1)";
             // `seen` is the newest entry before any wait for the lock
-            $contact = DB::selectOne("select {$newest('id')} as seen from contacts_contacts c where c.workspace_id = ?::uuid and c.id = ?::uuid for no key update of c", [$workspace, $contactId]);
+            $contact = DB::selectOne("select {$newest('id')} as seen, c.merged_into_id from contacts_contacts c where c.workspace_id = ?::uuid and c.id = ?::uuid for no key update of c", [$workspace, $contactId]);
+
+            if ($contact?->merged_into_id !== null && $status === ConsentStatus::Revoked) {
+                return $this->append((string) $contact->merged_into_id, $channel, $purpose, $status, $source, $attested, $actorId);
+            }
 
             return $contact !== null && DB::affectingStatement(
                 'insert into contacts_consents (id, workspace_id, contact_id, channel, purpose, status, source, attested, actor_id, created_at)'
