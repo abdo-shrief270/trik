@@ -122,10 +122,12 @@ describe('replies on a number the dispatcher sends a campaign from', function ()
             app(FakeWhatsApp::class)->failNext(new ProviderRequestFailed('bad gateway', true, 502));
         }
         $id = ($this->reply)('1');
-        foreach (range(1, 20) as $i) {
-            ($this->pause)($i % 2 === 0 ? 30 : null);
-            queueWork();
-            $this->travel(1201)->seconds();
+        foreach ([10, 30, 60, 120, 300, 900, 1200, 1] as $backoff) { // well within the two hours a message may take
+            foreach ([[null, $backoff], [30, 30]] as [$pause, $wait]) {
+                ($this->pause)($pause);
+                queueWork();
+                $this->travel($wait + 1)->seconds();
+            }
         }
         expect(($this->message)($id))->status->value->toBe('failed')->attempts->toBe(8);
     });

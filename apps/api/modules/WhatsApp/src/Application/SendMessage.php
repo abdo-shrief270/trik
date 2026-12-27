@@ -6,6 +6,8 @@ namespace Modules\WhatsApp\Application;
 
 use App\Support\Contacts\BlockedNumbers;
 use App\Support\Http\Problem;
+use App\Support\Queue\StoredJobs;
+use DateTimeInterface;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Facades\DB;
 use Modules\Media\Application\MediaLibrary;
@@ -25,17 +27,19 @@ use Modules\WhatsApp\Infrastructure\Providers\CloudApiPayload;
 
 /**
  * Queues a message from a connected number. The message is logged as queued first,
- * then a job sends it with retries; status webhooks move it to delivered / read.
+ * then a job sends it with retries; status webhooks move it to delivered / read. The job is stored with the message (StoredJobs), so a
+ * message that is in the log is always sent, or marked failed when it is too late for it (SendOutgoingMessage).
  */
 final class SendMessage
 {
-    public function __construct(private readonly Dispatcher $events) {}
+    public function __construct(private readonly Dispatcher $events, private readonly StoredJobs $jobs) {}
 
     /**
      * @param  bool  $automatic  sent by Trik on its own (welcome and away messages): the inbox doesn't count it as an answer
      * @param  string|null  $apiKeyId  the developer API key that sent it (the public API): kept for the per-key cost split
+     * @param  DateTimeInterface|null  $goodUntil  not worth sending after this (an away message, a code); two hours at most for every message
      */
-    public function handle(WhatsAppNumber $number, PhoneNumber $to, OutgoingMessage $message, ?string $replyTo = null, ?string $sentBy = null, bool $automatic = false, ?string $apiKeyId = null): Message
+    public function handle(WhatsAppNumber $number, PhoneNumber $to, OutgoingMessage $message, ?string $replyTo = null, ?string $sentBy = null, bool $automatic = false, ?string $apiKeyId = null, ?DateTimeInterface $goodUntil = null): Message
     {
         // every sender comes through here (API, inbox, confirmations, campaigns): a disconnected number sends nothing
         if ($number->status !== 'active') {
@@ -58,7 +62,7 @@ final class SendMessage
             ]);
         }
 
-        return DB::transaction(function () use ($number, $to, $message, $replyTo, $sentBy, $automatic, $apiKeyId): Message {
+        return DB::transaction(function () use ($number, $to, $message, $replyTo, $sentBy, $automatic, $apiKeyId, $goodUntil): Message {
             $fileId = $message instanceof MediaMessage ? $message->fileId : null;
             $row = Message::query()->create([
                 'number_id' => $number->id,
@@ -88,7 +92,7 @@ final class SendMessage
                 automatic: $automatic,
             )]));
 
-            SendOutgoingMessage::dispatch($row->id, $to, $message, $replyTo, $number->id)->afterCommit();
+            $this->jobs->dispatch((new SendOutgoingMessage($row->id, $to, $message, $replyTo, $number->id))->goodUntil($goodUntil));
 
             return $row;
         });
@@ -99,7 +103,7 @@ final class SendMessage
      * same template with the secret masked), and the job that sends the real one is encrypted on the queue, so the code
      * is in no table, log or failed job in clear. Sent automatically; never to a blocked customer (409).
      */
-    public function secret(string $numberId, PhoneNumber $to, TemplateMessage $message, TemplateMessage $logged, ?string $apiKeyId = null): Message
+    public function secret(string $numberId, PhoneNumber $to, TemplateMessage $message, TemplateMessage $logged, ?string $apiKeyId = null, ?DateTimeInterface $goodUntil = null): Message
     {
         $number = WhatsAppNumber::query()->findOrFail($numberId);
         if ($number->status !== 'active') {
@@ -109,7 +113,7 @@ final class SendMessage
             throw Problem::conflict('contact-blocked', 'This customer is blocked: nothing automatic is sent to them.');
         }
 
-        return DB::transaction(function () use ($number, $to, $message, $logged, $apiKeyId): Message {
+        return DB::transaction(function () use ($number, $to, $message, $logged, $apiKeyId, $goodUntil): Message {
             $row = Message::query()->create([
                 'number_id' => $number->id, 'direction' => Direction::Outbound, 'contact_phone' => $to->digits, 'type' => $logged->type(),
                 'body' => CloudApiPayload::message($to, $logged), 'status' => MessageStatus::Queued, 'sent_by' => null, 'automatic' => true,
@@ -119,15 +123,15 @@ final class SendMessage
                 messageId: $row->id, numberId: $number->id, direction: Direction::Outbound, contactPhone: $to->digits, type: $logged->type(),
                 at: $row->created_at ?? now(), preview: OutgoingMessages::preview($logged), automatic: true,
             )]));
-            SendOutgoingSecretMessage::dispatch($row->id, $to, $message, numberId: $number->id)->afterCommit();
+            $this->jobs->dispatch((new SendOutgoingSecretMessage($row->id, $to, $message, numberId: $number->id))->goodUntil($goodUntil));
 
             return $row;
         });
     }
 
     /** Same, for callers outside this module that only hold the number's id. */
-    public function fromNumber(string $numberId, PhoneNumber $to, OutgoingMessage $message, ?string $replyTo = null, ?string $sentBy = null, bool $automatic = false, ?string $apiKeyId = null): Message
+    public function fromNumber(string $numberId, PhoneNumber $to, OutgoingMessage $message, ?string $replyTo = null, ?string $sentBy = null, bool $automatic = false, ?string $apiKeyId = null, ?DateTimeInterface $goodUntil = null): Message
     {
-        return $this->handle(WhatsAppNumber::query()->findOrFail($numberId), $to, $message, $replyTo, $sentBy, $automatic, $apiKeyId);
+        return $this->handle(WhatsAppNumber::query()->findOrFail($numberId), $to, $message, $replyTo, $sentBy, $automatic, $apiKeyId, $goodUntil);
     }
 }
