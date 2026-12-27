@@ -19,6 +19,14 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   When its author leaves, a shared view stays; owners and admins can take it over. The orders list, its counts, the board and the exports also take `placed=today`, `yesterday` or
   `last_7_days`, so a saved "today" is today. Two small migrations: a column with a constant default on `inbox_saved_views`, and the new table `orders_saved_views`.
 
+### Changed
+- **The same server takes about twice as many customers' messages a second** without the Go services: a test machine with 4 CPUs went from about 280 to 750 (ADR 0017 has every run). A message took PostgreSQL 52 trips and 16 plans, now 13 and about 2; what Meta sends to
+  Trik's own address is stored with one statement before a request is built for it, and the drain keeps its statements' plans, tells the browsers in one call on an open connection, and builds a listener only
+  when it has something to do. Order, "nothing lost or doubled" and what a killed worker leaves behind are as before. One migration: a new function, which v1.14.0 doesn't know; both releases work beside each other.
+  No Ansible run. `WHATSAPP_SHORT_INTAKE=false` (`app.env`) sends every delivery the usual way again.
+- Every query of the API and the workers is one trip to PostgreSQL instead of three.
+- The load test's table says what one event costs, in CPU, statements, plans and WAL.
+
 ## [1.14.0] - not published yet
 
 The notes: `docs/releases/v1.14.0.md`.

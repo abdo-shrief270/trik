@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\RateLimiter;
 use Modules\WhatsApp\Application\AcceptWebhook;
+use Modules\WhatsApp\Application\MetaDelivery;
 use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Infrastructure\Models\MetaApp;
@@ -108,7 +109,7 @@ final class WebhookController
         $payload = $this->payload($request);
 
         // One delivery can carry several numbers: store one event per number, in its own workspace.
-        foreach ($this->splitByNumber($payload) as $phoneNumberId => $part) {
+        foreach (MetaDelivery::split($payload) as $phoneNumberId => $part) {
             // account-level changes (template statuses, quality, account updates: #52, #54) name the WABA: one event per
             // workspace that has a number on it, stored on that workspace's first such number
             $routes = str_starts_with((string) $phoneNumberId, 'waba:')
@@ -184,7 +185,7 @@ final class WebhookController
 
             $numbers = WhatsAppNumber::query()->where('meta_app_id', $record->id)->where('provider', Provider::MetaCloud)->where('status', 'active')
                 ->orderBy('created_at')->orderBy('id')->get(['id', 'workspace_id', 'external_id', 'waba_id', 'meta_app_id', 'own_app_verified_at']);
-            foreach ($this->splitByNumber($this->payload($request)) as $names => $part) {
+            foreach (MetaDelivery::split($this->payload($request)) as $names => $part) {
                 $names = (string) $names;
                 $number = str_starts_with($names, 'waba:') ? $numbers->firstWhere('waba_id', substr($names, 5)) : $numbers->firstWhere('external_id', $names);
                 if ($number === null) {
@@ -277,32 +278,6 @@ final class WebhookController
     private function failureKey(Request $request, ?string $scope): string
     {
         return 'webhook-failures:'.($scope ?? 'ip:'.$request->ip());
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     * @return array<string, array<string, mixed>>
-     */
-    private function splitByNumber(array $payload): array
-    {
-        $parts = [];
-
-        foreach ((array) ($payload['entry'] ?? []) as $entry) {
-            foreach ((array) (is_array($entry) ? ($entry['changes'] ?? []) : []) as $change) {
-                $id = is_array($change) ? data_get($change, 'value.metadata.phone_number_id') : null;
-                $waba = is_array($entry) && is_scalar($entry['id'] ?? null) ? (string) $entry['id'] : '';
-                if ((! is_string($id) || $id === '') && is_array($change) && ($change['field'] ?? 'messages') !== 'messages' && preg_match('/^\d{1,25}$/', $waba) === 1) {
-                    $id = 'waba:'.$waba;
-                }
-
-                if (is_string($id) && $id !== '') {
-                    $parts[$id] ??= ['object' => $payload['object'] ?? 'whatsapp_business_account', 'entry' => []];
-                    $parts[$id]['entry'][] = ['id' => is_array($entry) ? ($entry['id'] ?? null) : null, 'changes' => [$change]];
-                }
-            }
-        }
-
-        return $parts;
     }
 
     /** @return array<string, string> */

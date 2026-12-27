@@ -51,7 +51,7 @@ final class ConfirmationServiceProvider extends ModuleServiceProvider
     {
         Event::listen(OrderChanged::class, [Listeners::class, 'orderChanged']);
         Event::listen(MessageReceived::class, Listeners::messageReceived(...));
-        Event::listen(MessagesLogged::class, [Listeners::class, 'messagesLogged']);
+        Event::listen(MessagesLogged::class, Listeners::messagesLogged(...));
         Event::listen(OrderChangeDecided::class, [Listeners::class, 'orderChangeDecided']);
         // (looked at here: the listeners are not built for each of the thousands that are no failure)
         Event::listen(MessageStatusChanged::class, function (MessageStatusChanged $event): void {

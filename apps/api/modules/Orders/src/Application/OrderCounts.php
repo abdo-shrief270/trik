@@ -34,7 +34,8 @@ final class OrderCounts
     public function of(array $filters): array
     {
         $profit = $this->profits->visible();
-        $key = 'orders:counts:'.$this->tenant->require().':'.hash('xxh128', serialize([$filters, $profit]));
+        // `facets`: the previous release keeps its own shape (without `governorate`) under `orders:counts` beside this one during a deploy
+        $key = 'orders:facets:'.$this->tenant->require().':'.hash('xxh128', serialize([$filters, $profit]));
 
         /** @var array<string, mixed> */
         return BriefAnswer::remember($key, self::CACHE_SECONDS, fn (): array => $this->count($filters, $profit));

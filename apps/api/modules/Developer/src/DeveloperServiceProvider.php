@@ -58,8 +58,17 @@ final class DeveloperServiceProvider extends ModuleServiceProvider
         Event::listen(OrderChanged::class, [Listeners::class, 'orderChanged']);
         Event::listen(OrderDeliveryChanged::class, [Listeners::class, 'deliveryChanged']);
         Event::listen(ConversationAssigned::class, [Listeners::class, 'conversationAssigned']);
-        Event::listen(CustomersWrote::class, [Listeners::class, 'customersWrote']);
-        Event::listen(MessagesLogged::class, [Listeners::class, 'messagesLogged']);
+        // each batch of customers' messages comes by here: the listeners are built only where the feature is on
+        Event::listen(CustomersWrote::class, function (CustomersWrote $e): void {
+            if (Features::enabled('developer_api', $e->workspaceId)) {
+                app(Listeners::class)->customersWrote($e);
+            }
+        });
+        Event::listen(MessagesLogged::class, function (MessagesLogged $e): void {
+            if (Features::enabled('developer_api', $e->workspaceId)) {
+                app(Listeners::class)->messagesLogged($e);
+            }
+        });
         Event::listen(IntegrationEvent::class, [Listeners::class, 'integration']);
         // moved to another organization without its people (#373): the previous owners' keys and webhooks stop
         Event::listen(WorkspaceTransferred::class, [Listeners::class, 'workspaceTransferred']);
