@@ -131,11 +131,6 @@ class SendOutgoingMessage implements InOrder, ShouldQueue
             return; // already sent or cancelled: never send twice
         }
 
-        // tried before, and nobody knows how it ended (its worker was killed, or no answer came): when WhatsApp has reported on it meanwhile, it was sent
-        if ($row->attempts > 0 && app(LateReceipts::class)->has($row->id)) {
-            return;
-        }
-
         $number = WhatsAppNumber::query()->findOrFail($row->number_id);
         // the number is paused after a throttle (#330, SendRate): wait it out without spending an attempt at the provider
         if (($cooling = SendRate::coolingFor($number->id)) > 0) {
@@ -161,6 +156,10 @@ class SendOutgoingMessage implements InOrder, ShouldQueue
             if ($headerFile === null) {
                 $message = $message->withoutHeaderImageFile(); // the picture can't be sent: the buttons still go
             }
+        }
+        // tried before, and nobody knows how it ended (its worker was killed, or no answer came): when WhatsApp has reported on it meanwhile, it was sent
+        if ($row->attempts > 0 && app(LateReceipts::class)->has($row->id)) {
+            return;
         }
         $row->increment('attempts');
 
