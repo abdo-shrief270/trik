@@ -45,7 +45,7 @@ async function start() {
   if (mine !== run || !box.value || !key) return
   // what an old widget still says is not heard: each start has its own number
   const on = (fn: (v?: unknown) => unknown) => (v?: unknown) => (mine === run ? fn(v) : undefined)
-  widget = api.render(box.value, {
+  const options = {
     sitekey: key,
     action: props.action,
     language: locale.value === 'en' ? 'en' : 'ar',
@@ -58,6 +58,8 @@ async function start() {
       state.value = 'ready'
     }),
     'before-interactive-callback': on(() => (state.value = 'ask')),
+    // ticked: a press now waits for the token instead of asking for a tick again
+    'after-interactive-callback': on(() => { if (state.value === 'ask') state.value = 'checking' }),
     'expired-callback': on(() => {
       token = ''
       state.value = 'checking'
@@ -70,7 +72,12 @@ async function start() {
       state.value = 'failed'
       return true
     }),
-  }) ?? null
+  }
+  try {
+    widget = api.render(box.value, options) ?? null
+  } catch {
+    widget = null // it refuses a key it can't read, by throwing
+  }
   if (!widget) state.value = 'failed'
 }
 
@@ -80,6 +87,12 @@ async function look(again = false) {
   siteKey.value = key
   await nextTick()
   if (box.value) void start()
+}
+
+/** "Try again", under the message that it didn't work. */
+function again() {
+  if (pageIsTooOld()) window.location.reload()
+  else void start()
 }
 
 const settled = () => new Promise<void>((resolve) => {
@@ -138,7 +151,7 @@ defineExpose<BotCheckHandle>({ send })
     <UiAlert v-if="state === 'failed'" tone="warning" live="polite" :title="t('botCheck.failedTitle')">
       {{ t('botCheck.failedBody') }}
       <template #action>
-        <UiButton size="sm" variant="secondary" data-bot-check-again @click="start">{{ t('ui.error.retry') }}</UiButton>
+        <UiButton size="sm" variant="secondary" data-bot-check-again @click="again">{{ t('ui.error.retry') }}</UiButton>
         <a :href="locale === 'en' ? `${config.siteUrl}/en` : config.siteUrl" target="_blank" rel="noopener" class="relative text-indigo hit-44 hover:underline">{{ t('botCheck.write') }}</a>
       </template>
     </UiAlert>

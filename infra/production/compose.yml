@@ -278,10 +278,9 @@ services:
       ADMIN_DOMAIN: ${ADMIN_DOMAIN:-trikhq.cloud}
       # Trik's pages inside the Shopify admin (docs/integrations/shopify-pages.md)
       EMBED_DOMAIN: ${EMBED_DOMAIN:-embed.trik.chat}
-      # The bot check on sign-up and password reset (docs/runbooks/bot-check.md). Empty: no check, and the web app may load
-      # nothing from Cloudflare
-      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
-      BOT_CHECK_HOST: ${TURNSTILE_SITE_KEY:+https://challenges.cloudflare.com}
+    # TURNSTILE_SITE_KEY and BOT_CHECK_HOST, for the bot check on sign-up and password reset (docs/runbooks/bot-check.md). Ansible writes the
+    # file with a site key and removes it without one: then the web app may load nothing from Cloudflare, and the edge stays the container it is
+    env_file: [{ path: edge.env, required: false }]
     ports:
       - "${EDGE_BIND:-0.0.0.0}:${EDGE_PORT:-443}:443"
     volumes:

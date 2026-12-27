@@ -95,10 +95,14 @@ jobs:
             docker run -d --name edge -p 127.0.0.1:8443:443 -v /tmp/certs:/certs:ro -e LANDING_DOMAIN=landing.test -e APP_DOMAIN=app.test \
               -e API_DOMAIN=api.test -e ADMIN_DOMAIN=admin.test -e "TURNSTILE_SITE_KEY=$1" -e "BOT_CHECK_HOST=$2" trik-edge:check > /dev/null
           }
-          get() { curl -ksS --retry 10 --retry-delay 1 --retry-all-errors --resolve "$1:8443:127.0.0.1" -D /tmp/head "https://$1:8443$2"; }
+          get() { curl -ksS --retry 10 --retry-delay 1 --retry-all-errors --resolve "$1:8443:127.0.0.1" -D /tmp/head "https://$1:8443$2" "${@:3}"; }
           edge "" ""
           [ "$(get app.test /bot-check.json)" = '{"siteKey":""}' ]
           get app.test /sign-up > /dev/null; if grep -i cloudflare.com /tmp/head; then exit 1; fi
+          # a build file that isn't there is never kept: Cloudflare and browsers would, for the year the others have, also after a rollback to it
+          for site in landing.test app.test admin.test; do
+            [ "$(get "$site" /_nuxt/gone.js -o /dev/null -w '%{http_code}')" = 404 ]; grep -qi '^cache-control: no-store' /tmp/head
+          done
           edge 0x4AAAAAAAci https://challenges.cloudflare.com
           [ "$(get app.test /bot-check.json)" = '{"siteKey":"0x4AAAAAAAci"}' ]
           get app.test /sign-up > /dev/null; grep -ic 'script-src [^;]*https://challenges.cloudflare.com; frame-src [^;]*https://challenges.cloudflare.com;' /tmp/head

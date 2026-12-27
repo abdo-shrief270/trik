@@ -18,7 +18,7 @@ Ansible refuses `turnstile_enabled: true` without both keys, before it changes a
 
 The release with the check must be live first (`docs/releases/`).
 
-1. **Cloudflare** › **Turnstile** › **Add widget**. Name: `Trik sign-up`. Hostname: `app.trik.chat` only. Region: Rest of World.
+1. **Cloudflare** › **Turnstile** › **Add widget**. Name: `Trik sign-up`. Hostname: `app.trik.chat` only.
    Widget mode: **Managed**. Pre-clearance: off. **Create**, then copy the site key and the secret key.
    (**Invisible** also works, but Cloudflare then wants its Turnstile Privacy Addendum named in our privacy policy, and it can't ask a
    visitor it is unsure about: he is refused.)
@@ -55,7 +55,8 @@ the whole fix. To take the check off the forms too: `turnstile_site_key: ""`, An
 | "We couldn't check that you're not a robot. Try again." | The API refused the token (422 `bot-check-failed`) | Once: they try again. Everybody: the secret is another widget's. The API logs `Turnstile refused a token.` with Cloudflare's codes |
 | "…isn't answering right now. Try again in a minute." | The API can't reach Cloudflare (503 `bot-check-unavailable`). It refuses rather than lets everyone in | Wait, or turn it off |
 
-A page that was open before step 4 gets the check at the first refused press, and works at the second.
+A page that was open before step 4 gets the check at the first refused press, and works at the second. One that was open since before step 2 (an inbox tab
+nobody closed) can't load Cloudflare's script: it says so, and its **Try again** opens the page anew.
 
 Apps that sign up with a token (`device_name`) can't pass the check: there is no mobile app yet, and it will need another way.
 Changing the secret: [`secret-rotation.md`](secret-rotation.md).

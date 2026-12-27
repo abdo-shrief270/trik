@@ -92,6 +92,34 @@ for (const key of ['', null]) {
   })
 }
 
+test('a site key that never arrives holds nobody up: the form sends', async ({ page }) => {
+  const s = await open(page, '/forgot-password')
+  await page.unroute('**/bot-check.json')
+  await page.route('**/bot-check.json', () => {}) // asked, never answered
+  await page.reload()
+  await page.locator('main input[type=email]').fill('mona@example.test')
+  await page.locator('main form button[type=submit]').click()
+  await expect(page.getByRole('heading', { name: 'Check your email.' })).toBeVisible({ timeout: 15_000 })
+  expect(s.posts).toEqual([{ email: 'mona@example.test' }])
+})
+
+test('a press before the token, and another language while Cloudflare is loading: one request, with the new widget\'s token', async ({ page }) => {
+  let arrive = () => {}
+  const late = new Promise<void>((resolve) => { arrive = resolve })
+  const s = await open(page, '/forgot-password', { key: '' })
+  s.key = KEY
+  await page.route('https://challenges.cloudflare.com/**', async (r) => { await late; await r.fallback() })
+  await page.reload()
+  await page.locator('main input[type=email]').fill('mona@example.test')
+  await page.locator('main form button[type=submit]').click()
+  await page.getByRole('button', { name: 'العربية' }).click()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  expect(s.posts).toHaveLength(0)
+  arrive()
+  await expect.poll(() => s.posts).toEqual([{ email: 'mona@example.test', 'cf-turnstile-response': 'token-1-forgot_password' }])
+  expect(await page.evaluate(() => (window as unknown as { widgets: { o: { language: string } }[] }).widgets.map((w) => w.o.language))).toEqual(['ar'])
+})
+
 test('nobody sees it when Cloudflare lets them pass; sign-up carries the token of its own form', async ({ page }) => {
   const s = await open(page, '/sign-up', { answers: [{ status: 422, body: { status: 422, code: 'validation-failed', errors: { email: ['The email has already been taken.'] } } }, { status: 201, body: {} }] })
   await expect(check(page)).toHaveAttribute('data-state', 'ready')
@@ -150,6 +178,26 @@ test('turned on while the page was open: the check appears at the first refusal,
   await page.locator('main form button[type=submit]').click()
   await expect(page.getByRole('alert')).toContainText('We couldn\'t check')
   await expect(check(page)).toHaveAttribute('data-state', 'ready')
+  await page.locator('main form button[type=submit]').click()
+  await expect(page.getByRole('heading', { name: 'Check your email.' })).toBeVisible()
+  expect(s.posts[1]).toHaveProperty('cf-turnstile-response', 'token-1-forgot_password')
+})
+
+test('a page opened before the site key was set refuses Cloudflare\'s script by its own policy: "Try again" opens it anew', async ({ page }) => {
+  let old = true
+  await page.route((u) => u.pathname === '/forgot-password', async (r) => {
+    const answer = await r.fetch()
+    return r.fulfill({ response: answer, headers: { ...answer.headers(), ...(old ? { 'content-security-policy': 'script-src \'self\' \'unsafe-inline\'' } : {}) } })
+  })
+  const s = await open(page, '/forgot-password', { answers: [refused, { status: 200 }], key: '' })
+  s.key = KEY
+  old = false
+  await page.locator('main input[type=email]').fill('mona@example.test')
+  await page.locator('main form button[type=submit]').click()
+  await expect(check(page)).toHaveAttribute('data-state', 'failed')
+  await check(page).locator('[data-bot-check-again]').click()
+  await expect(check(page)).toHaveAttribute('data-state', 'ready')
+  await page.locator('main input[type=email]').fill('mona@example.test')
   await page.locator('main form button[type=submit]').click()
   await expect(page.getByRole('heading', { name: 'Check your email.' })).toBeVisible()
   expect(s.posts[1]).toHaveProperty('cf-turnstile-response', 'token-1-forgot_password')

@@ -64,7 +64,17 @@ www.{$LANDING_DOMAIN} {
 
 	# Hashed build assets never change; pages are revalidated.
 	@assets path /_nuxt/* /_fonts/*
-	header @assets Cache-Control "public, max-age=31536000, immutable"
+	@assets_there {
+		path /_nuxt/* /_fonts/*
+		file
+	}
+	@assets_gone {
+		path /_nuxt/* /_fonts/*
+		not file
+	}
+	header @assets_there Cache-Control "public, max-age=31536000, immutable"
+	# One that is not there (an old page asks for the release before) is kept by nobody: a 404 kept for a year would break the app after a rollback.
+	header @assets_gone Cache-Control "no-store"
 	@pages not path /_nuxt/* /_fonts/*
 	header @pages Cache-Control "public, max-age=0, must-revalidate"
 
@@ -114,7 +124,16 @@ www.{$LANDING_DOMAIN} {
 	root * /srv/app
 
 	@assets path /_nuxt/* /_fonts/*
-	header @assets Cache-Control "public, max-age=31536000, immutable"
+	@assets_there {
+		path /_nuxt/* /_fonts/*
+		file
+	}
+	@assets_gone {
+		path /_nuxt/* /_fonts/*
+		not file
+	}
+	header @assets_there Cache-Control "public, max-age=31536000, immutable"
+	header @assets_gone Cache-Control "no-store"
 	@pages not path /_nuxt/* /_fonts/*
 	header @pages Cache-Control "no-cache"
 
@@ -157,7 +176,16 @@ www.{$LANDING_DOMAIN} {
 	root * /srv/admin
 
 	@assets path /_nuxt/* /_fonts/*
-	header @assets Cache-Control "public, max-age=31536000, immutable"
+	@assets_there {
+		path /_nuxt/* /_fonts/*
+		file
+	}
+	@assets_gone {
+		path /_nuxt/* /_fonts/*
+		not file
+	}
+	header @assets_there Cache-Control "public, max-age=31536000, immutable"
+	header @assets_gone Cache-Control "no-store"
 	@pages not path /_nuxt/* /_fonts/*
 	header @pages Cache-Control "no-store"
 

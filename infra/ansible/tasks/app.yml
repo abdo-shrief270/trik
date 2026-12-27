@@ -128,6 +128,9 @@
     group: "{{ deploy_user }}"
     mode: "0600"
 
+- name: The bot check at the edge
+  ansible.builtin.import_tasks: bot_check_edge.yml
+
 # Redis roles (#361): each instance reads its users (hashes only) from redis/<role>-users.conf; see the template.
 - name: Redis passwords are set and all different
   ansible.builtin.assert:
