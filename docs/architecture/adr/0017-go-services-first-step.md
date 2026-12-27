@@ -178,6 +178,9 @@ got a message twice, the counters agreed, and no number passed 77 a second.
 | One campaign, 60 customers' messages | 6 → 46 | 0.03 → 0.06 s | 0.44 → 0.51 |
 | One campaign, answers in a second, one in 200 never | 2 → 70 | 1.41 → 0.57 s | 0.05 → 0.40 |
 | Four sellers (304), 20 customers' messages | 10 → 58 | 1.01 → 0.89 s | 0.12 → 0.46 |
+| One campaign, two workers and PostgreSQL killed (120 seconds) | 11 → 54 | 1.01 → 0.95 s | 0.10 → 0.42 |
+
+The three kills left 43 of 9,120 customers with "may have arrived" (before: 4): what was on its way, never sent again. After PostgreSQL's kill one customer's message waited 5.2 seconds (before: 3.0 at most).
 
 A worker serves one campaign at a time, so with several sellers it isn't the number's rate that ends it: the workers also apply the receipts, which go first. Sending for several numbers in one worker at once would be the next step there.
 
