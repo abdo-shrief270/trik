@@ -8,7 +8,6 @@ use App\Support\Database\Kept;
 use App\Support\Sharding\Shards;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Context;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\Jobs\ProcessWebhookEvents;
 use Modules\WhatsApp\Domain\Provider;
@@ -53,15 +52,12 @@ final class MetaIntake
         if ($parts === []) {
             return true; // nothing for anybody
         }
-        if (DB::transactionLevel() !== 0) {
-            return false;
-        }
 
-        $stored = Kept::select('select distinct workspace_id from whatsapp_webhook_accept(?::uuid[], ?::timestamptz[], ?::text[], ?::text[], ?::boolean[]) as workspace_id', array_map(Kept::array(...), array_values($deliveries)));
-        foreach ($stored as $row) {
+        $stored = Kept::select('select whatsapp_webhook_accept(?::uuid[], ?::timestamptz[], ?::text[], ?::text[], ?::boolean[]) as workspaces', array_map(Kept::array(...), array_values($deliveries)))[0]->workspaces ?? '{}';
+        foreach (array_filter(explode(',', trim((string) $stored, '{}'))) as $workspace) {
             try {
                 Context::add('request_id', $deliveries['ids'][0]); // on the log lines of the job, as a request's id is
-                ProcessWebhookEvents::wake((string) $row->workspace_id);
+                ProcessWebhookEvents::wake($workspace);
             } catch (Throwable $e) {
                 report($e); // it is stored: `whatsapp:sweep` wakes the drain
             } finally {
