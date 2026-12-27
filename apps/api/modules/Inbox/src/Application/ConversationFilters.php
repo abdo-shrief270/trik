@@ -69,7 +69,7 @@ final class ConversationFilters
             }],
             $prefix.'snoozed' => ['sometimes', Rule::in(['exclude', 'only', 'include'])],
             $prefix.'mentioned' => $flag,
-            $prefix.'q' => ['sometimes', 'string', 'min:2', 'max:100'],
+            $prefix.'q' => ['sometimes', 'string', 'min:2', 'max:100', 'not_regex:/\x00/'], // PostgreSQL's text and jsonb have no NUL
             $prefix.'team' => CommaList::rules(fn (string $v): bool => $v === 'none' || Str::isUuid($v), '"none" or a team id'),
             $prefix.'overdue' => $flag,
             // the WhatsApp numbers the conversation is on (#267)

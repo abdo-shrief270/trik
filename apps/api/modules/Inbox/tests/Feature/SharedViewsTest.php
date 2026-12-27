@@ -205,3 +205,25 @@ it('checks the filters of an orders view like the list and the board do', functi
     'another when' => ['board', ['placed' => 'tomorrow']],
     'another list' => ['campaigns', []],
 ]);
+
+it('takes a name teammates can read in their menu, and nothing that hides or turns it', function (string $path): void {
+    foreach (["a\0b", "two\nlines", "x\u{202E}gnp.exe", "\u{2066}x", "\u{7F}x"] as $bad) {
+        viewsAs($this->mona, 'POST', $path, ['name' => $bad, 'filters' => []])->assertUnprocessable()->assertJsonValidationErrorFor('name');
+    }
+    $id = viewsAs($this->mona, 'POST', $path, ['name' => 'للتأكيد النهاردة 👩‍💻', 'filters' => []])->assertCreated()->assertJsonPath('data.name', 'للتأكيد النهاردة 👩‍💻')->json('data.id');
+    viewsAs($this->mona, 'PATCH', "{$path}/{$id}", ['name' => "a\tb"])->assertUnprocessable();
+})->with(['inbox/views', 'order-views']);
+
+it('refuses a search the database can\'t keep', function (): void {
+    viewsAs($this->mona, 'POST', 'inbox/views', ['name' => 'x', 'filters' => ['q' => "ha\0na"]])->assertUnprocessable()->assertJsonValidationErrorFor('filters.q');
+});
+
+it('says that a view of a Gulf region is not usable once the Gulf is off', function (): void {
+    config(['trik.features.gulf' => 'all']);
+    viewsAs($this->mona, 'POST', 'order-views', ['name' => 'Riyadh', 'filters' => ['governorate' => 'C,SA-01'], 'shared' => true])->assertCreated()->assertJsonPath('data.usable', true);
+    viewsAs($this->mona, 'POST', 'order-views', ['name' => 'Cairo', 'filters' => ['governorate' => 'C,none'], 'shared' => true])->assertCreated();
+    config(['trik.features.gulf' => 'none']);
+    $views = collect(viewsAs($this->karim, 'GET', 'order-views')->assertOk()->json('data'))->pluck('usable', 'name');
+    expect($views->all())->toBe(['Cairo' => true, 'Riyadh' => false]);
+    viewsAs($this->karim, 'GET', 'orders?governorate=C,SA-01')->assertUnprocessable();
+});
