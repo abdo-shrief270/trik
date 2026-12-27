@@ -9,6 +9,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 ### Added
 - **The guide "Pay Meta for messages"** (#137, part), in Arabic and English: how a seller adds a card at Meta, what is free and what costs money since 1 October 2026, and what stops without a payment
   method, from Meta's own pages as they were on 27 December 2026. Linked from the WhatsApp step of the setup and from Settings › Message costs; the setup step no longer says that replies are always free.
+- **A bot check on sign-up and password reset** (#364): Cloudflare Turnstile, off until its keys are set. Usually nobody sees it; a visitor Cloudflare is unsure about ticks a box. When Cloudflare's
+  script can't load, the form says so and what to do. Also on an invitation's sign-up and on "Forgot your password?" in Settings › Security, which ask the API for the same. The site key is a
+  setting of the server (`turnstile_site_key`, no new build): the edge gives it to the app and only then lets the app load anything from Cloudflare. Ansible refuses to turn the check on without
+  both keys. The owner's steps: `docs/runbooks/bot-check.md`.
 
 ### Changed
 - **The seller app's browser tests run on every change of `apps/web`** (#183, part): the 20 tests of the inbox, its templates and its order form, in Chromium against the built app, beside the other
@@ -17,11 +21,29 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - **trik.chat for search engines and shared links** (#176): `sitemap.xml` with every page in Arabic and English, `robots.txt`, a picture of its own for each page when its link is shared (the prices on the
   pricing page's), and structured data: who Trik is, the plans' prices in EGP, and the pricing page's questions. Only what the pages say: no ratings, no invented numbers. No setting and no owner's step;
   telling Google Search Console about the sitemap is optional (`apps/landing/README.md`).
+- **Announcements, maintenance mode and features reach open screens within a second or two**, without a reload: publishing, ending, a planned beginning or end, a feature turned on or
+  off for one shop or for all, a workspace suspended or active again. Announcements took up to five minutes until now, features a reload. The API only says "this changed"
+  (`Live`, `docs/architecture/notes/2026-12-live-updates.md`) on two channels every member is on; the app reads it again. No migration, no setting. With the next Ansible run Centrifugo also
+  keeps these messages for five minutes (`centrifugo.json`); until then the app reads what it shows again after every reconnect.
+- The app says quietly when live updates are away for more than ten seconds, and asks every minute until they are back.
 
 ### Fixed
 - **The seller app's first page no longer stays white when one of its scripts doesn't arrive** on a weak connection: it says "We can't reach Trik" with **Try again**, in Arabic or English, at once when a
   script failed and after 20 seconds when nothing came. It is a few lines inside the page itself, so it needs nothing that could be missing too. The same when the file with the
   app's texts is the lost one: until now the app opened with the names of its texts on the buttons (`auth.signIn`).
+- **A build file that isn't there is no longer kept for a year** by Cloudflare and browsers (trik.chat, the seller app and Trik HQ): an old tab asking for the release before could leave that answer
+  behind, and after a rollback to that release its pages would have stayed broken.
+- **A stored message is always sent, or marked failed.** When a process was killed between storing a message (a reply, an order confirmation, a reminder, a deposit request, a one-time code) and queueing it, or the
+  queue was away at that moment, the message stayed "queued" for two hours and was then marked failed. Now its sending is stored with it: it goes out with the customer's next message, before that one, or within a
+  minute, once (`queue:resume-stored`, every minute). On WhatsApp, Messenger, Instagram and for codes by SMS. What is too late is failed instead (`send-too-late`): a code after its 10 minutes, a welcome, away or AI message
+  after 10 minutes, everything else after 2 hours. One migration: the table `queue_stored_jobs`.
+- **Replies on Messenger and Instagram keep their order**, as on WhatsApp: a retry of the first no longer lets the second go before it.
+- **A one-time code by SMS goes out once**, also when its worker is killed at the gateway or the gateway gives no clear answer (`developer_otp_codes.sms_claimed_at`). No SMS provider is connected yet.
+- **Lists that stood still while a lot was going on:** a screen waited for the end of a burst of updates before it read again, and during a campaign or an import there was none. It now reads at
+  least every two seconds.
+- After the device slept, a dead connection is noticed at once instead of after up to half a minute. A connection refused once (an answer 503 during a deploy) is asked for again; until now live
+  updates stayed off until a reload.
+- While Centrifugo doesn't answer, requests and jobs no longer wait a second each for it.
 - **Webhooks to developers' and stores' addresses go out within seconds even when another address is away.** They were sent one after the other: an address that didn't answer held up
   every other one for ten seconds per event, and a job that hung on it six times was stopped half-way. An address that gets no answer, or says "not now" (429, 502, 503, 504), now rests for a minute
   with what waits for it and what happens meanwhile (a test or "send again" goes at once); one that is slow to answer comes after the others. A store's address gets its events in order whatever the number of workers (developers' addresses did already). The first retry comes after one minute,

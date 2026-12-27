@@ -42,8 +42,8 @@ token, the client's address; the token's action must be exactly the route's acti
 from a widget without `data-action` is refused, and a refusal logs Cloudflare's `error-codes`, never the token) **before** validation, so a script learns
 nothing (not even that an email is taken) and no email goes out. Missing or refused: 422 `bot-check-failed`;
 Cloudflare not answering: 503 `bot-check-unavailable` (fail closed: the API is behind Cloudflare anyway). Tests bind
-`FakeBotCheck` (`pass`, `pass:<action>`, `unavailable`). Still to do: the widget on the web sign-up and forgot-password
-forms (`NUXT_PUBLIC_TURNSTILE_SITE_KEY`, with `data-action` set to `register` / `forgot_password`), then turning it on; mobile will need an attestation alternative (no app yet).
+`FakeBotCheck` (`pass`, `pass:<action>`, `unavailable`). The web's side is `apps/web/layers/auth/components/BotCheck.vue`; turning it
+on: `docs/runbooks/bot-check.md`. Mobile will need an attestation alternative (no app yet).
 
 ## Events
 

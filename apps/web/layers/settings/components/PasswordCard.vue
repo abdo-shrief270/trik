@@ -9,6 +9,7 @@ const errors = reactive<{ current?: string; next?: string; repeat?: string }>({}
 const failed = computed(() => errorCount(errors))
 const rulesId = useId()
 const root = ref<HTMLFormElement | null>(null)
+const check = ref<BotCheckHandle | null>(null)
 // typed and not sent: leaving asks first, as any unsaved form
 useUnsavedGuard(() => !!(form.current || form.next || form.repeat) && busy.value === null)
 
@@ -33,7 +34,7 @@ async function submit() {
   if (failed.value) { await nextTick(); focusFirstInvalid(root.value ?? document) }
 }
 const reset = () => run('reset', async () => {
-  await call(useApi().POST('/auth/forgot-password', { body: { email: session.user?.email ?? '' } }))
+  await check.value!.send((proof) => call(useApi().POST('/auth/forgot-password', { body: { email: session.user?.email ?? '', ...proof } })))
 }, t('settingsUi.security.resetSent', { email: session.user?.email ?? '' }))
 </script>
 
@@ -53,9 +54,13 @@ const reset = () => run('reset', async () => {
       <SettingsRow :label="t('settingsUi.security.repeat')">
         <UiInput v-model="form.repeat" type="password" dir="ltr" autocomplete="new-password" :label="t('settingsUi.security.repeat')" hide-label :error="errors.repeat" />
       </SettingsRow>
-      <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <button type="button" class="relative text-indigo hit-44 hover:underline disabled:opacity-55" :disabled="busy !== null" @click="reset">{{ t('settingsUi.security.forgot') }}</button>
-        <UiButton type="submit" variant="secondary" :loading="busy === 'password'">{{ t('settingsUi.security.change') }}</UiButton>
+      <div class="px-4 py-3">
+        <!-- the emailed link is the same request as on "Forgot your password?", so it has the same check -->
+        <BotCheck ref="check" lazy action="forgot_password" />
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <button type="button" class="relative text-indigo hit-44 hover:underline disabled:opacity-55" :disabled="busy !== null" @click="reset">{{ t('settingsUi.security.forgot') }}</button>
+          <UiButton type="submit" variant="secondary" :loading="busy === 'password'">{{ t('settingsUi.security.change') }}</UiButton>
+        </div>
       </div>
     </form>
   </SettingsCard>

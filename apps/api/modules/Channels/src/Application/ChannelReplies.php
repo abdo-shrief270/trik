@@ -6,6 +6,7 @@ namespace Modules\Channels\Application;
 
 use App\Support\Http\Problem;
 use App\Support\Identity\UserLookup;
+use App\Support\Queue\StoredJobs;
 use App\Support\Realtime\Realtime;
 use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +32,7 @@ use Modules\Inbox\Application\RecordChannelActivity;
  */
 final class ChannelReplies
 {
-    public function __construct(private readonly RecordChannelActivity $inbox, private readonly Realtime $realtime) {}
+    public function __construct(private readonly RecordChannelActivity $inbox, private readonly Realtime $realtime, private readonly StoredJobs $jobs) {}
 
     /** @return array<string, mixed> */
     public static function rules(): array
@@ -102,7 +103,7 @@ final class ChannelReplies
                 $channel = Webchat::channel($identity->external_id);
                 DB::afterCommit(fn () => $this->realtime->publish([['channel' => $channel, 'data' => ['type' => 'message.created', 'message' => $payload]]]));
             } else {
-                SendChannelMessage::dispatch($message->id, $account->workspace_id)->afterCommit();
+                $this->jobs->dispatch(new SendChannelMessage($message->id, $account->workspace_id, $identity->id));
             }
 
             return $message;

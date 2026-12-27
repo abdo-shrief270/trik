@@ -4,31 +4,45 @@ declare(strict_types=1);
 
 namespace App\Support\Realtime;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Throwable;
 
 /** Centrifugo's server API: one HTTP call per batch (POST /api/batch). */
 final class CentrifugoRealtime implements Realtime
 {
+    /** While Centrifugo doesn't answer, requests and jobs don't each wait for it: it is tried again after this. */
+    private const int REST_SECONDS = 5;
+
+    private const int COMMANDS_PER_CALL = 500;
+
+    /** hrtime, seconds; belongs to the process, never to a workspace */
+    private float $restsUntil = 0.0;
+
     // The Http facade, not an injected factory: this is a singleton, and under Octane (and in tests)
     // the factory behind the facade is per request.
     public function __construct(private readonly string $url, private readonly string $apiKey) {}
 
     public function publish(array $messages): void
     {
-        if ($messages === []) {
+        if ($messages === [] || hrtime(true) / 1e9 < $this->restsUntil) {
             return;
         }
 
         try {
-            Http::withHeaders(['X-API-Key' => $this->apiKey])
-                ->timeout(2)
-                ->connectTimeout(1)
-                ->post(self::endpoint($this->url, 'batch'), [
-                    'commands' => array_map(fn (array $m): array => ['publish' => $m], $messages),
-                ])
-                ->throw();
+            foreach (array_chunk($messages, self::COMMANDS_PER_CALL) as $some) {
+                Http::withHeaders(['X-API-Key' => $this->apiKey])
+                    ->timeout(2)
+                    ->connectTimeout(1)
+                    ->post(self::endpoint($this->url, 'batch'), [
+                        'commands' => array_map(fn (array $m): array => ['publish' => $m], $some),
+                    ])
+                    ->throw();
+            }
         } catch (Throwable $e) {
+            if ($e instanceof ConnectionException) {
+                $this->restsUntil = hrtime(true) / 1e9 + self::REST_SECONDS;
+            }
             report($e);
         }
     }

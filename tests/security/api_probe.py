@@ -1601,7 +1601,8 @@ if r.status_code == 200:
     import base64 as _b64
     claims = json.loads(_b64.urlsafe_b64decode(j["token"].split(".")[1] + "=="))
     check("a real-time token only names your own channels (forged fields ignored)",
-          claims["sub"] == B["id"] and sorted(claims["channels"]) == sorted([f"user:{B['id']}", f"inbox:{B['ws']}"]), claims)
+          claims["sub"] == B["id"] and {f"user:{B['id']}", "workspace:everyone", f"workspace:{B['ws']}", f"inbox:{B['ws']}"} <= set(claims["channels"])
+          and all(c in (f"user:{B['id']}", "workspace:everyone") or c.split(":")[1] == B["ws"] for c in claims["channels"]), claims)
 else:
     check("real-time tokens are refused cleanly when not configured", r.status_code == 503, f"{r.status_code} {r.text[:120]}")
 

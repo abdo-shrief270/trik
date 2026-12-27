@@ -6,6 +6,7 @@ namespace Modules\Platform\Application;
 
 use App\Support\Http\Problem;
 use App\Support\Maintenance\Maintenance;
+use App\Support\Realtime\Live;
 use App\Support\Sharding\Catalog;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Pagination\Cursor;
@@ -47,6 +48,7 @@ final class Announcements
             'workspace_ids' => $ids !== null ? json_encode($ids) : null, 'starts_at' => $starts, 'ends_at' => $ends,
             'created_by' => (string) $this->staff->email(),
         ]);
+        self::tell($ids);
         $this->audit->record('announcement.created', (string) $this->staff->email(), ['announcement', $id], null, null, $reason,
             ['tone' => $in['tone'], 'workspaces' => $ids === null ? 'all' : count($ids), 'starts_at' => $starts->toIso8601String(), 'ends_at' => $ends?->toIso8601String()]);
 
@@ -65,6 +67,7 @@ final class Announcements
             $values['starts_at'] = now()->subSecond(); // cancelled before it started: it never shows
         }
         Catalog::table('platform_announcements')->where('id', $id)->update($values);
+        self::tell(self::targets($a));
         $this->audit->record('announcement.ended', (string) $this->staff->email(), ['announcement', $id], null, null, $reason);
 
         return $this->find($id);
@@ -82,11 +85,11 @@ final class Announcements
     /** @return array<string, mixed> for staff */
     public function present(stdClass $a): array
     {
-        $ids = $a->workspace_ids !== null ? json_decode((string) $a->workspace_ids, true) : null;
+        $ids = self::targets($a);
 
         return [
             'id' => (string) $a->id, 'tone' => (string) $a->tone, 'body_ar' => (string) $a->body_ar, 'body_en' => (string) $a->body_en,
-            'workspace_ids' => is_array($ids) ? array_values($ids) : null,
+            'workspace_ids' => $ids,
             'starts_at' => self::iso($a->starts_at), 'ends_at' => self::iso($a->ends_at), 'status' => self::status($a),
             'created_by' => (string) $a->created_by, 'ended_by' => $a->ended_by !== null ? (string) $a->ended_by : null,
         ];
@@ -113,7 +116,7 @@ final class Announcements
 
         return [
             'data' => array_values($rows->map(function (stdClass $a) use ($mine): array {
-                $ids = $a->workspace_ids !== null ? (array) json_decode((string) $a->workspace_ids, true) : null;
+                $ids = self::targets($a);
 
                 return [
                     'id' => (string) $a->id, 'tone' => (string) $a->tone, 'body_ar' => (string) $a->body_ar, 'body_en' => (string) $a->body_en,
@@ -124,6 +127,43 @@ final class Announcements
             })->all()),
             'maintenance' => $m['enabled'] ? ['message_ar' => $m['message_ar'], 'message_en' => $m['message_en'], 'since' => $m['since']] : null,
         ];
+    }
+
+    /**
+     * The announcements that begin or end by themselves in this time, and whom that concerns (null: everyone).
+     *
+     * @return list<array{key: string, at: Carbon, workspaces: list<string>|null}>
+     */
+    public function turning(Carbon $from, Carbon $to): array
+    {
+        $turning = [];
+        foreach (['starts_at', 'ends_at'] as $moment) {
+            foreach (Catalog::table('platform_announcements')->where($moment, '>', $from)->where($moment, '<=', $to)->limit(100)->get(['id', $moment, 'workspace_ids']) as $a) {
+                $at = Carbon::parse((string) $a->{$moment});
+                $turning[] = ['key' => $a->id.':'.$at->getTimestamp(), 'at' => $at, 'workspaces' => self::targets($a)];
+            }
+        }
+
+        return $turning;
+    }
+
+    /** @param list<string>|null $workspaceIds null: everyone */
+    public static function tell(?array $workspaceIds): void
+    {
+        if ($workspaceIds === null) {
+            Live::everyone('notices');
+        }
+        foreach ($workspaceIds ?? [] as $id) {
+            Live::changed($id, 'notices');
+        }
+    }
+
+    /** @return list<string>|null the workspaces it is for, or null for everyone */
+    private static function targets(stdClass $a): ?array
+    {
+        $ids = $a->workspace_ids !== null ? json_decode((string) $a->workspace_ids, true) : null;
+
+        return is_array($ids) ? array_values(array_map(strval(...), $ids)) : null;
     }
 
     /** @return array{enabled: bool, message_ar: string|null, message_en: string|null, since: string|null, changed_by: string|null} */

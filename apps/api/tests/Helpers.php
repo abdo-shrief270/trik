@@ -66,9 +66,18 @@ final class RecordingRealtime implements Realtime
     /** @var list<array{channel: string, data: array<string, mixed>}> */
     public array $sent = [];
 
+    /** @var list<array{channel: string, data: array<string, mixed>}> the "this changed" messages (Live), beside the events */
+    public array $live = [];
+
     public function publish(array $messages): void
     {
-        array_push($this->sent, ...$messages);
+        foreach ($messages as $message) {
+            if (($message['data']['type'] ?? null) === 'changed') {
+                $this->live[] = $message;
+            } else {
+                $this->sent[] = $message;
+            }
+        }
     }
 }
 

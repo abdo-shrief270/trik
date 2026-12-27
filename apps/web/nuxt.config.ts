@@ -61,6 +61,9 @@ export default defineNuxtConfig({
       supportWhatsapp: '',
       // NUXT_PUBLIC_STATUS_URL: the public status page (services/status-worker). Empty hides every link to it.
       statusUrl: 'https://status.trikhq.cloud',
+      // NUXT_PUBLIC_TURNSTILE_SITE_KEY: the bot check's public key, for `pnpm dev` only. A server's own key comes from its edge
+      // (/bot-check.json), so one build serves every server (layers/auth/utils/botCheck.ts).
+      turnstileSiteKey: '',
       // NUXT_PUBLIC_APP_VERSION: the release, sent with support requests
       appVersion: '',
     },
