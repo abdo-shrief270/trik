@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Tenancy\CarriesWorkspace;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -19,6 +20,24 @@ final class RecordWorkspaceJob implements ShouldQueue
     public function handle(TenantContext $context): void
     {
         self::$seen[] = $context->id();
+    }
+}
+
+final class OwnWorkspaceJob implements CarriesWorkspace, ShouldQueue
+{
+    use Dispatchable;
+    use Queueable;
+
+    public function __construct(private readonly string $workspace) {}
+
+    public function workspaceId(): string
+    {
+        return $this->workspace;
+    }
+
+    public function handle(TenantContext $context): void
+    {
+        RecordWorkspaceJob::$seen[] = $context->id();
     }
 }
 
@@ -59,4 +78,20 @@ it('runs jobs without a workspace when none was active', function (): void {
     RecordWorkspaceJob::dispatch();
 
     expect(RecordWorkspaceJob::$seen)->toBe([null]);
+});
+
+it('runs a job that says its own workspace there, wherever it was queued', function (): void {
+    config(['queue.default' => 'database']);
+    $ctx = app(TenantContext::class);
+    [$own, $other] = [(string) Str::uuid(), (string) Str::uuid()];
+
+    dispatch(new OwnWorkspaceJob($own)); // nobody's workspace is open
+    $ctx->run($other, function () use ($own): void {
+        dispatch(new OwnWorkspaceJob($own));
+    });
+    foreach (range(1, 2) as $_) {
+        $this->artisan('queue:work', ['connection' => 'database', '--once' => true, '--stop-when-empty' => true]);
+    }
+
+    expect(RecordWorkspaceJob::$seen)->toBe([$own, $own])->and($ctx->id())->toBeNull();
 });

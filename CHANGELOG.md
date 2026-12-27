@@ -7,6 +7,12 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 ## [Unreleased]
 
 ### Changed
+- **The same server takes about twice as many customers' messages a second** without the Go services: a test machine with 4 CPUs went from about 280 to 750 (ADR 0017 has every run). A message took PostgreSQL 52 trips and 16 plans, now 13 and about 2; what Meta sends to
+  Trik's own address is stored with one statement before a request is built for it, and the drain keeps its statements' plans, tells the browsers in one call on an open connection, and builds a listener only
+  when it has something to do. Order, "nothing lost or doubled" and what a killed worker leaves behind are as before. One migration: a new function, which v1.14.0 doesn't know; both releases work beside each other.
+  No Ansible run. `WHATSAPP_SHORT_INTAKE=false` (`app.env`) sends every delivery the usual way again.
+- Every query of the API and the workers is one trip to PostgreSQL instead of three.
+- The load test's table says what one event costs, in CPU, statements, plans and WAL.
 - **The inbox's filters add up.** In the side panel only one could be on: WhatsApp, or awaiting confirmation, or a teammate. Now the queue is the one choice, saved views are under it, and
   everything under **Filters** is a tick box that adds to the others and to the queue; a second press takes it off. What is on shows as chips above the list, with **Clear all**; an empty list says which
   filters are on and offers to take one off. On a phone the queues and saved views are tabs, and all filters are in one sheet with a search. A square mark takes several choices, a round one takes one

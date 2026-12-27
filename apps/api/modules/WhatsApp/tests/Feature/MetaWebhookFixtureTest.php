@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Modules\WhatsApp\Application\ConnectNumber;
+use Modules\WhatsApp\Application\MetaDelivery;
+use Modules\WhatsApp\Application\MetaIntake;
 use Modules\WhatsApp\Domain\Provider;
 use Modules\WhatsApp\Http\Controllers\WebhookController;
 
@@ -20,6 +22,17 @@ use Modules\WhatsApp\Http\Controllers\WebhookController;
 function metaWebhookFixture(): array
 {
     return json_decode((string) file_get_contents(base_path('../../packages/contracts/fixtures/meta-webhook.json')), true, 512, JSON_THROW_ON_ERROR);
+}
+
+/** The short way in (MetaIntake), which the API's worker asks first, or the usual one. */
+function metaStores(bool $short, string $body): void
+{
+    if ($short && app(MetaIntake::class)->take($body, 'sha256='.hash_hmac('sha256', $body, 'meta-app-secret'))) {
+        return;
+    }
+    // an account's news is for the usual way
+    expect(! $short || array_any(array_keys(MetaDelivery::split(json_decode($body, true))), fn (string $for): bool => str_starts_with($for, 'waba:')))->toBeTrue($body);
+    metaDelivers($body)->assertOk();
 }
 
 function metaDelivers(string $body, ?string $signature = null): TestResponse
@@ -36,7 +49,7 @@ beforeEach(function (): void {
     Queue::fake();
 });
 
-it('stores the rows the fixture says, whatever Meta sends', function (): void {
+it('stores the rows the fixture says, whatever Meta sends', function (bool $short): void {
     $ws = ownerWithWorkspace()['workspace'];
     $deliveries = metaWebhookFixture()['deliveries'];
     // a number for everyone a delivery is for; an account's news goes to its first number
@@ -51,7 +64,7 @@ it('stores the rows the fixture says, whatever Meta sends', function (): void {
         inWs($ws, fn () => DB::table('whatsapp_webhook_events')->delete());
         $body = isset($d['body_base64']) ? base64_decode((string) $d['body_base64'], true) : $d['body'];
 
-        metaDelivers($body)->assertOk();
+        metaStores($short, $body);
 
         // compared as jsonb: what the writer casts the intake's text to
         $stored = inWs($ws, fn () => DB::table('whatsapp_webhook_events')->orderBy('created_at')->orderBy('id')->get(['number_id', DB::raw('payload::text as payload')]));
@@ -60,18 +73,18 @@ it('stores the rows the fixture says, whatever Meta sends', function (): void {
             (string) $d['name'],
         );
     }
-});
+})->with(['the usual way' => false, 'the short way' => true]);
 
-it('tells deliveries with nothing but statuses from the others, as the Go intake does', function (): void {
+it('tells deliveries with nothing but statuses from the others, as the Go intake does', function (bool $short): void {
     $ws = ownerWithWorkspace()['workspace'];
     app(TenantContext::class)->run($ws, fn () => app(ConnectNumber::class)->handle(Provider::MetaCloud, 'PNID-1', ['access_token' => 't'], 'other'));
 
     foreach (metaWebhookFixture()['kinds'] as $kind) {
         inWs($ws, fn () => DB::table('whatsapp_webhook_events')->delete());
-        metaDelivers($kind['body'])->assertOk();
+        metaStores($short, $kind['body']);
         expect(inWs($ws, fn () => DB::table('whatsapp_webhook_events')->pluck('only_statuses')->all()))->toBe([$kind['only_statuses']], (string) $kind['name']);
     }
-});
+})->with(['the usual way' => false, 'the short way' => true]);
 
 it('gives the answers the fixture says', function (): void {
     $answers = metaWebhookFixture()['answers'];
