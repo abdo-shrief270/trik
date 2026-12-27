@@ -9,7 +9,8 @@ const { when, day, num } = useWhen()
 useHead({ title: () => `${t('nav.staff')} · Trik HQ` })
 
 const { data: staff, status, error, refresh } = useAsyncData('admin-staff', async () => (await adminCall(() => useAdminApi().GET('/admin/staff'))).data)
-useLive('staff', () => refresh())
+// not refresh(): Nuxt empties the list when that gets no answer
+useLive('staff', async () => { staff.value = (await adminCall(() => useAdminApi().GET('/admin/staff'))).data })
 const { data: roles, status: rolesStatus, error: rolesError, refresh: refreshRoles } = useAsyncData('admin-staff-roles', async () => (await adminCall(() => useAdminApi().GET('/admin/staff/roles'))).data as Roles)
 const columns = computed<HqColumn[]>(() => [
   { id: 'name', label: t('states.staff.name'), primary: true },

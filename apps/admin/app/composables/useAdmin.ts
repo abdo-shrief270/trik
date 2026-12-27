@@ -103,6 +103,19 @@ export function useAdminApi(): Client<paths> {
 }
 
 /**
+ * A plain 404 means "not staff, or no longer", or only that this one thing is gone (a workspace that was deleted while its page is open, an
+ * address an older API doesn't have after a rollback). Screens read by themselves now, so they meet it without a press: ask who we are.
+ */
+async function stillStaff(): Promise<boolean> {
+  try {
+    const { status } = (await useAdminApi().GET('/admin/me')).response
+    return status !== 401 && status !== 404
+  } catch {
+    return true // no answer says nothing about the session
+  }
+}
+
+/**
  * Runs an admin call and unwraps it: throws ApiError on failure. Signs out on an ended session; on step-up, asks for
  * a code, steps up, and retries the call once. `quiet`: a read nobody asked for (a live change); one that finds nothing any more
  * is no reason to sign out, the next press says it.
@@ -118,7 +131,7 @@ export async function adminCall<T>(run: () => Promise<{ data?: T; error?: unknow
 
   const problem = toProblem(res.response.status, res.error)
   const kind = failureKind(problem)
-  if (kind === 'signed-out' && !(quiet && problem.status === 404)) {
+  if (kind === 'signed-out' && !(problem.status === 404 && (quiet || await stillStaff()))) {
     useAdminSession().clear()
     await navigateTo('/sign-in')
   }

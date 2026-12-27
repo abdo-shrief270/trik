@@ -19,7 +19,7 @@ async function loadHistory() {
   try {
     history.value = (await adminCall(() => api.GET('/admin/workspaces/{workspace}/support-access', { params: { path: { workspace: props.ws.id } } }))).data
   } catch {
-    historyFailed.value = true
+    historyFailed.value = !history.value // read again by itself: what is there stays
   }
 }
 // the desk has no filter by workspace: its search matches the name, and the answer is narrowed to this workspace's id
@@ -33,7 +33,7 @@ async function loadTickets() {
     const res = await adminCall(() => api.GET('/admin/desk/tickets', { params: { query: { view: 'all', q: props.ws.name, per_page: 100 } } }))
     tickets.value = res.data.filter((x) => x.workspace_id === props.ws.id)
   } catch {
-    ticketsFailed.value = true
+    ticketsFailed.value = !tickets.value
   }
 }
 onMounted(() => { loadHistory(); loadTickets() })
