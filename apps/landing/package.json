@@ -12,7 +12,9 @@
     "format": "prettier --write .",
     "typecheck": "nuxt typecheck",
     "test": "vitest run",
-    "test:browser": "node --test tests/browser/"
+    "test:browser": "node --test tests/browser/",
+    "test:site": "node --test tests/site/",
+    "og": "node scripts/og.mjs"
   },
   "packageManager": "pnpm@12.23.0",
   "engines": {
