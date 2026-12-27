@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Support\Queue\CampaignQueue;
 use App\Support\Sharding\Shards;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Connection;
@@ -14,6 +15,7 @@ use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\WorkerOptions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -345,6 +347,34 @@ describe('one run', function (): void {
         'starting' => 'SQLSTATE[08006] [7] connection to server at "postgres" (172.18.0.3), port 5432 failed: FATAL:  the database system is starting up',
     ]);
 
+    it('hands back only what is still its own: said twice, it never frees what another worker is calling', function (): void {
+        $campaign = csCampaign(1);
+        $sends = app(BroadcastSends::class);
+        inWs($campaign['ws'], function () use ($campaign, $sends): void {
+            $begin = fn (): array => $sends->begin($campaign['broadcast'], $campaign['number']->id, 1);
+            $mine = $begin();
+            $sends->release($mine);
+            [$theirs] = $begin(); // another worker, with the same number of attempts, and its call is open
+            $sends->release($mine); // PostgreSQL did it the first time and went away before it said so
+            expect($theirs->attempts)->toBe($mine[0]->attempts)->and($begin())->toBe([])
+                ->and(DB::table('whatsapp_broadcast_sends')->where('id', $theirs->id)->first())->attempts->toBe(1)->lease_until->not->toBeNull();
+        });
+    });
+
+    it('says so when an outcome finds no send to be written to', function (): void {
+        Exceptions::fake();
+        [$campaign, $other] = [csCampaign(1), csCampaign(1)];
+        $sends = app(BroadcastSends::class);
+        $outcomes = array_map(fn (object $s): array => ['send' => $s, 'result' => 'sent', 'message_id' => 'wamid.x'], inWs($campaign['ws'], fn (): array => $sends->begin($campaign['broadcast'], $campaign['number']->id, 1)));
+        inWs($other['ws'], fn () => $sends->finish($campaign['broadcast'], $outcomes)); // row-level security hides it
+        Exceptions::assertReported(fn (RuntimeException $e): bool => str_contains($e->getMessage(), 'found no send'));
+        foreach ([1, 2] as $_) {
+            inWs($campaign['ws'], fn () => $sends->finish($campaign['broadcast'], $outcomes)); // written before: nothing to say
+        }
+        Exceptions::assertReportedCount(1);
+        expect(csCounts($campaign))->toBe(['sent' => 1]);
+    });
+
     it('never lets an old outcome touch a newer attempt, and corrects one given up as unknown', function (): void {
         $campaign = csCampaign(2);
         $sends = app(BroadcastSends::class);
@@ -497,6 +527,27 @@ describe('in a worker', function (): void {
         expect(Queue::connection('redis')->delayedSize(($this->lane)($waits)))->toBeGreaterThan(0);
     });
 
+    it('stays in its own workspace when PostgreSQL blinks while it writes another seller\'s answer', function (): void {
+        csGraph(['ms' => 150]);
+        config(['whatsapp.broadcast_run_seconds' => 0]);
+        [$one, $two] = [csCampaign(1), csCampaign(60)];
+        ($this->work)(); // leaves its call open
+        expect(app(OpenCalls::class)->open())->toBe(1);
+        config(['whatsapp.broadcast_run_seconds' => 30]);
+        $away = null;
+        foreach (array_unique([DB::getDefaultConnection(), app(Shards::class)->app(config('shards.placement') ?? app(Shards::class)->ids()[0])]) as $name) {
+            DB::connection($name)->beforeExecuting(function (string $sql, array $bindings) use ($one, &$away): void {
+                if (str_contains($sql, 'set_config') && in_array($one['ws'], $bindings, true) && ($away ??= true)) {
+                    $away = false;
+                    throw new RuntimeException('SQLSTATE[08006] [7] connection to server failed: FATAL:  the database system is starting up');
+                }
+            });
+        }
+        ($this->work)(); // the other seller's run settles it on the way
+        expect($away)->toBeFalse()->and(csCounts($one))->toBe(['sent' => 1])->and(csCounts($two))->toBe(['sent' => 60])
+            ->and(app(TenantContext::class)->id())->toBeNull();
+    });
+
     it('gives two sellers the same share, also with their calls open side by side', function (): void {
         $graph = csGraph(['ms' => 150]);
         [$one, $two] = [csCampaign(300), csCampaign(300)];
@@ -595,15 +646,15 @@ describe('a worker that is killed', function (): void {
             ->and(($this->owner)()->table('whatsapp_broadcast_sends')->where('broadcast_id', $this->broadcast)->where('status', 'failed')->distinct()->pluck(DB::raw("error->>'code' as code"))->all())->toBe(['send-outcome-unknown']);
     });
 
-    it('and one whose PostgreSQL is away for two seconds loses no answer', function (): void {
-        $proxy = function (string $port = '0'): string {
-            $process = proc_open([PHP_BINARY, __DIR__.'/../Fixtures/db-proxy.php', config('database.connections.pgsql.host').':'.config('database.connections.pgsql.port'), $port], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+    it('and one whose PostgreSQL or Redis is away for two seconds loses no answer', function (string $server, string $variable): void {
+        $proxy = function (string $port = '0') use ($server): string {
+            $process = proc_open([PHP_BINARY, __DIR__.'/../Fixtures/db-proxy.php', config($server.'.host').':'.config($server.'.port'), $port], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
             expect($process)->not->toBeFalse();
             $this->workers->push($this->proxy = $process);
 
             return trim((string) strrchr(trim((string) fgets($pipes[1])), ':'), ':');
         };
-        $env = ['DB_HOST' => '127.0.0.1', 'DB_PORT' => $proxy()];
+        $env = [$variable.'_HOST' => '127.0.0.1', $variable.'_PORT' => $proxy()];
         $worker = csWorker($env);
         inWs($this->ws, function (): void {
             DrainBroadcast::dispatch($this->number, $this->broadcast, new TemplateMessage('summer_sale', 'ar'));
@@ -613,27 +664,28 @@ describe('a worker that is killed', function (): void {
         proc_terminate($this->proxy, SIGKILL);
         proc_get_status($this->proxy);
         sleep(2);
-        $proxy($env['DB_PORT']);
+        $proxy($env[$variable.'_PORT']); // without Redis the worker ends; what it had on its way it has written down before
         for ($until = microtime(true) + 25; proc_get_status($worker)['running'] && count($this->graph->asked()) < 150 && microtime(true) < $until; usleep(20_000));
         usleep(1_500_000);
 
         $unknown = ($this->owner)()->table('whatsapp_broadcast_sends')->where('broadcast_id', $this->broadcast)->where('status', 'queued')->where('attempts', '>', 0)->whereNull('error')->pluck('contact_phone')->all();
         expect($sent)->toBeGreaterThanOrEqual(60)->and(max($this->graph->times()))->toBe(1)
             ->and($unknown)->toBe([])->and(($this->status)()['sent'])->toBe(count($this->graph->asked()));
-    });
+    })->with(['PostgreSQL' => ['database.connections.pgsql', 'DB'], 'Redis' => ['database.redis.default', 'REDIS']]);
 
-    it('and one that is told to stop writes its last answers down first', function (): void {
+    it('and one that is told to stop writes its last answers down first', function (int $ms, bool $waits, int $after): void {
+        $this->graph->plan(['ms' => $ms]);
         $worker = csWorker();
         inWs($this->ws, function (): void {
             DrainBroadcast::dispatch($this->number, $this->broadcast, new TemplateMessage('summer_sale', 'ar'));
         });
-        for ($until = microtime(true) + 20; count($this->graph->asked()) < 40 && microtime(true) < $until; usleep(10_000));
-        CustomersJob::dispatch($this->queue); // it makes way, with its calls open
+        for ($until = microtime(true) + 20; count($this->graph->asked()) < $after && microtime(true) < $until; usleep(10_000));
+        $waits && CustomersJob::dispatch($this->queue); // it makes way, with its calls open
         proc_terminate($worker, SIGTERM);
         for ($until = microtime(true) + 45; proc_get_status($worker)['running'] && microtime(true) < $until; usleep(50_000));
 
         expect(proc_get_status($worker)['running'])->toBeFalse()
             ->and(($this->status)()['sent'])->toBe(count($this->graph->asked()))
             ->and(($this->owner)()->table('whatsapp_broadcast_sends')->where('broadcast_id', $this->broadcast)->where('status', 'queued')->where('attempts', '>', 0)->count())->toBe(0);
-    });
+    })->with(['between two jobs' => [400, true, 40], 'while WhatsApp takes seconds' => [4000, true, 10], 'alone' => [150, false, 3]]);
 });

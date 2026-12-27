@@ -178,11 +178,13 @@ a loop that never waits for an answer:
 2. **Call** each at its own moment on the number's clock (`SendRate::moments()`), over connections that are kept (curl_multi, `Sending\OpenCalls`). The **window**, how many calls may be open: the number's rate × the
    time WhatsApp takes to answer (measured, the last answers count most) × 1.5, at least 8 and **never more than 100 in a worker**: about 18 at 150 ms, 100 from about 0.9 seconds on. While WhatsApp fails it shrinks with each failure.
 3. **Write down** what came back, many outcomes and the counters in one transaction, a tenth of a second after the first at the latest (`Sending\BroadcastSends::finish()`). While PostgreSQL is away or starts again, a run and `SettleOpenCalls` keep them for ten
-   seconds, and so do sends that are handed back. A value it doesn't take costs only its own message.
+   seconds, and so do sends that are handed back (only while they have the very lease they were begun with: said twice, it never frees what another worker calls). A value it doesn't take
+   costs only its own message. Redis isn't needed for it: what an answer says about the number (`Answers::tell()`) comes after. A run that breaks off, because Redis or PostgreSQL is away, waits for
+   its last answers itself, and so does a worker that ends by an exception.
 
 | What | How |
 |---|---|
-| **At most once** | A send that was begun and has no outcome is *in doubt*: never sent again. When a worker is killed that is every call it had open (about 12 at 150 ms, 100 at most) and up to a tenth of a second's more that were begun and never went out; once their 2 minutes are over they are failed with `send-outcome-unknown`. The same at once when WhatsApp gives **no clear answer** (below) |
+| **At most once** | A send that was begun and has no outcome is *in doubt*: never sent again. When a worker is killed that is every call it had open (about 12 at 150 ms, 100 at most) and up to a tenth of a second's more that were begun and never went out; once their 2 minutes are over they are failed with `send-outcome-unknown`. A worker that is stopped (a deploy, its hour, its memory) leaves none: it writes its last answers down first; one that is killed because another job passed its time leaves them. The same at once when WhatsApp gives **no clear answer** (below) |
 | **curl never repeats a request** | When a kept connection closes without an answer, curl sends the same POST again by itself, and the customer would get the message twice. It is asked right before each request goes out (`OpenCall::leaves()`), and the second time is refused |
 | **Cancel, suspension, disconnect** | `CancelBroadcast` turns every queued send into `cancelled` in one statement. What was already begun still goes out (a tenth of a second's worth), what is on its way ends, and their outcomes are written over `cancelled` |
 | **Throttle, hold** | No call after the answer that says so; what was begun and not called is handed back and counts no attempt. Other workers see it within 50 ms |

@@ -111,10 +111,16 @@ final class SendRate
         return (int) $wait / 1e6;
     }
 
+    /** Seconds to wait after a throttle: what the provider says, else a backoff. */
+    public static function pauseAfter(ProviderRequestFailed $e, int $attempt = 1): int
+    {
+        return $e->retryAfter ?? self::THROTTLE_BACKOFF[min(max(0, $attempt - 1), count(self::THROTTLE_BACKOFF) - 1)];
+    }
+
     /** Pauses the number after a throttle; returns the seconds to wait. */
     public static function throttled(string $numberId, ProviderRequestFailed $e, int $attempt = 1): int
     {
-        $wait = $e->retryAfter ?? self::THROTTLE_BACKOFF[min(max(0, $attempt - 1), count(self::THROTTLE_BACKOFF) - 1)];
+        $wait = self::pauseAfter($e, $attempt);
         $until = now()->getTimestamp() + $wait;
         // never shorten a longer pause another worker set
         if ($until > (int) Cache::get(self::key($numberId), 0)) {

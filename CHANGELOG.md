@@ -21,8 +21,8 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - The load test can let WhatsApp answer slowly or never (`ANSWER_MS`, `HANG`).
 
 ### Fixed
-- **A worker that reached PostgreSQL again after a restart could write nothing, without an error.** When the database was still away at the first try, the next connection opened without its workspace, and row-level security then let no
-  write match. Such a connection is given up now and opened again. It cost campaigns the answers to what was on its way.
+- **Redis going away costs a campaign no answers.** What WhatsApp said is written down first, and a worker that ends because Redis is gone waits for its last answers.
+- An answer that finds no message to be written to is reported.
 
 ## [1.13.0] - not published yet
 

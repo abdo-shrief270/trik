@@ -12,6 +12,7 @@ use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\BroadcastCounters;
 use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -21,7 +22,7 @@ use Throwable;
  *
  * An outcome names the attempt it is of, so a late one never touches a newer attempt (as whatsapp_dispatch_finish).
  *
- * @phpstan-type Send object{id: string, created_at: string, contact_phone: string, attempts: int, error: string|null}
+ * @phpstan-type Send object{id: string, created_at: string, contact_phone: string, attempts: int, error: string|null, lease: string}
  * @phpstan-type Outcome array{send: Send, result: 'sent'|'failed'|'retry', message_id?: string, error?: array<string, mixed>, wait?: int}
  */
 final class BroadcastSends
@@ -54,8 +55,8 @@ final class BroadcastSends
             ." where broadcast_id = ? and status = 'queued' and (lease_until is null or lease_until < now()) and not (attempts > 0 and error is null)"
             ." and exists (select 1 from whatsapp_numbers where id = ? and status = 'active')"
             .' order by id limit ? for update skip locked)'
-            .' update whatsapp_broadcast_sends s set attempts = s.attempts + 1, error = null, lease_until = now() + make_interval(secs => ?) from free'
-            .' where s.id = free.id and s.created_at = free.created_at returning s.id, s.created_at, s.contact_phone, s.attempts, old.error',
+            .' update whatsapp_broadcast_sends s set attempts = s.attempts + 1, error = null, lease_until = clock_timestamp() + make_interval(secs => ?) from free'
+            ." where s.id = free.id and s.created_at = free.created_at returning s.id, s.created_at, s.contact_phone, s.attempts, old.error, to_json(s.lease_until) #>> '{}' as lease",
             [$broadcastId, $numberId, $count, self::LEASE_SECONDS],
         );
         usort($rows, fn (object $a, object $b): int => strcmp((string) $a->id, (string) $b->id));
@@ -64,7 +65,9 @@ final class BroadcastSends
     }
 
     /**
-     * Hands back what was begun and never went out: free for the next run, and no attempt. A cancelled one stays cancelled.
+     * Hands back what was begun and never went out: free for the next run, and no attempt. A cancelled one stays cancelled. Only while it has the very
+     * lease begin() gave it: said twice (PostgreSQL went away before it answered) it would free what another worker began meanwhile, whose attempt has
+     * the same number, and the customer would be sent the message twice.
      *
      * @param  list<Send>  $sends
      */
@@ -73,13 +76,13 @@ final class BroadcastSends
         if ($sends === []) {
             return;
         }
-        $rows = array_map(fn (object $s): array => ['id' => $s->id, 'at' => $s->created_at, 'attempt' => $s->attempts, 'error' => $s->error === null ? null : json_decode($s->error)], $sends);
+        $rows = array_map(fn (object $s): array => ['id' => $s->id, 'at' => $s->created_at, 'attempt' => $s->attempts, 'lease' => $s->lease, 'error' => $s->error === null ? null : json_decode($s->error)], $sends);
         [$from, $to] = self::range($sends);
 
         $this->patiently(fn (): int => DB::update(
             'update whatsapp_broadcast_sends s set attempts = s.attempts - 1, error = o.error, lease_until = null'
-            .' from jsonb_to_recordset(?::jsonb) as o (id uuid, at timestamptz, attempt integer, error jsonb)'
-            ." where s.id = o.id and s.created_at = o.at and s.created_at between ? and ? and s.status = 'queued' and s.attempts = o.attempt",
+            .' from jsonb_to_recordset(?::jsonb) as o (id uuid, at timestamptz, attempt integer, lease timestamptz, error jsonb)'
+            ." where s.id = o.id and s.created_at = o.at and s.created_at between ? and ? and s.status = 'queued' and s.attempts = o.attempt and s.lease_until = o.lease",
             [json_encode($rows, JSON_THROW_ON_ERROR), $from, $to],
         ));
     }
@@ -192,7 +195,7 @@ final class BroadcastSends
         $json = json_encode($rows, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
         [$from, $to] = self::range(array_column($outcomes, 'send'));
 
-        BroadcastCounters::together(function (BroadcastCounters $counters) use ($broadcastId, $json, $from, $to): void {
+        BroadcastCounters::together(function (BroadcastCounters $counters) use ($broadcastId, $json, $from, $to, $outcomes): void {
             $moves = DB::select(
                 'with o as materialized (select * from jsonb_to_recordset(?::jsonb) as x (id uuid, at timestamptz, attempt integer, result text, message_id text, error jsonb, wait integer)),'
                 .' hit as (select s.id, s.created_at, s.status as was, o.result, o.message_id, o.error, o.wait from o join whatsapp_broadcast_sends s on s.id = o.id and s.created_at = o.at'
@@ -211,7 +214,22 @@ final class BroadcastSends
             foreach ($moves as $m) {
                 $counters->move($broadcastId, (string) $m->was, (string) $m->became, (int) $m->n);
             }
+            if (array_sum(array_column($moves, 'n')) < count($outcomes)) {
+                $this->look($broadcastId, $json, $from, $to, count($outcomes));
+            }
         });
+    }
+
+    /**
+     * An outcome that changed nothing is usual: the campaign was cancelled, or it was written before. One whose send isn't there at all is not: row-level
+     * security hides it from a session without its workspace, or it was deleted meanwhile. Said, because nothing else would.
+     */
+    private function look(string $broadcastId, string $json, string $from, string $to, int $outcomes): void
+    {
+        $there = DB::scalar('select count(*) from jsonb_to_recordset(?::jsonb) as o (id uuid, at timestamptz) join whatsapp_broadcast_sends s on s.id = o.id and s.created_at = o.at where s.created_at between ? and ?', [$json, $from, $to]);
+        if (is_numeric($there) && (int) $there < $outcomes) {
+            report(new RuntimeException(($outcomes - (int) $there)." outcomes of campaign {$broadcastId} found no send to write them to."));
+        }
     }
 
     /**

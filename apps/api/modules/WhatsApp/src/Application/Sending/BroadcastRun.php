@@ -17,6 +17,7 @@ use Modules\WhatsApp\Application\SendRate;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
 use Modules\WhatsApp\Infrastructure\Models\WhatsAppNumber;
+use Throwable;
 
 /**
  * One run of a drain job: sends a campaign's messages with many calls to WhatsApp on their way at once, at the number's own rate,
@@ -100,6 +101,9 @@ final class BroadcastRun
 
     private int $failures = 0;
 
+    /** It ends with an exception (Redis or PostgreSQL is away): nobody knows whether this worker goes on. */
+    private bool $broke = false;
+
     /** @var array{number: float, worker: float, others: float} */
     private array $looked = ['number' => 0.0, 'worker' => 0.0, 'others' => 0.0];
 
@@ -157,6 +161,10 @@ final class BroadcastRun
                 $this->call();
                 $this->wait();
             }
+        } catch (Throwable $e) {
+            $this->broke = true;
+
+            throw $e;
         } finally {
             $this->leave();
         }
@@ -322,21 +330,31 @@ final class BroadcastRun
     private function collect(bool $all = false): void
     {
         $id = $this->campaign->broadcastId;
-        foreach ($this->calls->take(only: $id) as $call) {
+        foreach ($answered = $this->calls->take(only: $id) as $call) {
             $this->add($outcome = Answers::read($call));
             if ($outcome['result'] !== 'sent') {
                 $this->looked['number'] = 0.0; // it may have paused the number: before the next call
             }
         }
+        try {
+            Answers::tell($answered);
+        } finally { // without Redis too: only this process knows the outcomes
+            $this->write($all);
+        }
+        if (self::now() - $this->looked['others'] >= self::OTHERS_SECONDS) {
+            $this->looked['others'] = self::now();
+            $this->settle->settle(except: $id);
+        }
+    }
+
+    private function write(bool $all): void
+    {
+        $id = $this->campaign->broadcastId;
         $now = self::now();
         if ($this->outcomes !== [] && ($all || count($this->outcomes) >= self::MOST_BEGUN || $now - $this->firstOutcome >= self::LINGER_SECONDS || $this->calls->open($id) === 0)) {
             $outcomes = $this->outcomes;
             $this->outcomes = [];
             $this->sends->finish($id, $outcomes);
-        }
-        if ($now - $this->looked['others'] >= self::OTHERS_SECONDS) {
-            $this->looked['others'] = $now;
-            $this->settle->settle(except: $id);
         }
     }
 
@@ -359,14 +377,14 @@ final class BroadcastRun
 
     /**
      * The end, whatever it is, a fault too. In a worker the calls stay open and somebody else writes them down (SettleOpenCalls), once their
-     * requests are out: curl does nothing while the worker does something else. Elsewhere nobody would: it waits for them.
+     * requests are out: curl does nothing while the worker does something else. Elsewhere nobody would, nor in a worker that may not go on: it waits.
      */
     private function leave(): void
     {
         $id = $this->campaign->broadcastId;
         try {
             $this->handBack();
-            if ($this->queue->inWorker()) {
+            if ($this->queue->inWorker() && ! $this->broke) {
                 for ($until = self::now() + self::LEAVE_SECONDS; ! $this->calls->allLeft($id) && self::now() < $until;) {
                     $this->calls->tick(1.0);
                 }
