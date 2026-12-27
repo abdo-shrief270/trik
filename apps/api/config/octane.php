@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Tenancy\StartWithoutWorkspace;
 use Laravel\Octane\Contracts\OperationTerminated;
 use Laravel\Octane\Events\OperationReleased;
 use Laravel\Octane\Events\RequestHandled;
@@ -75,6 +76,7 @@ return [
         RequestReceived::class => [
             ...Octane::prepareApplicationForNextOperation(),
             ...Octane::prepareApplicationForNextRequest(),
+            StartWithoutWorkspace::class,
             //
         ],
 
