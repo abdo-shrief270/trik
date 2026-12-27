@@ -537,12 +537,15 @@ describe('cancelling', function (): void {
     });
 
     it('stops a campaign mid-send: no further message goes out', function (): void {
-        config(['whatsapp.default_messages_per_second' => 2]);
+        config(['whatsapp.broadcast_run_seconds' => 0]); // one message a run
+        Queue::fake([DrainBroadcast::class]);
         campaignOptIns($this->ws, 5);
         $id = campaignCreate($this->owner['headers'], $this->number->id)->json('data.id');
 
         campaignSend($this->owner['headers'], $id)->assertStatus(202);
-        // the drain sent 2 and waits for the next second (the sync queue doesn't run the release)
+        $run = fn () => inWs($this->ws, fn () => (new DrainBroadcast($this->number->id, $id, new TemplateMessage('summer_sale', 'ar')))->handle(app(ProviderRegistry::class)));
+        $run();
+        $run();
         expect(app(FakeWhatsApp::class)->sent)->toHaveCount(2);
 
         inboxAs($this->owner['headers'])->postJson("/v1/campaigns/{$id}/cancel")->assertOk()
@@ -550,9 +553,7 @@ describe('cancelling', function (): void {
             ->assertJsonPath('data.stats.queued', 0)->assertJsonPath('data.stats.sent', 2);
 
         $this->travel(5)->seconds();
-        inWs($this->ws, function () use ($id): void {
-            DrainBroadcast::dispatch($this->number->id, $id, new TemplateMessage('summer_sale', 'ar'));
-        });
+        $run();
         campaignTick($this->ws);
 
         expect(app(FakeWhatsApp::class)->sent)->toHaveCount(2);

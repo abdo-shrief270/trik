@@ -47,7 +47,7 @@ final class NumberPace
     public static function take(string $numberId, int $count = 1, float $within = 3600.0): ?array
     {
         $row = DB::selectOne(
-            "update whatsapp_number_pace set next_at = case when cool_until > clock_timestamp() or next_at > clock_timestamp() + make_interval(secs => ?) then next_at else greatest(next_at, clock_timestamp()) + make_interval(secs => ?::double precision / per_second) end"
+            'update whatsapp_number_pace set next_at = case when cool_until > clock_timestamp() or next_at > clock_timestamp() + make_interval(secs => ?) then next_at else greatest(next_at, clock_timestamp()) + make_interval(secs => ?::double precision / per_second) end'
             .' where number_id = ? returning greatest(0, extract(epoch from old.next_at - clock_timestamp())) as wait, greatest(0, ceil(extract(epoch from cool_until - clock_timestamp()))) as cooling, new.next_at = old.next_at as refused, 1.0 / per_second as gap',
             [$within, $count, $numberId],
         );

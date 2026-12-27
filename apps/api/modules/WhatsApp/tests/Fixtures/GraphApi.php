@@ -31,7 +31,7 @@ final class GraphApi
     /** @param array<string, mixed> $plan */
     public function plan(array $plan): void
     {
-        file_put_contents($this->files.'.new', json_encode($plan));
+        file_put_contents($this->files.'.new', json_encode($plan, JSON_THROW_ON_ERROR));
         rename($this->files.'.new', $this->files.'.plan'); // never read half written
     }
 

@@ -1,11 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 /*
  * Plays WhatsApp's send endpoint on this machine for tests that need real connections, many at once (GraphApi starts it):
  *   php graph-api.php <file with the plan> <file for what was asked>
  * It keeps connections open (HTTP/1.1), answers each message after `ms`, and says on its first line where it listens. The plan is read
  * again for each message: {"ms": 150, "all": <do>, "to": {"<phone>": [<do the first time>, <the second>]}}, where <do> is
- * {"status": 429, "body": "…", "headers": "Retry-After: 2\r\n", "ms": 20, "do": "hang" (no answer) | "close" (the connection ends) | "cut" (in the middle of the answer)}.
+ * {"status": 429, "body": "…" (or "base64": for what isn't text), "headers": "Retry-After: 2\r\n", "ms": 20, "do": "hang" (no answer) | "close" (the connection ends) | "cut" (in the middle of the answer)}.
  */
 
 [, $plan, $asked] = $argv;
@@ -53,7 +55,7 @@ while (true) {
 
             continue;
         }
-        $text = $do['body'] ?? json_encode(['messages' => [['id' => 'wamid.'.$to]]]);
+        $text = $do['body'] ?? (isset($do['base64']) ? base64_decode($do['base64']) : null) ?? json_encode(['messages' => [['id' => 'wamid.'.$to]]]);
         $answers[$id] = [
             'at' => ($do['do'] ?? '') === 'hang' ? INF : microtime(true) + ($do['ms'] ?? $says['ms'] ?? 0) / 1000,
             'text' => 'HTTP/1.1 '.($do['status'] ?? 200)." Said\r\nContent-Type: application/json\r\n".($do['headers'] ?? '').'Content-Length: '.(strlen($text) + (($do['do'] ?? '') === 'cut' ? 10 : 0))."\r\n\r\n{$text}",

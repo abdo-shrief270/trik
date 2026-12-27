@@ -25,6 +25,7 @@ use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Application\SendBroadcast;
 use Modules\WhatsApp\Application\Sending\BroadcastSends;
 use Modules\WhatsApp\Application\Sending\OpenCalls;
+use Modules\WhatsApp\Application\Sending\SettleOpenCalls;
 use Modules\WhatsApp\Application\SendRate;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
@@ -66,7 +67,7 @@ beforeEach(function (): void {
     config(['cache.default' => 'redis']);
     app()->forgetInstance('cache.store');
     app()->forgetInstance(Repository::class);
-    Http::allowStrayRequests(); // this machine only: see csGraph()
+    Http::allowStrayRequests(['http://127.0.0.1:*']); // csGraph(), and never WhatsApp
     $this->graph = null;
 });
 afterEach(fn () => $this->graph?->stop());
@@ -194,7 +195,7 @@ describe('one run', function (): void {
         $said = fn (int $code): string => json_encode(['error' => ['message' => "said Meta\0", 'code' => $code]]);
         csGraph(['ms' => 20, 'to' => [
             csPhone(2) => [['status' => 400, 'body' => $said(131026)]],
-            csPhone(3) => [['status' => 502, 'body' => "<html>\xff Bad Gateway</html>"]],
+            csPhone(3) => [['status' => 502, 'base64' => base64_encode("<html>\xff Bad Gateway</html>")]],
             csPhone(4) => [['status' => 500, 'body' => $said(131016)], []],
             csPhone(5) => [['do' => 'cut']],
             csPhone(6) => [['status' => 400, 'body' => $said(131026), 'do' => 'cut']],
@@ -294,8 +295,8 @@ describe('one run', function (): void {
             ->and(csCounts($campaign))->toEqual(['sent' => count($asked), 'queued' => 150 - count($asked)])
             ->and(inWs($campaign['ws'], fn () => DB::table('whatsapp_broadcast_sends')->whereNotNull('lease_until')->count()))->toBe(0);
     })->with([
-        'suspended' => fn (): Closure => fn (array $c) => app(WorkspaceSuspensions::class)->suspend($c['ws'], 'spam'),
-        'disconnected' => fn (): Closure => fn (array $c) => WhatsAppNumber::query()->whereKey($c['number']->id)->update(['status' => 'disconnected']),
+        'suspended' => fn (array $c) => app(WorkspaceSuspensions::class)->suspend($c['ws'], 'spam'),
+        'disconnected' => fn (array $c) => WhatsAppNumber::query()->whereKey($c['number']->id)->update(['status' => 'disconnected']),
     ]);
 
     it('keeps the outcomes while PostgreSQL is away for a moment', function (): void {
@@ -348,14 +349,14 @@ describe('one run', function (): void {
 
 describe('the number\'s clock', function (): void {
     beforeEach(function (): void {
+        Queue::fake([DrainBroadcast::class]);
         $this->campaign = csCampaign(1);
         $this->number = $this->campaign['number'];
         $this->moments = fn (int $count = 1, float $within = 3600.0): array => inWs($this->campaign['ws'], fn (): array => SendRate::moments($this->number, $count, $within));
     });
 
     it('gives everybody moments one after the other, and none that is far away', function (): void {
-        $gap = 1 / 76;
-        expect(($this->moments)(38))->toEqual(['wait' => 0.0, 'gap' => $gap, 'cooling' => 0]);
+        expect(($this->moments)(38))->toEqual(['wait' => 0.0, 'gap' => 1 / 76, 'cooling' => 0]);
         // half a second is taken: a reply comes after it, a campaign that looks a quarter of a second ahead takes nothing
         expect(($this->moments)(8, 0.25)['wait'])->toBeGreaterThan(0.3)
             ->and(($this->moments)()['wait'])->toEqualWithDelta(0.5, 0.1);
@@ -374,7 +375,6 @@ describe('the number\'s clock', function (): void {
     });
 
     it('keeps two workers and the replies beside them within the number\'s rate', function (): void {
-        Queue::fake([DrainBroadcast::class]);
         $graph = csGraph(['ms' => 100]);
         $campaign = csCampaign(150);
         $replies = [];
@@ -471,7 +471,7 @@ describe('in a worker', function (): void {
             event(new Looping('redis', $this->queue, new WorkerOptions));
             ($this->work)();
         }
-        app(Modules\WhatsApp\Application\Sending\SettleOpenCalls::class)->settle(3.0);
+        app(SettleOpenCalls::class)->settle(3.0);
         [$first, $second] = [csCounts($one)['sent'], csCounts($two)['sent']];
         expect($first + $second)->toBeGreaterThan(330)->toBe(count($graph->asked()))
             ->and(min($first, $second) / max($first, $second))->toBeGreaterThan(0.6);
