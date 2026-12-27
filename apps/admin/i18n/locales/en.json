@@ -34,7 +34,19 @@
     },
     "filters": {
       "remove": "Remove filter: {label}",
-      "clear": "Clear filters"
+      "clear": "Clear all",
+      "title": "Filters",
+      "addUp": "they add up",
+      "applied": "Filters on",
+      "shortcuts": "Shortcuts",
+      "on": "{n} on",
+      "onList": "Filters on: {list}",
+      "take": "Remove \"{label}\"",
+      "one": "one choice",
+      "more": "Show all ({n})",
+      "less": "Show fewer",
+      "find": "Search the filters",
+      "findNone": "No filter has these words."
     },
     "checklist": {
       "progress": "{done} of {total} done",

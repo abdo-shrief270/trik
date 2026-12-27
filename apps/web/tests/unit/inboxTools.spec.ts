@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   applyMention, applyQuickReply, bulkSummary, cleanShortcut, createHeartbeat, customUntil, filterPeople, filterQuickReplies, highlightParts,
   isInboxQueue, lastSeenMessageId, laterToday, mentionIds, mentionQuery, mergeNotes, narrowingCount, noteParts, othersPresent, parsePriorities,
-  sameFilters, searchTerm, selectRange, slashQuery, snippetParts, snoozeBounds, stateFromFilters, TAG_COLORS, TAG_DOT, toggleTag, untilLabel, viewFilters, withNotes, isNoteMark,
+  sameFilters, searchTerm, selectRange, slashQuery, snippetParts, snoozeBounds, stateFromFilters, TAG_COLORS, TAG_DOT, toggleTag, untilLabel, viewFilters, wholeQueue, withNotes, isNoteMark,
   type InboxViewState,
 } from '../../layers/inbox/utils/tools'
 import { asEvent } from '../../app/utils/realtime'
 import { toProblem } from '../../app/utils/problem'
 
-const view = (over: Partial<InboxViewState> = {}): InboxViewState => ({ queue: 'open', tag: null, priority: [], unread: false, team: null, overdue: false, number: null, ...over })
+const view = (over: Partial<InboxViewState> = {}): InboxViewState => ({ ...wholeQueue(), ...over })
 
 describe('views and filters', () => {
   it('maps each queue to the list endpoint', () => {
@@ -17,7 +17,7 @@ describe('views and filters', () => {
     expect(viewFilters(view({ queue: 'unassigned', unread: true }))).toEqual({ status: 'open', assignee: 'unassigned', unread: true })
     expect(viewFilters(view({ queue: 'mentions' }))).toEqual({ status: 'all', mentioned: true, snoozed: 'include' })
     expect(viewFilters(view({ queue: 'snoozed' }))).toEqual({ status: 'open', snoozed: 'only' })
-    expect(viewFilters(view({ queue: 'closed', tag: 't1', priority: ['high', 'urgent'] }))).toEqual({ status: 'closed', tag: 't1', priority: 'urgent,high' })
+    expect(viewFilters(view({ queue: 'closed', tag: ['t1'], priority: ['high', 'urgent'] }))).toEqual({ status: 'closed', tag: 't1', priority: 'urgent,high' })
   })
 
   it('a search from the default queue looks everywhere; from another queue it stays there', () => {
@@ -26,7 +26,7 @@ describe('views and filters', () => {
   })
 
   it('a saved view comes back as the same view', () => {
-    for (const s of [view(), view({ queue: 'mine', unread: true }), view({ queue: 'mentions' }), view({ queue: 'snoozed', tag: 't1' }), view({ queue: 'closed', priority: ['urgent', 'low'] })]) {
+    for (const s of [view(), view({ queue: 'mine', unread: true }), view({ queue: 'mentions' }), view({ queue: 'snoozed', tag: ['t1'] }), view({ queue: 'closed', priority: ['urgent', 'low'] })]) {
       expect(stateFromFilters(viewFilters(s)).state).toEqual(s)
     }
     expect(stateFromFilters({ status: 'open', q: '0101' })).toEqual({ state: view(), q: '0101' })
@@ -34,10 +34,10 @@ describe('views and filters', () => {
   })
 
   it('narrows by one WhatsApp number (#267), and a saved view keeps it', () => {
-    expect(viewFilters(view({ number: 'num-2' }))).toEqual({ status: 'open', number: 'num-2' })
+    expect(viewFilters(view({ number: ['num-2'] }))).toEqual({ status: 'open', number: 'num-2' })
     expect(viewFilters(view()).number).toBeUndefined()
-    expect(stateFromFilters({ status: 'open', number: 'num-2' }).state).toEqual(view({ number: 'num-2' }))
-    expect(narrowingCount(view({ number: 'num-2', unread: true }))).toBe(2)
+    expect(stateFromFilters({ status: 'open', number: 'num-2' }).state).toEqual(view({ number: ['num-2'] }))
+    expect(narrowingCount(view({ number: ['num-2'], unread: true }))).toBe(2)
   })
 
   it('compares filter sets whatever their key order', () => {
@@ -50,7 +50,7 @@ describe('views and filters', () => {
     expect(isInboxQueue('nope')).toBe(false)
     expect(parsePriorities('low,urgent,bogus')).toEqual(['urgent', 'low'])
     expect(parsePriorities(undefined)).toEqual([])
-    expect(narrowingCount(view({ tag: 't', priority: ['high'], unread: true }))).toBe(3)
+    expect(narrowingCount(view({ tag: ['t'], priority: ['high'], unread: true }))).toBe(3)
   })
 })
 

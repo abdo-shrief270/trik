@@ -13,6 +13,13 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   No Ansible run. `WHATSAPP_SHORT_INTAKE=false` (`app.env`) sends every delivery the usual way again.
 - Every query of the API and the workers is one trip to PostgreSQL instead of three.
 - The load test's table says what one event costs, in CPU, statements, plans and WAL.
+- **The inbox's filters add up.** In the side panel only one could be on: WhatsApp, or awaiting confirmation, or a teammate. Now the queue is the one choice, saved views are under it, and
+  everything under **Filters** is a tick box that adds to the others and to the queue; a second press takes it off. What is on shows as chips above the list, with **Clear all**; an empty list says which
+  filters are on and offers to take one off. On a phone the queues and saved views are tabs, and all filters are in one sheet with a search. A square mark takes several choices, a round one takes one
+  (order, teammate, team, tag and number, until the API takes a list). The numbers beside the filters hide while they would not match the list. Old links and saved views open as before.
+
+### Fixed
+- **The side panel on a tablet closed at every tick**, so two filters needed two trips. It stays open until a queue or a page is chosen.
 
 ## [1.14.0] - not published yet
 

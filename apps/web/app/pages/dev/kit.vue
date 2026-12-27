@@ -26,6 +26,17 @@ const risk = ref('all')
 const tab = ref('open')
 const status = ref('all')
 const applied = ref([{ id: 'gov', label: L('القاهرة', 'Cairo') }, { id: 'risk', label: L('خطر عالي', 'High risk') }])
+// the filters of a list: several channels, one teammate, one sort that is always on
+const demoFields = computed<FilterField[]>(() => [
+  { id: 'channel', title: L('القناة', 'Channel'), many: true, options: [{ value: 'whatsapp', label: 'WhatsApp', count: 37 }, { value: 'instagram', label: L('إنستجرام', 'Instagram'), count: 7 }, { value: 'webchat', label: L('شات الموقع', 'Live chat'), count: 0 }] },
+  { id: 'who', title: L('مع مين', 'Teammate'), many: false, options: [{ value: 'mona', label: L('منى', 'Mona'), count: 7 }, { value: 'karim', label: L('كريم', 'Karim'), count: 9 }] },
+  { id: 'sort', title: L('الترتيب', 'Sort'), many: false, required: true, options: [{ value: 'newest', label: L('الأحدث', 'Newest') }, { value: 'wait', label: L('الأطول انتظارًا', 'Longest wait') }] },
+])
+const demoChosen = ref<Record<string, string[]>>({ channel: ['whatsapp'], who: ['karim'] })
+const demoApplied = computed(() => appliedFilters(demoFields.value, demoChosen.value))
+const demoSheet = ref(false)
+const demoPress = (id: string, value: string) => { demoChosen.value = { ...demoChosen.value, [id]: pressValue(demoChosen.value[id] ?? [], value, demoFields.value.find((f) => f.id === id)!) } }
+const demoRemove = (id: string) => demoPress(filterOf(id).field, filterOf(id).value)
 const modal = ref(false)
 const sheet = ref(false)
 const answer = ref('')
@@ -230,6 +241,17 @@ function reload() {
       <UiCard :title="L('فلاتر', 'Filter chips')">
         <UiFilterChips v-model="status" :label="L('الحالة', 'Status')" :chips="[{ id: 'all', label: L('الكل', 'All'), count: 1284 }, { id: 'new', label: L('جديد', 'New'), count: 42 }, { id: 'waiting', label: L('مستني العميل', 'Awaiting customer'), count: 19 }, { id: 'call', label: L('محتاج اتصال', 'Needs a call'), count: 7 }, { id: 'confirmed', label: L('اتأكد', 'Confirmed') }, { id: 'cancelled', label: L('اتلغى', 'Cancelled') }]" />
         <UiFilterChips class="mt-3" removable clearable wrap :label="L('الفلاتر المطبقة', 'Applied filters')" :chips="applied" @remove="(id) => (applied = applied.filter((c) => c.id !== id))" @clear="applied = []" />
+      </UiCard>
+
+      <UiCard :title="L('فلاتر القوايم', 'List filters')">
+        <div class="grid gap-6 md:grid-cols-[15rem_1fr]">
+          <UiFilterSide :fields="demoFields" :chosen="demoChosen" @press="demoPress" @clear="demoChosen = {}" />
+          <div>
+            <UiFilterBar button :applied="demoApplied" :shortcuts="shortcuts(demoFields, demoChosen, [['channel', 'whatsapp'], ['who', 'karim']])" :total="L('4 محادثات', '4 conversations')" @open="demoSheet = true" @remove="demoRemove" @press="demoRemove" @clear="demoChosen = {}" />
+            <UiFilterNone class="mt-3" :title="L('مفيش محادثات بالفلاتر دي', 'No conversations match these filters')" :applied="demoApplied" @remove="demoRemove" @clear="demoChosen = {}" />
+          </div>
+        </div>
+        <UiFilterSheet v-model="demoSheet" :fields="demoFields" :chosen="demoChosen" :done="L('اعرض 4 محادثات', 'Show 4 conversations')" @press="demoPress" @clear="demoChosen = {}" />
       </UiCard>
 
       <div class="flex flex-wrap items-center gap-2">

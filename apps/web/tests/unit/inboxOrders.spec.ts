@@ -47,19 +47,19 @@ describe('the order filter and the sort', () => {
   it('live in the address and go to the list', () => {
     expect(viewFilters(state)).toEqual({ status: 'open', order: 'high_risk', sort: 'oldest_waiting' })
     expect(viewQuery(state)).toMatchObject({ or: 'high_risk', so: 'waiting' })
-    expect(viewFromQuery({ or: 'nope', so: 'x' })).toMatchObject({ order: null, sort: null })
+    expect(viewFromQuery({ or: 'nope', so: 'x' })).toMatchObject({ order: [], sort: null })
     expect(narrowingCount(state)).toBe(2)
   })
   it('a saved view keeps the order in its filters, and the sort beside them', () => {
     const f = viewFilters(state)
     expect(savableFilters(f)).toEqual({ status: 'open', order: 'high_risk' })
     const saved = { filters: savableFilters(f), sort: 'oldest_waiting' }
-    expect(stateFromView(saved).state).toMatchObject({ order: 'high_risk', sort: 'oldest_waiting' })
+    expect(stateFromView(saved).state).toMatchObject({ order: ['high_risk'], sort: 'oldest_waiting' })
     expect(sameView(saved, f)).toBe(true)
     // the same filters, newest first, are another list
     expect(sameView({ ...saved, sort: 'newest' }, f)).toBe(false)
     expect(sameView({ filters: { status: 'open' }, sort: 'newest' }, { status: 'open' })).toBe(true)
-    expect(stateFromFilters({ status: 'open', order: 'no_reply' }).state.order).toBe('no_reply')
+    expect(stateFromFilters({ status: 'open', order: 'no_reply' }).state.order).toEqual(['no_reply'])
   })
   it('asks only for what this person may use', () => {
     expect(allowedOrder('any', { orders: false, risk: true })).toBeNull()
