@@ -5,7 +5,9 @@ declare(strict_types=1);
 use App\Support\Http\HostResolver;
 use App\Support\Http\StaticHostResolver;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -106,6 +108,33 @@ it('retries with backoff, then fails, and replays on request', function (): void
         ->assertAccepted()->assertJsonPath('data.event_id', $delivery->event_id);
     expect(json_decode(end($this->received)['body'], true)['id'])->toBe($delivery->event_id);
     inboxAs($this->owner['headers'])->getJson("/v1/commerce/stores/{$this->store}/webhooks/{$endpoint}/deliveries?status=delivered")->assertOk()->assertJsonCount(1, 'data');
+});
+
+it('sends an endpoint its events in order, one worker at a time, and one that is away does not hold up the others', function (): void {
+    $made = fn (string $n): string => inboxAs($this->owner['headers'])->postJson("/v1/commerce/stores/{$this->store}/webhooks", ['url' => "https://hooks.seller.example/{$n}", 'events' => ['order.created']])->assertCreated()->json('data.id');
+    $away = $made('away');
+    $made('well');
+    $drain = fn () => inWs($this->ws, fn () => app()->call([new DeliverStoreWebhooks($this->ws), 'handle']));
+    Queue::fake([DeliverStoreWebhooks::class, SendOutgoingMessage::class]);
+    foreach (range(1, 3) as $i) {
+        storeApi($this->key, 'POST', 'orders', [...apiOrder(), 'external_id' => "IN-{$i}"], ['Idempotency-Key' => "in-{$i}"])->assertCreated();
+    }
+    $to = fn (string $n): array => array_values(array_map(fn (array $h): string => json_decode($h['body'], true)['data']['order']['external_id'],
+        array_filter($this->received, fn (array $h): bool => str_ends_with($h['url'], "/{$n}"))));
+
+    $lock = Cache::lock('commerce-outbound:sending:'.$away, 60); // another worker is sending to it
+    $lock->get();
+    $drain();
+    $lock->release();
+    expect($to('well'))->toBe(['IN-1', 'IN-2', 'IN-3'])->and($to('away'))->toBe([]);
+
+    $this->answer = fn () => throw new ConnectionException('cURL error 28: Operation timed out');
+    $drain();
+    expect($to('away'))->toBe(['IN-1']);
+    $this->answer = fn () => Http::response('ok');
+    $this->travel(62)->seconds();
+    $drain();
+    expect($to('away'))->toBe(['IN-1', 'IN-1', 'IN-2', 'IN-3']);
 });
 
 it('reads a receiver\'s answer up to the size cap only (#564 review)', function (): void {

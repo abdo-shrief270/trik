@@ -7,6 +7,7 @@ use App\Support\Http\HostResolver;
 use App\Support\Http\StaticHostResolver;
 use App\Support\Tenancy\TenantContext;
 use App\Support\Webhooks\WebhookSignature;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -52,6 +53,12 @@ beforeEach(function (): void {
 function devOrder(string $ws, string $external = 'D-1'): string
 {
     return inWs($ws, fn (): string => app(RecordOrder::class)->handle(powerupOrder($external, '01012345678'))->id);
+}
+
+/** The drain itself, whatever the queue is. */
+function devDrainNow(string $ws): void
+{
+    inWs($ws, fn () => app()->call([new DeliverWebhooks($ws), 'handle']));
 }
 
 it('signs order events, masks nothing for the workspace\'s own subscriptions and logs each delivery', function (): void {
@@ -135,6 +142,42 @@ it('sends each address its events in the order they happened, one worker at a ti
     $order = fn (string $url): array => array_values(array_map(fn (array $h): string => json_decode($h['body'], true)['data']['order']['number'],
         array_filter($this->received, fn (array $h): bool => $h['url'] === $url)));
     expect($order(DEV_HOOK.'/a'))->toBe(['#SEQ-1', '#SEQ-2', '#SEQ-3', '#SEQ-4'])->and($order(DEV_HOOK.'/b'))->toBe(['#SEQ-1', '#SEQ-2', '#SEQ-3', '#SEQ-4']);
+});
+
+it('does not let one address that is away hold up the others, and keeps what waits for it in order', function (): void {
+    foreach (['away', 'well'] as $n) {
+        inboxAs($this->owner['headers'])->postJson('/v1/developer/webhooks', ['url' => DEV_HOOK."/{$n}", 'events' => ['order.created']])->assertCreated();
+    }
+    Queue::fake([DeliverWebhooks::class]);
+    foreach (range(1, 5) as $i) {
+        devOrder($this->ws, "OUT-{$i}");
+    }
+    $this->answer = fn (Request $r) => str_ends_with($r->url(), '/away') ? throw new ConnectionException('cURL error 28: Operation timed out') : Http::response('ok');
+    devDrainNow($this->ws);
+    $to = fn (string $n): array => array_values(array_map(fn (array $h): string => json_decode($h['body'], true)['data']['order']['number'],
+        array_filter($this->received, fn (array $h): bool => str_ends_with($h['url'], "/{$n}"))));
+    expect($to('well'))->toBe(['#OUT-1', '#OUT-2', '#OUT-3', '#OUT-4', '#OUT-5'])
+        ->and($to('away'))->toBe(['#OUT-1']); // one try, not five times ten seconds
+
+    // back a minute later: everything, in the order it happened
+    $this->answer = fn () => Http::response('ok');
+    $this->travel(62)->seconds();
+    devDrainNow($this->ws);
+    expect($to('away'))->toBe(['#OUT-1', '#OUT-1', '#OUT-2', '#OUT-3', '#OUT-4', '#OUT-5']);
+});
+
+it('comes back by itself when the first retry is due, beside whatever else happens', function (): void {
+    $this->answer = fn () => Http::response('', 500);
+    inboxAs($this->owner['headers'])->postJson('/v1/developer/webhooks', ['url' => DEV_HOOK, 'events' => ['order.created']])->assertCreated();
+    devOrder($this->ws, 'AG-1');
+    $this->travel(2)->minutes();
+    config(['queue.default' => 'redis']);
+    Queue::fake();
+    devDrainNow($this->ws); // the second failure waits five minutes: the sweep's
+    Queue::assertNothingPushed();
+    inWs($this->ws, fn () => DB::table('developer_webhook_deliveries')->update(['attempts' => 0, 'next_attempt_at' => now()]));
+    devDrainNow($this->ws);
+    Queue::assertPushed(DeliverWebhooks::class, fn (DeliverWebhooks $job): bool => $job->delay === 61 && $job->uniqueId() === "developer-webhooks:{$this->ws}:again");
 });
 
 it('switches a subscription off after sustained failures and emails the owners', function (): void {
