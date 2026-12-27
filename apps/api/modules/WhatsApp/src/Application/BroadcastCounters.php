@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\WhatsApp\Application;
 
 use App\Support\Database\Kept;
+use App\Support\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Support\Facades\DB;
 
@@ -98,8 +99,10 @@ final class BroadcastCounters
         $set = implode(', ', array_map(fn (string $s): string => "\"{$s}\" = t.\"{$s}\" + v.\"{$s}\"", self::STATUSES));
         $columns = implode(', ', array_map(fn (string $s): string => "\"{$s}\"", self::STATUSES));
 
-        // the broadcasts are locked first, in the order of their ids: two batches with the same ones never wait for each other
-        Kept::affect(
+        // the broadcasts are locked first, in the order of their ids: two batches with the same ones never wait for each other. A plan for each
+        // workspace: one made in a shop with a single campaign read all campaigns of the biggest shop, for each batch of receipts
+        Kept::affectFor(
+            $connection === null ? (string) app(TenantContext::class)->id() : '',
             'with v as (select * from unnest(?::uuid[]'.str_repeat(', ?::int[]', count(self::STATUSES)).") as v (broadcast_id, {$columns})),"
             .' locked as materialized (select v.* from whatsapp_broadcast_stats t join v on v.broadcast_id = t.broadcast_id order by t.broadcast_id for no key update of t)'
             ." update whatsapp_broadcast_stats t set {$set}, updated_at = now() from locked v where t.broadcast_id = v.broadcast_id",

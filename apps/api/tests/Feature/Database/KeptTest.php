@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Support\Database\Kept;
 use App\Support\Database\TrikPostgresConnection;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\Connectors\PostgresConnector;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -41,7 +42,7 @@ describe('a kept statement', function (): void {
 
     it('takes lists as one value, whatever is in them', function (): void {
         $words = ['plain', 'a "quote"', 'back\\slash', 'a,comma {and} braces', '', 'null', 'عربي', "two\nlines", null];
-        expect(array_column(Kept::select('select w from unnest(?::text[]) with ordinality as u (w, n) order by n', [Kept::array($words)], $this->db), 'w'))->toBe($words)
+        expect(Kept::select('select w from unnest(?::text[]) as u (w)', [Kept::array(["one\0two", 'three'])], $this->db))->toEqual([(object) ['w' => 'onetwo'], (object) ['w' => 'three']])->and(array_column(Kept::select('select w from unnest(?::text[]) with ordinality as u (w, n) order by n', [Kept::array($words)], $this->db), 'w'))->toBe($words)
             ->and(Kept::select('select w from unnest(?::text[]) as u (w)', [Kept::array([])], $this->db))->toBe([]);
     });
 
@@ -59,9 +60,13 @@ describe('a kept statement', function (): void {
         $this->db->statement('alter table kept_rows alter n type text');
         expect($read())->toBe('7');
 
+        // in a transaction, with two statements that read the column: that try is lost, the next is good for both
+        $both = fn (): array => [$read(), Kept::select('select max(n) as n from kept_rows', [], $this->db)[0]->n];
+        $both();
         $this->db->statement('alter table kept_rows alter n type bigint using n::bigint');
-        expect(fn () => $this->db->transaction($read))->toThrow(QueryException::class) // the transaction is lost: its next try is good
-            ->and($this->db->transaction($read))->toBe(7);
+        expect(fn () => $this->db->transaction($both))->toThrow(QueryException::class)
+            ->and($this->db->transaction($both))->toBe([7, 7])
+            ->and(($this->prepared)())->toHaveCount(2); // nothing is left behind in the session
     });
 
     it('is as good as new after an error in it', function (): void {
@@ -144,6 +149,44 @@ describe('the session\'s workspace', function (): void {
         ($this->tell)($this->a);
         expect(($this->workspace)())->toBe($this->a)->and($this->said)->toBe([$this->a, $this->b, $this->b, $this->a, $this->a]);
     });
+
+    it('is told again when something went wrong while it was told', function (): void {
+        ($this->tell)($this->a);
+        $fails = true;
+        $this->db->listen(function ($query) use (&$fails): void {
+            if ($fails && str_contains($query->sql, 'set_config')) {
+                throw new RuntimeException('a listener of the queries');
+            }
+        });
+        expect(fn () => ($this->tell)($this->b))->toThrow(RuntimeException::class)->and(($this->workspace)())->toBe($this->b);
+        $fails = false;
+        ($this->tell)($this->a); // not "it has that already"
+        expect(($this->workspace)())->toBe($this->a);
+    });
+
+    it('is told again to a session that opened while PostgreSQL was coming back', function (string $why): void {
+        ($this->tell)($this->a);
+        $door = (object) ['away' => 2, 'why' => $why];
+        app()->bind('db.connector.pgsql', fn (): PostgresConnector => new class($door) extends PostgresConnector
+        {
+            public function __construct(private readonly stdClass $door) {}
+
+            public function connect(array $config): PDO
+            {
+                return $this->door->away-- > 0 ? throw new PDOException('SQLSTATE[08006] [7] '.$this->door->why) : parent::connect($config);
+            }
+        });
+        $this->db->disconnect(); // its session is gone
+        expect(fn () => ($this->tell)($this->a))->toThrow(PDOException::class);
+        for ($tries = 0; $door->away > 0; $tries++) {
+            expect($tries)->toBeLessThan(5)->and(fn () => ($this->workspace)())->toThrow(PDOException::class);
+        }
+        expect(($this->workspace)())->toBe(''); // whoever asked next opened it, and nobody has told this one
+        ($this->tell)($this->a);
+        expect(($this->workspace)())->toBe($this->a);
+    })->with([
+        'connection to server failed: Connection refused', 'FATAL:  the database system is starting up', 'FATAL:  the database system is shutting down', 'FATAL:  the database system is in recovery mode',
+    ]);
 
     it('is told each time where a replica reads: there are two sessions to keep in step', function (): void {
         $split = splitConnection('kept_split');

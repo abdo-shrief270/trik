@@ -31,9 +31,15 @@ final class MetaIntake
 
     public function __construct(private readonly ProviderRegistry $providers, private readonly ShardRouter $router) {}
 
+    /** Bytes of a body, as LimitRequestSize has it. */
+    public static function largest(): int
+    {
+        return (int) config('trik.max_body_bytes.whatsapp_webhooks', 5_242_880);
+    }
+
     public function take(string $body, string $signature): bool
     {
-        if (config('whatsapp.short_intake') !== true || strlen($body) > (int) config('trik.max_body_bytes.whatsapp_webhooks', 5_242_880)
+        if (config('whatsapp.short_intake') !== true || strlen($body) > self::largest()
             || ! $this->providers->webhooks(Provider::MetaCloud)->verify(['x-hub-signature-256' => $signature], $body, null)) {
             return false;
         }

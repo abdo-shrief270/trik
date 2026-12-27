@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
  * **One plan for every shop.** PostgreSQL reads the session's workspace while it plans, too, to guess how many rows row-level security leaves. A plan made
  * while an empty shop was active finds "all rows of this workspace" the cheapest way, and is then used for the biggest shop: a receipt took 300 ms instead
  * of 13. So keep one plan for all (select(), affect()) only where no index that starts with the workspace fits the statement half: an insert, a
- * lookup by an id, a partial index of what waits. Where one does, use selectFor(), a plan per workspace, or leave it to be planned each time.
+ * lookup by an id, a partial index of what waits. Where one does, use selectFor() or affectFor(), a plan per workspace, or leave it to be planned each time.
  * `KeptPlansTest` runs the drain in an empty shop, then in a big one, and counts the rows PostgreSQL reads.
  *
  * No range whose ends are bindings beside an index that would fit it (`created_at >= ?`): a kept plan guesses it holds a two-hundredth of the table. With
@@ -72,12 +72,26 @@ final class Kept
     }
 
     /**
-     * A PostgreSQL array of these values, as one binding (`?::text[]`, `?::uuid[]`).
+     * affect() with a plan for each of $for, as selectFor().
+     *
+     * @param  list<mixed>  $bindings
+     * @return int the rows it changed
+     */
+    public static function affectFor(string $for, string $sql, array $bindings = [], ?Connection $db = null): int
+    {
+        $db ??= DB::connection();
+
+        return $db instanceof TrikPostgresConnection ? $db->affectKept($sql, $bindings, $for) : $db->affectingStatement($sql, $bindings);
+    }
+
+    /**
+     * A PostgreSQL array of these values, as one binding (`?::text[]`, `?::uuid[]`). PostgreSQL has no NUL character: a binding ends at the first
+     * one, and the array with it, so they are left out.
      *
      * @param  array<array-key, string|null>  $values
      */
     public static function array(array $values): string
     {
-        return '{'.implode(',', array_map(static fn (?string $v): string => $v === null ? 'null' : '"'.addcslashes($v, '"\\').'"', $values)).'}';
+        return '{'.implode(',', array_map(static fn (?string $v): string => $v === null ? 'null' : '"'.addcslashes(str_replace("\0", '', $v), '"\\').'"', $values)).'}';
     }
 }

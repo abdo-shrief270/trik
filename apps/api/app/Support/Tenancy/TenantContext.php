@@ -254,6 +254,9 @@ final class TenantContext
         if ($ours && $connection->holds($bindings)) {
             return; // a job runs inside the workspace the queue opened for it, and so on: nothing to say
         }
+        if ($ours) {
+            $connection->nowHolds(null); // whatever happens from here on (a listener of the query fails, too): not what it had before
+        }
         $connection->statement(self::SQL, $bindings);
         if ($ours) {
             $connection->nowHolds($bindings);

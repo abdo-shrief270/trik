@@ -92,8 +92,10 @@ $takeIn = static function () use ($worker, &$lent): bool {
             }
             $lent = false;
         }
-        // `artisan down`: Laravel says so. A transaction somebody left open: what is stored in it isn't stored
-        if (is_file($app->storagePath('framework/down')) || $app->make('db')->transactionLevel() !== 0 || ! $app->make(MetaIntake::class)->take((string) file_get_contents('php://input'), (string) ($_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? ''))) {
+        // `artisan down`: Laravel says so. A transaction somebody left open: what is stored in it isn't stored. Of a body that is too large no more is
+        // read than it takes to see that
+        if (is_file($app->storagePath('framework/down')) || $app->make('db')->transactionLevel() !== 0
+            || ! $app->make(MetaIntake::class)->take((string) file_get_contents('php://input', length: MetaIntake::largest() + 1), (string) ($_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? ''))) {
             return false;
         }
     } catch (Throwable $e) {

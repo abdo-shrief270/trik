@@ -139,15 +139,16 @@ class TrikPostgresConnection extends PostgresConnection
      * The same for a statement that returns nothing.
      *
      * @param  list<mixed>  $bindings
+     * @param  string  $for  a plan of its own for each of these (Kept::affectFor)
      * @return int the rows it changed
      */
-    public function affectKept(string $query, array $bindings = []): int
+    public function affectKept(string $query, array $bindings = [], string $for = ''): int
     {
-        return $this->run($query, $bindings, function (string $query, array $bindings): int {
+        return $this->run($query, $bindings, function (string $query, array $bindings) use ($for): int {
             if ($this->pretending()) {
                 return 0;
             }
-            $count = $this->executeKept($query, $bindings)->rowCount();
+            $count = $this->executeKept($query, $bindings, $for)->rowCount();
             $this->recordsHaveBeenModified($count > 0);
 
             return $count;
@@ -176,10 +177,13 @@ class TrikPostgresConnection extends PostgresConnection
             $statement->execute();
         } catch (PDOException $e) {
             unset($this->kept[$key]);
-            // "cached plan must not change result type": a migration changed a column it returns. Prepared again it is good; inside
-            // a transaction that has to wait for the next try
-            if (! $again && $e->getCode() === '0A000' && ! $pdo->inTransaction()) {
-                return $this->executeKept($query, $bindings, $for, again: true);
+            // "cached plan must not change result type": a migration changed a column it returns, perhaps other statements', too. Prepared again
+            // they are good; inside a transaction that has to wait for the next try
+            if ($e->getCode() === '0A000') {
+                $this->kept = [];
+                if (! $again && ! $pdo->inTransaction()) {
+                    return $this->executeKept($query, $bindings, $for, again: true);
+                }
             }
 
             throw $e;
@@ -199,11 +203,11 @@ class TrikPostgresConnection extends PostgresConnection
         return $this->settings === $settings && $this->settingsOn !== null && $this->settingsOn === $this->getRawPdo() && ! $this->hasReadReplica();
     }
 
-    /** @param list<string> $settings what was just set */
-    public function nowHolds(array $settings): void
+    /** @param list<string>|null $settings what was just set; null: about to be told, so nothing is known */
+    public function nowHolds(?array $settings): void
     {
         $pdo = $this->getRawPdo();
-        [$this->settings, $this->settingsOn] = $pdo instanceof PDO && ! $pdo->inTransaction() && ! $this->pretending() ? [$settings, $pdo] : [null, null];
+        [$this->settings, $this->settingsOn] = $settings !== null && $pdo instanceof PDO && ! $pdo->inTransaction() && ! $this->pretending() ? [$settings, $pdo] : [null, null];
     }
 
     /**

@@ -140,7 +140,7 @@ Where it went, and what keeps it there:
   text: lists go in as one array or JSON value, columns by name, the status in a partial index's condition as a literal. A plan is at most 30 seconds old, because it is
   made for the table as it was (this month's part is empty on its first day).
 - **A plan is made for the shop that is active at that moment**, and a worker serves them all. One made in an empty shop read all of a big one's sends for each receipt (300 ms instead of 13).
-  So the receipts' updates keep a plan for each workspace, and the look-ups of contacts and of open confirmations are planned each time. `KeptPlansTest` runs the drain in an empty shop, then in a big one, and
+  So the receipts' updates and the campaigns' counters keep a plan for each workspace, and the look-ups of contacts and of open confirmations are planned each time. `KeptPlansTest` runs the drain in an empty shop, then in a big one, and
   counts the rows PostgreSQL reads.
 - **The session is told its workspace only when that changed**, never trusting what a transaction set.
 - **Live updates:** one call to Centrifugo for a batch on a connection that stays open, and the badges only when they changed.
