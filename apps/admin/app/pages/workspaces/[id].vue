@@ -43,8 +43,9 @@ async function load() {
 onMounted(load)
 /** Reads it again quietly, after something beside it changed. */
 async function refresh() {
-  try { ws.value = (await adminCall(() => api.GET('/admin/workspaces/{workspace}', { params: { path: { workspace: id.value } } }))).data } catch { /* what is on screen stays */ }
+  try { ws.value = (await adminCall(() => api.GET('/admin/workspaces/{workspace}', { params: { path: { workspace: id.value } } }), false, true)).data } catch { /* what is on screen stays */ }
 }
+useLive(['workspaces', 'channels', 'billing', 'features', 'deletions'], refresh, { gap: 5_000 })
 
 const owner = computed(() => ws.value?.members.find((m) => m.role === 'owner'))
 const dialog = ref<ActionRequest | null>(null)

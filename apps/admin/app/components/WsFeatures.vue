@@ -14,14 +14,16 @@ const api = useAdminApi()
 const w = useFeatureWords()
 const flags = ref<FeatureFlag[] | null>(null)
 const failed = ref(false)
-async function load() {
+async function load(how?: unknown) {
+  const quiet = how === 'quiet' // a live change: what is on the screen stays there meanwhile
   failed.value = false
   try {
     flags.value = (await adminCall(() => api.GET('/admin/workspaces/{workspace}/features', { params: { path: { workspace: props.ws.id } } }))).data
   } catch {
-    failed.value = true
+    if (!quiet) failed.value = true
   }
 }
+useLive('features', () => load('quiet'))
 onMounted(() => { load(); w.loadPlans() })
 const mayChange = computed(() => session.can('platform.flags.manage'))
 

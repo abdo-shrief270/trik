@@ -42,6 +42,15 @@ cat .live_tag .previous_tag          # what runs now, and before
 **Going below v1.11.0 with the Go services on?** The deploy refuses while a workspace has "Fast campaign sender": turn it off in HQ first. Receiving goes back to
 Laravel by itself ([`go-services.md`](go-services.md#releases-and-going-back-to-an-older-one)).
 
+**Going below v1.14.0?** Older releases don't read the queue `long`: imports and exports that were asked for and not finished wait there for ever, and the page
+says "being prepared". Once the older release runs, let one worker of its own work them off (it ends by itself after two hours; `docker compose ps -a`
+shows it), also when a deploy failed and the server went back by itself:
+
+```bash
+cd /srv/trik/infra/production
+docker compose run -d --rm worker php -d memory_limit=384M artisan queue:work redis --queue=long --tries=3 --max-time=7200 --memory=256
+```
+
 **Migrations are not undone.** Every migration is additive and safe while the previous release serves (the rule for
 every PR), so the older release simply ignores new tables and columns. Each release's notes (`docs/releases/vX.Y.Z.md`,
 "Rolling back") list what stops working and whether any `down` is worth running; run one only when the notes say so,

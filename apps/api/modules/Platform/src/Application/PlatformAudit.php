@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Application;
 
+use App\Support\Realtime\Live;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Modules\Platform\Infrastructure\Models\AuditEvent;
@@ -59,6 +60,9 @@ final class PlatformAudit
             ])),
             'data' => $data,
         ]);
+        if ($action !== 'request') { // a page read is a row as well, the audit page's own included
+            Live::staff('audit');
+        }
     }
 
     /** The keys of `data` that may be shown as a summary: plain facts, never free text, secrets or customer content. */

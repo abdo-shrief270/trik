@@ -27,6 +27,7 @@ use RuntimeException;
  *    was, whatever the number of jobs, messages or campaigns.
  *  - **Campaigns never stop.** Where the workers' own queues are never empty, each worker still gives campaigns a slice every
  *    STARVED_SECONDS: one run of a second, or as many short ones as fit in it.
+ *  - **Jobs that take minutes** (LongQueue) come before campaigns and after everything else.
  *  - **A slow WhatsApp doesn't take every worker.** While it takes SLOW_SECONDS or more to answer (slow()), one worker at a time serves campaigns.
  *
  * Nothing on the server has to know: the workers' command stays `--queue=default`, and more workers serve both. With another
@@ -68,7 +69,7 @@ final class CampaignQueue
     /** This worker's name on the turn it has while WhatsApp is slow. */
     private ?string $alone = null;
 
-    public function __construct(private readonly QueueManager $queues) {}
+    public function __construct(private readonly QueueManager $queues, private readonly ?LongQueue $longJobs = null) {}
 
     /** Called once per process (AppServiceProvider). The services are resolved when they are needed, never kept. */
     public static function register(Dispatcher $events): void
@@ -116,13 +117,17 @@ final class CampaignQueue
         if ($campaigns && $now < $this->slice && ($job = $this->campaign($pop)) !== null) {
             return $job;
         }
+        $long = $this->longJobs ?? app(LongQueue::class);
+        if ($campaigns && ($job = $long->overdue($pop)) !== null) {
+            return $job;
+        }
         foreach ($this->serves as $index => $name) {
             if (($job = $pop($name, $index)) !== null) {
                 return $job;
             }
         }
 
-        return $campaigns ? $this->campaign($pop) : null;
+        return $campaigns ? ($long->take($pop) ?? $this->campaign($pop)) : null;
     }
 
     /**

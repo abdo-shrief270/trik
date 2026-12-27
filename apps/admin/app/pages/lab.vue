@@ -153,7 +153,7 @@ async function show(id: string) {
   if (open.value) await guarded('trace', () => loadTrace(id))
 }
 
-// poll while something is still moving (every 1.5 s; the trace times out after 60 s)
+// ask while something is still moving (every 1.5 s: the lab measures seconds; the trace times out after 60 s)
 const starting = ref(false)
 async function start() {
   starting.value = true
@@ -187,6 +187,8 @@ onMounted(async () => {
   }, 1500)
 })
 onBeforeUnmount(() => clearInterval(timer))
+// a colleague's run, another environment
+useLive('lab', async () => { await loadEnvironments(); await loadRuns(); await loadChecks() }, { gap: 5_000, when: () => ready.value && !failed.value })
 watch(selected, () => {
   open.value = null
   report.value = null

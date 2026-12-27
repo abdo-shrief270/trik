@@ -26,6 +26,7 @@ async function load() {
   }
 }
 onMounted(load)
+useLive('users', async () => { user.value = (await adminCall(() => useAdminApi().GET('/admin/users/{user}', { params: { path: { user: String(route.params.id) } } }), false, true)).data }, { gap: 5_000 })
 const roleWord = (r: string) => (te(`workspace.roles.${r}`) ? t(`workspace.roles.${r}`) : r)
 
 // Recent security changes (#515): the dates come with the user; the rows behind them are the audit log for those who
@@ -34,9 +35,10 @@ const permissions = computed(() => session.staff.value?.permissions)
 const changes = computed(() => (user.value ? securityChanges(user.value) : []))
 const mayHistory = computed(() => session.can('platform.users.audit'))
 const auditLink = (action: string | null) => (user.value ? securityAuditLink(user.value.id, action, permissions.value) : null)
-const { items: events, next: eventsNext, loading: eventsLoading, loadingMore: eventsMore, failed: eventsFailed, load: loadEvents, more: moreEvents } = useCursorList<SecurityEvent>((cursor) =>
+const { items: events, next: eventsNext, loading: eventsLoading, loadingMore: eventsMore, failed: eventsFailed, load: loadEvents, more: moreEvents, refresh: refreshEvents } = useCursorList<SecurityEvent>((cursor) =>
   adminCall(() => useAdminApi().GET('/admin/users/{user}/audit', { params: { path: { user: String(route.params.id) }, query: { per_page: 10, ...(cursor ? { cursor } : {}) } } })))
 onMounted(() => { if (mayHistory.value) loadEvents() })
+useLive('users', refreshEvents, { gap: 5_000, when: () => mayHistory.value })
 const actionLabel = (action: string) => {
   const key = securityActionKey(action)
   return key ? t(key) : action
