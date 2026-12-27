@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Channels\Application\Jobs;
 
+use App\Support\Queue\InOrder;
+use App\Support\Queue\Turn;
+use App\Support\Queue\WaitsItsTurn;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -22,20 +25,37 @@ use Throwable;
  * marked before Meta is asked, so a worker that died mid-call leaves `send-outcome-unknown` (failed) instead of a
  * second copy. A retryable refusal (Meta busy, rate limited) is tried again later; any other fails the message with
  * Meta's reason.
+ *
+ * Replies to one person leave in the order they were written (Turns), as on WhatsApp: the next one waits until this one is sent or
+ * has failed; one that can't be sent for HOLD_SECONDS while another waits is failed (`send-overtaken`, FailOvertakenReply). A message is never
+ * sent more than LATE_SECONDS after it was written (`send-too-late`), whatever kept it.
  */
-final class SendChannelMessage implements ShouldQueue
+final class SendChannelMessage implements InOrder, ShouldQueue
 {
     use Dispatchable;
     use InteractsWithQueue;
     use Queueable;
+    use WaitsItsTurn;
+
+    public const int HOLD_SECONDS = 600;
+
+    public const int LATE_SECONDS = 7200;
 
     public int $tries = 5;
 
     /** @var list<int> */
     public array $backoff = [10, 60, 300, 900];
 
-    /** @param string|null $workspaceId the workspace it was queued in (the queue carries it too; failed() runs after it is cleared) */
-    public function __construct(public readonly string $messageId, public readonly ?string $workspaceId = null) {}
+    /**
+     * @param  string|null  $workspaceId  the workspace it was queued in (the queue carries it too; failed() runs after it is cleared)
+     * @param  string|null  $identityId  whom it is for (null in a job of the release before: it keeps no order)
+     */
+    public function __construct(public readonly string $messageId, public readonly ?string $workspaceId = null, public readonly ?string $identityId = null) {}
+
+    public function turn(): ?Turn
+    {
+        return ($this->identityId ?? null) === null ? null : new Turn("channel-send:{$this->identityId}", $this->messageId, self::HOLD_SECONDS, exact: true);
+    }
 
     public function handle(MetaClients $clients): void
     {
@@ -45,6 +65,11 @@ final class SendChannelMessage implements ShouldQueue
         }
         if (($message->error['code'] ?? null) === 'sending') {
             $message->update(['status' => 'failed', 'error' => ['code' => 'send-outcome-unknown', 'message' => 'The send was interrupted; it may or may not have reached the customer.']]);
+
+            return;
+        }
+        if ($message->created_at->diffInSeconds(now()) >= self::LATE_SECONDS) {
+            $message->update(['status' => 'failed', 'error' => ['code' => 'send-too-late', 'message' => 'It could not be sent in time, and is too late now. Send it again if it still matters.']]);
 
             return;
         }

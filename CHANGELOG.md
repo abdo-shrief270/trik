@@ -6,6 +6,14 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Fixed
+- **A stored message is always sent, or marked failed.** When a process was killed between storing a message (a reply, an order confirmation, a reminder, a deposit request, a one-time code) and queueing it, or the
+  queue was away at that moment, the message stayed "queued" for two hours and was then marked failed. Now its sending is stored with it: it goes out with the customer's next message, before that one, or within a
+  minute, once (`queue:resume-stored`, every minute). On WhatsApp, Messenger, Instagram and for codes by SMS. What is too late is failed instead (`send-too-late`): a code after its 10 minutes, a welcome, away or AI message
+  after 10 minutes, everything else after 2 hours. One migration: the table `queue_stored_jobs`.
+- **Replies on Messenger and Instagram keep their order**, as on WhatsApp: a retry of the first no longer lets the second go before it.
+- **A one-time code by SMS goes out once**, also when its worker is killed at the gateway or the gateway gives no clear answer (`developer_otp_codes.sms_claimed_at`). No SMS provider is connected yet.
+
 ## [1.13.0] - not published yet
 
 The notes: `docs/releases/v1.13.0.md`.

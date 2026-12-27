@@ -116,6 +116,10 @@ code a phone every 30 s and 5 an hour (advisory lock per phone), 30 a minute per
 key and workspace 30 sends and 60 checks a minute (`developer.otp.per_ip_per_minute`,
 `verify_per_ip_per_minute`; 429 `rate-limited`). The code is never logged.
 
+The sending is stored with the code (`StoredJobs`), so a code that was accepted is sent although the process died right after it; never after its life. **By SMS at most once:** the row says that the code
+went to the gateway (`sms_claimed_at`) before it does. A worker killed there, or a gateway without a clear answer, isn't repeated: the code is good if it arrived, and a new one can be asked for after 30 seconds. An
+SMS provider throws `SmsNotTaken` for what it surely didn't take; only that is tried again.
+
 ## Developer tools (#288)
 
 - `scripts/developer/public-api.py` generates `apps/api/resources/openapi/public.v1.json` (only the public paths and

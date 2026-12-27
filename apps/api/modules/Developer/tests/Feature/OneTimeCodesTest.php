@@ -199,3 +199,9 @@ it('limits one-time codes per caller address across keys and workspaces, sends a
     $this->travel(61)->seconds();
     devCode($this->key, ['to' => '+201012345675', 'channel' => 'sms'])->assertAccepted();
 });
+
+it('doesn\'t send a WhatsApp code after its life', function (): void {
+    $this->freezeSecond();
+    devCode($this->key, ['to' => '+201012345678', 'template' => DEV_LOGIN])->assertAccepted();
+    Queue::assertPushed(SendOutgoingSecretMessage::class, fn (SendOutgoingSecretMessage $job): bool => $job->goodUntil === now()->addSeconds(600)->getTimestamp());
+});
