@@ -97,6 +97,42 @@ it('processes a backlog of deliveries with a fixed number of queries', function 
     Event::assertDispatchedTimes(MessageReceived::class, 120);
 });
 
+it('runs the same few statements for one message and for a hundred, and PostgreSQL plans none of them again', function (): void {
+    useRedisQueue(); // as in production: what the batch sets off is stored with it
+    $statements = [];
+    DB::listen(function ($query) use (&$statements): void {
+        if (! str_contains($query->sql, 'set_config')) { // the session's workspace: told to each database, one or two
+            $statements[] = $query->sql;
+        }
+    });
+    $n = 0;
+    $drain = function (int $messages) use (&$statements, &$n): array {
+        storeDeliveries($this->owner['workspace'], $this->number->id, array_map(function () use (&$n): array {
+            $n++;
+
+            return CloudApi::inboundText(messageId: "wamid.IN{$n}", from: '2010'.str_pad((string) ($n % 60), 8, '0', STR_PAD_LEFT));
+        }, range(1, $messages)));
+        $statements = [];
+        $this->ctx->run($this->owner['workspace'], fn () => app()->call([new ProcessWebhookEvents($this->owner['workspace']), 'handle']));
+
+        return $statements;
+    };
+    $drain(60); // the caches are warm now and every customer has a conversation
+    $one = $drain(1);
+    $many = $drain(100);
+
+    // A text that depends on the size, or a list written as (?, ?, …), is planned anew each time: that was two thirds of what PostgreSQL did for a message.
+    expect($many)->toBe($one)
+        // More than this is a cost for every message Trik receives, and most batches are of one. A new listener looks into a cache first, or
+        // joins a statement that is here already.
+        ->and(count($one))->toBeLessThanOrEqual(19);
+
+    // what isn't prepared here is planned for each batch
+    $values = fn (string $sql): string => (string) preg_replace('/\$\d+|\?/', '%', $sql);
+    $kept = array_map(fn (stdClass $p): string => $values($p->statement), $this->ctx->run($this->owner['workspace'], fn (): array => DB::select('select statement from pg_prepared_statements')));
+    expect(array_values(array_diff(array_map($values, $one), $kept)))->toBe(['select 1']); // is the savepoint still good? (BatchJobs)
+});
+
 it('keeps the batch within its query budget with files: downloads are queued, never inline (#65)', function (): void {
     Event::fake([MessageReceived::class]);
     Queue::fake([FetchInboundMedia::class]);
