@@ -110,7 +110,7 @@ test('from 1,000 a number is 999+, and one that is only "at least" says so', asy
 test('an empty list says what is on and what comes back without each; a press takes it off', async ({ page }) => {
   const asked: string[] = []
   page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname === '/v1/inbox/counts') asked.push(u.search) })
-  await openInbox(page, '/inbox?f=open&ch=webchat&or=delivery_issue&pr=urgent', 1440, 'data')
+  await openInbox(page, '/inbox?f=open&ch=webchat&or=delivery_issue&pr=urgent', 1440)
   const none = page.locator('[data-filters-none]')
   await expect(none).toContainText('Filters on: Delivery issue, Live chat, Urgent')
   const ways = none.locator('[data-way-out]')
