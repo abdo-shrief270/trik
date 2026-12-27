@@ -39,6 +39,27 @@ for (const [cookie, language, words, again, dir] of [
   })
 }
 
+test('the texts are lost: said, and never an app with the names of its texts on the buttons', async ({ page }) => {
+  await api(page)
+  await page.addInitScript(() => { document.cookie = 'trik_locale=en; path=/' })
+  let lost = 0
+  // the file with the English texts, whatever the build called it
+  await page.route((u) => /^\/_nuxt\/.*\.js$/.test(u.pathname), async (r) => {
+    const answer = await r.fetch()
+    if (lost < 0 || !(await answer.text()).includes('Forgot your password?')) return r.fulfill({ response: answer })
+    lost++
+    await r.abort('connectionreset')
+  })
+  await page.goto('/sign-in')
+  await expect(box(page)).toContainText('We can\'t reach Trik')
+  expect(lost).toBeGreaterThan(0)
+  await expect(page.locator('main input[type=email]')).toHaveCount(0)
+  lost = -1
+  await box(page).getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible({ timeout: 30_000 })
+  await expect(box(page)).toHaveCount(0)
+})
+
 test('a script that never answers: after 20 seconds, not before; and it goes away when the app comes after all', async ({ page }) => {
   await api(page)
   await page.clock.install()

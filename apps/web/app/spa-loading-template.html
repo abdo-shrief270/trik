@@ -33,7 +33,9 @@
   // a script of the page that failed to load (the event doesn't bubble, so it is caught on its way down)
   function failed(e) { if (e.target && e.target.tagName === 'SCRIPT' && e.target.type === 'module') show() }
   window.addEventListener('error', failed, true)
-  // one the app asks for itself before it shows (its texts, the first page), in each browser's words; any other failure waits for the clock
+  // the app's own word that it can't: its texts are missing (app/plugins/texts.client.ts)
+  window.addEventListener('trik:cannot-start', show)
+  // one the app asks for itself before it shows (the first page), in each browser's words; any other failure waits for the clock
   window.addEventListener('unhandledrejection', function (e) { if (/dynamically imported module|importing a module script/i.test(String(e.reason && e.reason.message))) show() })
   setTimeout(show, 20000)
 })()
