@@ -11,8 +11,10 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Modules\WhatsApp\Application\ConnectNumber;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
+use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
 use Modules\WhatsApp\Application\SendMessage;
+use Modules\WhatsApp\Application\SendRate;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
@@ -115,10 +117,16 @@ describe('a message whose process died before the queue had it', function (): vo
     })->with(['a reply', 'an automatic answer']);
 
     it('keeps the end of its life while it waits for a paused number', function (): void {
-        $id = ($this->reply)('1', goodUntil: now()->addMinutes(10));
-        $payload = json_decode((string) queueTake()?->getRawBody(), true);
-        $job = unserialize($payload['data']['command']);
-        expect($job->messageId)->toBe($id)->and($job->goodUntil)->toBe(now()->addMinutes(10)->getTimestamp());
+        $this->freezeSecond();
+        ($this->reply)('1', goodUntil: now()->addMinutes(10));
+        inWs($this->ws, fn () => SendRate::throttled($this->number->id, new ProviderRequestFailed('slow down', true, 429, retryAfter: 300)));
+        foreach (range(1, 4) as $_) { // a fresh copy of the job each time
+            queueWork();
+            inWs($this->ws, fn () => SendRate::throttled($this->number->id, new ProviderRequestFailed('slow down', true, 429, retryAfter: 300)));
+            $this->travel(240)->seconds();
+        }
+        queueWork();
+        expect(($this->sent)())->toBe([])->and(($this->message)('1')->error['code'])->toBe(SendOutgoingMessage::TOO_LATE);
     });
 
     it('never has a secret in clear in the database', function (): void {
