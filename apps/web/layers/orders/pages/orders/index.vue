@@ -129,7 +129,7 @@ async function refreshQuietly() {
 }
 watch([listKey, () => session.workspaceId], reload, { immediate: true })
 // How many orders each filter would leave, under all the others; the total is the list's own.
-const { data: counts, changed: countsChanged } = useLiveCounts({
+const { data: counts, current: countsCurrent, changed: countsChanged } = useLiveCounts({
   key: () => (known.value && can('orders.orders.view') ? listKey.value : null),
   ask: async () => (await call(useApi().GET('/orders/counts', { params: { ...inWorkspace(), query: query.value } }))).data,
   areas: ['orders'],
@@ -190,10 +190,16 @@ function clearAll() {
   clearFilters()
 }
 const tabs = computed(() => statusItems.value.map((i) => ({ id: i.key, label: i.label, count: i.count ?? undefined })))
-/** How many orders the filters leave ("9 orders"); empty until it is known. */
+/** How many orders the filters leave: what is loaded once that is all of them, else the count for these filters. Null until it is known: never the count of the filters before. */
+const total = computed(() => {
+  if (error.value) return null
+  if (!loading.value && !next.value) return rows.value.length
+  return countsCurrent.value ? counts.value?.total ?? null : null
+})
+/** The same in words ("9 orders"). */
 const summaryLine = computed(() => {
-  if (!counts.value) return ''
-  const n = counts.value.total
+  const n = total.value
+  if (n === null) return ''
   return t(`orders.count.${pluralForm(n, locale.value)}`, { n: formatNumber(n, locale.value) })
 })
 
@@ -321,7 +327,7 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
       </UiBulkBar>
 
       <div class="contents" v-bind="tablet ? {} : { 'id': tabPanelId('orders-status', status), 'role': 'tabpanel', 'aria-labelledby': tabDomId('orders-status', status) }">
-        <OrderCards v-if="!tablet && rows.length" v-model:selected="selected" :selecting="canShip && selected.length > 0" :rows="rows" :city="city" :profit="seesProfit" :total="counts?.total ?? null" :has-more="!!next" :loading-more="loading && rows.length > 0" @load-more="loadMore" />
+        <OrderCards v-if="!tablet && rows.length" v-model:selected="selected" :selecting="canShip && selected.length > 0" :rows="rows" :city="city" :profit="seesProfit" :total="total" :has-more="!!next" :loading-more="loading && rows.length > 0" @load-more="loadMore" />
         <UiTable
           v-else
           v-model:selected="selected"
@@ -338,7 +344,7 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
           :skeleton-rows="8"
           :row-to="(o) => `/orders/${o.id}`"
           :loaded="rows.length"
-          :total="counts?.total ?? null"
+          :total="total"
           :has-more="!!next"
           :loading-more="loading && rows.length > 0"
           @load-more="loadMore"

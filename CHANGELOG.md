@@ -17,6 +17,9 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ### Fixed
 - **The side panel on a tablet closed at every tick**, so two filters needed two trips. It stays open until a queue or a page is chosen.
+- **A total could be another list's.** The orders page showed the total of the filters before until the new count arrived, and the confirmation board's risk and governorate numbers counted every order still to
+  confirm, not the open tab's. A total now waits for its own count, and those numbers show only when the list would show that many.
+- **"All customers" left the filters on** while its address had none.
 
 ## [1.14.0] - not published yet
 

@@ -19,9 +19,11 @@ describe('the numbers beside filters', () => {
     asked.shift()!.resolve(7)
     await pause()
     expect(counts.data.value).toBe(7)
+    expect(counts.current.value).toBe(true)
 
     key.value = 'loss'
     await pause()
+    expect(counts.current.value).toBe(false) // still on screen, but of the filter before
     key.value = 'cod' // one request at a time: the next one waits for this one, whose answer is for nobody
     await pause()
     expect(asked).toHaveLength(1)

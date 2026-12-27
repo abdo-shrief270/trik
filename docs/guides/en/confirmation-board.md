@@ -152,7 +152,8 @@ The filters are under **Queue** in the side panel (on a tablet, **Filters** in t
 - **Owner**: **Everyone**, **Mine** or **Nobody yet**;
 - **Min amount** and **Max amount**.
 
-**Refusal risk** and **Governorate** show how many orders still to confirm each choice has, while no filter is on.
+A number shows beside **Refusal risk** and **Governorate** only when the list would show that many: no filter is on, and every
+order still to confirm is in the tab you are in.
 
 What is on shows above the list: choose one to take it off, or **Clear all**. The filters apply to every tab, and are in the
 page's address, so you can keep a link to them.

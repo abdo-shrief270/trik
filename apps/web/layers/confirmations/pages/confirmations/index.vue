@@ -16,7 +16,7 @@ const router = useRouter()
 const toast = useToast()
 const session = useSessionStore()
 const { can, loaded: permsLoaded } = usePermissions()
-const { optIn, enabled } = useFeatures()
+const { optIn, enabled, loaded: featuresLoaded } = useFeatures()
 const { timeZone, currency, currencyKnown } = useWorkspaceSettings()
 const governorates = useGovernorates()
 useHead({ title: () => `${t('nav.confirmations')} · ${t('brand.name')}` })
@@ -62,16 +62,16 @@ const firstConfirm = useFirstConfirm()
 // ---- the side panel ----
 const sideOpen = ref(false)
 const stageItems = computed<SideItem[]>(() => STAGES.map((s) => ({ key: s, label: t(`board.stage.${s}`), count: counts.value[s] ?? 0, tone: s === 'needs_call' && (counts.value[s] ?? 0) > 0 ? 'danger' : 'default', active: s === filters.value.stage })))
-/** The numbers beside the risk and the cities are of every order still to confirm: hidden while a filter is on, or in a stage that is past that. */
-const counted = computed(() => !Object.values({ ...boardFiltersTo(filters.value), stage: undefined }).some(Boolean) && ['new', 'awaiting_customer', 'needs_call'].includes(filters.value.stage))
+/** The numbers beside the risk and the cities are of every order still to confirm: they show only while this stage holds all of those and no filter is on. Else the list would show fewer. */
+const counted = computed(() => !Object.values({ ...boardFiltersTo(filters.value), stage: undefined }).some(Boolean) && ['new', 'awaiting_customer', 'needs_call'].includes(filters.value.stage) && summary.value?.open === board.counts.value[filters.value.stage])
 /** The three bands with the seller's own limits in their names, and how many orders still to confirm each has. */
 const riskOptions = computed(() => {
   const [high, medium] = [bands.value?.high_from ?? 60, bands.value?.medium_from ?? 40]
   const range = { high: t('board.band.from', { n: high }), medium: t('board.band.between', { from: medium, to: high - 1 }), low: t('board.band.under', { n: medium }) }
   return RISK_BANDS.map((b) => ({ value: b, label: `${t(`board.risk.${b}`)} ${range[b]}`, count: counted.value ? summary.value?.risk?.[b] : null, dot: { high: 'bg-danger', medium: 'bg-risk-medium', low: 'bg-success' }[b] }))
 })
-// the risk score turned off while its filter was on: the filter's boxes are gone, and the API refuses the whole list with it
-watch(() => enabled('risk'), (on) => { if (!on && filters.value.risk.length) filters.value = { ...filters.value, risk: [] } })
+// the risk score is off here but the address still filters by it (a kept link, or turned off a moment ago): the filter's boxes are gone, and the API refuses the whole list with it
+watch(() => featuresLoaded.value && !enabled('risk') && filters.value.risk.length > 0, (stale) => { if (stale) filters.value = { ...filters.value, risk: [] } }, { immediate: true })
 /** The cities with the most orders still to confirm first; every other one after them. */
 const TOP_CITIES = 5
 const cityOptions = computed(() => {
@@ -95,12 +95,13 @@ const today = computed(() => todayIn(timeZone.value))
 
 // ---- the filters: in the side panel, in a phone's sheet, and as chips above the list ----
 const placedFilter = usePlacedFilter(placed, () => today.value, () => t('orders.filter.placed'))
-const fields = computed<FilterField[]>(() => [
+const all = computed<FilterField[]>(() => [
   placedFilter.field.value,
   { id: 'gov', title: t('board.governorate'), many: false, limit: TOP_CITIES, options: cityOptions.value },
   { id: 'risk', title: t('board.minRisk'), many: true, options: enabled('risk') ? riskOptions.value : [], hint: t('board.riskAlone') },
   { id: 'owner', title: t('board.owner'), many: false, required: true, options: [{ value: 'all', label: t('board.ownerAll') }, { value: 'me', label: t('board.ownerMe') }, { value: 'unassigned', label: t('board.ownerNone') }] },
-].filter((f) => f.options.length))
+])
+const fields = computed(() => all.value.filter((f) => f.options.length))
 const chosen = computed<Chosen>(() => ({ placed: [placedFilter.value.value], gov: filters.value.governorate ? [filters.value.governorate] : [], risk: filters.value.risk, owner: [filters.value.owner || 'all'] }))
 /** The amounts as the query has them: what can't be read as money is no filter. */
 const amounts = computed(() => {
@@ -109,7 +110,7 @@ const amounts = computed(() => {
   if (min === undefined) return max === undefined ? '' : t('board.amountTo', { max: money(max) })
   return max === undefined ? t('board.amountFrom', { min: money(min) }) : `${money(min)} – ${money(max)}`
 })
-const applied = computed(() => [...appliedFilters(fields.value, chosen.value, (_, v) => governorates.nameOf(v) ?? v), ...(amounts.value ? [{ id: 'amount', label: amounts.value }] : [])])
+const applied = computed(() => [...appliedFilters(all.value, chosen.value, (field, v) => (field === 'risk' ? t('board.riskChip', { level: t(`board.risk.${v}`) }) : governorates.nameOf(v) ?? v)), ...(amounts.value ? [{ id: 'amount', label: amounts.value }] : [])])
 /** On a wider screen the dates have their own button in the top bar. */
 const chips = computed(() => applied.value.filter((a) => filterOf(a.id).field !== 'placed'))
 const quick = computed(() => shortcuts(fields.value, chosen.value, [['placed', 'today'], ...cityOptions.value.slice(0, 1).map((c) => ['gov', c.value] as const), ['risk', 'high'], ['owner', 'me']]))
@@ -132,10 +133,10 @@ const clearFilters = () => (filters.value = emptyFilters(filters.value.stage))
 const sheet = ref(false)
 const stageTab = computed({ get: () => filters.value.stage as string, set: (s: string | undefined) => s && setStage(s) })
 const tabs = computed(() => STAGES.map((s) => ({ id: s, label: t(`board.stage.${s}`), count: counts.value[s] ?? 0 })))
-/** How many orders the list has, once all of them are here (the API counts a stage, not a filtered one). */
+/** How many orders the filters leave in this stage: the board's counts come with its rows, under the same filters. */
 const total = computed(() => {
-  const n = rows.value.length
-  return !board.hasMore.value && !board.loading.value && !board.error.value && n ? t(`orders.count.${pluralForm(n, locale.value)}`, { n: formatNumber(n, locale.value) }) : ''
+  const n = board.hasMore.value ? counts.value[filters.value.stage] ?? 0 : rows.value.length
+  return !board.error.value && rows.value.length ? t(`orders.count.${pluralForm(n, locale.value)}`, { n: formatNumber(n, locale.value) }) : ''
 })
 
 // ---- the numbers above the list: the confirmation report for the period (today unless a range is picked) ----
