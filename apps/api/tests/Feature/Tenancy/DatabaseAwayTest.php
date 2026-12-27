@@ -19,6 +19,7 @@ use Laravel\Octane\Events\RequestReceived;
 beforeEach(function (): void {
     $this->ws = (string) Str::uuid7();
     // two shards: the active workspace's (1: unknown ids) carries the settings
+    $this->first = config('shards.shards.1.app');
     secondShardIsConfigured() && config(['shards.shards.1.app' => 'away']);
     $this->default = DB::getDefaultConnection();
     $this->connect = function (array $more = []): Connection {
@@ -34,6 +35,7 @@ beforeEach(function (): void {
 afterEach(function (): void {
     $this->proxy === null || proc_terminate($this->proxy, SIGKILL);
     DB::setDefaultConnection($this->default);
+    config(['shards.shards.1.app' => $this->first]); // RefreshDatabase ends its transactions on the shards that are configured now
     DB::purge('away');
     app(TenantContext::class)->forget();
 });
