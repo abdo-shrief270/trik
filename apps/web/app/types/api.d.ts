@@ -823,6 +823,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/order-views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Saved views of the orders list or the confirmation board: yours, and those the team shares
+         * @description Requires the `orders.orders.view` permission in the workspace. Yours by name, then the shared ones of others by name. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        get: operations["listOrderViews"];
+        put?: never;
+        /**
+         * Save a view of the orders list or the confirmation board
+         * @description Requires the `orders.orders.view` permission in the workspace. Names are unique per person and list (409 `view-exists`); up to 20 views each per list (422 `too-many-views`), and 50 shared ones per list in a workspace (422 `too-many-shared-views`). Filters are checked like the list's. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        post: operations["createOrderView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/order-views/{view}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a saved view of the orders
+         * @description Requires the `orders.orders.view` permission in the workspace. Its author only (403 `not-your-view` for a shared view of somebody else, 404 for a private one). A shared view whose author left the workspace: whoever has `workspace.members.manage`. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        delete: operations["deleteOrderView"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a saved view of the orders
+         * @description Requires the `orders.orders.view` permission in the workspace. Its author only (403 `not-your-view` for a shared view of somebody else, 404 for a private one). A shared view whose author left the workspace: whoever has `workspace.members.manage`; it becomes theirs. Returns 404 where orders are not rolled out yet (feature flag).
+         */
+        patch: operations["updateOrderView"];
+        trace?: never;
+    };
     "/orders/exports": {
         parameters: {
             query?: never;
@@ -4735,14 +4783,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Your saved views
-         * @description Requires the `inbox.conversations.view` permission in the workspace. Only your own, by name. Returns 404 where the inbox is not rolled out yet (feature flag).
+         * Saved views: yours, and those the team shares
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Yours by name, then the shared ones of others by name. Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         get: operations["listInboxViews"];
         put?: never;
         /**
          * Save a view
-         * @description Requires the `inbox.conversations.view` permission in the workspace. Names are unique per person (409 `view-exists`); up to 20 views (422 `too-many-views`). Filters are checked like the list's. Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Names are unique per person (409 `view-exists`); up to 20 views each (422 `too-many-views`), and 50 shared ones in a workspace (422 `too-many-shared-views`). Filters are checked like the list's. Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         post: operations["createInboxView"];
         delete?: never;
@@ -4763,14 +4811,14 @@ export interface paths {
         post?: never;
         /**
          * Delete a saved view
-         * @description Requires the `inbox.conversations.view` permission in the workspace. Your own only. Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Its author only (403 `not-your-view` for a shared view of somebody else, 404 for a private one). A shared view whose author left the workspace: whoever has `workspace.members.manage`. Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         delete: operations["deleteInboxView"];
         options?: never;
         head?: never;
         /**
          * Change a saved view
-         * @description Requires the `inbox.conversations.view` permission in the workspace. Your own only (404 otherwise). Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Its author only (403 `not-your-view` for a shared view of somebody else, 404 for a private one). A shared view whose author left the workspace: whoever has `workspace.members.manage`; it becomes theirs. Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         patch: operations["updateInboxView"];
         trace?: never;
@@ -16435,7 +16483,7 @@ export interface components {
         };
         /**
          * InboxView
-         * @description A saved list view of one team member.
+         * @description A saved view of the inbox: yours, or one the team shares. It holds the filters, never conversations: the list applies them with your own permissions, and `me` is you.
          */
         InboxView: {
             /** Format: uuid */
@@ -16449,6 +16497,20 @@ export interface components {
              * @enum {string}
              */
             sort: "newest" | "oldest_waiting";
+            /** @description Everybody in the workspace who sees the list sees it */
+            shared: boolean;
+            /**
+             * Format: uuid
+             * @description Who saved it
+             */
+            author_id: string;
+            mine: boolean;
+            /** @description May you rename it, change its filters, stop sharing or delete it? Its author; for a shared view whose author left the workspace, whoever has `workspace.members.manage`. */
+            can_change: boolean;
+            /** @description Its author is no longer in the workspace. Changing it makes it yours. */
+            author_left: boolean;
+            /** @description False: one of its filters is not for you (orders, profit, or a feature that is off here), and the list would refuse it. Show it as unavailable, or not at all. */
+            usable: boolean;
         };
         /** InboxBulkResult */
         InboxBulkResult: {
@@ -21599,6 +21661,107 @@ export interface components {
                 ready: boolean;
             }[];
         };
+        /**
+         * OrderViewFilters
+         * @description The filters of GET /orders (`kind: orders`) or GET /orders/board (`kind: board`), saved; each kind takes its own and refuses the other's. No search, phone or customer. Send them back to the list as they are.
+         */
+        OrderViewFilters: {
+            /**
+             * @description As the list's `status`
+             * @enum {string}
+             */
+            status?: "new" | "confirming" | "awaiting_deposit" | "confirmed" | "ready_to_ship" | "shipped" | "delivered" | "returned" | "cancelled";
+            /** @description As the list's `needs_address_fix` */
+            needs_address_fix?: boolean;
+            /**
+             * Format: uuid
+             * @description As the list's `branch_id`
+             */
+            branch_id?: string;
+            /**
+             * @description As the list's `payment`
+             * @example cod,deposit
+             */
+            payment?: string;
+            /** @description As the list's `courier` */
+            courier?: string;
+            /**
+             * @description As the list's `source`
+             * @example shopify,chat
+             */
+            source?: string;
+            /**
+             * @description As the list's `governorate`
+             * @example C,GZ
+             */
+            governorate?: string;
+            /**
+             * @description As the list's `profit`
+             * @enum {string}
+             */
+            profit?: "profitable" | "loss";
+            /**
+             * @description As the list's `placed`
+             * @enum {string}
+             */
+            placed?: "today" | "yesterday" | "last_7_days";
+            /**
+             * Format: date
+             * @description As the list's `placed_from`
+             */
+            placed_from?: string;
+            /**
+             * Format: date
+             * @description As the list's `placed_to`
+             */
+            placed_to?: string;
+            /**
+             * @description As the board's `stage`
+             * @enum {string}
+             */
+            stage?: "new" | "awaiting_customer" | "needs_call" | "confirmed" | "cancelled";
+            /** @description As the board's `owner` */
+            owner?: string;
+            /**
+             * @description As the board's `risk`
+             * @example high,medium
+             */
+            risk?: string;
+            /** @description As the board's `min_risk` */
+            min_risk?: number;
+            /** @description As the board's `min_total` */
+            min_total?: number;
+            /** @description As the board's `max_total` */
+            max_total?: number;
+        };
+        /**
+         * OrderView
+         * @description A saved view of the orders list or the confirmation board: yours, or one the team shares. It holds the filters, never orders: the list applies them with your own permissions, and `me` is you.
+         */
+        OrderView: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "orders" | "board";
+            name: string;
+            filters: components["schemas"]["OrderViewFilters"];
+            /** Format: date-time */
+            created_at?: string | null;
+            /** @description Everybody in the workspace who sees the list sees it */
+            shared: boolean;
+            /**
+             * Format: uuid
+             * @description Who saved it
+             */
+            author_id: string;
+            mine: boolean;
+            /** @description May you rename it, change its filters, stop sharing or delete it? Its author; for a shared view whose author left the workspace, whoever has `workspace.members.manage`. */
+            can_change: boolean;
+            /** @description Its author is no longer in the workspace. Changing it makes it yours. */
+            author_left: boolean;
+            /** @description False: one of its filters is not for you (orders, profit, or a feature that is off here), and the list would refuse it. Show it as unavailable, or not at all. */
+            usable: boolean;
+        };
     };
     responses: {
         /** @description Bad request */
@@ -23824,6 +23987,8 @@ export interface operations {
                 courier?: string;
                 /** @description Comma-separated stores: `chat`, `shopify`, `easyorders`, `woocommerce`, `custom` */
                 source?: string;
+                /** @description When the order was placed, in days that move with the calendar (the workspace's time zone; `last_7_days` ends today). Instead of `placed_from` and `placed_to`, never with them (422). */
+                placed?: "today" | "yesterday" | "last_7_days";
                 /** @description From this day, in the workspace's time zone */
                 placed_from?: string;
                 /** @description To the end of this day, in the workspace's time zone */
@@ -23977,6 +24142,8 @@ export interface operations {
                 courier?: string;
                 /** @description Comma-separated stores: `chat`, `shopify`, `easyorders`, `woocommerce`, `custom` */
                 source?: string;
+                /** @description When the order was placed, in days that move with the calendar (the workspace's time zone; `last_7_days` ends today). Instead of `placed_from` and `placed_to`, never with them (422). */
+                placed?: "today" | "yesterday" | "last_7_days";
                 /** @description From this day, in the workspace's time zone */
                 placed_from?: string;
                 /** @description To the end of this day, in the workspace's time zone */
@@ -24010,6 +24177,153 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listOrderViews: {
+        parameters: {
+            query?: {
+                /** @description Which list the views are of */
+                kind?: "orders" | "board";
+            };
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Views */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrderView"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    createOrderView: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @default orders
+                     * @enum {string}
+                     */
+                    kind?: "orders" | "board";
+                    name: string;
+                    filters: components["schemas"]["OrderViewFilters"];
+                    /** @description Share it with everybody in the workspace; false by default */
+                    shared?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The view */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrderView"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteOrderView: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                view: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateOrderView: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act in. The caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceId"];
+            };
+            path: {
+                view: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string;
+                    filters?: components["schemas"]["OrderViewFilters"];
+                    /** @description Share it, or stop sharing it */
+                    shared?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The view */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["OrderView"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -24083,6 +24397,11 @@ export interface operations {
                      * @example shopify,chat
                      */
                     source?: string;
+                    /**
+                     * @description When the order was placed, in days that move with the calendar (the workspace's time zone; `last_7_days` ends today). Instead of `placed_from` and `placed_to`, never with them (422).
+                     * @enum {string}
+                     */
+                    placed?: "today" | "yesterday" | "last_7_days";
                     /**
                      * Format: date
                      * @description Orders: a whole day in the workspace's time zone. Board: as on the board.
@@ -24937,6 +25256,8 @@ export interface operations {
                 min_risk?: number;
                 /** @description The refusal-risk bands, comma-separated (any of them), relative to the seller's own limit: `high` from it up, `medium` in the 20 points under it, `low` below. An order without a score is in none. 422 where `risk` is off. */
                 risk?: string;
+                /** @description When the order was placed, in days that move with the calendar (the workspace's time zone; `last_7_days` ends today). Instead of `placed_from` and `placed_to`, never with them (422). */
+                placed?: "today" | "yesterday" | "last_7_days";
                 /** @description From this day, in the workspace's time zone (a date with a time is that moment) */
                 placed_from?: string;
                 /** @description To the end of this day, in the workspace's time zone (a date with a time is that moment) */
@@ -34353,6 +34674,8 @@ export interface operations {
                      * @enum {string}
                      */
                     sort?: "newest" | "oldest_waiting";
+                    /** @description Share it with everybody in the workspace; false by default. Not with a search (`q`): 422 `search-not-shareable`. */
+                    shared?: boolean;
                 };
             };
         };
@@ -34425,6 +34748,8 @@ export interface operations {
                      * @enum {string}
                      */
                     sort?: "newest" | "oldest_waiting";
+                    /** @description Share it, or stop sharing it */
+                    shared?: boolean;
                 };
             };
         };

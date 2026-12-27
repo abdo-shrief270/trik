@@ -147,6 +147,17 @@ read with (Addresses, before the customer's phone) and the currency Trik bills t
     workspace limit (403 `workspace-limit`).
 
 
+## Saved views and sharing them (`TeamViews`)
+
+A saved view is a name and a list's own filters: the inbox (`inbox_saved_views`), the orders list and the confirmation board (`orders_saved_views`). Models extend `App\Support\Views\View`; the rules are one class:
+
+- Private by default. A `shared` one is seen by everybody who may see that list; somebody else's private view doesn't exist for you (404).
+- Only its author changes it, stops sharing it or deletes it (403 `not-your-view`), the owner of the workspace neither.
+- **When the author leaves the workspace**, a shared view stays, marked `author_left`. Whoever has `workspace.members.manage` may delete it, or change it: then it is theirs. An author who comes back before that
+  still has it. Nothing runs when a member leaves: it is worked out when the views are read. Their private views stay unseen, and are there if they come back.
+- 20 per person and list, 50 shared per list in a workspace. A search (`q`) is never shared (422 `search-not-shareable`): it may be a customer's name or phone, and not everybody sees phones.
+- A view gives no access. The list applies the filters with the viewer's own permissions, on the viewer's request.
+
 ## Feature views (feature flags v2)
 
 `GET /v1/workspace/features` keeps `features` (every feature and a boolean, the same answer as the `feature:` gate) and

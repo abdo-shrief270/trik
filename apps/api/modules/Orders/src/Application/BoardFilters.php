@@ -9,6 +9,7 @@ use App\Support\Http\CommaList;
 use App\Support\Http\Problem;
 use App\Support\Risk\RiskThreshold;
 use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -19,23 +20,27 @@ use Modules\Workspaces\Application\WorkspaceLocale;
 /**
  * The confirmation board's filters (#107, W3), shared by the board and its export: `owner` (me, unassigned, a person),
  * `governorate` (OrderRegions, several), the order's value, `min_risk` or `risk` (bands relative to the seller's own limit, several),
- * and when it was placed: a bare date (`2026-12-22`) is that whole day in the shop's time zone, as in the orders list; a
+ * and when it was placed: `placed` (PlacedWithin), or a bare date (`2026-12-22`) is that whole day in the shop's time zone, as in the orders list; a
  * date with a time is that moment.
  */
 final class BoardFilters
 {
     public function __construct(private readonly TenantContext $tenant, private readonly RiskThreshold $threshold, private readonly WorkspaceLocale $locale) {}
 
-    /** @return array<string, mixed> validation rules */
-    public static function rules(): array
+    /**
+     * @param  string  $prefix  where the filters are in a JSON body (a saved view's `filters.`)
+     * @return array<string, mixed> validation rules
+     */
+    public static function rules(string $prefix = ''): array
     {
         return [
-            'owner' => ['sometimes', 'string'],
+            'owner' => CommaList::rules(fn (string $v): bool => in_array($v, ['me', 'unassigned'], true) || Str::isUuid($v), '"me", "unassigned" or a user id', 1),
             'governorate' => OrderRegions::rules(), // governorates and Gulf regions (#296)
             'min_total' => ['sometimes', 'integer', 'min:0'],
             'max_total' => ['sometimes', 'integer', 'min:0'],
             'min_risk' => ['sometimes', 'integer', 'between:0,100'],
             'risk' => CommaList::rules(fn (string $v): bool => RiskBand::tryFrom($v) !== null, 'values from: '.implode(', ', RiskBand::values())),
+            'placed' => OrderListFilters::placedRules($prefix),
             'placed_from' => ['sometimes', 'date'],
             'placed_to' => ['sometimes', 'date'],
         ];
@@ -50,10 +55,6 @@ final class BoardFilters
     public function normalize(array $data, ?string $userId): array
     {
         $owner = (string) ($data['owner'] ?? '');
-        if ($owner !== '' && ! in_array($owner, ['me', 'unassigned'], true) && ! Str::isUuid($owner)) {
-            throw Problem::invalid(['owner' => ['Use "me", "unassigned" or a user id.']]);
-        }
-
         $filters = array_filter([
             'owner' => $owner === 'me' ? $userId : ($owner === '' ? null : $owner),
             'governorate' => CommaList::values($data['governorate'] ?? null) ?: null,
@@ -64,6 +65,10 @@ final class BoardFilters
             'placed_to' => isset($data['placed_to']) && $this->day((string) $data['placed_to']) === null ? Carbon::parse((string) $data['placed_to'])->utc()->toDateTimeString() : null,
             'placed_before' => isset($data['placed_to']) ? $this->day((string) $data['placed_to'])?->addDay()->startOfDay()->utc()->toDateTimeString() : null,
         ], fn (mixed $v): bool => $v !== null && $v !== '');
+        if (isset($data['placed'])) {
+            [$filters['placed_from'], $filters['placed_before']] = array_map(fn (CarbonImmutable $at): string => $at->toDateTimeString(),
+                OrderListFilters::placed((string) $data['placed'], $this->locale->timezone($this->tenant->require())));
+        }
         if (isset($data['risk'])) {
             if (! Features::enabled('risk', $this->tenant->require())) {
                 throw Problem::invalid(['risk' => ['The refusal risk score is not on for this workspace.']]);

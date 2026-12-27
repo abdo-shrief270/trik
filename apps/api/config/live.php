@@ -72,6 +72,7 @@ return [
         'risk_assessments' => 'orders',
         'confirmation_calls' => 'calls',
         'orders_exports' => 'order_exports',
+        'orders_saved_views' => 'orders',
 
         'inbox_quick_replies' => 'inbox_tools', 'inbox_saved_views' => 'inbox_tools', 'inbox_tags' => 'inbox_tools',
         'channels_comments' => 'comments', 'channels_comment_rules' => 'comments', 'channels_posts' => 'comments',

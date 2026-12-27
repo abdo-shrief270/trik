@@ -2815,6 +2815,15 @@ paths:
           example: shopify,chat
         description: 'Comma-separated stores: `chat`, `shopify`, `easyorders`, `woocommerce`, `custom`'
       - in: query
+        name: placed
+        schema:
+          type: string
+          enum:
+          - today
+          - yesterday
+          - last_7_days
+        description: When the order was placed, in days that move with the calendar (the workspace's time zone; `last_7_days` ends today). Instead of `placed_from` and `placed_to`, never with them (422).
+      - in: query
         name: placed_from
         schema:
           type: string
@@ -3090,6 +3099,15 @@ paths:
           example: shopify,chat
         description: 'Comma-separated stores: `chat`, `shopify`, `easyorders`, `woocommerce`, `custom`'
       - in: query
+        name: placed
+        schema:
+          type: string
+          enum:
+          - today
+          - yesterday
+          - last_7_days
+        description: When the order was placed, in days that move with the calendar (the workspace's time zone; `last_7_days` ends today). Instead of `placed_from` and `placed_to`, never with them (422).
+      - in: query
         name: placed_from
         schema:
           type: string
@@ -3140,6 +3158,187 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /order-views:
+    get:
+      operationId: listOrderViews
+      summary: 'Saved views of the orders list or the confirmation board: yours, and those the team shares'
+      tags:
+      - Orders
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - orders
+          - board
+          default: orders
+        description: Which list the views are of
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. Yours by name, then the shared ones of others by name. Returns 404 where orders are not rolled out yet (feature flag).
+      responses:
+        '200':
+          description: Views
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OrderView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createOrderView
+      summary: Save a view of the orders list or the confirmation board
+      tags:
+      - Orders
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              - filters
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - orders
+                  - board
+                  default: orders
+                name:
+                  type: string
+                  maxLength: 60
+                filters:
+                  $ref: '#/components/schemas/OrderViewFilters'
+                shared:
+                  type: boolean
+                  description: Share it with everybody in the workspace; false by default
+      x-permission: orders.orders.view
+      description: Requires the `orders.orders.view` permission in the workspace. Names are unique per person and list (409 `view-exists`); up to 20 views each per list (422 `too-many-views`), and 50 shared ones per list in a workspace (422 `too-many-shared-views`). Filters are checked like the list's. Returns 404 where orders are not rolled out yet (feature flag).
+      responses:
+        '201':
+          description: The view
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /order-views/{view}:
+    patch:
+      operationId: updateOrderView
+      summary: Change a saved view of the orders
+      tags:
+      - Orders
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: view
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 60
+                filters:
+                  $ref: '#/components/schemas/OrderViewFilters'
+                shared:
+                  type: boolean
+                  description: Share it, or stop sharing it
+      x-permission: orders.orders.view
+      description: 'Requires the `orders.orders.view` permission in the workspace. Its author only (403 `not-your-view` for a shared view of somebody else, 404 for a private one). A shared view whose author left the workspace: whoever has `workspace.members.manage`; it becomes theirs. Returns 404 where orders are not rolled out yet (feature flag).'
+      responses:
+        '200':
+          description: The view
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OrderView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteOrderView
+      summary: Delete a saved view of the orders
+      tags:
+      - Orders
+      parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - in: path
+        name: view
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-permission: orders.orders.view
+      description: 'Requires the `orders.orders.view` permission in the workspace. Its author only (403 `not-your-view` for a shared view of somebody else, 404 for a private one). A shared view whose author left the workspace: whoever has `workspace.members.manage`. Returns 404 where orders are not rolled out yet (feature flag).'
+      responses:
+        '204':
+          description: Done
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /orders/exports:
     get:
       tags:
@@ -3231,6 +3430,13 @@ paths:
                   type: string
                   example: shopify,chat
                   description: 'Comma-separated stores: `chat`, `shopify`, `easyorders`, `woocommerce`, `custom`'
+                placed:
+                  type: string
+                  enum:
+                  - today
+                  - yesterday
+                  - last_7_days
+                  description: When the order was placed, in days that move with the calendar (the workspace's time zone; `last_7_days` ends today). Instead of `placed_from` and `placed_to`, never with them (422).
                 placed_from:
                   type: string
                   format: date
@@ -4419,6 +4625,15 @@ paths:
           maxLength: 800
           example: high,medium
         description: 'The refusal-risk bands, comma-separated (any of them), relative to the seller''s own limit: `high` from it up, `medium` in the 20 points under it, `low` below. An order without a score is in none. 422 where `risk` is off.'
+      - in: query
+        name: placed
+        schema:
+          type: string
+          enum:
+          - today
+          - yesterday
+          - last_7_days
+        description: When the order was placed, in days that move with the calendar (the workspace's time zone; `last_7_days` ends today). Instead of `placed_from` and `placed_to`, never with them (422).
       - in: query
         name: placed_from
         schema:
@@ -15524,13 +15739,13 @@ paths:
   /inbox/views:
     get:
       operationId: listInboxViews
-      summary: Your saved views
+      summary: 'Saved views: yours, and those the team shares'
       tags:
       - Inbox
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       x-permission: inbox.conversations.view
-      description: Requires the `inbox.conversations.view` permission in the workspace. Only your own, by name. Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: Requires the `inbox.conversations.view` permission in the workspace. Yours by name, then the shared ones of others by name. Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
         '200':
           description: Views
@@ -15581,8 +15796,11 @@ paths:
                   - newest
                   - oldest_waiting
                   description: The list's `sort`; `newest` by default
+                shared:
+                  type: boolean
+                  description: 'Share it with everybody in the workspace; false by default. Not with a search (`q`): 422 `search-not-shareable`.'
       x-permission: inbox.conversations.view
-      description: Requires the `inbox.conversations.view` permission in the workspace. Names are unique per person (409 `view-exists`); up to 20 views (422 `too-many-views`). Filters are checked like the list's. Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: Requires the `inbox.conversations.view` permission in the workspace. Names are unique per person (409 `view-exists`); up to 20 views each (422 `too-many-views`), and 50 shared ones in a workspace (422 `too-many-shared-views`). Filters are checked like the list's. Returns 404 where the inbox is not rolled out yet (feature flag).
       responses:
         '201':
           description: The view
@@ -15639,8 +15857,11 @@ paths:
                   - newest
                   - oldest_waiting
                   description: The list's `sort`
+                shared:
+                  type: boolean
+                  description: Share it, or stop sharing it
       x-permission: inbox.conversations.view
-      description: Requires the `inbox.conversations.view` permission in the workspace. Your own only (404 otherwise). Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: 'Requires the `inbox.conversations.view` permission in the workspace. Its author only (403 `not-your-view` for a shared view of somebody else, 404 for a private one). A shared view whose author left the workspace: whoever has `workspace.members.manage`; it becomes theirs. Returns 404 where the inbox is not rolled out yet (feature flag).'
       responses:
         '200':
           description: The view
@@ -15679,7 +15900,7 @@ paths:
           type: string
           format: uuid
       x-permission: inbox.conversations.view
-      description: Requires the `inbox.conversations.view` permission in the workspace. Your own only. Returns 404 where the inbox is not rolled out yet (feature flag).
+      description: 'Requires the `inbox.conversations.view` permission in the workspace. Its author only (403 `not-your-view` for a shared view of somebody else, 404 for a private one). A shared view whose author left the workspace: whoever has `workspace.members.manage`. Returns 404 where the inbox is not rolled out yet (feature flag).'
       responses:
         '204':
           description: Done
@@ -49418,7 +49639,13 @@ components:
       - name
       - filters
       - sort
-      description: A saved list view of one team member.
+      - shared
+      - author_id
+      - mine
+      - can_change
+      - author_left
+      - usable
+      description: 'A saved view of the inbox: yours, or one the team shares. It holds the filters, never conversations: the list applies them with your own permissions, and `me` is you.'
       properties:
         id:
           type: string
@@ -49439,6 +49666,24 @@ components:
           - newest
           - oldest_waiting
           description: The list's `sort`
+        shared:
+          type: boolean
+          description: Everybody in the workspace who sees the list sees it
+        author_id:
+          type: string
+          format: uuid
+          description: Who saved it
+        mine:
+          type: boolean
+        can_change:
+          type: boolean
+          description: May you rename it, change its filters, stop sharing or delete it? Its author; for a shared view whose author left the workspace, whoever has `workspace.members.manage`.
+        author_left:
+          type: boolean
+          description: Its author is no longer in the workspace. Changing it makes it yours.
+        usable:
+          type: boolean
+          description: 'False: one of its filters is not for you (orders, profit, or a feature that is off here), and the list would refuse it. Show it as unavailable, or not at all.'
     InboxBulkResult:
       title: InboxBulkResult
       type: object
@@ -62283,6 +62528,152 @@ components:
       - features
       - steps
       - connections
+    OrderViewFilters:
+      title: OrderViewFilters
+      type: object
+      additionalProperties: false
+      description: 'The filters of GET /orders (`kind: orders`) or GET /orders/board (`kind: board`), saved; each kind takes its own and refuses the other''s. No search, phone or customer. Send them back to the list as they are.'
+      properties:
+        status:
+          type: string
+          enum:
+          - new
+          - confirming
+          - awaiting_deposit
+          - confirmed
+          - ready_to_ship
+          - shipped
+          - delivered
+          - returned
+          - cancelled
+          description: As the list's `status`
+        needs_address_fix:
+          type: boolean
+          description: As the list's `needs_address_fix`
+        branch_id:
+          type: string
+          format: uuid
+          description: As the list's `branch_id`
+        payment:
+          type: string
+          example: cod,deposit
+          description: As the list's `payment`
+        courier:
+          type: string
+          maxLength: 610
+          description: As the list's `courier`
+        source:
+          type: string
+          example: shopify,chat
+          description: As the list's `source`
+        governorate:
+          type: string
+          maxLength: 1200
+          example: C,GZ
+          description: As the list's `governorate`
+        profit:
+          type: string
+          enum:
+          - profitable
+          - loss
+          description: As the list's `profit`
+        placed:
+          type: string
+          enum:
+          - today
+          - yesterday
+          - last_7_days
+          description: As the list's `placed`
+        placed_from:
+          type: string
+          format: date
+          description: As the list's `placed_from`
+        placed_to:
+          type: string
+          format: date
+          description: As the list's `placed_to`
+        stage:
+          type: string
+          enum:
+          - new
+          - awaiting_customer
+          - needs_call
+          - confirmed
+          - cancelled
+          description: As the board's `stage`
+        owner:
+          type: string
+          description: As the board's `owner`
+        risk:
+          type: string
+          maxLength: 800
+          example: high,medium
+          description: As the board's `risk`
+        min_risk:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: As the board's `min_risk`
+        min_total:
+          type: integer
+          minimum: 0
+          description: As the board's `min_total`
+        max_total:
+          type: integer
+          minimum: 0
+          description: As the board's `max_total`
+    OrderView:
+      title: OrderView
+      type: object
+      description: 'A saved view of the orders list or the confirmation board: yours, or one the team shares. It holds the filters, never orders: the list applies them with your own permissions, and `me` is you.'
+      required:
+      - id
+      - kind
+      - name
+      - filters
+      - shared
+      - author_id
+      - mine
+      - can_change
+      - author_left
+      - usable
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - orders
+          - board
+        name:
+          type: string
+          maxLength: 60
+        filters:
+          $ref: '#/components/schemas/OrderViewFilters'
+        created_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        shared:
+          type: boolean
+          description: Everybody in the workspace who sees the list sees it
+        author_id:
+          type: string
+          format: uuid
+          description: Who saved it
+        mine:
+          type: boolean
+        can_change:
+          type: boolean
+          description: May you rename it, change its filters, stop sharing or delete it? Its author; for a shared view whose author left the workspace, whoever has `workspace.members.manage`.
+        author_left:
+          type: boolean
+          description: Its author is no longer in the workspace. Changing it makes it yours.
+        usable:
+          type: boolean
+          description: 'False: one of its filters is not for you (orders, profit, or a feature that is off here), and the list would refuse it. Show it as unavailable, or not at all.'
 webhooks:
   storeOrderChanged:
     post:

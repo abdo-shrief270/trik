@@ -14,6 +14,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - **The inbox's numbers follow the filters, the API's part.** `GET /v1/inbox/counts` takes the list's own filters: `total` says how many conversations the list has, and channels, numbers, teammates and
   order groups are each counted under the other filters but not their own. The queues stay whole. Without filters it answers as before, in a third of the time (55 ms instead of 150 at 11,000 open conversations): one read
   instead of seven. No migration, no setting.
+- **Saved views can be shared with the team, the API's part**, in the inbox and now also for the orders list and the confirmation board (`/v1/order-views`). Everybody who may see the list sees a shared view, only the
+  person who saved it can change it. It holds the filters, never the conversations or orders: each person sees what their own permissions allow, and "assigned to me" is whoever opens it. A view with a search is never shared.
+  When its author leaves, a shared view stays; whoever manages the members can take it over or delete it. The orders list, its counts, the board and the exports also take `placed=today`, `yesterday` or
+  `last_7_days`, so a saved "today" is today. Two small migrations: a column with a constant default on `inbox_saved_views`, and the new table `orders_saved_views`.
 
 ## [1.14.0] - not published yet
 

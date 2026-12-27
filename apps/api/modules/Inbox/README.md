@@ -131,8 +131,9 @@ one; `order=none,awaiting_deposit`: no open order, or one that waits for a depos
 a number chooses among the WhatsApp conversations and leaves the other channels asked for alone (`number={id}&channel=instagram`: that number's, and Instagram's). One value means what it always did, so old links and views stay as they were. Every value of `order` is checked
 for permission: `any,high_risk` is refused where `risk` is off. An id of another workspace is a value that matches nothing (row-level security), not an error.
 
-Saved views (`inbox_saved_views`): a person's named filter sets, theirs alone (404
-for anyone else), up to 20, checked like the list's filters.
+Saved views (`inbox_saved_views`): a person's named filter sets, up to 20, checked like the list's filters; theirs alone, or `shared` with the workspace. The rules for sharing are
+the Workspaces module's `TeamViews` (its README), the same for the orders. A view holds the question, never the answer: whoever opens it asks the list under their own permissions, `me` and mentions are
+theirs, and `usable: false` marks one they may not ask (an `order` filter without permission to see orders). A view with a search is never shared.
 
 A saved view also keeps the list's order (`sort`: `newest` or `oldest_waiting`).
 
@@ -240,7 +241,7 @@ short-lived links (`GET /v1/media/{id}/url`), with the inbox's own permissions.
 | POST | `/conversations/{id}/quick-replies/{id}/render` | `inbox.conversations.reply` |
 | GET | `/tags`; POST `/tags`, PATCH / DELETE `/tags/{id}` | view; `inbox.tags.manage` |
 | POST, DELETE | `/conversations/{id}/snooze` | `inbox.conversations.reply` |
-| GET, POST | `/views`; PATCH, DELETE `/views/{id}` (own only) | `inbox.conversations.view` |
+| GET, POST | `/views` (own and shared); PATCH, DELETE `/views/{id}` (its author) | `inbox.conversations.view` |
 | POST | `/conversations/{id}/read` | `inbox.conversations.view` |
 | GET | `/conversations/{id}/messages` | `inbox.conversations.view` |
 | POST | `/conversations/{id}/messages` (Idempotency-Key required; `last_seen_message_id`, `force`) | `inbox.conversations.reply` |

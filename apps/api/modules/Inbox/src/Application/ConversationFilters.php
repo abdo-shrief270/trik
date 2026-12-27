@@ -245,6 +245,22 @@ final class ConversationFilters
     }
 
     /**
+     * May the current person ask the list with these filters (a view somebody shared)?
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    public function usable(array $filters): bool
+    {
+        try {
+            $this->checkOrders(CommaList::values($filters['order'] ?? null));
+        } catch (Problem) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
      * May the current person filter by these order groups? Every value counts.
      *
      * @param  list<string>  $values

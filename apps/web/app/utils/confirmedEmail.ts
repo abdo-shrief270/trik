@@ -6,7 +6,7 @@
  */
 const CONFIRMED_ONLY = new Set([
   'ai', 'analytics', 'automations', 'billing', 'calls', 'campaigns', 'catalog', 'channels', 'chat-links', 'commerce', 'compliance', 'confirmation', 'contacts', 'couriers', 'crm',
-  'developer', 'inbox', 'media', 'message-costs', 'notifications', 'orders', 'payments', 'profit', 'returns', 'risk', 'search', 'selling', 'team', 'website-button', 'whatsapp',
+  'developer', 'inbox', 'media', 'message-costs', 'notifications', 'order-views', 'orders', 'payments', 'profit', 'returns', 'risk', 'search', 'selling', 'team', 'website-button', 'whatsapp',
 ])
 /** Open to anyone, whatever its first part says. */
 const OPEN = new Set(['/billing/plans'])
