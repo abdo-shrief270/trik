@@ -138,7 +138,7 @@ test('a view this role can\'t use is there, locked, and says why', async ({ page
 
 test('a phone: the view is a tab with a star, and says that the team has it', async ({ page }) => {
   await open(page, '/orders', 390)
-  await page.locator('[data-status-tabs] [role=tab]').last().click()
+  await page.locator('[data-status-tabs]').getByRole('tab', { name: 'القاهرة النهارده' }).click() // (the views come after the statuses)
   await expect(page).toHaveURL(/placed=today/)
   await expect(page.locator('[data-filters-note]')).toContainText('Shared by كريم عبد الله')
   await page.locator('[data-filters-open]').click()
