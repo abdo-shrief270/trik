@@ -73,7 +73,7 @@ it('publishes to /api/batch with production\'s URL form, one call after the othe
         $got = centrifugoGot($log);
         expect($got)->toHaveCount(2)
             ->and($got[0]['head'])->toStartWith('POST /api/batch ')->toContain('X-API-Key: k')->toContain('Content-Type: application/json')
-            ->and(json_decode($got[0]['body'], true))->toBe(['commands' => [['publish' => ['channel' => 'inbox:x', 'data' => ['type' => 'ping']]], ['publish' => ['channel' => 'user:y', 'data' => ['type' => 'pong']]]]])
+            ->and(json_decode($got[0]['body'], true))->toBe(['commands' => [['publish' => ['channel' => 'inbox:x', 'data' => ['type' => 'ping']]], ['publish' => ['channel' => 'inbox:x:chats', 'data' => ['type' => 'ping']]], ['publish' => ['channel' => 'user:y', 'data' => ['type' => 'pong']]]]])
             ->and(json_decode($got[1]['body'], true)['commands'][0]['publish']['data']['type'])->toBe('أهلاً')
             ->and(array_column($got, 'connection'))->toBe([1, 1]);
     } finally {

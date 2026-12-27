@@ -387,6 +387,7 @@ docker compose exec postgres psql -U postgres trik
 
 ## Before public sign-up
 
+- **Bots:** the check on sign-up and password reset is off until its keys are set: [`bot-check.md`](bot-check.md).
 - **Email:** set up in step 4 (otherwise `MAIL_MAILER=log`: verification and password resets don't go out).
 - **Backups:** pgBackRest to S3 (ADR 0011) is not set up yet. Until it is, take a Hostinger snapshot
   before each release that has migrations.

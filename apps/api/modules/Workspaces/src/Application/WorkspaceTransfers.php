@@ -130,8 +130,9 @@ final class WorkspaceTransfers
             $workspace->forceFill(['organization_id' => $orgId])->save();
             $kept = [];
             if ($t['memberships'] === 'remove') {
-                $removed = WorkspaceMember::query()->where('workspace_id', $workspace->id)->where('user_id', '!=', $actorId)->pluck('user_id')->all();
-                WorkspaceMember::query()->where('workspace_id', $workspace->id)->where('user_id', '!=', $actorId)->delete();
+                // one by one: the model closes each person's live channels, which would go on telling them about the new owner's shop
+                $removed = WorkspaceMember::query()->where('workspace_id', $workspace->id)->where('user_id', '!=', $actorId)->get()
+                    ->each(fn (WorkspaceMember $m): ?bool => $m->delete())->pluck('user_id')->all();
                 // nor can anyone the previous owners invited join later
                 $this->tenant->run($workspace->id, fn (): int => Invitation::query()->whereNull('accepted_at')->whereNull('revoked_at')->update(['revoked_at' => now()]));
             } else {

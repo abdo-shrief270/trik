@@ -30,6 +30,15 @@ async function load(next?: string) {
   }
 }
 watch(() => session.workspaceId, () => load(), { immediate: true })
+// a new invoice, or one paid: the first page again, over the rows that are there
+useLive('billing', async () => {
+  if (loading.value || more.value) return
+  const workspace = session.workspaceId
+  const { data, meta } = await call(useApi().GET('/billing/invoices', { params: { ...inWorkspace(), query: { per_page: 20 } } }))
+  if (workspace !== session.workspaceId) return
+  if (rows.value.length <= data.length) cursor.value = meta?.next_cursor ?? null
+  rows.value = firstPageOver(rows.value, data, !!meta?.next_cursor)
+})
 defineExpose({ reload: () => load(), rows })
 
 const columns = computed<SettingsColumn[]>(() => [

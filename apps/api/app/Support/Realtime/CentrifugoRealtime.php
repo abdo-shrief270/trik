@@ -14,18 +14,39 @@ use Throwable;
  */
 final class CentrifugoRealtime implements Realtime
 {
+    /** While Centrifugo doesn't answer, requests and jobs don't each wait for it: it is tried again after this. */
+    private const int REST_SECONDS = 5;
+
+    private const int COMMANDS_PER_CALL = 500;
+
+    /** hrtime, seconds. Of the process, whatever workspace or request (under Octane each request has an instance of its own) */
+    private static float $restsUntil = 0.0;
+
     private ?CurlHandle $curl = null;
 
     public function __construct(private readonly string $url, private readonly string $apiKey) {}
 
     public function publish(array $messages): void
     {
-        if ($messages === []) {
+        $this->send(array_map(fn (array $m): array => ['publish' => $m], LiveChannels::withCopies($messages)));
+    }
+
+    public function leave(string $userId, array $channels): void
+    {
+        $this->send(array_map(fn (string $channel): array => ['unsubscribe' => ['user' => $userId, 'channel' => $channel]], $channels));
+    }
+
+    /** @param list<array<string, array<string, mixed>>> $commands */
+    private function send(array $commands): void
+    {
+        if ($commands === [] || hrtime(true) / 1e9 < self::$restsUntil) {
             return;
         }
 
         try {
-            $this->post(json_encode(['commands' => array_map(fn (array $m): array => ['publish' => $m], $messages)], JSON_THROW_ON_ERROR));
+            foreach (array_chunk($commands, self::COMMANDS_PER_CALL) as $some) {
+                $this->post(json_encode(['commands' => $some], JSON_THROW_ON_ERROR));
+            }
         } catch (Throwable $e) {
             $this->curl = null; // the next one starts anew
             report($e);
@@ -50,9 +71,18 @@ final class CentrifugoRealtime implements Realtime
         curl_setopt($this->curl, CURLOPT_POSTFIELDS, $json);
         $answer = curl_exec($this->curl);
         $status = curl_getinfo($this->curl, CURLINFO_RESPONSE_CODE);
+        if ($answer === false) { // nobody there, or no answer in time. One that refuses is there
+            self::$restsUntil = hrtime(true) / 1e9 + self::REST_SECONDS;
+        }
         if ($answer === false || $status >= 400) {
             throw new RuntimeException('Centrifugo did not take the live updates: '.($answer === false ? curl_error($this->curl) : 'HTTP '.$status)); // not its answer: that may quote them
         }
+    }
+
+    /** Tries again at once (tests: one that let it fail must not silence the next). */
+    public static function awake(): void
+    {
+        self::$restsUntil = 0.0;
     }
 
     /**

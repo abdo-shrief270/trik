@@ -68,6 +68,8 @@ test('a script that never answers: after 20 seconds, not before; and it goes awa
   await page.route((u) => /^\/_nuxt\/.*\.js$/.test(u.pathname), async (r) => { await late; await r.continue() })
   await page.goto('/sign-in', { waitUntil: 'commit' })
   await expect(box(page)).toBeAttached()
+  // the box is there a moment before the script under it that starts the clock: that one runs before the page counts as read
+  await page.waitForFunction(() => document.readyState !== 'loading')
   await page.clock.fastForward(19_000)
   await expect(box(page)).toBeHidden()
   await page.clock.fastForward(1_500)

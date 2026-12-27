@@ -7,7 +7,7 @@
 definePageMeta({ layout: false, auth: 'public' })
 const { t, locale } = useI18n()
 const route = useRoute()
-const page = useShopperPage<PaymentPage>('pay', String(route.params.token ?? ''), PAY_TOKEN)
+const page = useShopperPage<PaymentPage>('pay', String(route.params.token ?? ''), PAY_TOKEN, (): boolean => view.value === 'open')
 const link = page.data
 useHead({ title: () => t('payPage.title') })
 

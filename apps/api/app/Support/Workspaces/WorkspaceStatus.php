@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support\Workspaces;
 
 use App\Support\Cache\Generational;
+use App\Support\Realtime\Live;
 use App\Support\Sharding\Catalog;
 
 /**
@@ -30,6 +31,7 @@ final class WorkspaceStatus
     public static function invalidate(string $workspaceId): void
     {
         Generational::invalidate(self::NAME, $workspaceId);
+        Live::changed($workspaceId, 'workspace');
     }
 
     /** The name callers used before generations: the same as invalidate(). */

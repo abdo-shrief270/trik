@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { components } from '~/types/api'
 import { fileSize } from '../../contacts/utils/customers'
-import { exportBuilding, exportChip, exportErrorKey } from '../utils/list'
+import { exportChip, exportErrorKey } from '../utils/list'
 
 /**
  * Orders as a spreadsheet (W3, W5; feature `order_exports`, permission `orders.orders.export`): ask for the list or the
@@ -24,7 +24,6 @@ const failed = ref<ApiError | null>(null)
 const requesting = ref(false)
 const downloading = ref<string | null>(null)
 const notice = ref<{ tone: 'success' | 'danger' | 'warning'; text: string } | null>(null)
-let timer: ReturnType<typeof setTimeout> | undefined
 let turn = 0
 
 const asError = (e: unknown) => (e instanceof ApiError ? e : new ApiError(toProblem(0, null)))
@@ -34,21 +33,19 @@ function explain(e: unknown): { tone: 'warning' | 'danger'; text: string } {
   return { tone: key ? 'warning' : 'danger', text: t(key ?? problemMessageKey(problem)) }
 }
 async function load() {
-  clearTimeout(timer)
   const mine = ++turn
   try {
     const data = (await call(useApi().GET('/orders/exports', { params: inWorkspace() }))).data ?? []
     if (mine !== turn) return
     exports.value = data
     failed.value = null
-    // one being built: look again shortly, while the dialog is open
-    if (open.value && data.some((e) => exportBuilding(e.status))) timer = setTimeout(load, 5000)
   } catch (e) {
     if (mine === turn) failed.value = asError(e)
   }
 }
+// being built, ready, failed: it shows by itself while the dialog is open
+useLive('order_exports', load, { poll: 10_000, when: () => open.value })
 watch(open, (on) => {
-  clearTimeout(timer)
   turn++
   if (!on) return
   notice.value = null
@@ -61,7 +58,6 @@ watch(() => session.workspaceId, () => {
 })
 onBeforeUnmount(() => {
   turn++
-  clearTimeout(timer)
 })
 
 const ask = useAttempt(async (key: string, body: ExportBody & { kind: 'orders' | 'board' }) => (await call(useApi().POST('/orders/exports', { params: { header: { ...inWorkspace().header, 'Idempotency-Key': key } }, body }))).data)
@@ -74,8 +70,6 @@ async function request() {
     if (!made) return
     exports.value = [made, ...(exports.value ?? []).filter((e) => e.id !== made.id)]
     notice.value = { tone: 'success', text: t('orders.export.requested') }
-    clearTimeout(timer)
-    timer = setTimeout(load, 4000)
   } catch (e) {
     notice.value = explain(e)
   } finally {

@@ -7,6 +7,7 @@ namespace Modules\Workspaces\Application;
 use App\Support\Authorization\MemberAccess;
 use App\Support\Authorization\PermissionRegistry;
 use App\Support\Http\Problem;
+use App\Support\Realtime\Live;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Auth;
 use Modules\Workspaces\Infrastructure\Models\CustomRole;
@@ -65,7 +66,13 @@ final class ManageRoles
             $role->permissions = $clean;
         }
 
+        $changed = $role->isDirty('permissions');
         $role->save();
+        if ($changed) {
+            foreach (WorkspaceMember::query()->where('workspace_id', $role->workspace_id)->where('custom_role_id', $role->id)->pluck('user_id') as $userId) {
+                Live::accessChanged((string) $userId, $role->workspace_id);
+            }
+        }
         $this->log('role.updated', ['role_id' => $role->id, 'name' => $role->name, 'permissions' => $role->permissions]);
 
         return $role;

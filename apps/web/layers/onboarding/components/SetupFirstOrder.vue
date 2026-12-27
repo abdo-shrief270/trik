@@ -11,7 +11,7 @@ const { t, locale } = useI18n()
 const session = useSessionStore()
 const { enabled } = useFeatures()
 const { can } = usePermissions()
-const { data, status, refresh } = useAsyncData(
+const { data, status } = useAsyncData(
   () => `setup-first-order:${session.workspaceId}`,
   async () => {
     if (!session.workspaceId || !enabled('orders') || !can('orders.orders.view')) return null
@@ -43,10 +43,6 @@ const story = computed<TimelineItem[]>(() => moments.value.map((m) => {
 }))
 /** With more than one confirmed, this is the latest and not the first. */
 const first = computed(() => data.value?.length === 1)
-// it is watched for: the moment a customer confirms is the moment to show
-let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => (timer = setInterval(() => !order.value && document.visibilityState === 'visible' && void refresh(), 15_000)))
-onBeforeUnmount(() => clearInterval(timer))
 </script>
 
 <template>

@@ -6,6 +6,7 @@ namespace Modules\WhatsApp\Application\Jobs;
 
 use App\Support\Database\Kept;
 use App\Support\Queue\UniqueWhenQueued;
+use App\Support\Realtime\Live;
 use App\Support\Tenancy\CarriesWorkspace;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
@@ -356,12 +357,18 @@ final class ProcessWebhookEvents implements CarriesWorkspace, ShouldBeUniqueUnti
         // PostgreSQL then takes the plan it kept; with the bare values it finds one for just these cheaper, and makes it each time
         [$first, $last] = [$events[0]->getRawOriginal('created_at'), $events[count($events) - 1]->getRawOriginal('created_at')];
 
-        Kept::affect(<<<'SQL'
-            with verified as (
-                update whatsapp_numbers set webhook_verified_at = now() where id = any(?::uuid[]) and webhook_verified_at is null
+        $verified = Kept::select(<<<'SQL'
+            with /* live: whatsapp_webhook_events */ verified as (
+                update whatsapp_numbers set webhook_verified_at = now() where id = any(?::uuid[]) and webhook_verified_at is null returning id
+            ), done as (
+                update whatsapp_webhook_events set processed_at = now(), attempts = attempts + 1, last_error = null
+                where id = any(array(select unnest(?::uuid[]))) and created_at between (select ?::timestamptz) and (select ?::timestamptz)
             )
-            update whatsapp_webhook_events set processed_at = now(), attempts = attempts + 1, last_error = null
-            where id = any(array(select unnest(?::uuid[]))) and created_at between (select ?::timestamptz) and (select ?::timestamptz)
+            select id from verified
             SQL, [$numbers, $ids, $first, $last]);
+        // the numbers are named with every batch of messages and change with the first: their screens (and the open inbox) hear only of that one
+        if ($verified !== []) {
+            Live::wrote(['whatsapp_numbers']);
+        }
     }
 }

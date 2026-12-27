@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\MessageCosts\Application;
 
 use App\Support\Database\Kept;
-use App\Support\Realtime\Realtime;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Modules\MessageCosts\Application\Jobs\BudgetAlertsJob;
@@ -22,6 +21,7 @@ use Throwable;
  * market, source, broadcast, why free, a 15-minute slot) in PHP, then one upsert prices each group from the rate
  * catalog as of its day (the workspace's time zone), adds it to `message_costs_daily` and `message_costs_broadcasts`,
  * and returns the month's spend next to the budget so a crossed alert level queues BudgetAlertsJob (after commit).
+ * The open screens hear of it through the live area `costs` (config/live.php): no amounts, and only who may see reports.
  * The statement runs in a savepoint (see isolated()): a failure in costs never costs the batch its messages.
  * Idempotent on webhook replay: WebhookBatchProcessor only passes messages whose status moved to delivered/read in
  * this batch (UPDATE … RETURNING old/new under the row lock), so a status delivered twice is counted once.
@@ -34,8 +34,6 @@ use Throwable;
  */
 final class CostCounters
 {
-    public function __construct(private readonly Realtime $realtime) {}
-
     public function handle(MessagesDelivered $event): void
     {
         $groups = [];
@@ -73,15 +71,6 @@ final class CostCounters
                 BudgetAlertsJob::dispatch($ws)->afterCommit();
             }
         }
-
-        DB::afterCommit(function () use ($ws): void {
-            try {
-                // no amounts on the inbox channel (agents listen there too): clients with the reports permission re-read the meter
-                $this->realtime->publish([['channel' => 'inbox:'.$ws, 'data' => ['type' => 'message_costs.changed']]]);
-            } catch (Throwable $e) {
-                report($e);
-            }
-        });
     }
 
     /**

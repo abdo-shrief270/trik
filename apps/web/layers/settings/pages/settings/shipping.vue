@@ -59,7 +59,7 @@ async function loadRates() {
     if (weight.value === savedWeight.value) weight.value = String(settings.default_weight_grams)
     savedWeight.value = String(settings.default_weight_grams)
   } catch (e) {
-    ratesState.error = t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic')
+    if (!rates.value.length) ratesState.error = t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic')
   } finally {
     ratesState.loading = false
   }
@@ -83,7 +83,7 @@ async function loadAccounts() {
     accounts.value = res.data
     providers.value = res.meta?.providers ?? []
   } catch (e) {
-    accountsState.error = t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic')
+    if (!accounts.value.length) accountsState.error = t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic')
   } finally {
     accountsState.loading = false
   }
@@ -95,6 +95,8 @@ async function loadAccounts() {
 }
 watch([() => session.workspaceId, () => show.value.rates], ([ws], before) => { if (ws !== before?.[0]) { rates.value = []; weight.value = savedWeight.value = '' } void loadRates() }, { immediate: true })
 watch([() => session.workspaceId, () => show.value.couriers], () => { accounts.value = []; void loadAccounts() }, { immediate: true })
+useLive('selling', loadRates, { when: () => show.value.rates })
+useLive('couriers', loadAccounts, { when: () => show.value.couriers })
 const courierName = (key: string) => providers.value.find((p) => p.key === key)?.name ?? accounts.value.find((a) => a.provider === key)?.name ?? key.replace(/^./, (c) => c.toUpperCase())
 const free = computed(() => providers.value.filter((p) => !accounts.value.some((a) => a.provider === p.key && a.status === 'active')))
 const broken = computed(() => accounts.value.find((a) => a.status === 'active' && a.last_error))

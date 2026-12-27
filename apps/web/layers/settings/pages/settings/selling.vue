@@ -40,12 +40,13 @@ async function load() {
     } while (cursor && all.length < 500)
     if (ws === session.workspaceId) discounts.value = all
   } catch (e) {
-    list.error = t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic')
+    if (!discounts.value.length) list.error = t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic')
   } finally {
     list.loading = false
   }
 }
 watch([archived, () => session.workspaceId, () => can('selling.settings.view')], () => void load(), { immediate: true })
+useLive('selling', load, { when: () => can('selling.settings.view') })
 const { item, panel, dirty, open } = useDirtyPanel<Discount>()
 async function saved(d: Discount) {
   discounts.value = discounts.value.some((x) => x.id === d.id) ? discounts.value.map((x) => (x.id === d.id ? d : x)) : [d, ...discounts.value]

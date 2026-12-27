@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Realtime\Realtime;
 use App\Support\Sharding\Catalog;
 use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\DB;
@@ -164,7 +165,11 @@ it('leaves the previous owners no way in when it moves without its people', func
     });
 
     $t = transferAs($this->seller, $this->from, (string) Str::uuid())->postJson("/v1/organization/workspaces/{$ws}/transfer", ['to_organization_id' => $this->to, 'memberships' => 'remove'])->assertCreated()->json('data.id');
+    app()->instance(Realtime::class, $rt = new RecordingRealtime);
     transferAs($this->buyer, $this->to)->postJson("/v1/organization/transfers/{$t}/accept")->assertOk();
+
+    // nor an open tab that goes on hearing what happens in the shop
+    expect(array_column($rt->left, 1, 0)[$this->seller->id] ?? [])->toContain("workspace:{$ws}", "inbox:{$ws}", "workspace:{$ws}:orders");
 
     inWs($ws, function (): void {
         expect(Catalog::table('workspaces_invitations')->whereNull('revoked_at')->whereNull('accepted_at')->count())->toBe(0)

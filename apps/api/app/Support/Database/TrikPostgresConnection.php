@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Database;
 
+use App\Support\Realtime\Live;
 use Closure;
 use Generator;
 use Illuminate\Database\PostgresConnection;
@@ -17,12 +18,14 @@ use PDOStatement;
  *
  * With `read` hosts configured, Laravel sends plain selects to a replica and everything else to the primary
  * (transactions and `lockForUpdate` included). Replicas are synchronous with `remote_apply`, so a replica never
- * misses a committed write. This class adds the two things Laravel doesn't know:
+ * misses a committed write. This class adds what Laravel doesn't know:
  *
  *  1. **A select that writes or locks goes to the primary**: `insert … returning` run through select(), `for update`,
  *     advisory locks, sequences. On a replica they would fail (read-only), or lock the wrong server.
  *  2. **The read connection announces itself when it opens** (ReadConnectionEstablished), so the tenant settings that
  *     row-level security reads are applied to it too. Laravel only announces the connection as a whole.
+ *  3. **Every write says which tables it changed** (Live::wrote()), so the open screens that show them read again,
+ *     whichever page, job or webhook it came from.
  *
  * And two that save PostgreSQL work: statements that run again and again keep their plan (Kept), and the session is told its
  * workspace only when that changed (holds(), for TenantContext).
@@ -32,6 +35,8 @@ class TrikPostgresConnection extends PostgresConnection
     /** SQL that must run on the primary even when it is sent through select(). */
     private const string WRITES = '/^\s*(?:with\b.*\b(?:insert|update|delete|merge)\b|insert\b|update\b|delete\b|merge\b|call\b)'
         .'|\bfor\s+(?:no\s+key\s+)?(?:update|share)\b|\bfor\s+key\s+share\b|pg_(?:try_)?advisory|\bnextval\s*\(|\bsetval\s*\(/is';
+
+    private const string WRITTEN = '(?:insert\s+into|update|delete\s+from|merge\s+into)\s+(?:only\s+)?"?([a-z_][a-z0-9_]*)';
 
     /** Kept statements of a session, at most; the ones used longest ago go first. */
     private const int KEPT = 100;
@@ -67,7 +72,63 @@ class TrikPostgresConnection extends PostgresConnection
      */
     public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = [])
     {
-        return parent::select($query, $bindings, $useReadPdo && ! self::writes((string) $query), $fetchUsing);
+        $writes = self::writes((string) $query);
+        $rows = parent::select($query, $bindings, $useReadPdo && ! $writes, $fetchUsing);
+        if ($writes && $rows !== []) {
+            Live::wrote(self::written((string) $query));
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  string  $query
+     * @param  array<array-key, mixed>  $bindings
+     * @return bool
+     */
+    public function statement($query, $bindings = [])
+    {
+        $done = parent::statement($query, $bindings);
+        Live::wrote(self::written((string) $query));
+
+        return $done;
+    }
+
+    /**
+     * @param  string  $query
+     * @param  array<array-key, mixed>  $bindings
+     * @return int
+     */
+    public function affectingStatement($query, $bindings = [])
+    {
+        $rows = parent::affectingStatement($query, $bindings);
+        if ($rows > 0) {
+            Live::wrote(self::written((string) $query));
+        }
+
+        return $rows;
+    }
+
+    /**
+     * The tables this SQL writes to. The statement's own name is at its start (an insert can be megabytes long: only that is
+     * read); one that begins with `with` is read through. One that names a table it hardly ever changes says itself what it tells, right after
+     * that word: `with /* live: table, table *\/ …` (none: nothing), and calls Live::wrote() when it did.
+     *
+     * @return list<string>
+     */
+    public static function written(string $query): array
+    {
+        if (preg_match('/^\s*(?:'.self::WRITTEN.')/i', $query, $m) === 1) {
+            return [strtolower($m[1])];
+        }
+        if (preg_match('~^\s*with\s*/\*\s*live:([a-z0-9_, ]*)\*/~', $query, $m) === 1) {
+            return array_values(array_filter(array_map(trim(...), explode(',', $m[1])), fn (string $table): bool => $table !== ''));
+        }
+        if (preg_match('/^\s*with\b/i', $query) !== 1 || preg_match_all('/\b(?:'.self::WRITTEN.')/i', $query, $m) < 1) {
+            return [];
+        }
+
+        return array_values(array_unique(array_map(strtolower(...), $m[1])));
     }
 
     /**
@@ -123,7 +184,7 @@ class TrikPostgresConnection extends PostgresConnection
      */
     public function selectKept(string $query, array $bindings = [], string $for = ''): array
     {
-        return $this->run($query, $bindings, function (string $query, array $bindings) use ($for): array {
+        $rows = $this->run($query, $bindings, function (string $query, array $bindings) use ($for): array {
             if ($this->pretending()) {
                 return [];
             }
@@ -133,6 +194,11 @@ class TrikPostgresConnection extends PostgresConnection
 
             return $rows;
         });
+        if ($rows !== []) {
+            Live::wrote(self::written($query)); // as select() does: nothing for one that only reads
+        }
+
+        return $rows;
     }
 
     /**
@@ -144,7 +210,7 @@ class TrikPostgresConnection extends PostgresConnection
      */
     public function affectKept(string $query, array $bindings = [], string $for = ''): int
     {
-        return $this->run($query, $bindings, function (string $query, array $bindings) use ($for): int {
+        $changed = $this->run($query, $bindings, function (string $query, array $bindings) use ($for): int {
             if ($this->pretending()) {
                 return 0;
             }
@@ -153,6 +219,11 @@ class TrikPostgresConnection extends PostgresConnection
 
             return $count;
         });
+        if ($changed > 0) {
+            Live::wrote(self::written($query));
+        }
+
+        return $changed;
     }
 
     /** @param array<array-key, mixed> $bindings */
