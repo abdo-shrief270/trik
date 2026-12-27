@@ -21529,11 +21529,13 @@ export interface components {
             phone: string | null;
             /** @description `store`: the platforms of the connected stores. */
             platforms: string[];
-            /** @description `store`: orders that came in from stores. `first_order`: orders confirmed. `team`: members, or while `pending` the open invitations. */
+            /** @description `store`: orders that came in from stores. `first_order`: orders confirmed. Both are counted up to 1,000 (`more`). `team`: members, or while `pending` the open invitations. */
             count: number | null;
+            /** @description There are more than `count`. `first_order` then has no `at`. */
+            more: boolean;
             /**
              * Format: date-time
-             * @description `store`: when the last order came in from a store.
+             * @description `store`: when the last order came in from a store. Null, too, when there are `more` and none of the shop's newest 1,000 orders came from one.
              */
             last_at: string | null;
             /**

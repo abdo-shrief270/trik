@@ -73,6 +73,15 @@ type Number struct {
 func (n Number) String() string   { return "number on " + n.Provider } // %v and %+v never show a credential
 func (n Number) GoString() string { return n.String() }
 
+// tag is what Meta gives back with every status of a message, so that a receipt finds its send also when the answer never
+// came: Modules\WhatsApp\Domain\SendTag. 360dialog doesn't document it.
+func (n Number) tag(id string) string {
+	if n.Provider != "meta_cloud" {
+		return ""
+	}
+	return "trik:" + id
+}
+
 // ErrCredentials: the number has no usable credentials here.
 var ErrCredentials = errors.New("no usable credentials")
 

@@ -145,13 +145,13 @@ abstract class CloudApiProvider implements WhatsAppProvider
         return in_array($capability, $this->capabilities(), true);
     }
 
-    public function send(PhoneNumber $to, OutgoingMessage $message, ?string $replyToMessageId = null): SendResult
+    public function send(PhoneNumber $to, OutgoingMessage $message, ?string $replyToMessageId = null, ?string $rowId = null): SendResult
     {
         if ($message->type() === 'interactive') {
             $this->guard(Capability::InteractiveMessages);
         }
 
-        $response = $this->request('post', $this->messagesPath(), CloudApiPayload::message($to, $message, $replyToMessageId));
+        $response = $this->request('post', $this->messagesPath(), [...CloudApiPayload::message($to, $message, $replyToMessageId), ...($rowId === null ? [] : $this->tag($rowId))]);
         $id = data_get($response, 'messages.0.id');
 
         if (! is_string($id) || $id === '') {
@@ -159,6 +159,16 @@ abstract class CloudApiProvider implements WhatsAppProvider
         }
 
         return new SendResult($id);
+    }
+
+    /**
+     * What goes along with a message and comes back with its statuses: documented by Meta alone.
+     *
+     * @return array<string, string>
+     */
+    protected function tag(string $rowId): array
+    {
+        return [];
     }
 
     public function markRead(string $messageId): void
