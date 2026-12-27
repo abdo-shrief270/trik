@@ -102,13 +102,10 @@ function changed(r: Return | null) {
   void returns.reload(true)
 }
 
-const soon = settle(() => { void returns.reload(true); if (pickedId.value) void readPicked(pickedId.value) }, 800)
-const soonRescues = settle(() => void rescues.reload(true), 1500)
-onRealtime((e) => {
-  if (!on.value) return
-  if (e.type === 'return.updated' || e.type === 'resync') soon()
-  if (e.type === 'order.updated' || e.type === 'delivery_rescue.needs_agent' || e.type === 'resync') soonRescues()
-})
+useLive('orders', async () => {
+  await Promise.all([returns.reload(true), rescues.reload(true)])
+  if (pickedId.value) await readPicked(pickedId.value)
+}, { gap: 1_500, when: () => on.value })
 
 // ---- the side panel, and the phone's two tabs ----
 const sideOpen = ref(false)

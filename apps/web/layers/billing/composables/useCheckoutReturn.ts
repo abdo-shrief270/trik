@@ -58,6 +58,8 @@ export function useCheckoutReturn(onPaid: () => void) {
     void ask()
   }
   onMounted(() => { watch([id, () => session.workspaceId], check, { immediate: true }) })
+  // the gateway's answer came in: ask at once instead of at the next turn
+  useLive('billing', () => (state.value === 'checking' ? ask() : undefined), { poll: 0 })
   onScopeDispose(() => { turn++; clearTimeout(timer) })
   return { state, slow, stopped, payment, check }
 }

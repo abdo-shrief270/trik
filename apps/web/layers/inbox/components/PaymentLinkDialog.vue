@@ -37,9 +37,10 @@ async function load() {
     const res = await call(useApi().GET('/orders/{order}/payment-links', { params: { ...inWorkspace(), path: { order: id } } }))
     if (props.order?.id === id) links.value = res.data
   } catch (e) {
-    failed.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
+    if (!links.value) failed.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
   }
 }
+useLive('orders', load, { when: () => !!open.value })
 watch([open, () => props.order?.id], ([on]) => {
   links.value = null
   problem.value = ''

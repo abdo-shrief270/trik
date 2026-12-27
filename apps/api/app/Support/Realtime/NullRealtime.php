@@ -8,4 +8,6 @@ namespace App\Support\Realtime;
 final class NullRealtime implements Realtime
 {
     public function publish(array $messages): void {}
+
+    public function leave(string $userId, array $channels): void {}
 }

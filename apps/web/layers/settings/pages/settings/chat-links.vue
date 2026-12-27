@@ -38,13 +38,14 @@ async function load() {
     } while (cursor && all.length < 500)
     if (workspace === session.workspaceId) links.value = all
   } catch (e) {
-    if (e instanceof ApiError) error.value = e
-    else throw e
+    if (!(e instanceof ApiError)) throw e
+    if (!links.value.length) error.value = e
   } finally {
     loading.value = false
   }
 }
 watch([() => session.workspaceId, canView], () => void load(), { immediate: true })
+useLive('chat_links', load, { when: () => canView.value })
 
 const { item: current, panel, dirty, open } = useDirtyPanel<ChatLink>()
 async function saved(link: ChatLink) {

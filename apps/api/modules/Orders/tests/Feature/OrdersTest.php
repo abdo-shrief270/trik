@@ -14,6 +14,7 @@ use Modules\Orders\Application\Events\OrderChanged;
 use Modules\Orders\Application\Events\OrderConfirmed;
 use Modules\Orders\Application\OrderInput;
 use Modules\Orders\Application\OrderItemInput;
+use Modules\Orders\Application\OrderNotifier;
 use Modules\Orders\Application\RecordOrder;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
@@ -207,4 +208,18 @@ it('takes a manual order in the workspace\'s currency: the amounts were typed in
     // 3 × 12.345 + 1.250 − 0.500 KWD, as the form shows it
     postOrder($this->owner['headers'], ['customer_phone' => '01012345678', 'items' => [['title' => 'Dates box', 'quantity' => 3, 'unit_price' => 12_345]], 'shipping' => 1_250, 'discount' => 500], 'kwd-1')
         ->assertCreated()->assertJsonPath('data.total', ['amount' => 37_785, 'currency' => 'KWD']);
+});
+
+it('names the first orders of a burst, not every one of an import', function (): void {
+    $ws = ownerWithWorkspace()['workspace'];
+    app()->instance(Realtime::class, $rt = new RecordingRealtime);
+    $this->freezeSecond();
+    inWs($ws, function (): void {
+        $order = app(RecordOrder::class)->handle(powerupOrder('B-1'));
+        foreach (range(1, 80) as $_) {
+            app(OrderNotifier::class)->changed($order);
+        }
+    });
+    expect(array_filter($rt->sent, fn (array $m): bool => $m['data']['type'] === 'order.updated'))->toHaveCount(50)
+        ->and(count(array_filter($rt->live, fn (array $m): bool => $m['data']['area'] === 'orders')))->toBeLessThanOrEqual(2);
 });

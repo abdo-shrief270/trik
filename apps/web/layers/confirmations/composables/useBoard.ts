@@ -9,7 +9,7 @@ export type Counts = Partial<Record<Stage, number>>
 
 /**
  * The confirmation board for the current filters: one stage, paged, plus the counts of every stage.
- * Refreshes every 20 s while the tab is visible; a selection survives refreshes (minus orders that left).
+ * Follows live changes (the area `orders`); a selection survives refreshes (minus orders that left).
  * `bands`: the seller's own risk bands (High and medium together need them).
  */
 export function useBoard(filters: Ref<BoardFilters>, bands: () => BandLimits | null = () => null) {
@@ -188,15 +188,9 @@ export function useBoard(filters: Ref<BoardFilters>, bands: () => BandLimits | n
   watch(() => session.workspaceId, reload)
   onMounted(reload)
 
-  // orders move live (order.updated, confirmation.escalated on inbox:{workspace}); poll only while that's down
-  const soon = settle(refresh, 500)
-  onRealtime((e) => (e.type === 'order.updated' || e.type === 'confirmation.escalated' || e.type === 'change_request.updated' || e.type === 'resync') && soon())
-  let timer: ReturnType<typeof setInterval> | undefined
-  onMounted(() => (timer = setInterval(() => document.visibilityState === 'visible' && !realtimeConnected.value && refresh(), 20_000)))
-  onBeforeUnmount(() => {
-    clearInterval(timer)
-    clearTimeout(debounce)
-  })
+  // whatever moves an order, wherever it comes from; every 20 seconds only while live updates are away
+  useLive('orders', refresh, { poll: 20_000 })
+  onBeforeUnmount(() => clearTimeout(debounce))
 
   return { rows, query, counts, loading, error, selected, allSelected, hasMore: computed(() => !!next.value), reload, loadMore, refresh, toggle, toggleAll, bulk, single }
 }

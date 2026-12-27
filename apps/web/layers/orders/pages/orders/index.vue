@@ -135,10 +135,9 @@ watch([listKey, () => session.workspaceId], reload, { immediate: true })
 const { data: counts, changed: countsChanged } = useLiveCounts({
   key: () => (known.value && can('orders.orders.view') ? listKey.value : null),
   ask: async () => (await call(useApi().GET('/orders/counts', { params: { ...inWorkspace(), query: query.value } }))).data,
-  events: ['order.updated'],
+  areas: ['orders'],
 })
-const soon = settle(refreshQuietly, 1500)
-onRealtime((e) => (e.type === 'order.updated' || e.type === 'resync') && soon())
+useLive('orders', refreshQuietly, { when: () => listKey.value !== null })
 const waiting = useDelayedLoading(() => loading.value && !rows.value.length)
 
 // ---- the side panel ----

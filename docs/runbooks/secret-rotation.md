@@ -28,7 +28,7 @@ you can.
 | Off-server backup token (Cloudflare R2) | `backup_s3_key`, `backup_s3_key_secret` | [`backups.md`](backups.md#rotating-the-token) | none |
 | Cloudflare origin certificates | `origin_cert_pem`, `origin_cert_key`, `origin_hq_cert_pem`, `origin_hq_cert_key` | Issue new ones in Cloudflare, vault, Ansible (`--tags app`) | none |
 | Error tracker DSN, OTel collector headers (#31) | `sentry_dsn`, `otel_exporter_otlp_headers` | New key in the service, vault, Ansible; revoke the old one there | none |
-| Turnstile secret key (#364) | `turnstile_secret_key` | Rotate in Cloudflare → Turnstile → the widget, vault, Ansible. Forms keep working: the site key doesn't change | none |
+| Turnstile secret key (#364) | `turnstile_secret_key` | Rotate in Cloudflare → Turnstile → the widget, vault, Ansible. Forms keep working: the site key doesn't change ([`bot-check.md`](bot-check.md)) | none |
 | Alert URLs (healthchecks.io) | `platform_alert_url`, `backup_alert_url` | New check URL, vault, Ansible; delete the old check | none |
 | Staff accounts | none (HQ) | Access reviews and removing staff: [`admin.md`](admin.md); two-step sign-in: [`two-factor-reset.md`](two-factor-reset.md) | that person signs in again |
 
