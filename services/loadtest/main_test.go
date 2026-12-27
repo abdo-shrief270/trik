@@ -28,6 +28,7 @@ type trik struct {
 	receipts map[string][]string
 	bodies   map[string]int // how often each delivery got its 200
 	slow     time.Duration
+	noTag    int // receipts without what was sent along with their message
 }
 
 func (s *trik) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +57,10 @@ func (s *trik) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Changes []struct {
 				Value struct {
 					Messages []struct{ ID string }
-					Statuses []struct{ ID, Status string }
+					Statuses []struct {
+						ID, Status string
+						Tag        string `json:"biz_opaque_callback_data"`
+					}
 				}
 			}
 		}
@@ -67,6 +71,9 @@ func (s *trik) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, x := range d.Entry[0].Changes[0].Value.Statuses {
 		s.receipts[x.ID] = append(s.receipts[x.ID], x.Status)
+		if to := strings.Split(x.ID+"...", ".")[4]; x.Tag != "tag of "+to {
+			s.noTag++
+		}
 	}
 }
 
@@ -105,7 +112,7 @@ func TestItTellsTheTruthAboutWhatItDid(t *testing.T) {
 
 	// two campaign messages, one of them to the same customer again: the test must be able to see that
 	for _, to := range []string{"201", "202", "202"} {
-		if code, out := ask("POST", "/v24.0/100/messages", "load-test", map[string]string{"to": to}); code != 200 || !strings.Contains(string(out), "wamid.load.t.s."+to) {
+		if code, out := ask("POST", "/v24.0/100/messages", "load-test", map[string]string{"to": to, "biz_opaque_callback_data": "tag of " + to}); code != 200 || !strings.Contains(string(out), "wamid.load.t.s."+to) {
 			t.Fatalf("%d %s", code, out)
 		}
 	}
@@ -165,6 +172,9 @@ func TestItTellsTheTruthAboutWhatItDid(t *testing.T) {
 	}
 	if customers != len(want) {
 		t.Errorf("%d customers in the truth, %d wrote", customers, len(want))
+	}
+	if intake.noTag > 0 {
+		t.Errorf("%d receipts don't give back what came with their message", intake.noTag)
 	}
 	for _, line := range []string{"s 201 1 wamid.load.t.s.201.1 1 111 0", "s 202 2 wamid.load.t.s.202.2 1 111 0"} {
 		if !strings.Contains(string(truth), line+"\n") {
