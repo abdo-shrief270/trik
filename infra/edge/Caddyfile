@@ -170,7 +170,7 @@ www.{$LANDING_DOMAIN} {
 		Referrer-Policy no-referrer
 		X-Robots-Tag "noindex, nofollow"
 		# Same origin only: the admin API is served from this host.
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' wss://{$ADMIN_DOMAIN}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 	}
 	encode zstd gzip
 	root * /srv/admin
@@ -202,6 +202,20 @@ www.{$LANDING_DOMAIN} {
 		}
 	}
 	handle /v1/* {
+		respond 404
+	}
+	# HQ's live updates, behind Cloudflare Access like the rest. Only a page of this host may open one; Centrifugo knows one
+	# origin, the web app's (centrifugo.json, on the server), so that is what it is told once this host has checked its own.
+	@live {
+		path /connection/websocket
+		header Origin https://{$ADMIN_DOMAIN}
+	}
+	handle @live {
+		reverse_proxy centrifugo:8000 {
+			header_up Origin https://{$APP_DOMAIN}
+		}
+	}
+	handle /connection/* {
 		respond 404
 	}
 	handle @assets {

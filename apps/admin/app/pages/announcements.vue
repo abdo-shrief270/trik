@@ -11,12 +11,14 @@ const desk = useDesk()
 const { when, num, count: countOf } = useWhen()
 useHead({ title: () => `${t('nav.announcements')} · Trik HQ` })
 
-const { items, next, loading, loadingMore, failed, load, more } = useCursorList<Announcement>((cursor) => adminCall(() => api.GET('/admin/announcements', { params: { query: { per_page: 30, ...(cursor ? { cursor } : {}) } } })))
+const { items, next, loading, loadingMore, failed, load, more, refresh } = useCursorList<Announcement>((cursor) => adminCall(() => api.GET('/admin/announcements', { params: { query: { per_page: 30, ...(cursor ? { cursor } : {}) } } })))
 const maintenance = ref<components['schemas']['AdminMaintenance'] | null>(null)
+const readMaintenance = () => adminCall(() => api.GET('/admin/maintenance')).then((r) => (maintenance.value = r.data)).catch(() => {})
 onMounted(() => {
   load()
-  adminCall(() => api.GET('/admin/maintenance')).then((r) => (maintenance.value = r.data)).catch(() => {})
+  readMaintenance()
 })
+useLive('announcements', () => Promise.all([refresh(), readMaintenance()]))
 const dialog = ref<ActionRequest | null>(null)
 function end(a: Announcement) {
   dialog.value = {

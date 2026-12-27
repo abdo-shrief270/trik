@@ -9,6 +9,7 @@ use Modules\Platform\Http\Controllers\AuditController;
 use Modules\Platform\Http\Controllers\DeletionsController;
 use Modules\Platform\Http\Controllers\FeaturesController;
 use Modules\Platform\Http\Controllers\HealthController;
+use Modules\Platform\Http\Controllers\HqRealtimeTokenController;
 use Modules\Platform\Http\Controllers\LabController;
 use Modules\Platform\Http\Controllers\LimitsController;
 use Modules\Platform\Http\Controllers\SessionController;
@@ -34,6 +35,8 @@ Route::prefix('admin')->name('platform.')->group(function (): void {
         Route::get('me', [SessionController::class, 'me'])->name('me');
         Route::delete('session', [SessionController::class, 'destroy'])->name('session.destroy');
         Route::post('step-up', [SessionController::class, 'stepUp'])->name('step-up');
+        // live updates: the channels of what this role can see
+        Route::post('realtime/token', HqRealtimeTokenController::class)->name('realtime.token');
 
         // viewing (A1: #419, #420) and feature flags (#422): metadata only
         Route::get('overview', [AccountsController::class, 'overview'])->middleware('can:platform.workspaces.view')->name('overview');

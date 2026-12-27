@@ -2,8 +2,8 @@
 import type { components } from '~/types/api'
 
 /**
- * The desk's queue (D1; H8): mine, unassigned, open, all, and the search. Newest activity first; it refreshes every 30
- * seconds while the page is visible. In its own component, so typing a reply doesn't redraw it.
+ * The desk's queue (D1; H8): mine, unassigned, open, all, and the search. Newest activity first; a new ticket or an answer shows
+ * at once (the live area `desk`). In its own component, so typing a reply doesn't redraw it.
  */
 type Row = components['schemas']['DeskTicket']
 type View = 'mine' | 'unassigned' | 'open' | 'all'
@@ -70,7 +70,7 @@ watch([view, status, priority], () => {
   load()
 })
 /**
- * The 30-second refresh. With one page on screen it re-reads that page. With more pages loaded it must not drop the
+ * The quiet refresh. With one page on screen it re-reads that page. With more pages loaded it must not drop the
  * rows the agent is reading, so it keeps them and only refreshes the tab counts (one row is asked for: the counts
  * come in `meta` whatever the page size). A failed count refresh is silent: the next one tries again.
  */
@@ -89,9 +89,7 @@ function refresh() {
   if (items.value.length > 50) refreshCounts()
   else load(undefined, true)
 }
-let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => (timer = setInterval(refresh, 30_000)))
-onBeforeUnmount(() => clearInterval(timer))
+useLive('desk', refresh, { gap: 2_000, poll: 30_000, when: () => q.value.trim() === searched.value })
 defineExpose({ refresh: () => load(undefined, true) })
 function clear() {
   q.value = ''

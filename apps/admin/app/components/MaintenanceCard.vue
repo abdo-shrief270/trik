@@ -8,10 +8,12 @@ const api = useAdminApi()
 const { when } = useWhen()
 const state = ref<components['schemas']['AdminMaintenance'] | null>(null)
 const failed = ref(false)
-async function load() {
+async function load(how?: unknown) {
+  const quiet = how === 'quiet' // a live change: what is on the screen stays there meanwhile
   failed.value = false
-  try { state.value = (await adminCall(() => api.GET('/admin/maintenance'))).data } catch { failed.value = true }
+  try { state.value = (await adminCall(() => api.GET('/admin/maintenance'))).data } catch { if (!quiet) failed.value = true }
 }
+useLive('announcements', () => load('quiet'))
 onMounted(load)
 const form = reactive({ message_ar: t('ann.defaultAr'), message_en: t('ann.defaultEn') })
 const dialog = ref<ActionRequest | null>(null)

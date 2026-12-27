@@ -25,6 +25,8 @@ final class RequirePlatform
 {
     public const string ABILITY = 'platform';
 
+    public const string UNATTENDED = 'X-Unattended';
+
     public function handle(Request $request, Closure $next): Response
     {
         $access = app(CloudflareAccess::class)->verify($request);
@@ -53,7 +55,10 @@ final class RequirePlatform
             $token->delete();
             throw Problem::make(401, 'admin-session-expired', 'Your admin session ended. Sign in again.');
         }
-        Durable::store()->put($idleKey, true, now()->addMinutes((int) config('trik.platform.session.idle_minutes', 30)));
+        // a screen that reads by itself is not somebody at the desk: HQ says when nobody has touched the page for a while
+        if (! $request->hasHeader(self::UNATTENDED)) {
+            Durable::store()->put($idleKey, true, now()->addMinutes((int) config('trik.platform.session.idle_minutes', 30)));
+        }
 
         // staff's own limit, counted per admin session (only now: strangers got their 404 above)
         if (! RateLimiter::attempt("platform:requests:{$token->getKey()}", 120, fn () => true, 60)) {

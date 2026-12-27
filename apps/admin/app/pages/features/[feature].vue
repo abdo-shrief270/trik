@@ -34,17 +34,19 @@ async function readPause() {
   allPaused.value = null
   try { allPaused.value = (await adminCall(() => api.GET('/admin/features/releases'))).data.releases_paused_at ?? null } catch { /* a step that waits says so itself */ }
 }
-async function load() {
-  loading.value = true
-  failed.value = null
+async function load(how?: unknown) {
+  const quiet = how === 'quiet' // a live change: what is on the screen stays there meanwhile
+  if (!quiet) loading.value = true
+  if (!quiet) failed.value = null
   try {
     show((await adminCall(() => api.GET('/admin/features/{feature}', { params: { path: { feature: key.value } } }))).data)
   } catch (e) {
-    failed.value = e instanceof ApiError && e.code === 'unknown-feature' ? 'missing' : 'failed'
+    if (!quiet) failed.value = e instanceof ApiError && e.code === 'unknown-feature' ? 'missing' : 'failed'
   } finally {
     loading.value = false
   }
 }
+useLive('features', () => load('quiet'))
 onMounted(() => { load(); w.loadPlans() })
 
 const mayChange = computed(() => session.can('platform.flags.manage'))

@@ -8,8 +8,10 @@ const api = useAdminApi()
 const { when, num } = useWhen()
 const incidents = ref<number | null>(null)
 const check = ref<components['schemas']['LabCheck'] | null | undefined>(undefined)
+const readIncidents = () => adminCall(() => api.GET('/admin/status/incidents')).then((r) => (incidents.value = r.data.filter((i) => i.kind === 'incident' && !i.resolved_at).length)).catch(() => {})
+useLive('status', readIncidents)
 onMounted(() => {
-  adminCall(() => api.GET('/admin/status/incidents')).then((r) => (incidents.value = r.data.filter((i) => i.kind === 'incident' && !i.resolved_at).length)).catch(() => {})
+  void readIncidents()
   if (props.lab) adminCall(() => api.GET('/admin/lab/checks', { params: { query: { per_page: 1 } } })).then((r) => (check.value = r.data[0] ?? null)).catch(() => {})
 })
 /** null: not known (the reading failed or has not arrived), said as such and never as a pass. */

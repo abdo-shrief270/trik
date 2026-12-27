@@ -1,6 +1,6 @@
 /**
- * The small numbers beside the menu's entries: workspaces, open tickets, open alerts, scheduled releases. They are read
- * once when HQ opens, not on a timer: every admin request is a row in the audit log and counts as "last active". The
+ * The small numbers beside the menu's entries: workspaces, open tickets, open alerts, scheduled releases. Read when HQ opens
+ * and again when one of them changed (useHqLive), never on a timer: every admin request is a row in the audit log. The
  * pages that load the same facts put the fresh number here (`set`). One that could not be read is simply not shown.
  */
 export function useHqCounts() {
@@ -9,10 +9,10 @@ export function useHqCounts() {
   function set(key: HqCountKey, n: number) {
     if (counts.value[key] !== n) counts.value = { ...counts.value, [key]: n }
   }
-  async function load() {
+  async function load(only?: readonly HqCountKey[]) {
     const api = useAdminApi()
     const read = async (permission: string, key: HqCountKey, run: () => Promise<number>) => {
-      if (!session.can(permission)) return
+      if (!session.can(permission) || (only && !only.includes(key))) return
       try { set(key, await run()) } catch { /* no number, and nothing else depends on it */ }
     }
     await Promise.all([
