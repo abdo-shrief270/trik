@@ -10,12 +10,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Modules\WhatsApp\Application\Exceptions\ProviderRequestFailed;
 use Modules\WhatsApp\Application\Jobs\ApplyEarlyStatuses;
 use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
 use Modules\WhatsApp\Application\Jobs\ProcessWebhookEvents;
 use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Application\SendBroadcast;
 use Modules\WhatsApp\Application\SendMessage;
+use Modules\WhatsApp\Application\SendRate;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 use Modules\WhatsApp\Domain\Messages\TextMessage;
 use Modules\WhatsApp\Domain\PhoneNumber;
@@ -111,6 +113,26 @@ it('never sends a single message again that WhatsApp reported on meanwhile', fun
     $message = inWs($this->ws, fn () => Message::query()->findOrFail($id));
     expect($this->got)->toHaveCount(1)->and($message->provider_message_id)->toBe('wamid.FIRST')->and($message->status->value)->toBe('delivered');
 });
+
+it('keeps the report for a message whose next try comes much later', function (string $why): void {
+    useRedisQueue();
+    $id = inWs($this->ws, fn (): string => app(SendMessage::class)->handle($this->number, PhoneNumber::fromString('201012345678'), new TextMessage('hi'))->id);
+    queueWork(1);
+    ($this->reports)('wamid.FIRST', $this->got[0], 'delivered');
+    ($this->reports)('wamid.NOBODY', SendTag::of((string) Str::uuid7()), 'delivered');
+    if ($why === 'a paused number') { // the queue's own waits reach 20 minutes, too
+        inWs($this->ws, fn () => SendRate::throttled($this->number->id, new ProviderRequestFailed('slow down', true, 429, retryAfter: 720)));
+    }
+    $this->travel(11)->minutes();
+    inWs($this->ws, fn () => DB::table('whatsapp_early_statuses')->update(['created_at' => DB::raw("now() - interval '11 minutes'")]));
+    ApplyEarlyStatuses::dispatchSync($this->ws, true); // the sweep's
+    expect(($this->kept)())->toBe(1);
+    $this->answers = true;
+    queueWork();
+    $this->travel(12)->minutes();
+    queueWork();
+    expect($this->got)->toHaveCount(1)->and(inWs($this->ws, fn () => Message::query()->findOrFail($id)->provider_message_id))->toBe('wamid.FIRST')->and(($this->kept)())->toBe(0);
+})->with(['the workers were away', 'a paused number']);
 
 it('still tries again when WhatsApp said nothing, and keeps one that waits for its answer as it is', function (): void {
     useRedisQueue();

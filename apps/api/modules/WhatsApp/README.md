@@ -70,7 +70,7 @@ mixed in one number (they used to be dropped). `searchPrefix()` does the same fo
 | `whatsapp_messages` | conversation messages (inbox), both directions | monthly |
 | `whatsapp_broadcast_sends` | campaign sends, one row per contact; kept apart from conversations | monthly |
 | `whatsapp_broadcast_stats` | counters per broadcast and status (#354) | no |
-| `whatsapp_early_statuses` | statuses that came before their message's id was stored; a row lives for seconds, at most about 10 minutes | no |
+| `whatsapp_early_statuses` | statuses that came before their message's id was stored; a row lives for seconds, at most about 10 minutes (one that names a single message still to be tried again: until that is settled, two hours at most) | no |
 | `whatsapp_reactions` | jobs a batch set off, between its commit and the queue; a row lives for milliseconds, longer only when a worker was killed | no |
 | `whatsapp_inbound_keys` | de-duplication of inbound provider ids (pruned after 30 days) | no |
 
@@ -104,7 +104,8 @@ Go dispatcher writes outcomes in batches. Such a status matches no row. It is ke
 - **Once each:** a status is deleted in the transaction that applies it, two runs never take the same one, and a status still only moves a message forward.
 - **Statuses of messages Trik didn't send** (the seller's phone app, another platform, an old number) can't be told apart one by one. They are kept only while Trik
   sends from that number: a single message in the last 3 hours, or a campaign with sends waiting or that moved in the last 10 minutes. Otherwise one statement
-  per batch finds that out and nothing is written. What was kept and has no message after 10 minutes (`LIFE_MINUTES`) is deleted, right after a last look.
+  per batch finds that out and nothing is written. What was kept and has no message after 10 minutes (`LIFE_MINUTES`) is deleted, right after a last look. Only one that names a
+  single message that is still queued stays: its next try can come later than that (a paused number, workers that were away), and must know that WhatsApp has it.
 - **Kept:** the number, WhatsApp's message id (it encodes the customer's phone, as in the raw deliveries), times, price category and error. No phone or text of its own.
 - **When the answer never came** (a timeout, a worker killed with it; a campaign gives such a send up as `send-outcome-unknown`), the status says itself whose it is: Trik sends the id of its own row along
   (`biz_opaque_callback_data`, `Domain\SendTag`; Laravel and the Go dispatcher alike), and Meta puts it into every status of that message
