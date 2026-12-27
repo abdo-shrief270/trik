@@ -27,8 +27,9 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   total and the customer's last good address. Cash on delivery, a deposit first, or paid: one button saves the order, and the customer gets one message (a paid order sends none, and the button says so).
   A product that ran out is a warning with the sizes that are there; the order can be sent knowingly, and then says that it was sold without stock and by whom. A discount, and a delivery fee
   where no rate covers the place, are typed, and the order's history says who gave what. Without products in Trik (EasyOrders sends none) or with `chat_commerce` off, lines and the fee are typed.
-  An unfinished form waits in its tab, a weak connection loses nothing, and one form never makes two orders. API: `GET`/`POST …/order-form`, `POST …/order-form/quote`.
-- **Products show their pictures** in that form, brought through Trik as small thumbnails: no page loads anything from a shop's own site (`GET /v1/catalog/pictures`). The API's image now has PHP's `gd`.
+  The deposit is filled in from the shop's settings and follows the total until somebody types one, a place without a rate is changed right there, and the English screen names areas in English.
+  An unfinished form waits in its tab, a weak connection loses nothing, and one form never makes two orders, nor calls the piece it took itself sold out. API: `GET`/`POST …/order-form`, `POST …/order-form/quote`.
+- **Products show their pictures** in that form, brought through Trik as small thumbnails: no page loads anything from a shop's own site (`GET /v1/catalog/pictures`), a phone's photo the way it was taken. The API's image now has PHP's `gd`.
   Three migrations: a new table, two nullable columns and an index (built concurrently) on `selling_carts`; v1.12.0 keeps working with them.
 - **Start a shop from Trik HQ.** A workspace has a new tab, **Start**: one button turns on the 13 features a new shop needs (12 without a store, 14 with WooCommerce or their own website), with one
   reason and one code; the ones that can't be turned on say why, and pressing again does only what is left. Beside it, what the shop still has to do, with dates and a guide link to send, and what is
@@ -51,6 +52,9 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - A write to a store that every retry failed at is now on the order's timeline; it ended in silence.
 - A fixed address no longer overwrites one that was changed in the store meanwhile.
 - The order page called an order short of stock when it held the last piece itself.
+- **An open chat no longer stays empty when one answer is lost.** On a weak connection, or when the server asked to wait, the chat and the new order beside it stayed blank until a reload. What the
+  person may do is asked for again by itself, and the screen says so meanwhile, with a button to try again.
+- An address's area list no longer shows the areas of the governorate chosen before while the new list is loading.
 - A Shopify variant whose stock isn't tracked, or that is sold without stock on purpose, no longer counts as out of stock; WooCommerce products with backorders neither.
 - **When a worker is killed, the customers of its number no longer wait for a minute or two.** The lock that keeps a number's messages in order stood for up to 75 seconds, and nobody came back before
   the next message or the minute's sweep. The lock now ends with the worker's database session, and a second look follows each delivery until it is processed: the messages go on within about

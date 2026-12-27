@@ -24404,6 +24404,11 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description The form's own id. When its order was made and the answer was lost, what it took from the stock still counts as there: its last piece isn't sold out to itself.
+                     */
+                    form_id?: string;
                     items: components["schemas"]["OrderFormItem"][];
                     /** @description The delivery fee typed by the agent. Used only where no rate covers the place (`shipping.source` is not `rate`). */
                     shipping?: number | null;

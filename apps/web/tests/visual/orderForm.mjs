@@ -33,10 +33,17 @@ function products(state, locale) {
   ]
 }
 
-const ADDRESS = (state, locale) => (state === 'ordernew' ? null : {
-  raw: null, governorate: state === 'ordernorate' ? 'MT' : 'C', area: state === 'ordernorate' ? 'سيوة' : 'المعادي', street: L(locale, 'شارع 9', 'Street 9'), building: '14', floor: '3', apartment: null, landmark: null,
-  line: L(locale, 'شارع 9، عمارة 14، المعادي، القاهرة', 'Street 9, Maadi, Cairo'), confidence: 92, order_id: id(80), order_number: '#1041',
-})
+const DISTRICTS = [['C-MAADI', 'C', 'المعادي', 'Maadi'], ['C-NASR', 'C', 'مدينة نصر', 'Nasr City'], ['C-ZAMALEK', 'C', 'الزمالك', 'Zamalek'], ['MT-SIWA', 'MT', 'سيوة', 'Siwa'], ['MT-MARSA', 'MT', 'مرسى مطروح', 'Marsa Matrouh']]
+  .map(([code, governorate, name_ar, name_en]) => ({ code, governorate, kind: 'district', name_ar, name_en }))
+const ADDRESS = (state, locale) => {
+  if (state === 'ordernew') return null
+  const far = state === 'ordernorate'
+  const street = far ? L(locale, 'شارع السوق', 'Market Street') : L(locale, 'شارع 9', 'Street 9')
+  return {
+    raw: null, governorate: far ? 'MT' : 'C', area: far ? 'سيوة' : 'المعادي', street, building: far ? '6' : '14', floor: far ? null : '3', apartment: null, landmark: far ? L(locale, 'جنب الجامع الكبير', 'by the big mosque') : null,
+    line: street, confidence: 92, order_id: id(80), order_number: '#1041',
+  }
+}
 const bare = (state) => state === 'ordertyped' || state === 'orderplain'
 
 function quote(state, body, locale) {
@@ -71,6 +78,7 @@ export function orderFormPack(pathname, method, state, body, locale, sample, url
   const asked = new URL(url).searchParams
   const ok = (data, status = 200) => ({ status, body: { data } })
   if (pathname === '/catalog/pictures' && state.startsWith('order')) return { status: 200, body: { data: Object.fromEntries(asked.get('ids')?.split(',').map((i) => [i, { state: PICTURES[i] ? 'ready' : 'none', src: PICTURES[i] ?? null }]) ?? []) } }
+  if (pathname === '/addresses/districts' && state.startsWith('order')) return ok(DISTRICTS.filter((d) => d.governorate === asked.get('governorate')))
   if (!/\/order-form(\/quote)?$/.test(pathname)) return pathname === '/catalog/products' && state.startsWith('order') ? { status: 200, body: { data: products(state, locale).filter((p) => p.title.toLowerCase().includes(asked.get('q') ?? '')), meta: { next_cursor: null, prev_cursor: null, per_page: 20 } } } : null
   if (pathname.endsWith('/quote')) return ok(quote(state, body, locale))
   if (method === 'GET') {

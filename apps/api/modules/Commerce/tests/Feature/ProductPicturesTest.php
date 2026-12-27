@@ -219,3 +219,60 @@ it('never calls outside from the System Lab, and one workspace can\'t fill the q
     shardOf($this->ws)->table('workspaces')->where('id', $this->ws)->update(['sandbox' => true]); // its shard's copy (ShardMirror's work)
     pictures($this->owner['headers'], ...$ids)->assertJsonPath("data.{$ids[0]}.state", 'none');
 });
+
+/** A phone's JPEG: red top left, green top right, blue bottom left, white bottom right, stored turned as $orientation says. */
+function phonePhoto(int $orientation, bool $bigEndian = false, string $before = ''): string
+{
+    // where each corner of the upright picture sits in the stored one (EXIF 2.32, 4.6.4: what row 0 and column 0 are)
+    $corners = [1 => 'RGBW', 2 => 'GRWB', 3 => 'WBGR', 4 => 'BWRG', 5 => 'RBGW', 6 => 'GWRB', 7 => 'WGBR', 8 => 'BRWG'][$orientation];
+    $im = imagecreatetruecolor(400, 400);
+    foreach (str_split($corners) as $i => $c) {
+        [$r, $g, $b] = ['R' => [220, 0, 0], 'G' => [0, 200, 0], 'B' => [0, 0, 220], 'W' => [255, 255, 255]][$c];
+        imagefilledrectangle($im, ($i % 2) * 200, intdiv($i, 2) * 200, ($i % 2) * 200 + 199, intdiv($i, 2) * 200 + 199, (int) imagecolorallocate($im, $r, $g, $b));
+    }
+    ob_start();
+    imagejpeg($im, null, 95);
+    $jpeg = (string) ob_get_clean();
+    [$s, $l] = $bigEndian ? ['n', 'N'] : ['v', 'V'];
+    $tiff = ($bigEndian ? 'MM' : 'II').pack($s, 42).pack($l, 8).pack($s, 2)
+        .pack($s, 0x010F).pack($s, 2).pack($l, 4).'abc'."\0"
+        .pack($s, 0x0112).pack($s, 3).pack($l, 1).pack($s, $orientation).pack($s, 0).pack($l, 0);
+    $exif = "Exif\0\0".$tiff;
+
+    return substr($jpeg, 0, 2).$before."\xFF\xE1".pack('n', strlen($exif) + 2).$exif.substr($jpeg, 2);
+}
+
+/** @return string the colours of a thumbnail's corners, row by row */
+function cornersOf(string $thumbnail): string
+{
+    $im = imagecreatefromstring($thumbnail);
+    $out = '';
+    foreach ([[40, 40], [128, 40], [40, 128], [128, 128]] as [$x, $y]) {
+        $c = imagecolorsforindex($im, (int) imagecolorat($im, $x, $y));
+        $out .= match (true) {
+            $c['red'] > 150 && $c['green'] > 150 => 'W', $c['red'] > 150 => 'R', $c['green'] > 130 => 'G', default => 'B',
+        };
+    }
+
+    return $out;
+}
+
+it('shows a phone\'s photo the way it was taken', function (int $orientation): void {
+    expect(cornersOf(PictureThumbnail::of(phonePhoto($orientation))['bytes']))->toBe('RGBW')
+        ->and(cornersOf(PictureThumbnail::of(phonePhoto($orientation, bigEndian: true, before: "\xFF\xE0".pack('n', 7).'JFIF!'))['bytes']))->toBe('RGBW');
+})->with(range(1, 8));
+
+it('leaves a photo as it is when its turn can\'t be read, and never reads past what is there', function (): void {
+    $photo = phonePhoto(6);
+    $exif = (int) strpos($photo, "Exif\0\0");
+    $as = 'GWRB'; // as stored
+    $broken = [
+        'the number is 9' => str_replace(pack('v', 0x0112).pack('v', 3).pack('V', 1).pack('v', 6), pack('v', 0x0112).pack('v', 3).pack('V', 1).pack('v', 9), $photo),
+        'the list is far outside' => substr_replace($photo, pack('V', 0xFFFFFFF0), $exif + 10, 4),
+        'the list says it is endless' => substr_replace(str_replace(pack('v', 0x0112), pack('v', 0x0113), $photo), pack('v', 0xFFFF), $exif + 14, 2),
+        'hundreds of segments come first' => phonePhoto(6, before: str_repeat("\xFF\xE2".pack('n', 3).'x', 300)),
+    ];
+    foreach ($broken as $what => $bytes) {
+        expect(cornersOf(PictureThumbnail::of($bytes)['bytes']))->toBe($as, $what);
+    }
+});

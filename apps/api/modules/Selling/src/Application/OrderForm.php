@@ -102,8 +102,9 @@ final class OrderForm
             'deposit' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:100000000'],
             ...AddressRules::for('address'),
             'address' => ['sometimes', 'nullable', 'array'],
+            // pricing: what this very form took already (its answer was lost) still counts as there
+            'form_id' => [$place ? 'required' : 'sometimes', 'uuid'],
             ...($place ? [
-                'form_id' => ['required', 'uuid'],
                 'version' => ['required', 'string', 'max:64'],
                 'sell_without_stock' => ['sometimes', 'boolean'],
                 'customer_name' => ['sometimes', 'nullable', 'string', 'max:255'],
@@ -153,7 +154,7 @@ final class OrderForm
     public function quote(string $contactId, array $data, bool $withRisk = true): array
     {
         $currency = $this->currency();
-        [$lines, $weight, $problems] = $this->lines(self::items($data), $currency);
+        [$lines, $weight, $problems] = $this->lines(self::items($data), $currency, $this->held($contactId, $data));
         $subtotal = array_sum(array_map(fn (array $l): int => $l['total'] ?? 0, $lines));
         $discount = (int) ($data['discount'] ?? 0);
         $address = $this->address($contactId, $data);
@@ -395,14 +396,15 @@ final class OrderForm
      * The lines as the catalogue has them now (one query for all), typed lines as they are.
      *
      * @param  list<array<string, mixed>>  $items
+     * @param  array<string, int>  $held  held()
      * @return array{0: list<Line>, 1: int, 2: list<string>} the lines, the parcel's weight in grams, what is wrong
      */
-    private function lines(array $items, string $currency): array
+    private function lines(array $items, string $currency, array $held): array
     {
         $ids = array_values(array_filter(array_map(fn (array $i): ?string => is_string($i['product_id'] ?? null) ? strtolower($i['product_id']) : null, $items)));
         $products = [];
         foreach ($ids === [] || ! $this->mayPick() ? [] : $this->catalog->find($ids) as $p) {
-            $products[$p['id']] = $p;
+            $products[$p['id']] = self::withHeld($p, $held);
         }
         $default = SellingSettings::current()->default_weight_grams;
         $lines = [];
@@ -457,6 +459,46 @@ final class OrderForm
         }
 
         return [$lines, $weight, $problems];
+    }
+
+    /**
+     * What this form's own order took from the stock, when the order was made and the answer never arrived: priced again, the
+     * last piece would look sold out because this very form has it. Nothing once the order gave it back.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, int> pieces by "product|variant"
+     */
+    private function held(string $contactId, array $data): array
+    {
+        if (! is_string($data['form_id'] ?? null)) {
+            return [];
+        }
+        /** @var Cart|null $cart */
+        $cart = Cart::query()->where('form_id', strtolower($data['form_id']))->where('contact_id', $contactId)->whereNotNull('order_id')->whereNull('stock_returned_at')->first();
+        $held = [];
+        foreach ($cart->items ?? [] as $i) {
+            $key = $i['product_id'].'|'.($i['variant_id'] ?? '');
+            $held[$key] = ($held[$key] ?? 0) + (int) $i['quantity'];
+        }
+
+        return $held;
+    }
+
+    /**
+     * @param  Row  $product
+     * @param  array<string, int>  $held
+     * @return Row
+     */
+    private static function withHeld(array $product, array $held): array
+    {
+        if ($held === []) {
+            return $product;
+        }
+        $own = $held[$product['id'].'|'] ?? 0;
+        $product['stock'] = $product['stock'] === null ? null : $product['stock'] + $own;
+        $product['variants'] = array_map(fn (array $v): array => [...$v, 'stock' => $v['stock'] === null ? null : $v['stock'] + ($held[$product['id'].'|'.$v['id']] ?? 0)], $product['variants']);
+
+        return $product;
     }
 
     /**

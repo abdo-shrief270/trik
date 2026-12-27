@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addressKnown, amount, blocker, draftKeyOf, dropDraft, emptyDraft, estimate, fillFrom, isTouched, lineOf, MAX_LINES, pieces, placeBody, quoteBody, readDraft,
+  addressKnown, amount, areaMayTranslate, areaName, blocker, draftKeyOf, dropDraft, emptyDraft, estimate, fillFrom, isTouched, lineOf, MAX_LINES, pieces, placeBody, quoteBody, readDraft,
   sameMoney, saveDraft, swapLine, toggleLine, toWhom, typedErrors, typedLine, withQuote, type CatalogProduct, type OrderDraft, type OrderFormStart, type OrderQuote,
 } from '../../layers/inbox/utils/orderForm'
 import { clearTabDrafts } from '../../app/utils/tabDrafts'
@@ -139,6 +139,35 @@ describe('the order form in a chat (#112)', () => {
     // no products to pick from: the first thing on the screen is where to type one
     expect(fillFrom(emptyDraft('f'), { ...start, catalogue: { available: true, has_products: false, can_add: true } }).typing).toBe(true)
     expect(typedErrors({ title: '', variant: '', price: 'x' }, 'EGP')).toEqual({ title: 'required', price: 'money' })
+  })
+
+  it('asks for the deposit the shop suggests, as the total moves, until somebody types one', () => {
+    const d = withLines({ payment: 'deposit' })
+    const suggests = (suggested: number) => quoteOf(d, { deposit: { amount: suggested, rest: 0, suggested, method: 'manual', instructions: true } })
+    expect(d.deposit).toBeNull()
+    expect(quoteBody(d, 'EGP')).toMatchObject({ deposit: null, form_id: 'f-1' })
+    expect(estimate(d, suggests(32200), 'EGP')).toMatchObject({ deposit: 32200, rest: 161000 - 32200 })
+    expect(estimate(d, suggests(40000), 'EGP').deposit).toBe(40000)
+    expect(estimate({ ...d, deposit: '300' }, suggests(40000), 'EGP').deposit).toBe(30000)
+    expect(quoteBody({ ...d, deposit: '300' }, 'EGP').deposit).toBe(30000)
+    expect(blocker({ ...d, deposit: '' }, suggests(40000), true, 'EGP')).toBeNull() // emptied to type another one
+    expect(isTouched({ ...emptyDraft('f'), deposit: null })).toBe(false)
+  })
+
+  it('a kept form whose deposit was emptied follows the suggestion again; a typed one stays', () => {
+    const kept: Record<string, string> = {}
+    const store = { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => { kept[k] = v }, removeItem: (k: string) => { Reflect.deleteProperty(kept, k) }, key: () => null, length: 0 }
+    saveDraft(store, 'k', withLines({ payment: 'deposit', deposit: '' }))
+    expect(readDraft(store, 'k')?.deposit).toBeNull()
+    saveDraft(store, 'k', withLines({ payment: 'deposit', deposit: '٣٠٠' }))
+    expect(readDraft(store, 'k')?.deposit).toBe('٣٠٠')
+    expect(quoteBody(readDraft(store, 'k')!, 'EGP').deposit).toBe(30000)
+  })
+
+  it('names an area in the reader\'s language when Trik has it, and as it was written when not', () => {
+    const list = [{ code: 'C-MAADI', governorate: 'C', name_ar: 'المعادي', name_en: 'Maadi' }]
+    expect([areaName('المعادي', list, 'en'), areaName('maadi', list, 'ar'), areaName(' عزبة النخل ', list, 'en'), areaName('المعادي', [], 'en')]).toEqual(['Maadi', 'المعادي', 'عزبة النخل', 'المعادي'])
+    expect([areaMayTranslate('المعادي', 'en'), areaMayTranslate('المعادي', 'ar'), areaMayTranslate('Maadi', 'ar'), areaMayTranslate(' ', 'en')]).toEqual([true, false, true, false])
   })
 
   it('writes "to" with the name, as Arabic does', () => {

@@ -38,6 +38,7 @@ function rqReserved(): int
 
 describe('the time', function (): void {
     it('is the job\'s own, or its worker\'s, and a little more', function (?int $own, int $expected): void {
+        $this->freezeSecond(); // a second that ends between taking it and looking would read as one less
         event(new WorkerStarting('redis', $this->queue, new WorkerOptions(timeout: 60)));
         SlowJob::dispatch($this->list, 0, $own);
         $job = queueTake();
@@ -47,6 +48,7 @@ describe('the time', function (): void {
     })->with(['none of its own' => [null, 65], 'an import' => [3600, 3605], 'no limit: the longest there is' => [0, 3660]]);
 
     it('is the longest there is where nothing stops a job', function (): void {
+        $this->freezeSecond();
         SlowJob::dispatch($this->list, 0); // not in a queue:work
         queueTake();
         expect(rqReserved())->toBe(3660);
