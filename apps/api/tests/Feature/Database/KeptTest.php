@@ -15,7 +15,8 @@ use Illuminate\Support\Str;
  */
 
 beforeEach(function (): void {
-    config(['database.connections.kept' => config('database.connections.'.DB::getDefaultConnection())]);
+    // the primary alone: with a replica, what a test asks about the session would be answered by the replica's
+    config(['database.connections.kept' => array_diff_key(config('database.connections.'.DB::getDefaultConnection()), array_flip(['read', 'write', 'sticky']))]);
     $this->db = DB::connection('kept');
     assert($this->db instanceof TrikPostgresConnection);
     $this->prepared = fn (): array => array_column($this->db->select('select name, statement from pg_prepared_statements'), 'statement', 'name');
@@ -142,6 +143,17 @@ describe('the session\'s workspace', function (): void {
         $this->db->transaction(fn () => ($this->tell)($this->a));
         ($this->tell)($this->a);
         expect(($this->workspace)())->toBe($this->a)->and($this->said)->toBe([$this->a, $this->b, $this->b, $this->a, $this->a]);
+    });
+
+    it('is told each time where a replica reads: there are two sessions to keep in step', function (): void {
+        $split = splitConnection('kept_split');
+        try {
+            $split->select('select 1');
+            $split->nowHolds([TenantContext::SETTING, $this->a, TenantContext::READ_SETTING, $this->a]);
+            expect($split->holds([TenantContext::SETTING, $this->a, TenantContext::READ_SETTING, $this->a]))->toBeFalse();
+        } finally {
+            DB::purge('kept_split');
+        }
     });
 
     it('is told again to a new session, and to one that was only pretended to', function (): void {
