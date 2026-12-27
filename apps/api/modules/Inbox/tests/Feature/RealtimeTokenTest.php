@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Realtime\Live;
 use App\Support\Realtime\Realtime;
 use Modules\Workspaces\Domain\WorkspaceRole;
 use Modules\Workspaces\Infrastructure\Models\CustomRole;
@@ -91,6 +92,13 @@ it('tells a member whose role changed, and takes their open connections off what
     $rt->left = [];
     inboxAs($owner['headers'])->deleteJson("/v1/workspace/members/{$agent['user']->id}")->assertSuccessful();
     expect($rt->left[0][1])->toContain("workspace:{$ws}", "workspace:{$ws}:campaigns", "orders:{$ws}");
+
+    // somebody joins, outside the workspace: the team page shows them
+    $rt->live = [];
+    $this->travel(3)->seconds(); // not in the burst of the changes above
+    app()->forgetInstance(Live::class);
+    WorkspaceMember::query()->create(['workspace_id' => $ws, 'user_id' => ownerWithWorkspace('Elsewhere')['user']->id, 'role' => WorkspaceRole::Agent]);
+    expect(array_column($rt->live, 'channel'))->toContain("workspace:{$ws}:members");
 
     // a custom role that changes changes for everybody who has it, and for nobody else
     $role = inboxAs($owner['headers'])->postJson('/v1/workspace/roles', ['name' => 'Packing', 'permissions' => ['orders.orders.view', 'inbox.conversations.view']])->assertCreated()->json('data');

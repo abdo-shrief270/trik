@@ -34,7 +34,10 @@ final class WorkspaceMember extends Model
     /** Another role, or none: the person's screens and their live channels follow (their token names what the old one opened). */
     protected static function booted(): void
     {
-        $changed = static fn (self $m) => Live::accessChanged($m->user_id, $m->workspace_id);
+        $changed = static function (self $m): void {
+            Live::accessChanged($m->user_id, $m->workspace_id);
+            Live::changed($m->workspace_id, 'members'); // an invitation is accepted outside the workspace
+        };
         self::created($changed);
         self::updated($changed);
         self::deleted($changed);

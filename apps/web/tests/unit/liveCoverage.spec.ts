@@ -55,7 +55,6 @@ const STILL: Record<string, string> = {
   'layers/inbox/components/CustomerPanel.vue': 'read again with the chat\'s orders',
   'layers/inbox/components/MessageAttachment.vue': 'a file never changes; its scan is asked for until it is done',
   'layers/inbox/components/TemplatePicker.vue': 'read when somebody opens it',
-  'layers/inbox/composables/useCustomerMerge.ts': 'two customers side by side while somebody decides',
   'layers/inbox/composables/useCustomerSafety.ts': 'asked when a dialog opens',
   'layers/inbox/composables/useOrderExtras.ts': 'read again with the order it belongs to',
   'layers/inbox/composables/useOrderForm.ts': 'a form: never replaced under the person who is typing',
@@ -78,7 +77,6 @@ const STILL: Record<string, string> = {
   'layers/settings/pages/settings/privacy.vue': 'its keys are live (LIVE_DATA); the rest is a download',
   'layers/settings/pages/settings/team-hours.vue': 'a form: never replaced under the person who is typing',
   'layers/team/components/OwnQuality.vue': 'a month\'s reviews, read when the page opens',
-  'layers/team/pages/reports/agents/quality.vue': 'a month\'s reviews, read when the page opens',
 }
 /** Reads by the clock, each with its reason. */
 const BY_THE_CLOCK: Record<string, string> = { 'app/composables/useShopperPage.ts': 'a shop\'s customer has no account and no live connection' }
@@ -130,7 +128,7 @@ describe('every list and number on the screen is live, or says why not', () => {
       ...sources.flatMap(({ text }) => [...text.matchAll(/areas: \[([^\]]*)\]/g)].flatMap((m) => [...m[1]!.matchAll(/'([a-z_]+)'/g)].map((x) => x[1]!)))]
     expect([...new Set(used)].filter((a) => !known.has(a))).toEqual([])
     // an area nobody listens to is work for nothing
-    expect([...areas].filter((a) => !used.includes(a) && !['duplicates', 'quality'].includes(a))).toEqual([])
+    expect([...areas].filter((a) => !used.includes(a))).toEqual([])
   })
 
   it('has no reads by the clock beside the live connection', () => {
