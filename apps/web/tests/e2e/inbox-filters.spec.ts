@@ -117,3 +117,15 @@ test('a phone: queues as tabs, the filters in one sheet, and a view saved from i
   await expect(keeps).toContainText('High risk')
   await expect(keeps).toContainText('The channel filter is not kept')
 })
+
+test('the number beside the title is the queue\'s: it hides while a filter or a search narrows the list', async ({ page }) => {
+  await openInbox(page, '/inbox', 1440)
+  const count = page.locator('[data-queue-count]')
+  await expect(count).toHaveText('47')
+  await page.locator('[data-inbox-search] input').fill('mona')
+  await expect(count).toHaveCount(0)
+  await page.locator('[data-inbox-search] input').fill('')
+  await expect(count).toHaveText('47')
+  await page.locator('[data-inbox-side]').getByRole('checkbox', { name: 'WhatsApp' }).check()
+  await expect(count).toHaveCount(0)
+})
