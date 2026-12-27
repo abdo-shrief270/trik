@@ -2,10 +2,10 @@ name: Web
 
 on:
   pull_request:
-    paths: ["apps/web/**", "packages/contracts/openapi/**", "packages/design-tokens/**", "docs/guides/**", ".github/workflows/web.yml"]
+    paths: ["apps/web/**", "packages/contracts/openapi/**", "packages/design-tokens/**", "docs/guides/**", "infra/edge/Caddyfile", ".github/workflows/web.yml"]
   push:
     branches: [main]
-    paths: ["apps/web/**", "packages/contracts/openapi/**", "packages/design-tokens/**"]
+    paths: ["apps/web/**", "packages/contracts/openapi/**", "packages/design-tokens/**", "infra/edge/Caddyfile"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -48,3 +48,31 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+
+  # The browser tests (tests/e2e) against the built app, with the API played by the tests: every one of them, in parallel, without a second
+  # try. Beside `check`, so a pull request waits for the longer of the two. What isn't in here: docs/frontend/browser-tests.md
+  browser:
+    needs: detect
+    if: needs.detect.outputs.present == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        working-directory: apps/web
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with: { package_json_file: apps/web/package.json }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 26, cache: pnpm, cache-dependency-path: apps/web/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm generate
+      - run: pnpm test:e2e
+        env: { E2E_BUILD: "1" }
+      - name: The traces of what failed (`pnpm exec playwright show-trace trace.zip`)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: browser-traces, path: apps/web/test-results, retention-days: 7, if-no-files-found: ignore }
