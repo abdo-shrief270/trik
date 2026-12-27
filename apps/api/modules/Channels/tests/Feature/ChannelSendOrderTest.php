@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use App\Support\Queue\StoredJobs;
 use App\Support\Queue\TurnLapsing;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Modules\Channels\Application\Jobs\SendChannelMessage;
 use Modules\Channels\Infrastructure\Models\ChannelMessage;
@@ -58,6 +60,24 @@ it('sends what a killed process left, before the next reply or by itself, and on
     expect(inWs($this->ws, fn () => app(StoredJobs::class)->queueLeft()))->toBe(1);
     queueWork();
     expect(($this->sent)())->toBe(['1', '2', '3']);
+});
+
+it('sends a reply once when two workers have it at the same moment', function (): void {
+    ($this->reply)('1');
+    $first = queueTake();
+    Queue::connection('redis')->pushRaw((string) json_encode([...json_decode((string) $first->getRawBody(), true), 'attempts' => 0]), config('queue.connections.redis.queue'));
+    [$second, $asked] = [false, 0];
+    DB::listen(function (QueryExecuted $q) use (&$second, &$asked): void {
+        if (str_starts_with($q->sql, 'select * from "channels_identities"')) {
+            $asked++; // for Meta's call
+        }
+        if (! $second && str_starts_with($q->sql, 'select * from "channels_accounts"')) {
+            $second = true; // the first one has read the message and not yet marked it
+            queueWork(1);
+        }
+    });
+    queueRun($first);
+    expect($second)->toBeTrue()->and($asked)->toBe(1)->and(($this->status)('1')['status'])->toBe('sent');
 });
 
 it('fails a reply that nobody could send in time', function (): void {

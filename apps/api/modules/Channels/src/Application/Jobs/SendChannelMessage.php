@@ -80,7 +80,13 @@ final class SendChannelMessage implements InOrder, ShouldQueue
             return;
         }
 
-        $message->update(['error' => ['code' => 'sending']]);
+        // in one statement: a copy of this job on another worker may have read the message at the same moment
+        $claimed = ChannelMessage::query()->whereKey($message->id)->where('status', 'queued')->whereRaw("coalesce(error->>'code', '') <> 'sending'")
+            ->update(['error' => json_encode(['code' => 'sending'], JSON_THROW_ON_ERROR)]);
+        if ($claimed === 0) {
+            return;
+        }
+        $message->forceFill(['error' => ['code' => 'sending']])->syncOriginal();
         try {
             ChannelReplies::deliver($message, $account, $clients);
         } catch (MetaRequestFailed $e) {

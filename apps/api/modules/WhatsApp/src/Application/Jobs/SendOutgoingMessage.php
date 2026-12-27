@@ -122,7 +122,7 @@ class SendOutgoingMessage implements InOrder, ShouldQueue
         // Two copies of this job must never send at the same time (redelivery after a timeout).
         $lock = Cache::lock('whatsapp-send:'.$this->messageId, 120, $this->job?->uuid());
 
-        if (! $lock->get() && ! self::takeBack($lock)) {
+        if (! $lock->get() && ! $this->takeBack($lock)) {
             $this->release(30);
 
             return;
@@ -135,10 +135,13 @@ class SendOutgoingMessage implements InOrder, ShouldQueue
         }
     }
 
-    /** This very job had the lock before, and its worker was killed (RecoveringRedisQueue gives it out again only then). */
-    private static function takeBack(Lock $lock): bool
+    /**
+     * This very job had the lock before, and its worker was killed (RecoveringRedisQueue gives it out again only then). Never on its first
+     * run: then a copy of it has the lock (StoredJobs can queue one twice after ten minutes) and may be at the provider.
+     */
+    private function takeBack(Lock $lock): bool
     {
-        return $lock->release() && $lock->get();
+        return $this->attempts() > 1 && $lock->release() && $lock->get();
     }
 
     private function send(ProviderRegistry $providers, EventPublisher $events): void
