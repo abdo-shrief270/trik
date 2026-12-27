@@ -37,6 +37,7 @@ mixed in one number (they used to be dropped). `searchPrefix()` does the same fo
 | Contract | Purpose |
 |---|---|
 | `Contracts\WhatsAppProvider` | send (text, template, buttons, lists, link buttons, product cards, media, reactions), mark read, templates, media download (`downloadMedia(id, maxBytes)`: a fresh lookup, the size checked before and after) and upload (`uploadMedia`), number info, webhook setup |
+| `Contracts\SendsConcurrently` | what a provider needs beside it to have many campaign messages on their way at once (Meta, 360dialog) |
 | `Contracts\WebhookAdapter` | verify a delivery, normalise it to `InboundMessage` / `StatusUpdate` |
 | `ProviderRegistry` | the adapter for a connected number |
 | `CampaignRecipients::recent(phones, since)` | the last campaign message sent, delivered or read to each phone since a time (Automations' "campaign reply" trigger) |
@@ -70,7 +71,7 @@ mixed in one number (they used to be dropped). `searchPrefix()` does the same fo
 | `whatsapp_messages` | conversation messages (inbox), both directions | monthly |
 | `whatsapp_broadcast_sends` | campaign sends, one row per contact; kept apart from conversations | monthly |
 | `whatsapp_broadcast_stats` | counters per broadcast and status (#354) | no |
-| `whatsapp_early_statuses` | statuses that came before their message's id was stored; a row lives for seconds, at most about 10 minutes | no |
+| `whatsapp_early_statuses` | statuses that came before their message's id was stored; a row lives for seconds, at most about 10 minutes (one that names a single message still to be tried again: until that is settled, two hours at most) | no |
 | `whatsapp_reactions` | jobs a batch set off, between its commit and the queue; a row lives for milliseconds, longer only when a worker was killed | no |
 | `whatsapp_inbound_keys` | de-duplication of inbound provider ids (pruned after 30 days) | no |
 
@@ -109,10 +110,15 @@ Go dispatcher writes outcomes in batches. Such a status matches no row. It is ke
 - **Once each:** a status is deleted in the transaction that applies it, two runs never take the same one, and a status still only moves a message forward.
 - **Statuses of messages Trik didn't send** (the seller's phone app, another platform, an old number) can't be told apart one by one. They are kept only while Trik
   sends from that number: a single message in the last 3 hours, or a campaign with sends waiting or that moved in the last 10 minutes. Otherwise one statement
-  per batch finds that out and nothing is written. What was kept and has no message after 10 minutes (`LIFE_MINUTES`) is deleted, right after a last look.
+  per batch finds that out and nothing is written. What was kept and has no message after 10 minutes (`LIFE_MINUTES`) is deleted, right after a last look. Only one that names a
+  single message that is still queued stays: its next try can come later than that (a paused number, workers that were away), and must know that WhatsApp has it.
 - **Kept:** the number, WhatsApp's message id (it encodes the customer's phone, as in the raw deliveries), times, price category and error. No phone or text of its own.
-- **Not covered:** when a process dies with the id (the send is `send-outcome-unknown`), nothing links the status to its message. The same for an outcome that
-  takes longer than 10 minutes to be stored.
+- **When the answer never came** (a timeout, a worker killed with it; a campaign gives such a send up as `send-outcome-unknown`), the status says itself whose it is: Trik sends the id of its own row along
+  (`biz_opaque_callback_data`, `Domain\SendTag`; Laravel and the Go dispatcher alike), and Meta puts it into every status of that message
+  ([reference](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/status)). A status with it that has no message is always kept, and
+  `LateReceipts` gives a message that **failed without an id** WhatsApp's id and counts it as sent; from there the statuses move it on to delivered or read, with its cost and the campaign's counters. A single
+  message is asked for by its own job before it is sent **again**: one that WhatsApp reported on isn't. Only in its own workspace, and from the number that sent it.
+  Meta alone: 360dialog doesn't document the field, so its numbers go without it, and nothing links the status to the message there. Meta's page doesn't say which statuses carry it; a `failed` one is read the same way if it does.
 
 Measured on 2026-12-25 on the shared server (one worker, batches of 500 campaign statuses, 6,000 a run): about 2,750 a second before and
 2,650 after for messages with an id (the runs differ by more than that); 2,400 when every one is early, then 3,400 a second in the job; looking at 6,000 that have no message takes 70 ms.
@@ -218,35 +224,47 @@ from the database, flat memory: 100,000 contacts in one transaction, 1,000 rows 
 checked under a per-workspace lock and a broadcast over it is refused whole (403 `broadcast-daily-cap`); a
 disconnected number is 409 `number-disconnected`. Nothing is half-queued.
 
-Sending is `DrainBroadcast`: up to `WHATSAPP_BROADCAST_DRAINS` (default 8) jobs per broadcast, each claiming 10 queued
-sends at a time (`FOR UPDATE SKIP LOCKED`, then a 5-minute lease in `lease_until`), up to 200 a run, so parallel drains never take the
-same send and a crashed one's come back. Each job keeps to the number's messages-per-second limit
-(`WHATSAPP_DEFAULT_MPS`, Meta's default 80) and continues a second later when it hits it; a retryable provider error
-leases that send for its backoff. A send goes out only if it is still `queued` right then (the same update counts the
-attempt), so `CancelBroadcast` (every queued send → `cancelled`, one statement) stops a broadcast at once. A full batch
-queues the next run. A run takes no new send after `WHATSAPP_BROADCAST_RUN_SECONDS` (30) and queues a fresh one, so the
-worker's timeout (60 s) never kills it mid-batch. Sending is at most once: a send whose worker died while it was at the
-provider (attempt counted, no outcome) is never sent again; the next run marks it `failed` (`send-outcome-unknown`). The same at once when WhatsApp gives **no clear answer** (below). A
-suspended workspace's sends wait unclaimed until it is reactivated. `resume()` queues drains again (Campaigns does it for a broadcast that stopped moving). At the
-Scale stage the Go dispatcher (#97) takes over sending from the same table.
+Sending is `DrainBroadcast`, one job for every 2,000 sends and at most `WHATSAPP_BROADCAST_DRAINS` (default 8). A run (`Sending\BroadcastRun`) has **many calls to WhatsApp on
+their way at once**, so one worker keeps an ordinary number's own rate (76 a second: 95% of Meta's 80) instead of waiting for one answer after the other (about six a second until v1.13.0). It is
+a loop that never waits for an answer:
+
+1. **Begin** a tenth of a second's worth (8 of an ordinary number) in one statement: still `queued`, nobody's (`FOR UPDATE SKIP LOCKED`), the attempt counted, a lease of 2 minutes. Parallel drains never
+   take the same send. Blocked customers are failed here (one query for all of them); nothing is begun for a disconnected number or a suspended workspace.
+2. **Call** each at its own moment on the number's clock (`SendRate::moments()`), over connections that are kept (curl_multi, `Sending\OpenCalls`). The **window**, how many calls may be open: the number's rate × the
+   time WhatsApp takes to answer (measured, the last answers count most) × 1.5, at least 8 and **never more than 100 in a worker**: about 18 at 150 ms, 100 from about 0.9 seconds on. While WhatsApp fails it shrinks with each failure.
+3. **Write down** what came back, many outcomes and the counters in one transaction, a tenth of a second after the first at the latest (`Sending\BroadcastSends::finish()`). While PostgreSQL is away or starts again, a run and `SettleOpenCalls` keep them for ten
+   seconds, and so do sends that are handed back (only while they have the very lease they were begun with: said twice, it never frees what another worker calls). A value it doesn't take
+   costs only its own message. Redis isn't needed for it: what an answer says about the number (`Answers::tell()`) comes after. A run that breaks off, because Redis or PostgreSQL is away, waits for
+   its last answers itself, and so does a worker that ends by an exception.
+
+| What | How |
+|---|---|
+| **At most once** | A send that was begun and has no outcome is *in doubt*: never sent again. When a worker is killed that is every call it had open (about 12 at 150 ms, 100 at most) and up to a tenth of a second's more that were begun and never went out; once their 2 minutes are over they are failed with `send-outcome-unknown`. A worker that is stopped (a deploy, its hour, its memory) leaves none: it writes its last answers down first, as it does before a job that takes minutes (`LongQueue`); one that is killed because another job passed its time leaves them. The same at once when WhatsApp gives **no clear answer** (below) |
+| **curl never repeats a request** | When a kept connection closes without an answer, curl sends the same POST again by itself, and the customer would get the message twice. It is asked right before each request goes out (`OpenCall::leaves()`), and the second time is refused |
+| **Cancel, suspension, disconnect** | `CancelBroadcast` turns every queued send into `cancelled` in one statement. What was already begun still goes out (a tenth of a second's worth), what is on its way ends, and their outcomes are written over `cancelled` |
+| **Throttle, hold** | No call after the answer that says so; what was begun and not called is handed back and counts no attempt. Other workers see it within 50 ms |
+| **Right of way** | A run ends after a second when somebody waits (below) and doesn't wait for its open calls: they stay open in the worker process, and `SettleOpenCalls` writes their answers down between the next jobs, each in its own workspace, and before the worker ends |
+| **Its time** | A run begins nothing after `WHATSAPP_BROADCAST_RUN_SECONDS` (30) and queues a fresh one. The last run comes back for what waits for its next try, or is held by somebody else |
+| **An outcome names its attempt** | A late one never touches a newer attempt; `sent` still corrects a send that was given up as unknown meanwhile |
+
+A provider that can't have many calls open (Fake, Lab) sends one by one in the same loop: `Contracts\SendsConcurrently` is Meta's and 360dialog's. `resume()` queues drains again (Campaigns does it for a broadcast
+that stopped moving).
 
 **Campaigns wait behind everything else, on the same workers** (`App\Support\Queue\CampaignQueue`). A worker of `--queue=default` serves two kinds of queues:
 
 - Its own queues first: customers' messages, order confirmations, team replies and the rest.
 - When nothing is due there, the campaigns. Each has a queue of its own, `campaigns:<workspace>:<campaign>`, for its drains and for the jobs that write its audience
   (`StartCampaignJob`, `ContinueCampaignJob`). The seller served least recently is next, so one with many or big campaigns gets no more than the others.
-- A run that has the worker looks after each message whether something waits there or for another campaign. After one second it makes way (as many runs as jobs wait); when nothing waits it goes on for its 30
-  seconds. A customer's message waits for a second and one answer of WhatsApp at most; a campaign alone is as fast as before.
+- A run that has the worker looks twenty times a second whether something waits there or for another campaign. After one second it makes way (as many runs as jobs wait); when nothing waits it goes on for its 30
+  seconds. It waits for no answer then, so a customer's message waits for about a second at most, also while WhatsApp is slow or hangs.
 - Where the workers' own queues are never empty, each worker still gives campaigns a turn every 10 seconds.
-- Once WhatsApp takes 3 seconds or more to answer, one worker at a time serves campaigns until it has been quicker for a minute; the others stay free. The first time, all workers may be waiting for
-  an answer at once: up to 15 seconds.
 
 The server needs no setting for it and no other worker: more `WORKER_REPLICAS` serve both. HQ › Health shows the campaigns' queues as one row, `campaigns`. After going back to v1.11.0 or before
 nobody reads those queues; the tick wakes each campaign after five minutes, or half an hour when it had been woken shortly before.
 
 **Counters (#354):** `whatsapp_broadcast_stats` keeps, per broadcast, how many sends are in each status now (`queued`,
 `sent`, `delivered`, `read`, `failed`, `cancelled`). Every writer moves them **in the transaction of its own write**, one statement per
-batch (`BroadcastCounters`): the insert, each outcome of a drain, each webhook batch (from `RETURNING old/new`), cancel and the
+batch (`BroadcastCounters`): the insert, the outcomes of a drain, each webhook batch (from `RETURNING old/new`), cancel and the
 sweep. So a worker killed at any moment leaves them right. Until v1.11.0 a drain wrote them at the end of its run: a killed worker lost up to 30 seconds of them, `queued` stayed too high
 and the campaign was "sending" for ever. `whatsapp:sweep` finds those (sends queued by the counters, none in the table, nothing moved for two minutes) and `RecountBroadcast`
 counts the sends again while it holds the counters' row, which every writer needs before it can commit. `BroadcastStats` reads them (and the daily cap's use) for other modules; reports never count the sends table.
@@ -363,19 +381,21 @@ by the seller's app, and Trik checked them with its own app's secret (401).
 
 ## Send rate and retries (#330)
 
-- Per number: `SendRate::messagesPerSecond()` (80, or 1,000 when Meta reports `HIGH` throughput;
-  `WHATSAPP_DEFAULT_MPS`), shared by the broadcast drains.
+- Per number: `SendRate::messagesPerSecond()` (80, or 1,000 when Meta reports `HIGH` throughput; `WHATSAPP_DEFAULT_MPS`). The number has **one clock** for everybody who sends from it, every worker and
+  every single message: each takes its own moment there, 95% of the rate apart (`SendRate::moments()`; in Redis, by Redis's own time). A campaign books at most a quarter of a second ahead, so a reply comes that soon, and a
+  moment missed by more than 40 ms is lost, not made up for.
 - A throttle (HTTP 429 or Meta codes 4, 80007, 130429, 131056) pauses the **whole number**: the provider's Retry-After
   when it sends one (1–600 s), else 2, 5, 15, 30, 60 s by attempt; a pause is never shortened. Single sends
   (`SendOutgoingMessage`) and broadcast drains wait it out without calling the provider, and a single send spends no try on it (only
   131056, too many messages to one customer, does). A 5xx or timeout backs off
-  only that message (2^attempt, at most 60 s).
+  only that message (2^attempt, at most 60 s). A campaign's message is given up after five tries, but never because the *number* was throttled: all that were on their way meet that together.
 - **No clear answer** (`ProviderRequestFailed::$mayHaveArrived`): the request left, then a timeout, a lost connection, or a 5xx that isn't the API's own error (a gateway's page; 503 too: it may have
   passed the request on). The customer may have the message, so a **campaign** fails it with `send-outcome-unknown` and never sends it again. What WhatsApp certainly didn't take is tried again: never
   connected, throttled, or the API's own error with a 5xx or a code worth a retry. `packages/contracts/fixtures/whatsapp-send-answers.json` holds this and the Go dispatcher to the same answers.
   **Order confirmations, replies and everything else through `SendOutgoingMessage` are sent again** after the same answers, as ever: one that never arrives is worse there than one that arrives twice.
-- **An outage doesn't use up a campaign** (`CampaignHold`): after eight failures in a row the number's campaigns wait 2 seconds, then each message is a probe and each failed one doubles the wait, up to a minute.
-- A receipt can't put such a send right, in PHP or in Go: only the answer that never came would have told WhatsApp's id for it.
+- **An outage doesn't use up a campaign** (`CampaignHold`): after eight failures in a row the number's campaigns wait 2 seconds, then one call at a time is a probe and each failed one doubles the wait, up to a minute.
+  It costs the customers who were being called when it began: about 12 at 150 ms an answer.
+- **On Meta a receipt puts such a send right**, in PHP and in Go: see "Statuses that come before their message". On 360dialog it stays "may have arrived".
 
 ### Campaigns through the Go dispatcher (`Application/Dispatcher`, ADR 0017)
 
@@ -385,9 +405,9 @@ blocked customers, adds the personal links and writes `whatsapp.send_batch.v1` r
 nothing is queued. `services/dispatcher` sends them and writes outcomes and counters through the `whatsapp_dispatch_*` functions
 (migration `2026_12_31_002100`), so the campaign page, the tick, the reports and the webhooks work as before.
 
-- **A send belongs to whoever holds its exact `lease_until`.** Every claim writes a new one, and beginning a send (in PHP too) asks for it. Two senders,
+- **A send belongs to whoever holds its exact `lease_until`.** Every claim writes a new one, and the dispatcher's begin asks for it; a run in PHP claims and begins in one statement. Two senders,
   a late record or a hung worker can't both send it. A send that was attempted and has no error is in doubt and never claimed again.
-- **One clock per number:** `whatsapp_number_pace` (`NumberPace`) once a number has been handed over; `SendRate` uses it for single messages and PHP drains.
+- **One clock per number:** `whatsapp_number_pace` (`NumberPace`) once a number has been handed over; `SendRate` then uses it instead of the one in Redis.
 - **The switch may turn in the middle of a campaign**, both ways. Runbook: `docs/runbooks/dispatcher.md`.
 
 ## Several numbers (#267) and the test number (#268)

@@ -65,6 +65,7 @@ type faultRate struct {
 	Busy        int `json:"busy"`      // 500 with the API's own error, not taken: worth another try
 	Gateway     int `json:"gateway"`   // 502 from something in between, half of them taken
 	NeverAnswer int `json:"no_answer"` // taken, and the connection ends without an answer
+	Hang        int `json:"hang"`      // taken, and nothing is said until the caller gives up
 }
 
 type contact struct {
@@ -365,7 +366,8 @@ func (r *run) count(kind int, due, asked time.Time, status int) {
 func (r *run) graph(w http.ResponseWriter, req *http.Request) {
 	number, known := r.index[req.PathValue("number")]
 	var message struct {
-		To string `json:"to"`
+		To  string `json:"to"`
+		Tag string `json:"biz_opaque_callback_data"`
 	}
 	if err := json.NewDecoder(io.LimitReader(req.Body, 1<<20)).Decode(&message); err != nil || !known || message.To == "" || req.Header.Get("Authorization") != "Bearer load-test" {
 		answer(w, http.StatusBadRequest, 100, "Invalid parameter")
@@ -377,7 +379,7 @@ func (r *run) graph(w http.ResponseWriter, req *http.Request) {
 		wait *= 5
 	}
 	fault := r.fault()
-	taken := fault == "" || fault == "no answer" || (fault == "gateway" && rand.N(2) == 0)
+	taken := fault == "" || fault == "no answer" || fault == "hang" || (fault == "gateway" && rand.N(2) == 0)
 	r.mu.Lock()
 	r.calls++
 	if !strings.HasPrefix(req.UserAgent(), "Go-http-client/") {
@@ -416,7 +418,7 @@ func (r *run) graph(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 		r.coming.Add(3)
-		r.receipts(req.PathValue("number"), message.To, wamid, time.Now().Add(after), receipts)
+		r.receipts(req.PathValue("number"), message.To, wamid, message.Tag, time.Now().Add(after), receipts)
 	}
 	time.Sleep(wait)
 	switch fault {
@@ -435,6 +437,11 @@ func (r *run) graph(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "<html>502 Bad Gateway</html>", http.StatusBadGateway)
 	case "no answer":
 		panic(http.ErrAbortHandler)
+	case "hang":
+		select {
+		case <-req.Context().Done():
+		case <-r.ctx.Done():
+		}
 	default:
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"messaging_product": "whatsapp", "contacts": []any{map[string]string{"input": message.To, "wa_id": message.To}}, "messages": []any{map[string]string{"id": wamid}}})
@@ -446,7 +453,7 @@ func (r *run) fault() string {
 	for _, x := range []struct {
 		rate int
 		name string
-	}{{f.Throttled, "throttled"}, {f.Refused, "refused"}, {f.Busy, "busy"}, {f.Gateway, "gateway"}, {f.NeverAnswer, "no answer"}} {
+	}{{f.Throttled, "throttled"}, {f.Refused, "refused"}, {f.Busy, "busy"}, {f.Gateway, "gateway"}, {f.NeverAnswer, "no answer"}, {f.Hang, "hang"}} {
 		if n -= x.rate; n < 0 {
 			return x.name
 		}
@@ -460,7 +467,8 @@ func answer(w http.ResponseWriter, status, code int, message string) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"message": message, "code": code, "type": "OAuthException"}})
 }
 
-func (r *run) receipts(number, to, wamid string, answer time.Time, receipts [3]int) {
+// tag is what the sender gave along: Meta gives it back with every status.
+func (r *run) receipts(number, to, wamid, tag string, answer time.Time, receipts [3]int) {
 	for i, status := range []string{"sent", "delivered", "read"} {
 		due := answer.Add(time.Duration(receipts[i]) * time.Millisecond)
 		go func() {
@@ -469,6 +477,9 @@ func (r *run) receipts(number, to, wamid string, answer time.Time, receipts [3]i
 			r.coming.Add(-1)
 			receipt := map[string]any{"id": wamid, "status": status, "timestamp": fmt.Sprint(time.Now().Unix()), "recipient_id": to,
 				"pricing": map[string]any{"billable": true, "pricing_model": "PMP", "type": "regular", "category": "marketing"}}
+			if tag != "" {
+				receipt["biz_opaque_callback_data"] = tag
+			}
 			if r.deliver(1, number, map[string]any{"statuses": []any{receipt}}, due) {
 				r.mu.Lock()
 				if s := r.sends[to]; s.wamid == wamid {

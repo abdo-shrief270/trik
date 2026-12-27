@@ -90,20 +90,18 @@ function drainCounts(): array
     return $counted;
 }
 
-it('drains a broadcast in batches, re-queuing itself after a full one', function (): void {
+it('starts one drain for every two thousand messages, and one run sends them all', function (): void {
     config(['whatsapp.default_messages_per_second' => 1000]);
     Queue::fake([DrainBroadcast::class]);
-    drainQueue(SendBroadcast::CHUNK + 5);
-    Queue::assertPushed(DrainBroadcast::class, 2); // ceil(205 / 200) drains
+    inWs($this->ws, fn (): int => app(SendBroadcast::class)->handle($this->number, $this->broadcast, $this->template, array_map(fn (int $i): PhoneNumber => PhoneNumber::fromString((string) (201000000000 + $i)), range(1, 2001))));
+    Queue::assertPushed(DrainBroadcast::class, 2);
 
-    drainRun();
-    Queue::assertPushed(DrainBroadcast::class, 3); // a full batch: the next run is queued
-    expect(app(FakeWhatsApp::class)->sent)->toHaveCount(SendBroadcast::CHUNK);
-
+    $this->broadcast = (string) Str::uuid7();
+    drainQueue(99);
+    Queue::assertPushed(DrainBroadcast::class, 3);
     drainRun();
     drainRun(); // nothing left: sends nothing, queues nothing
-    expect(app(FakeWhatsApp::class)->sent)->toHaveCount(SendBroadcast::CHUNK + 5)
-        ->and(drainCounts())->toBe(['sent' => SendBroadcast::CHUNK + 5]);
+    expect(app(FakeWhatsApp::class)->sent)->toHaveCount(99)->and(drainCounts())->toBe(['sent' => 99]);
     Queue::assertPushed(DrainBroadcast::class, 3);
 });
 
@@ -300,7 +298,7 @@ it('writes each send with its counter: a worker killed at any moment leaves the 
     expect($seen)->toBe([['queued' => 4], ['queued' => 3, 'failed' => 1], ['queued' => 2, 'sent' => 1, 'failed' => 1], ['queued' => 1, 'sent' => 2, 'failed' => 1]]);
 });
 
-it('holds a few sends at a time, so a killed worker keeps no more than those from the others', function (): void {
+it('holds a tenth of a second\'s sends at a time, so a killed worker keeps no more than those from the others', function (): void {
     Queue::fake([DrainBroadcast::class]);
     drainQueue(35);
     $leased = [];
@@ -309,7 +307,7 @@ it('holds a few sends at a time, so a killed worker keeps no more than those fro
     };
 
     drainRun();
-    expect(max($leased))->toBe(DrainBroadcast::CLAIM)->and(drainCounts())->toBe(['sent' => 35]);
+    expect(max($leased))->toBeLessThanOrEqual(12)->and(drainCounts())->toBe(['sent' => 35]);
     Queue::assertPushed(DrainBroadcast::class, 1); // only the first: this run sent all of it
 });
 

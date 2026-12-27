@@ -61,7 +61,7 @@ Laravel (plans a campaign's batch) ─► Redpanda (trik.whatsapp.sends) ─► 
      since 2026-12-26 it follows the same rule (`packages/contracts/fixtures/whatsapp-send-answers.json` holds both to it), and holds a number's campaigns after eight failures in a row as the dispatcher does. Single messages are still tried again.
    - **The rate and the pauses are in PostgreSQL** (`whatsapp_number_pace`), not in Redis: each sender of a number (the dispatcher, a PHP drain, one message of
      an agent) takes the number's next free moment from its row, at 95% of Meta's rate. A Redis password would have opened the queues and sessions to the
-     dispatcher. A number that was never handed over keeps the limiter in Redis; one that was keeps its row, also with the switch off.
+     dispatcher. A number that was never handed over has the same clock in Redis; one that was keeps its row, also with the switch off.
    - **One dispatcher per number:** the partition gives it, and the row names the holder: another one waits until a second after the last moment taken.
    - **Laravel hands over 20 seconds of a campaign at a time**, so little is in Redpanda at a cancel or a switch-off, and no lease (5 minutes) ends in the queue.
    - **A campaign doesn't fail a reply:** the reply takes its moment from the same row, and a pause of the number costs it no try, however many come (only
@@ -193,6 +193,26 @@ work, the last of each row of 300, 400 and 600 is the final one.
   the final state, but the batches there are large and most of the time is the writing itself.
 - **The next limit is still PostgreSQL**, now by writing, not by planning, and the workers beside it. What would take it further, in this order: more messages in a batch (a drain that waits 50 to 100 ms, at the price of that delay), the API and the workers on a machine of their
   own, a second shard (ADR 0015). The words' search index is a third of a message's insert; to fill it later, in the background, is worth a decision when it is needed.
+
+**Laravel's campaigns with many calls on their way at once** (2026-12-27, GitHub's runner: 4 CPUs for everything, the fake Meta too; two workers, as in production; 60 seconds a run). Before: v1.13.0. In every run nobody
+got a message twice, the counters agreed, and no number passed 77 a second.
+
+| Asked for, a second | Campaign messages a second, before → after | Customers' messages to the inbox, p95, before → after | Workers' CPU together, before → after |
+|---|---|---|---|
+| One campaign (76), 10 customers' messages | 11 → 72 | 0.97 → 0.72 s | 0.07 → 0.32 |
+| One campaign, 60 customers' messages | 6 → 46 | 0.03 → 0.06 s | 0.44 → 0.51 |
+| One campaign, answers in a second, one in 200 never | 2 → 70 | 1.41 → 0.57 s | 0.05 → 0.40 |
+| Four sellers (304), 20 customers' messages | 10 → 58 | 1.01 → 0.89 s | 0.12 → 0.46 |
+| One campaign, two workers and PostgreSQL killed (120 seconds, three runs) | 11 → 48 to 68 | 1.01 → 0.79 to 0.99 s | 0.10 → 0.26 to 0.42 |
+
+A killed worker leaves what it had on its way as "may have arrived", never sent again: 7 to 22 customers each time (one message at a time: 1 or 2). PostgreSQL's kill cost 29 and 30 more in the first two runs, because a connection that came back without its
+workspace lost the workers' answers; with that fixed, none in the third.
+Four more runs with 20 customers' messages a second, 120 seconds each: 64 and 66 a second with the same three kills, 67 and 73 without any. On Meta's numbers a receipt then settles who has the message (`LateReceipts`).
+
+For each message PostgreSQL runs 0.33 statements on the sends' table where it ran 2.3, and writes 2 rows of it where it wrote 3.9 (both measured, one campaign).
+
+With four sellers a run sends 74 messages in its second: the number's own rate, and a worker serves one campaign at a time. Half of the two workers' time goes to receipts, which go first: 7,444 jobs of 33 ms with 7 or 8 deliveries in each. So
+the next steps there are fewer and bigger receipt jobs, and one worker that sends for several numbers at once.
 
 A number sends 80 messages a second, or 1,000 after Meta raises it: 3,750 a second needs at least 47 ordinary numbers, or 4 raised ones.
 

@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Modules\Channels\Http\Controllers;
 
 use App\Support\Http\Problem;
+use App\Support\Queue\StoredJobs;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Modules\Channels\Application\Jobs\ProcessMetaEvent;
 use Modules\Channels\Application\MetaRouting;
@@ -27,7 +29,7 @@ final class MetaWebhookController
 
     public const int MAX_ENTRIES = 200;
 
-    public function __construct(private readonly MetaRouting $routing, private readonly TenantContext $tenant) {}
+    public function __construct(private readonly MetaRouting $routing, private readonly TenantContext $tenant, private readonly StoredJobs $jobs) {}
 
     public function verify(Request $request): Response
     {
@@ -71,8 +73,10 @@ final class MetaWebhookController
                 continue;
             }
             $this->tenant->run($route['workspace_id'], function () use ($route, $object, $entry): void {
-                $event = MetaEvent::query()->create(['account_id' => $route['account_id'], 'payload' => ['object' => $object, 'entry' => $entry], 'status' => 'pending', 'created_at' => now()]);
-                ProcessMetaEvent::dispatch($event->id, $route['workspace_id']);
+                DB::transaction(function () use ($route, $object, $entry): void {
+                    $event = MetaEvent::query()->create(['account_id' => $route['account_id'], 'payload' => ['object' => $object, 'entry' => $entry], 'status' => 'pending', 'created_at' => now()]);
+                    $this->jobs->dispatch(new ProcessMetaEvent($event->id, $route['workspace_id']));
+                });
             });
         }
 

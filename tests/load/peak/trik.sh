@@ -10,6 +10,7 @@
 # WAY=laravel does the same without the Go services: Laravel receives and sends, as with go_services: false. The way can change from run to run.
 # REACTIONS=yes: each customer's message sets something off (a developer's webhook, which is written down and never sent), and the check counts them.
 # Every number can be set:  SENDS=750 CUSTOMERS=750 SECONDS_LONG=600 (a second, and how long)  KILLS=no (kill nothing)  WORKERS=8
+# ANSWER_MS=1500 (how long Meta takes to answer a campaign's message)  HANG=500 (of 100,000: Meta takes it and never answers)
 # The second run uses what the first one built. It refuses on a machine that has a real Trik, or anything else in Docker.
 # Ends with 0 (passed), 1 (something was lost or wrong), 2 (wrong arguments) or 3 (nothing lost, but not fast enough). GOALS=no: 3 only when it didn't finish.
 set -euo pipefail
@@ -38,7 +39,7 @@ if [[ "${1:-}" == mutate ]]; then
   here=$PWD; cd "$live"
   exec python3 "$here/tests/load/peak/mutate.py" "$(find "$base/results" -mindepth 1 -maxdepth 1 -type d | sort | tail -1)"
 fi
-[[ $# -ge 2 ]] || { sed -n '2,15p' "$0"; exit 2; }
+[[ $# -ge 2 ]] || { sed -n '2,16p' "$0"; exit 2; }
 meta=$1 token=$2 size=${3:-first}
 [[ "$meta" =~ ^[0-9.]+$ ]] || die "machine B is given by its IP address"
 [[ ! -e "$base" || -e "$base/.load-test" || -z "$(ls -A "$base")" ]] || die "$base has something else in it"
@@ -147,18 +148,18 @@ say "making $numbers numbers and $((numbers * each)) campaign messages"
 compose exec -T api php /load/seed.php make "$numbers" "$each" "$run" > "$results/numbers.json" 2> "$results/seed.log" || { tail -20 "$results/seed.log" "$results/numbers.json"; die "the test's data could not be made"; }
 compose exec -T postgres psql -U postgres -d trik -Xqc 'vacuum analyze' > /dev/null
 mine=${EDGE_BIND}; [[ "$mine" != 0.0.0.0 ]] || mine=$(ip -4 route get "$meta" | sed -n 's/.* src \([0-9.]*\).*/\1/p')
-python3 - "$run" "$mine:$EDGE_PORT" "$app_secret" "$SECONDS_LONG" "$CUSTOMERS" "$SENDS" "$((numbers * each))" "$results/numbers.json" "${CONTACTS:-$((CUSTOMERS * 20 / numbers + 10))}" "${FAULTS:-yes}" > "$results/plan.json" << 'PY'
+python3 - "$run" "$mine:$EDGE_PORT" "$app_secret" "$SECONDS_LONG" "$CUSTOMERS" "$SENDS" "$((numbers * each))" "$results/numbers.json" "${CONTACTS:-$((CUSTOMERS * 20 / numbers + 10))}" "${FAULTS:-yes}" "${ANSWER_MS:-150}" "${HANG:-0}" > "$results/plan.json" << 'PY'
 import json, sys
-run, target, secret, seconds, customers, sends, messages, numbers, contacts, faults = sys.argv[1:]
+run, target, secret, seconds, customers, sends, messages, numbers, contacts, faults, answer, hang = sys.argv[1:]
 json.dump({"run": run, "target": target, "secret": secret, "seconds": int(seconds), "customers_per_second": int(customers), "sends_per_second": int(sends), "campaign_messages": int(messages), "contacts": int(contacts), "numbers": json.load(open(numbers)),
            # Meta answers in 75 to 225 ms, one in a hundred five times as slowly; the receipts come 1, 2 and 4 seconds later
-           "answer_ms": 150, "receipts_ms": [1000, 2000, 4000],
+           "answer_ms": int(answer), "receipts_ms": [1000, 2000, 4000],
            # one in twenty reports before its own answer is there
            "early": 5000,
            # one delivery in two hundred comes a second time, after its 200
            "again": 500,
            # of 100,000: a throttle pauses the whole number for seconds, so there are few
-           "faults": {"throttled": 5, "refused": 500, "busy": 200, "gateway": 50, "no_answer": 20} if faults == "yes" else {}}, sys.stdout)
+           "faults": ({"throttled": 5, "refused": 500, "busy": 200, "gateway": 50, "no_answer": 20} if faults == "yes" else {}) | {"hang": int(hang)}}, sys.stdout)
 PY
 ask /plan --data-binary "@$results/plan.json" > /dev/null
 

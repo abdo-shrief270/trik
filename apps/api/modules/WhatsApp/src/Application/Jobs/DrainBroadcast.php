@@ -12,23 +12,21 @@ use Illuminate\Queue\InteractsWithQueue;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
 
 /**
- * Sends a broadcast's queued messages from one number, up to SendBroadcast::CHUNK a run, within the number's
- * messages-per-second limit. Each run claims its sends, CLAIM at a time (FOR UPDATE SKIP LOCKED, then a lease of LEASE_SECONDS), so
- * parallel drains never take the same send and a crashed run's sends come back when the lease ends. A send goes out
- * only if it is still queued at that moment (the attempt is counted by the same conditional update): a cancelled
- * broadcast stops at once, and a retried or duplicated job never sends twice. A full batch queues the next run.
+ * Sends a broadcast's queued messages from one number, many at once and at the number's own rate (BroadcastRun). Each send is begun in the
+ * database before its request goes out: begun by one run only (FOR UPDATE SKIP LOCKED, the attempt counted, a lease), and only while it is
+ * still queued. So parallel drains never take the same send, a cancelled broadcast stops at once, and a retried or duplicated
+ * job never sends twice.
  *
- * At most once: a run stops taking sends after RUN_SECONDS (well inside the worker's timeout and the lease), so a run
- * is never killed in the middle of a batch in normal operation and never outlives its lease. If a worker dies anyway
- * while a message is at the provider (attempt counted, no outcome written), that send is "in doubt": the next run marks
- * it failed (`send-outcome-unknown`) instead of sending it again, because the customer may already have it. The same when
- * WhatsApp gives no clear answer (ProviderRequestFailed::$mayHaveArrived). Only what it certainly didn't take is tried again.
+ * At most once: if a worker dies while messages are at the provider (attempt counted, no outcome written), those sends are "in doubt": once
+ * their lease is over a run marks them failed (`send-outcome-unknown`) instead of sending them again, because the customers may
+ * already have them. The same when WhatsApp gives no clear answer (ProviderRequestFailed::$mayHaveArrived). Only what it certainly didn't take is
+ * tried again.
  *
  * It never keeps a worker from others: its queue is the campaign's own, served when nothing else waits, and a run ends after
- * a second when something does (CampaignQueue).
+ * a second when something does (CampaignQueue), also while its calls are open.
  *
- * Memory is flat: a few sends at a time, whatever the broadcast's size. The broadcast's counters (whatsapp_broadcast_stats)
- * move in the transaction that writes a send's outcome (BroadcastCounters). The work itself is in DrainsBroadcastSends (shared with ResumeBroadcastDrain).
+ * Memory is flat: a hundred calls at most, whatever the broadcast's size. The broadcast's counters (whatsapp_broadcast_stats)
+ * move in the transaction that writes the sends' outcomes (BroadcastCounters). The job itself is in DrainsBroadcastSends (shared with ResumeBroadcastDrain).
  *
  * Where `go_dispatcher` is on, a run plans instead of sending: BroadcastHandover gives the sends to the Go dispatcher
  * (ADR 0017), and this job comes back every few seconds until nothing is queued.
@@ -42,12 +40,10 @@ final class DrainBroadcast implements ShouldQueue
 
     public const MAX_SEND_ATTEMPTS = 5;
 
+    /** Sends handed to the Go dispatcher are its own for this long (a run here: BroadcastSends::LEASE_SECONDS). */
     public const LEASE_SECONDS = 300;
 
-    /** Sends leased at a time: about a second and a half of one worker's sending. */
-    public const int CLAIM = 10;
-
-    /** A run takes no new send after this long (the default worker kills a job at 60 s; a provider call takes ≤ 20 s). */
+    /** A run begins nothing after this long (the default worker kills a job at 60 s; a call takes 15 s at most). */
     public const RUN_SECONDS = 30;
 
     /** The error of a send that may have reached the customer, as services/internal/dispatch writes it too. */

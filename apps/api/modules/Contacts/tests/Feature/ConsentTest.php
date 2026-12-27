@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -234,6 +235,33 @@ describe('the CSV import', function (): void {
         expect(inWs($this->ws, fn () => DB::table('contacts_consents')->count()))->toBe(50_000)
             ->and($queries)->toBeLessThan(120) // 50 statements for the numbers, plus the request's own
             ->and($seconds)->toBeLessThan(20);
+    });
+
+    it('reads no consents for the numbers it has just created, however many the shop has', function (): void {
+        $statement = null;
+        DB::listen(function (QueryExecuted $q) use (&$statement): void {
+            if (str_contains($q->sql, 'insert into contacts_consents')) {
+                $statement ??= [$q->sql, $q->bindings];
+            }
+        });
+        $phones = fn (string $prefix): string => implode("\n", array_map(fn (int $i): string => $prefix.str_pad((string) $i, 6, '0', STR_PAD_LEFT), range(1, 1000)));
+        consentImport($this->owner['headers'], $phones('201000'))->assertOk()->assertJsonPath('data.granted', 1000);
+        [$sql, $bindings] = $statement;
+        $reads = function (array $bindings) use ($sql): string { // the step that reads the table, as it ran
+            $plan = inWs($this->ws, fn (): string => collect(DB::select('explain (analyze, costs off) '.$sql, $bindings))->pluck('QUERY PLAN')->implode("\n"));
+
+            return implode('', array_filter(explode('->', $plan), fn (string $step): bool => str_contains($step, ' on contacts_consents c')));
+        };
+        expect($reads($bindings))->toContain('loops=1'); // the same ones again
+        foreach ($bindings as $i => $phone) {
+            if (is_string($phone) && str_starts_with($phone, '201000')) {
+                [$bindings[$i], $bindings[$i - 2]] = ['201100'.substr($phone, 6), (string) Str::uuid7()];
+            }
+        }
+        expect($reads($bindings))->toContain('never executed')->not->toContain('loops=1');
+        // and new ones beside known ones
+        $mixed = consentImport($this->owner['headers'], $phones('201000')."\n201200000001")->assertOk();
+        expect($mixed->json('data'))->toMatchArray(['granted' => 1, 'already_granted' => 1000]);
     });
 });
 

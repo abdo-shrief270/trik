@@ -250,7 +250,7 @@ func (l *lane) call(b *Batch, number Number, components json.RawMessage, s Begun
 	time.Sleep(time.Until(at))
 
 	var o Outcome
-	body, err := b.Body(s.Phone, components)
+	body, err := b.Body(s.Phone, components, number.tag(s.ID))
 	switch {
 	case err != nil:
 		o = Outcome{Result: Failed, Error: failure("The message could not be built.", false, 0, "")}

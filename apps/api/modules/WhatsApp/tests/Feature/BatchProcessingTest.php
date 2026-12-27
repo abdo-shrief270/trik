@@ -257,8 +257,12 @@ it('sends a broadcast in bulk and reports progress per broadcast, not per messag
 });
 
 it('keeps a broadcast within the number\'s messages-per-second limit', function (): void {
-    config(['whatsapp.default_messages_per_second' => 2]);
+    config(['whatsapp.default_messages_per_second' => 10]); // 9 a second: 95% of it
     $broadcast = (string) str()->uuid();
+    $at = [];
+    app(FakeWhatsApp::class)->whileSending = function () use (&$at): void {
+        $at[] = microtime(true);
+    };
 
     $this->ctx->run($this->owner['workspace'], fn () => app(SendBroadcast::class)->handle(
         $this->number,
@@ -267,9 +271,8 @@ it('keeps a broadcast within the number\'s messages-per-second limit', function 
         array_map(fn (int $i) => PhoneNumber::fromString('0101234560'.$i), range(1, 5)),
     ));
 
-    // the sync queue does not re-run released jobs: what is left waits for the next second
-    expect(app(FakeWhatsApp::class)->sent)->toHaveCount(2);
-    $this->ctx->run($this->owner['workspace'], fn () => expect(BroadcastSend::query()->where('status', 'queued')->count())->toBe(3));
+    expect($at)->toHaveCount(5)->and($at[4] - $at[0])->toBeGreaterThan(4 / 9 - 0.05);
+    $this->ctx->run($this->owner['workspace'], fn () => expect(BroadcastSend::query()->where('status', 'queued')->count())->toBe(0));
 });
 
 it('runs daily maintenance', function (): void {

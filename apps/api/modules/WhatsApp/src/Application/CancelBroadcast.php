@@ -7,9 +7,9 @@ namespace Modules\WhatsApp\Application;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Stops a broadcast: every send still queued becomes `cancelled`, in one statement. A drain job checks each send is
- * still queued right before it goes out (the same update that counts the attempt), so nothing is sent after this
- * commits, except the at most one message per drain job already handed to the provider.
+ * Stops a broadcast: every send still queued becomes `cancelled`, in one statement. A drain job begins only what is still
+ * queued, a tenth of a second's worth at a time, so after this commits only that goes out, and what was on its way ends:
+ * its outcome is written over `cancelled` (BroadcastSends).
  */
 final class CancelBroadcast
 {

@@ -41,7 +41,8 @@ use Modules\WhatsApp\Domain\PhoneNumber;
  * One turn of the AI agent for one customer message (#256–#262), inside the workspace. In order:
  *  1. the agent is on and this conversation is still the agent's (not paused by a person, not handed off);
  *  2. a voice note is transcribed first (#258); a sticker, photo or file goes to a person;
- *  3. the turn is claimed (one answer per inbound message: a retried job never answers twice);
+ *  3. the turn is claimed (one answer per inbound message: a retried job never answers twice). A turn that finds its own claim unfinished
+ *     follows one whose worker was killed, or that broke: it doesn't think again (an order may exist already) but hands the chat to a person;
  *  4. code guardrails before any model call (#261): a request for a person or a listed topic, text aimed at the model,
  *     too many turns, a closed 24-hour window, the budget spent → hand-off;
  *  5. a plain greeting on the first turn gets the seller's greeting (no model call);
@@ -95,11 +96,12 @@ final class Responder
 
     /**
      * @param  bool  $voiceGiveUp  the voice note never became ready: treat it as unreadable (a person takes it)
+     * @param  bool  $giveUp  no other try comes: whatever is not answered goes to a person
      * @return string the outcome (off, inactive, duplicate, replied, handed_off, skipped, failed)
      *
      * @throws VoiceNotePending
      */
-    public function respond(CustomerWrote $wrote, bool $voiceGiveUp = false): string
+    public function respond(CustomerWrote $wrote, bool $voiceGiveUp = false, bool $giveUp = false): string
     {
         $settings = AiSettings::query()->first();
         if ($settings === null || ! $settings->agent_enabled || $wrote->numberId === null) {
@@ -112,7 +114,12 @@ final class Responder
         $conversation = AgentConversation::query()->find($wrote->conversationId) ?? AgentConversation::query()->create([
             'conversation_id' => $wrote->conversationId, 'contact_id' => $wrote->contactId, 'contact_phone' => $phone, 'changed_at' => now(),
         ]);
+        $unfinished = Answer::query()->where('inbound_message_id', $wrote->messageId)->where('outcome', 'pending')->first();
         if ($conversation->state !== 'active') {
+            if ($unfinished !== null) {
+                $this->finish($unfinished, 'skipped', 'person_took_over');
+            }
+
             return 'inactive';
         }
         if ($conversation->contact_id !== $wrote->contactId || $conversation->contact_phone !== $phone) {
@@ -126,7 +133,7 @@ final class Responder
         if ($type === 'reaction') {
             return 'skipped';
         }
-        if ($type === 'audio') {
+        if ($type === 'audio' && $unfinished === null && ! $giveUp) {
             try {
                 $text = $this->transcripts->transcribe($wrote->messageId)['text'];
             } catch (Problem $e) {
@@ -139,7 +146,7 @@ final class Responder
             }
         }
 
-        $answer = $this->claim($wrote, $phone, $text);
+        $answer = $unfinished ?? $this->claim($wrote, $phone, $text);
         if ($answer === null) {
             return 'duplicate';
         }
@@ -155,6 +162,9 @@ final class Responder
             return $this->finish($answer, 'skipped', 'no_consent');
         }
 
+        if ($unfinished !== null || $giveUp) {
+            return $this->handOff($answer, $conversation, $settings, 'interrupted', $this->whatWasDone($answer, $conversation), $wrote->numberId, $read->language);
+        }
         if ($text === null || trim($text) === '') {
             return $this->handOff($answer, $conversation, $settings, $type === 'audio' ? 'voice_note_unreadable' : 'unsupported_message', null, $wrote->numberId, $read->language);
         }
@@ -317,12 +327,33 @@ final class Responder
         $answer->fill(['tools' => $toolLog]);
         // the summary may call the model: outside the transaction
         $summary = $this->handoff->summary($conversation, $reason, $summary);
-        $sent = DB::transaction(fn (): ?string => $this->handoff->run($conversation, $settings, $reason, $summary, $numberId, $language));
-        if ($sent !== null) {
-            $answer->fill(['message_id' => $sent]);
+
+        // with the outcome: never handed over and still unfinished
+        return DB::transaction(function () use ($answer, $conversation, $settings, $reason, $summary, $numberId, $language): string {
+            // a person who took the chat meanwhile keeps it, and hears of nothing twice (as in deliver())
+            if (AgentConversation::query()->lockForUpdate()->find($conversation->conversation_id)?->state !== 'active') {
+                return $this->finish($answer, 'skipped', 'person_took_over');
+            }
+            $sent = $this->handoff->run($conversation, $settings, $reason, $summary, $numberId, $language);
+            if ($sent !== null) {
+                $answer->fill(['message_id' => $sent]);
+            }
+
+            return $this->finish($answer, 'handed_off', $reason);
+        });
+    }
+
+    /** For the person who takes over a turn that stopped in the middle: what it did before (its audit), and the customer's words. */
+    private function whatWasDone(Answer $answer, AgentConversation $conversation): string
+    {
+        $done = [];
+        foreach (DB::table('ai_actions')->where('answer_id', $answer->id)->where('status', 'ok')->whereIn('action', AgentTools::CHANGES)->orderBy('created_at')->orderBy('id')->get(['action', 'result']) as $a) {
+            $number = json_decode((string) $a->result, true)['order']['number'] ?? null;
+            $done[] = str_replace('_', ' ', (string) $a->action).(is_scalar($number) ? " ({$number})" : '');
         }
 
-        return $this->finish($answer, 'handed_off', $reason);
+        return 'The AI agent stopped in the middle of this answer. '.($done === [] ? '' : 'Before that it did: '.implode(', ', $done).'. ')
+            .'Check the customer\'s orders before you answer. '.$this->handoff->lastWords($conversation);
     }
 
     private function finish(Answer $answer, string $outcome, ?string $reason): string

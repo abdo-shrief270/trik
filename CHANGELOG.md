@@ -13,6 +13,9 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   script can't load, the form says so and what to do. Also on an invitation's sign-up and on "Forgot your password?" in Settings › Security, which ask the API for the same. The site key is a
   setting of the server (`turnstile_site_key`, no new build): the edge gives it to the app and only then lets the app load anything from Cloudflare. Ansible refuses to turn the check on without
   both keys. The owner's steps: `docs/runbooks/bot-check.md`.
+- **"It may have arrived" is settled when WhatsApp reports on it.** A message whose answer never came had no id, so its receipts matched nothing. Now Trik's own id of the message goes along with it
+  (`biz_opaque_callback_data`) and Meta gives it back with each receipt: the campaign's send becomes delivered or read, with its cost, and a single message that WhatsApp already reported on isn't sent a second
+  time. Laravel and the Go dispatcher alike; numbers on Meta only, 360dialog doesn't document the field. No migration and no setting.
 
 ### Changed
 - **The same server takes about twice as many customers' messages a second** without the Go services: a test machine with 4 CPUs went from about 280 to 750 (ADR 0017 has every run). A message took PostgreSQL 52 trips and 16 plans, now 13 and about 2; what Meta sends to
@@ -44,8 +47,25 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   in the edge's image, no Ansible run), with a channel per area the role can see. It reads again only what changed, as every admin request is a row in the audit log, and a page nobody touches no
   longer keeps its session alive.
 - The app says quietly when live updates are away for more than ten seconds, and asks every minute until they are back.
+- **An import or an export no longer holds up messages, orders and live updates.** Jobs that take minutes (a store's first import, exports of orders, customers and data, a customers' file, the search
+  for duplicates, the media sweep) wait in a queue of their own, `long`, and at most half of the workers have one at a time. With two workers, two of them at once stopped everything else for as long as they
+  ran: a message that arrived meanwhile showed 20 seconds late behind two jobs of 20 seconds, and an import may take an hour. The other side of it: with two workers an export waits until another long job is done.
+  The workers' command stays as it is; HQ › Health has a row for the queue. An alert tells
+  when something has waited there for 3 hours. **Going back to v1.13.0:** it doesn't read `long`; one command has what waits there done (`docs/runbooks/rollback.md`).
+- An idle worker looks for work five times a second instead of once, so a message or an order shows about half a second sooner.
+- **Campaigns go out at the number's own rate from one worker.** A worker had one message on its way to WhatsApp at a time, about six a second; now it has as many as the number's rate and WhatsApp's answer time need
+  (18 at 150 ms, 100 at most) and keeps an ordinary number at 76 a second, 95% of Meta's 80. The database gets a batch where it got a transaction for each message. Everything else stays: nobody
+  gets a message twice, also when the worker is killed (what was on its way counts as "may have arrived" after 2 minutes), a cancel, a throttle or a suspension stops within a tenth of a second or so, and sellers take turns. For Meta and 360dialog. No
+  setting, no migration, no Ansible run. `WHATSAPP_BROADCAST_DRAINS` (8) stays the most jobs of one campaign: one for every 2,000 messages now, not for every 200.
+- **A slow or hanging WhatsApp keeps no worker from customers' messages.** A campaign makes way within about a second and leaves its open calls behind; their answers are written down between the next jobs. Before, a
+  customer could wait for one answer, up to 15 seconds.
+- **One clock per number for everybody who sends from it**, single messages included: they didn't count against Meta's limit before.
+- A campaign's message is no longer given up because WhatsApp throttled the number five times.
+- The load test can let WhatsApp answer slowly or never (`ANSWER_MS`, `HANG`).
 
 ### Fixed
+- **An import of phone numbers that opted in doesn't get slower with every thousand** (`POST /v1/contacts/consent/imports`): for the numbers it had just created it read all consents of the shop, once per 1,000 numbers, until
+  PostgreSQL had analysed the table. 50,000 new numbers took twice as long as they do now.
 - **The seller app's first page no longer stays white when one of its scripts doesn't arrive** on a weak connection: it says "We can't reach Trik" with **Try again**, in Arabic or English, at once when a
   script failed and after 20 seconds when nothing came. It is a few lines inside the page itself, so it needs nothing that could be missing too. The same when the file with the
   app's texts is the lost one: until now the app opened with the names of its texts on the buttons (`auth.signIn`).
@@ -56,6 +76,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   minute, once (`queue:resume-stored`, every minute). On WhatsApp, Messenger, Instagram and for codes by SMS. What is too late is failed instead (`send-too-late`): a code after its 10 minutes, a welcome, away or AI message
   after 10 minutes, everything else after 2 hours. One migration: the table `queue_stored_jobs`.
 - **Replies on Messenger and Instagram keep their order**, as on WhatsApp: a retry of the first no longer lets the second go before it.
+- **Nothing that a Messenger, Instagram or website chat message sets off is lost** when a process is killed right after storing it: the rules of a comment, the note to the teammate whose conversation it is. As on
+  WhatsApp since v1.13.0.
+- **The AI agent never leaves a customer without an answer when it stops in the middle** (its worker was killed): about a minute later the chat goes to a person, with what the customer asked and what the agent had
+  already changed. It stayed "pending" before, and nobody was told. The agent is off in production.
 - **A one-time code by SMS goes out once**, also when its worker is killed at the gateway or the gateway gives no clear answer (`developer_otp_codes.sms_claimed_at`). No SMS provider is connected yet.
 - **Lists that stood still while a lot was going on:** a screen waited for the end of a burst of updates before it read again, and during a campaign or an import there was none. It now reads at
   least every two seconds.
@@ -66,10 +90,22 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   every other one for ten seconds per event, and a job that hung on it six times was stopped half-way. An address that gets no answer, or says "not now" (429, 502, 503, 504), now rests for a minute
   with what waits for it and what happens meanwhile (a test or "send again" goes at once); one that is slow to answer comes after the others. A store's address gets its events in order whatever the number of workers (developers' addresses did already). The first retry comes after one minute,
   not up to two. No setting, no migration.
+- **Trik HQ counts a shop's orders up to 1,000** on its Summary and Start tabs ("1,000+" beyond), instead of all of them on every open. `more` says so in `GET /v1/admin/workspaces/{workspace}/start`; when the first order
+  was confirmed is said up to there.
+- **Redis going away costs a campaign no answers.** What WhatsApp said is written down first, and a worker that ends because Redis is gone waits for its last answers.
+- An answer that finds no message to be written to is reported.
 - **Work that meets a database outage goes on correctly, or stops with an error.** A connection that was opened again while PostgreSQL was still starting could lack the workspace it worked for, and what it wrote
   was lost without an error. Such a connection isn't used any more: it is opened again with its workspace, or the work stops with an error. No setting and no migration.
 
-## [1.13.0] - not published yet
+## [1.13.1] - not published yet
+
+v1.13.0 with one correction. The notes: `docs/releases/v1.13.1.md`.
+
+### Fixed
+- **Work that meets a database outage goes on correctly, or stops with an error.** A connection that was opened again while PostgreSQL was still starting could lack the workspace it worked for, and what it wrote
+  was lost without an error. Such a connection isn't used any more: it is opened again with its workspace, or the work stops with an error. No setting and no migration.
+
+## [1.13.0] - 2026-12-27
 
 The notes: `docs/releases/v1.13.0.md`.
 

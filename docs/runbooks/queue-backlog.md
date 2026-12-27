@@ -4,7 +4,8 @@ Jobs wait longer than they should: replies go out late, orders sync late, webhoo
 `queue.lag.<queue>` ([`ops-alerts.md`](ops-alerts.md)); this is the longer version.
 
 **Queues:** `default` (everything sellers wait for: sends, webhook drains, store syncs, notifications; the `worker`
-service, `WORKER_REPLICAS` containers, 2 by default) and `lab` (System Lab only; `lab-worker`). Both live in the
+service, `WORKER_REPLICAS` containers, 2 by default), `long` (imports, exports and other jobs that take minutes; the same workers) and `lab`
+(System Lab only; `lab-worker`). All live in the
 `redis-queue` instance (persisted, never evicts). Jobs waiting behind another one of the same customer (`turns:*` keys there, `App\Support\Queue\Turns`) are
 not in the queue's depth; they come back by themselves, a reply after 10 minutes at most. Failed jobs go to `failed_jobs` on the catalog.
 
@@ -28,7 +29,8 @@ not in the queue's depth; they come back by themselves, a reply after 10 minutes
    A worker restarting in a loop (memory, a fatal error) shows here. Restart: `docker compose up -d worker`.
 2. **Is it a burst?** A store backfill adds thousands of jobs. Watch the oldest age for 5 minutes: if it falls, wait. Campaigns are not
    the cause: they have queues of their own (`campaigns:*`, one row in HQ), which the same workers serve when `default` is empty, and make
-   way within a second (`App\Support\Queue\CampaignQueue`).
+   way within a second (`App\Support\Queue\CampaignQueue`). Nor are imports and exports that take minutes: they wait in `long`, and at most half
+   of the workers have one (`App\Support\Queue\LongQueue`). More workers run more of them beside each other.
 3. **Is one job type failing and retrying?** HQ → Health → Failed jobs, by class. A job that throws on every attempt
    keeps its retries in the queue: fix or roll back the release ([`rollback.md`](rollback.md)), and see
    [`failed-jobs-alert.md`](failed-jobs-alert.md). Remember #478: a job queued without its workspace fails forever.

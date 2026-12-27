@@ -214,26 +214,6 @@ it('fits many short campaign jobs in that slice, and none after it', function ()
     expect(campaignRun($worker, 3))->toBe(['customer 2', 'customer 3', 'plan b']);
 });
 
-it('keeps all workers but one free for the rest while WhatsApp answers slowly', function (): void {
-    campaignJobs($this->a, 'sale', 4);
-    [$a, $b] = [campaignWorker(), campaignWorker()];
-    campaignTake($a);
-    $a->answered(1.5);
-    expect(campaignTake($b))->not->toBeNull(); // not slow: both send
-
-    $a->answered(15.0);
-    expect(campaignTake($a))->not->toBeNull()   // it tells the others as it goes on
-        ->and(campaignTake($b))->toBeNull();
-    NamedJob::dispatch('customer');
-    expect(campaignTake($b)?->payload()['displayName'])->toBe(NamedJob::class)
-        ->and(campaignTake($b))->toBeNull()
-        ->and(campaignTake($a))->not->toBeNull()
-        ->and(campaignTake($a))->toBeNull()     // the last one is done: its turn is over with it
-        ->and(app(CampaignQueue::class)->sizes()['pending'])->toBe(0);
-    campaignJobs($this->b, 'other', 1);
-    expect(campaignTake($b))->not->toBeNull();
-});
-
 it('forgets a campaign\'s queue once it is empty, and never one whose job runs or waits for a retry', function (): void {
     $known = fn (): int => (int) Queue::connection('redis')->getConnection()->zcard('campaign-queues');
     campaignJobs($this->a, 'sale', 1);

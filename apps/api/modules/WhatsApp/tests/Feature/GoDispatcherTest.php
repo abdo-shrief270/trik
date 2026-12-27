@@ -22,6 +22,7 @@ use Modules\WhatsApp\Application\Jobs\DrainBroadcast;
 use Modules\WhatsApp\Application\Jobs\ResumeBroadcastDrain;
 use Modules\WhatsApp\Application\ProviderRegistry;
 use Modules\WhatsApp\Application\SendBroadcast;
+use Modules\WhatsApp\Application\Sending\BroadcastSends;
 use Modules\WhatsApp\Application\SendMessage;
 use Modules\WhatsApp\Application\SendRate;
 use Modules\WhatsApp\Domain\Messages\TemplateMessage;
@@ -428,7 +429,7 @@ describe('one rate for everybody', function (): void {
         $gap = 1 / NumberPace::perSecond($this->number);
         $first = goBegin(ids: array_column(array_slice($this->records[0]['value']['data']['sends'], 0, 5), 'id'));
         $next = inWs($this->ws, fn () => DB::selectOne('select next_at from whatsapp_number_pace')->next_at);
-        inWs($this->ws, fn () => SendRate::turn($this->number->id));
+        inWs($this->ws, fn () => SendRate::turn($this->number));
         $after = inWs($this->ws, fn () => DB::selectOne('select extract(epoch from next_at - ?::timestamptz) as gap from whatsapp_number_pace', [$next])->gap);
 
         expect($first['wait_us'])->toBeGreaterThan(500_000)->toBeLessThanOrEqual(1_000_000) // the first second belongs to what PHP sent before
@@ -443,7 +444,7 @@ describe('one rate for everybody', function (): void {
 
         goAs('select whatsapp_dispatch_pause(?, ?, 30, 0)', [$this->ws, $this->number->id]);
         expect(inWs($this->ws, fn (): int => SendRate::coolingFor($this->number->id)))->toBeGreaterThan(25)
-            ->and(inWs($this->ws, fn (): int => SendRate::turn($this->number->id)))->toBeGreaterThan(25);
+            ->and(inWs($this->ws, fn (): int => SendRate::turn($this->number)))->toBeGreaterThan(25);
     });
 
     it('stops the dispatcher when PHP is throttled', function (): void {
@@ -460,6 +461,7 @@ describe('the switch turned in the middle of a campaign', function (): void {
         $begun = goBegin(ids: array_column(array_slice($this->records[0]['value']['data']['sends'], 0, 3), 'id'));
 
         goSwitch(false);
+        goSql('update whatsapp_number_pace set per_second = 100'); // PHP keeps to this row's rate, too
         goRun();
         expect($this->atMeta)->toHaveCount(4)->and(goCounts())->toBe(['queued' => 20, 'sent' => 4]);
 
@@ -487,19 +489,22 @@ describe('the switch turned in the middle of a campaign', function (): void {
         Queue::assertPushed(ResumeBroadcastDrain::class, 8); // whatsapp.broadcast_drains, once
     });
 
-    it('a PHP run that hung hands back only what is still its own', function (): void {
+    it('a PHP run that hung takes nothing back: what it had begun is in doubt for the dispatcher too', function (): void {
         goSwitch(false);
         goQueue(3);
-        $drain = new DrainBroadcast($this->number->id, $this->broadcast, $this->template);
-        $held = inWs($this->ws, fn () => (new ReflectionMethod($drain, 'claim'))->invoke($drain));
-        goSql("update whatsapp_broadcast_sends set lease_until = now() - interval '1 second'"); // it hung past its lease
+        $sends = app(BroadcastSends::class);
+        $held = inWs($this->ws, fn (): array => $sends->begin($this->broadcast, $this->number->id, 2));
+        goSql("update whatsapp_broadcast_sends set lease_until = now() - interval '1 second' where attempts > 0"); // it hung past its lease
         goSwitch(true);
         goRun();
         $grant = goBegin();
-        inWs($this->ws, fn () => (new ReflectionMethod($drain, 'unlease'))->invoke($drain, $held));
+        inWs($this->ws, fn () => $sends->release($held));
 
-        expect($grant['sends'])->toHaveCount(3)->and(goFinish(...array_map(fn (int $i): array => goOutcome($grant, $i, 'sent'), range(0, 2))))->toBe([])
-            ->and(goCounts())->toBe(['sent' => 3]);
+        expect($grant['sends'])->toHaveCount(1)->and(goFinish(goOutcome($grant, 0, 'sent')))->toBe([])
+            ->and(goCounts())->toBe(['sent' => 1, 'failed' => 2]);
+        // and when it did reach WhatsApp, its late word counts, as the dispatcher's does
+        inWs($this->ws, fn () => $sends->finish($this->broadcast, [['send' => $held[0], 'result' => 'sent', 'message_id' => 'wamid.late']]));
+        expect(goCounts())->toBe(['sent' => 2, 'failed' => 1]);
     });
 
     it('on: the dispatcher gets what PHP does not hold, and a PHP run that lost its lease sends nothing', function (): void {
@@ -513,11 +518,10 @@ describe('the switch turned in the middle of a campaign', function (): void {
         expect(array_column($this->records[0]['value']['data']['sends'], 'id'))->toHaveCount(3)->not->toContain($held->id);
         goFinish(...array_map(fn (int $i): array => goOutcome(goBegin(ids: [$this->records[0]['value']['data']['sends'][$i]['id']]), 0, 'sent'), range(0, 2)));
 
-        // the PHP run hung for longer than its lease: the dispatcher has the send now, so the run's own begin finds nothing
+        // that run is of the release before, which held sends it had not begun, and hung: the dispatcher has the send now, so PHP begins nothing
         goSql("update whatsapp_broadcast_sends set lease_until = now() - interval '1 second' where id = ?", [$held->id]);
         goRun();
-        $stale = inWs($this->ws, fn () => DB::update("update whatsapp_broadcast_sends set attempts = attempts + 1, error = null where id = ? and status = 'queued' and attempts = 0 and lease_until = ?::timestamptz and lease_until > now()", [$held->id, now()->addMinutes(5)]));
-        expect($stale)->toBe(0)->and(goBegin()['sends'])->toHaveCount(1);
+        expect(inWs($this->ws, fn (): array => app(BroadcastSends::class)->begin($this->broadcast, $this->number->id, 5)))->toBe([])->and(goBegin()['sends'])->toHaveCount(1);
     });
 });
 
@@ -526,8 +530,7 @@ it('never takes back a send in doubt, even when its lease ends between two state
     goSql("update whatsapp_broadcast_sends set attempts = 1, lease_until = now() - interval '1 second'");
     $claim = new ReflectionMethod(BroadcastHandover::class, 'claim');
     expect(inWs($this->ws, fn () => $claim->invoke(app(BroadcastHandover::class), $this->broadcast, 100))[0])->toBe([]);
-    $claim = new ReflectionMethod(DrainBroadcast::class, 'claim');
-    expect(inWs($this->ws, fn () => $claim->invoke(new DrainBroadcast($this->number->id, $this->broadcast, $this->template))))->toBe([]);
+    expect(inWs($this->ws, fn (): array => app(BroadcastSends::class)->begin($this->broadcast, $this->number->id, 100)))->toBe([]);
 });
 
 it('says how many workspaces send with it, for go-services.sh', function (): void {

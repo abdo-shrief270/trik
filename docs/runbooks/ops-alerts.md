@@ -23,6 +23,7 @@ an hour.
 | Key | Source | warn | alert | closes | reminder |
 |---|---|---|---|---|---|
 | `queue.lag.<queue>` | oldest job waiting on each queue the workers serve (Redis) | 150 s | 300 s | under 120 s | hourly |
+| `queue.lag.long` | the same for imports and exports, which may take an hour each | 2 h | 3 h | under 2 h | hourly |
 | `webhooks.backlog` | WhatsApp and store deliveries not processed yet, all shards (parked ones aside) | 300 s or 2,500 | 600 s or 5,000 | under 300 s **and** 2,500 | hourly |
 | `scheduler.overdue` | a critical scheduled task is late | 150 s | 300 s | under 300 s | hourly |
 | `backups.stale` | `backups.json` (`backup.sh check`) | check 15 min old, or no backup in 26 h | see below | none of them holds | daily |
@@ -66,6 +67,8 @@ Server commands run in `/srv/trik/infra/production`. Write what you find in the 
 4. The lab queue lagging during a load run is expected; stop the run in HQ -> System Lab if it hurts.
 5. Campaigns are not a cause: they wait in queues of their own, behind this one (HQ -> Health -> Queues, `campaigns`), and make way
    within a second. No alert watches that row: jobs wait there for as long as a campaign lasts.
+6. `queue.lag.long`: imports and exports wait, nothing else. At most half of the workers have one at a time ([`queue-backlog.md`](queue-backlog.md)).
+   A release before v1.14.0 doesn't read this queue at all: [`rollback.md`](rollback.md#2-deploy-the-previous-release).
 
 ### `webhooks.backlog`: deliveries piling up
 

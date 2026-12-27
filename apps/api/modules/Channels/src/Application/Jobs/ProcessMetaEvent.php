@@ -34,8 +34,7 @@ final class ProcessMetaEvent implements ShouldQueue
             return; // done already (a retry after a crash), or pruned
         }
         $event->increment('attempts');
-        $status = $inbound->process($event);
-        $event->update(['status' => $status, 'processed_at' => now(), 'error' => null]);
+        $inbound->process($event);
     }
 
     public function failed(Throwable $e): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Contacts\Application\Jobs;
 
+use App\Support\Queue\LongQueue;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -25,7 +26,10 @@ final class ScanDuplicates implements ShouldBeUnique, ShouldQueue
 
     public int $uniqueFor = 600;
 
-    public function __construct(public readonly string $workspaceId) {}
+    public function __construct(public readonly string $workspaceId)
+    {
+        $this->onQueue(LongQueue::name());
+    }
 
     public function uniqueId(): string
     {

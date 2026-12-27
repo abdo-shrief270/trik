@@ -81,7 +81,7 @@ if times.get("reactions"):  # what a message sets off, after its commit or with 
 # ---- campaigns: nobody twice, and Trik knows what happened to each
 twice, reached = sum(1 for taken, *_ in got.values() if taken > 1), sum(1 for taken, *_ in got.values() if taken)
 check("Nobody got a campaign message twice", twice, f"{reached:,} people got one")
-status, wrong, unread, unknown, died, open_ = collections.Counter(), 0, 0, 0, 0, 0
+status, wrong, unread, unknown, unsettled, died, open_ = collections.Counter(), 0, 0, 0, 0, 0, 0
 delivered = collections.Counter()  # by campaign: what the customers have, which the cost meter counts (each receipt's own check is below)
 for phone, state_, wamid, code, campaign in rows("select contact_phone, status, provider_message_id, error->>'code', broadcast_id from whatsapp_broadcast_sends s join workspaces w on w.id = s.workspace_id"
                                        f" where w.name like 'Load test {run} %'"):
@@ -93,6 +93,7 @@ for phone, state_, wamid, code, campaign in rows("select contact_phone, status, 
         died += taken > 0  # its worker did, with Meta's answer
     elif state_ == "failed":
         unknown += code == "send-outcome-unknown"
+        unsettled += code == "send-outcome-unknown" and "1" in receipts  # Meta reported on it, and named Trik's row
         wrong += code != "send-outcome-unknown" and (taken > 0 or not refused)  # the customer has it, or Meta never said no
     else:
         wrong += taken == 0 or wamid != known
@@ -104,8 +105,9 @@ if planned:
     check("Every campaign message has an outcome", abs(planned - sum(status.values())) + open_ + (status["cancelled"] if times["on_time"] else 0), ", ".join(f"{n:,} {s}" for s, n in status.most_common()))
     check("Trik's outcome is what happened", wrong + (len(got) if times["on_time"] else 0), f"{status['failed'] - unknown:,} refused by Meta")
     # Trik may only say "I don't know" when Meta said nothing, or for what was on its way when something was killed: two seconds of it at most
-    silent = state["faults"].get("gateway", 0) + state["faults"].get("no answer", 0)
+    silent = state["faults"].get("gateway", 0) + state["faults"].get("no answer", 0) + state["faults"].get("hang", 0)
     check("\"May have arrived\" is only said when Trik can't know", max(0, unknown + died - silent - 2 * plan["sends_per_second"] * len(kills)), f"{unknown:,} are, and are not sent again; Meta left {silent:,} without an answer, the rest was on its way at a kill")
+    check("\"May have arrived\" is settled by the first receipt", unsettled if times["on_time"] else 0, f"{unknown:,} are left, and Meta never reported on them")
     check("Every receipt that got a 200 is applied", unread, "each message is as far as its receipts")
     kept_ = next(rows("select count(distinct (e.payload #>> '{entry,0,changes,0,value,statuses,0,id}', e.payload #>> '{entry,0,changes,0,value,statuses,0,status}'))"
                       f" from whatsapp_webhook_events e join workspaces w on w.id = e.workspace_id where w.name like 'Load test {run} %' and e.only_statuses"

@@ -42,7 +42,7 @@ use Modules\WhatsApp\Infrastructure\Models\WebhookEvent;
  * late goes where it belongs and two of the same second keep the order they arrived in.
  *
  * @phpstan-type Pricing array{category: string|null, billable: bool|null, type: string|null, subtype: string|null}
- * @phpstan-type StatusRow array{number_id: string, id: string, sent: string|null, delivered: string|null, read: string|null, failed: string|null, errors: array<string, mixed>|null, pricing: Pricing|null}
+ * @phpstan-type StatusRow array{number_id: string, id: string, sent: string|null, delivered: string|null, read: string|null, failed: string|null, errors: array<string, mixed>|null, pricing: Pricing|null, row: string|null}
  */
 final class WebhookBatchProcessor
 {
@@ -212,6 +212,7 @@ final class WebhookBatchProcessor
                 default => 'failed',
             };
             self::reduce($reduced, $numberId, $s->messageId, [
+                'row' => $s->rowId,
                 $stage => Carbon::createFromTimestamp($s->timestamp > 0 ? $s->timestamp : time())->toIso8601String(),
                 'errors' => $s->errors === [] ? null : ['provider_errors' => $s->errors],
                 'pricing' => $s->pricingCategory === null && $s->pricingBillable === null ? null
@@ -232,11 +233,11 @@ final class WebhookBatchProcessor
      * statuses carry it): the delivered one wins.
      *
      * @param  array<string, StatusRow>  $reduced
-     * @param  array{sent?: string|null, delivered?: string|null, read?: string|null, failed?: string|null, errors?: array<string, mixed>|null, pricing?: Pricing|null}  $more
+     * @param  array{sent?: string|null, delivered?: string|null, read?: string|null, failed?: string|null, errors?: array<string, mixed>|null, pricing?: Pricing|null, row?: string|null}  $more
      */
     private static function reduce(array &$reduced, string $numberId, string $messageId, array $more): void
     {
-        $r = $reduced[$numberId.'|'.$messageId] ?? ['number_id' => $numberId, 'id' => $messageId, 'sent' => null, 'delivered' => null, 'read' => null, 'failed' => null, 'errors' => null, 'pricing' => null];
+        $r = $reduced[$numberId.'|'.$messageId] ?? ['number_id' => $numberId, 'id' => $messageId, 'sent' => null, 'delivered' => null, 'read' => null, 'failed' => null, 'errors' => null, 'pricing' => null, 'row' => null];
         foreach (['sent', 'delivered', 'read', 'failed'] as $stage) {
             $at = $more[$stage] ?? null;
             if ($at !== null) {
@@ -244,6 +245,7 @@ final class WebhookBatchProcessor
             }
         }
         $r['errors'] = $more['errors'] ?? $r['errors'];
+        $r['row'] ??= $more['row'] ?? null;
         if (isset($more['pricing']) && ($r['pricing'] === null || isset($more['delivered']))) {
             $r['pricing'] = $more['pricing'];
         }
@@ -259,6 +261,7 @@ final class WebhookBatchProcessor
      * platform on the number, or of long ago. Only a number Trik is sending from can have an early one, so for the others
      * nothing is written. The question is asked after the update, and what it asks was committed before the message left
      * and stays true for minutes after its id is stored: an id stored between the two statements doesn't slip through.
+     * A status that names its message (SendTag) is surely about one of ours and is always kept: LateReceipts may need it.
      *
      * @param  array<string, StatusRow>  $unmatched
      */
@@ -285,7 +288,8 @@ final class WebhookBatchProcessor
             )
             insert into whatsapp_early_statuses (id, workspace_id, number_id, provider_message_id, statuses)
             select uuidv7(), ?, e.number_id, e.id, e.statuses
-            from jsonb_to_recordset(?::jsonb) as e (number_id uuid, id text, statuses jsonb) join sending on sending.id = e.number_id
+            from jsonb_to_recordset(?::jsonb) as e (number_id uuid, id text, statuses jsonb)
+            where e.statuses ->> 'row' is not null or exists (select 1 from sending where sending.id = e.number_id)
             SQL, ['{'.implode(',', array_keys($numbers)).'}', $workspaceId, $workspaceId, json_encode($rows, JSON_THROW_ON_ERROR)]);
 
         if ($kept > 0) {

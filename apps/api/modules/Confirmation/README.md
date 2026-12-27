@@ -182,7 +182,8 @@ the one source of the seller's home page and guided setup (`GET /v1/workspace/se
 
 - A member is told each step's state only. `no_access` and `needs_email` stand for what the step's own endpoint would refuse; `off`
   is a step whose feature is off, which the seller's app leaves out. Staff also get dates and counts, and `waits_for`: the step (or
-  the features) that comes first. Never a customer or an order.
+  the features) that comes first. Never a customer or an order. Orders are counted up to 1,000 (`more`), each part one range of an index, so a
+  shop with millions of them opens as quickly as a new one (`Orders\OrderMilestones`).
 - **The message step** is done when a template that can ask for a confirmation is approved (`WhatsApp\ConfirmationTemplate`): three
   quick-reply buttons and a category that may be sent, or the one the settings send. Not any approved template: Meta gives every
   account an approved `hello_world`. Templates tracked in Trik answer first (with their date), then the list read in the last five
