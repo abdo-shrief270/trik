@@ -17,6 +17,9 @@ CI (`.github/workflows/web.yml`, the job `browser`) runs all of them on every pu
 tokens, four at a time. A failed test leaves its trace as the artifact `browser-traces`: `pnpm exec playwright show-trace trace.zip` shows
 every step. There is no second try on purpose: a test that passes only sometimes is a bug, in the test or in the app.
 
+The built app is served with the edge's own Content-Security-Policy, read from `infra/edge/Caddyfile`: a script or an address that production would
+refuse is refused here too. (`pnpm dev` has no policy, so run the built app before you trust a new script, frame or address.)
+
 ## Rules for a new test
 
 - Wait for what the person sees (`expect(locator)…`, `expect.poll`), never for a time (`waitForTimeout`).

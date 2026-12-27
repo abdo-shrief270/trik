@@ -2,10 +2,10 @@ name: Web
 
 on:
   pull_request:
-    paths: ["apps/web/**", "packages/contracts/openapi/**", "packages/design-tokens/**", "docs/guides/**", ".github/workflows/web.yml"]
+    paths: ["apps/web/**", "packages/contracts/openapi/**", "packages/design-tokens/**", "docs/guides/**", "infra/edge/Caddyfile", ".github/workflows/web.yml"]
   push:
     branches: [main]
-    paths: ["apps/web/**", "packages/contracts/openapi/**", "packages/design-tokens/**"]
+    paths: ["apps/web/**", "packages/contracts/openapi/**", "packages/design-tokens/**", "infra/edge/Caddyfile"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
