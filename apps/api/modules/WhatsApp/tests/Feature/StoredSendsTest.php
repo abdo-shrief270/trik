@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Support\Queue\StoredJobs;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Queue\RedisQueue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -138,6 +139,20 @@ describe('a message whose process died before the queue had it', function (): vo
         expect(app(FakeWhatsApp::class)->sent)->toHaveCount(1)->and(json_encode(app(FakeWhatsApp::class)->sent[0]['message']))->toContain('734512');
     });
 
+    it('is sent once, too, when two workers have it at the same moment', function (): void {
+        ($this->reply)('1');
+        $first = queueTake();
+        Queue::connection('redis')->pushRaw((string) json_encode([...json_decode((string) $first->getRawBody(), true), 'attempts' => 0]), config('queue.connections.redis.queue'));
+        app(FakeWhatsApp::class)->whileSending = function (): void {
+            app(FakeWhatsApp::class)->whileSending = null;
+            expect(queueWork(1))->toBe(1);
+        };
+        queueRun($first);
+        $this->travel(31)->seconds();
+        queueWork();
+        expect(($this->sent)())->toBe(['1']);
+    });
+
     it('stays in its workspace', function (): void {
         ($this->dies)(fn () => ($this->reply)('1'));
         $other = ownerWithWorkspace('Another shop')['workspace'];
@@ -183,5 +198,48 @@ describe('a process that is killed', function (): void {
         usleep(300_000);
         expect(($this->messages)())->toBe([['your order is confirmed', 'sent', 1]])
             ->and($this->real->db()->table('queue_stored_jobs')->where('workspace_id', $this->real->ws)->count())->toBe(0);
+    });
+
+    it('leaves nothing for the next minute, however much a queue that was away left behind', function (): void {
+        $this->real->db()->insert("insert into queue_stored_jobs (workspace_id, id, jobs, created_at) select ?, gen_random_uuid(), '[]', now() - interval '1 minute' from generate_series(1, 1200)", [$this->real->ws]);
+        expect($this->real->artisan('queue:resume-stored'))->toContain('1200 stored jobs queued, 0 workspaces failed')
+            ->and($this->real->db()->table('queue_stored_jobs')->where('workspace_id', $this->real->ws)->count())->toBe(0);
+    });
+
+    it('is sent before the next one, also when the scheduler is at it at that moment', function (): void {
+        $send = <<<'PHP'
+            [, $ws, $number, $to, $text] = $argv;
+            app(App\Support\Tenancy\TenantContext::class)->run($ws, fn () => app(Modules\WhatsApp\Application\SendMessage::class)
+                ->fromNumber($number, Modules\WhatsApp\Domain\PhoneNumber::fromString($to), new Modules\WhatsApp\Domain\Messages\TextMessage($text)));
+            echo "sent\n";
+            PHP;
+        $dies = 'Illuminate\\Support\\Facades\\Event::listen(Modules\\WhatsApp\\Application\\Events\\MessagesLogged::class, fn () => Illuminate\\Support\\Facades\\DB::afterCommit(fn () => posix_kill(getmypid(), SIGKILL)));';
+        foreach (['201099999999' => 'to someone else', '201012345678' => '1'] as $to => $text) {
+            [, $says] = $this->real->start($dies.$send, $this->real->ws, $this->number, (string) $to, $text);
+            stream_get_contents($says);
+        }
+        $rows = fn (): Builder => $this->real->db()->table('queue_stored_jobs')->where('workspace_id', $this->real->ws);
+        expect($rows()->count())->toBe(2);
+        $rows()->update(['created_at' => DB::raw("now() - interval '11 seconds'")]);
+
+        // the scheduler queued the first row and has the second one, "1", in its hands
+        [, $scheduler] = $this->real->start(<<<'PHP'
+            $slow = true;
+            Illuminate\Support\Facades\DB::listen(function ($q) use (&$slow): void {
+                if ($slow && str_starts_with($q->sql, 'delete from "queue_stored_jobs"')) {
+                    $slow = false;
+                    echo "half\n";
+                    sleep(3);
+                }
+            });
+            app(App\Support\Tenancy\TenantContext::class)->run($argv[1], fn () => app(App\Support\Queue\StoredJobs::class)->queueLeft());
+            PHP, $this->real->ws);
+        expect(fgets($scheduler))->toBe("half\n");
+        $this->real->worker();
+        [, $says] = $this->real->start($send, $this->real->ws, $this->number, '201012345678', '2');
+        expect(stream_get_contents($says))->toBe("sent\n");
+        $sent = fn (): array => array_column(array_filter(($this->messages)(), fn (array $m): bool => $m[1] === 'sent'), 0);
+        for ($until = microtime(true) + 20; count($sent()) < 3 && microtime(true) < $until; usleep(50_000));
+        expect($sent())->toBe(['to someone else', '1', '2'])->and($rows()->count())->toBe(0);
     });
 });

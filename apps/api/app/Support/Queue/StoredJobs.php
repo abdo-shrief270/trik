@@ -84,7 +84,11 @@ final class StoredJobs
     }
 
     /**
-     * Queues what killed processes left in this workspace, in the order it was stored: all of one line, or what is older than LEFT_SECONDS.
+     * Queues what killed processes left in this workspace, in the order it was stored: all of one line, or what is older than LEFT_SECONDS (ROWS
+     * at most: call it until it finds nothing).
+     *
+     * A line waits for whoever has its rows in hand: they are not queued yet, and passing over them would send the later message first. When that
+     * takes too long, this row stays behind them for `queue:resume-stored`.
      *
      * @return int the rows
      */
@@ -92,9 +96,12 @@ final class StoredJobs
     {
         return DB::transaction(function () use ($line): int {
             $workspace = $this->tenant->require();
+            if ($line !== null) {
+                DB::statement("set local lock_timeout = '5s'");
+            }
             $rows = DB::table('queue_stored_jobs')->where('workspace_id', $workspace)
                 ->when($line !== null, fn ($q) => $q->where('line', $line), fn ($q) => $q->whereRaw('created_at < now() - make_interval(secs => ?)', [self::LEFT_SECONDS]))
-                ->orderBy('id')->limit(self::ROWS)->lock('for update skip locked')->get(['id', 'jobs']);
+                ->orderBy('id')->limit(self::ROWS)->lock($line === null ? 'for update skip locked' : 'for update')->get(['id', 'jobs']);
             foreach ($rows as $row) {
                 $this->queue($workspace, (string) $row->id, json_decode((string) $row->jobs, true, flags: JSON_THROW_ON_ERROR));
             }

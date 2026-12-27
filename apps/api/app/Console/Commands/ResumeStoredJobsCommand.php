@@ -29,7 +29,9 @@ final class ResumeStoredJobsCommand extends Command
         $shards->eachOwner(function (Connection $owner) use ($tenant, $jobs, &$queued, &$failed): void {
             foreach ($owner->table('queue_stored_jobs')->whereRaw('created_at < now() - make_interval(secs => ?)', [StoredJobs::LEFT_SECONDS])->distinct()->pluck('workspace_id') as $workspace) {
                 try {
-                    $queued += $tenant->run((string) $workspace, fn (): int => $jobs->queueLeft());
+                    while (($rows = $tenant->run((string) $workspace, fn (): int => $jobs->queueLeft())) > 0) {
+                        $queued += $rows;
+                    }
                 } catch (Throwable $e) { // the other workspaces go on
                     report($e);
                     $failed++;
