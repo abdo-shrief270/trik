@@ -40,6 +40,7 @@ export function useFeatures() {
         return { workspace: id, features: answer.features, details: parseFeatureDetails(answer) }
       } catch {
         if (import.meta.client) timer = setTimeout(() => void refresh(), featuresRetryDelay(failures++) * 1000)
+        if (data.value?.workspace === id) return data.value // read again and not answered: what is known stays, with its marks
         const cached = readCachedFeatures(store(), id)
         return cached ? { workspace: id, features: cached, details: {} } : null
       }

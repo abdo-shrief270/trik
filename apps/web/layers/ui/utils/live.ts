@@ -50,8 +50,10 @@ export function settle(fn: () => unknown, ms = 400, most = Math.max(2_000, ms * 
 /**
  * One reader for something that changes: `poke()` for every hint. The first is answered after `soon` ms; then one request at a
  * time, never two within `gap`, and a gap that grows to `slow` for as long as the hints keep coming. The last hint is never
- * missed: a read that began before it is followed by another.
+ * missed: a read that began before it is followed by another, and one that failed (it throws) is tried again after 5 seconds, 10, 20…,
+ * TRIES times: nobody may say again that this changed.
  */
+const TRIES = 5
 export function createLiveFeed(read: () => unknown, opts: { soon?: number; gap?: number; slow?: number; now?: () => number } = {}) {
   const soon = opts.soon ?? 200
   const least = opts.gap ?? 1_000
@@ -61,6 +63,7 @@ export function createLiveFeed(read: () => unknown, opts: { soon?: number; gap?:
   let timer: ReturnType<typeof setTimeout> | undefined
   let busy = false
   let stopped = false
+  let failed = 0
   let began = -Infinity
   /** The first and the last moment somebody still waits for (null: nobody). */
   let early: number | null = null
@@ -82,8 +85,11 @@ export function createLiveFeed(read: () => unknown, opts: { soon?: number; gap?:
     busy = true
     try {
       await read()
+      failed = 0
     } catch {
-      // the screen says itself what it could not read; the next hint asks again
+      // the screen keeps what it has, or says itself what it could not read
+      if (++failed <= TRIES) early ??= late = now() + 5_000 * 2 ** (failed - 1)
+      else failed = 0
     } finally {
       busy = false
       plan()

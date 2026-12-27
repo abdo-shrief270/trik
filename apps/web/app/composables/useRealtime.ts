@@ -32,8 +32,8 @@ export async function connectRealtime(userId: string | null, workspaceId: string
     key: `${userId}:${workspaceId}`,
     url,
     token: async () => (await call(api.POST('/realtime/token', { params: { header: { 'X-Workspace-Id': workspaceId } } }), { quiet401: true })).data.token,
-    // signed out, removed, or not configured here; anything else (offline) is tried again
-    refused: (e) => e instanceof ApiError && [401, 403, 503].includes(e.status),
+    // signed out, removed, suspended, or not configured here; anything else (offline, a server that is being replaced) is tried again
+    refused: (e) => e instanceof ApiError && ([401, 403, 423].includes(e.status) || e.code === 'realtime-unavailable'),
     // loaded on the first connection, not with the app: the sign-in pages never need it
     load: () => import('centrifuge'),
   })
