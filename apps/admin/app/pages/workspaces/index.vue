@@ -18,7 +18,10 @@ const q = ref('')
 const wide = useMediaQuery(FRAME_QUERY.tablet)
 const asked = (v: unknown) => (typeof v === 'string' ? v.slice(0, 40) : '')
 // the filters live in the address; what is searched for (a member's email, a number) never does
-const filters = reactive({ plan: asked(route.query.plan), state: STATES.find((s) => s === route.query.state && s !== 'lab') ?? '', look: route.query.look === '1', lab: route.query.lab === '1' })
+const fromAddress = (query: typeof route.query) => ({ plan: asked(query.plan), state: STATES.find((s) => s === query.state && s !== 'lab') ?? '', look: query.look === '1', lab: query.lab === '1' })
+const filters = reactive(fromAddress(route.query))
+// a link to this page while it is open (the menu) changes the address: the list follows it
+watch(() => route.query, (query) => { if (route.path === '/workspaces') Object.assign(filters, fromAddress(query)) })
 const searched = ref('')
 const { items, next, loading, loadingMore, failed, load, more, refresh } = useCursorList<Row>(async (cursor) => {
   const term = q.value.trim()

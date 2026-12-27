@@ -52,6 +52,11 @@ const query = computed(() => customersQuery(filters.value, search.value))
 const queryKey = computed(() => JSON.stringify(query.value))
 const toAddress = () => router.replace({ query: { ...route.query, ...customerFiltersToRoute(filters.value), q: undefined, phone: undefined } })
 watch(filters, toAddress)
+// a link to this page while it is open ("All customers", the rail) changes the address: the list follows it
+watch(() => route.query, (q) => {
+  const asked = customerFiltersFromQuery(q)
+  if (route.path === '/contacts' && JSON.stringify(asked) !== JSON.stringify(filters.value)) filters.value = asked
+})
 onMounted(() => { if ('q' in route.query || 'phone' in route.query) void toAddress() })
 // another workspace: other customers, and other tags
 watch(() => session.workspaceId, () => { clearSearch(); filters.value = { ...filters.value, tag: null } })

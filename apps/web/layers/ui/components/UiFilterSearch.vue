@@ -55,7 +55,8 @@ function search(value: string) {
 <template>
   <div ref="root" class="relative" :class="$attrs.class" @focusin="inside = true" @focusout="leave" @keydown="onKey">
     <UiSearchField ref="box" v-model="model" v-bind="{ ...$attrs, class: undefined }" :label="label" @search="emit('search', $event)" @keydown.enter="search(model)" />
-    <div v-if="offers.length" class="absolute inset-x-0 top-full z-menu mt-1 rounded-card border border-line bg-surface-raised p-1 shadow-2" role="group" :aria-label="t('ui.filters.typed')" data-offers>
+    <!-- mousedown: Safari does not focus a pressed button, so the box would lose the focus and the offers go before the click -->
+    <div v-if="offers.length" class="absolute inset-x-0 top-full z-menu mt-1 rounded-card border border-line bg-surface-raised p-1 shadow-2" role="group" :aria-label="t('ui.filters.typed')" data-offers @mousedown.prevent>
       <p class="px-2 py-1 text-xs font-semibold text-muted" aria-hidden="true">{{ t('ui.filters.typed') }}</p>
       <button v-for="(o, i) in offers" :key="filterId(o.field.id, o.option.value)" type="button" class="flex min-h-9 w-full items-center gap-2 rounded-control px-2 text-start hover:bg-surface-hover focus:bg-surface-hover max-md:min-h-11" data-offer @click="take(o)">
         <UiIcon name="filter" :size="14" class="text-muted" />
