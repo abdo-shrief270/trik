@@ -167,7 +167,7 @@ ask /start -X POST > /dev/null || die "machine B doesn't answer any more"
 (cd "$live" && exec python3 "$OLDPWD/tests/load/peak/watch.py" "$results/watch.jsonl" --way "$WAY" --kill "$victims" --every "$gap" --first "$gap") & watcher=$!
 trap 'kill "$watcher" 2> /dev/null || true' EXIT
 [[ "$SENDS" == 0 ]] || compose exec -T api php /load/seed.php start "$run"
-drained="" limit=$(($(date +%s) + SECONDS_LONG + ${PATIENCE:-1800})) woken=$SECONDS
+drained="" limit=$(($(date +%s) + SECONDS_LONG + ${PATIENCE:-1800})) woken=$SECONDS stood=0
 while (($(date +%s) < limit)); do
   sleep 5
   if ((SENDS > 0 && SECONDS - woken >= 60)); then # as the campaigns' tick does every minute: a broadcast whose job died goes on
@@ -188,6 +188,11 @@ e = s["elapsed"]
 print(("over" if over else "on") + f" {e:.0f} s: {now(s["customers"]["per_second"])} messages, {now(s["receipts"]["per_second"])} receipts, {now(s["sends_per_second"])} sent a second; waiting: {s["waiting"]} at Meta, {waiting} in Redpanda, {drain} in PostgreSQL, {(l or {}).get("queued", "?")} to send")
 ' "$results/watch.jsonl" "$SECONDS_LONG" 2> /dev/null) || continue
   say "${line#* }"
+  # Campaign messages a killed process had taken wait for their lease (5 minutes, DrainBroadcast::LEASE_SECONDS), and nothing else is left to do: that is the
+  # design and not a slow machine, so up to 3 minutes of standing still don't count. While anything moves or waits elsewhere, the time runs.
+  if [[ -n "$victims" && "$line" == "on "*" 0 messages, 0 receipts, 0 sent a second; waiting: 0 at Meta, 0 in Redpanda, 0 in PostgreSQL, "* ]] && ((stood < 180)); then
+    stood=$((stood + 5)) limit=$((limit + 5))
+  fi
   if [[ "$line" == over* ]]; then
     [[ -z "$drained" ]] || break # twice in a row: the first look can be from before the last receipts
     drained=$(date +%s.%N)

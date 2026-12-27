@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Developer\Application\Jobs;
 
+use App\Support\Messaging\SmsNotTaken;
 use App\Support\Messaging\SmsSender;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
@@ -11,12 +12,17 @@ use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\Log;
 use Modules\Developer\Infrastructure\Models\OtpCode;
+use Throwable;
 
 /**
  * A one-time code by SMS (#287), from the queue (never inside the request). The job carries the code, so it is
- * encrypted on the queue and in failed_jobs; the code is never logged. Skipped when the code was meanwhile used,
- * expired or replaced.
+ * encrypted on the queue and in failed_jobs; the code is never logged. Skipped when the code was meanwhile used or expired.
+ *
+ * At most once: the row says that the code went to the gateway before it does. A worker that is killed there, or a gateway that gives no clear
+ * answer, leaves it at that: the code may have arrived, and is good if it did; otherwise the customer asks for a new one after 30 seconds. Only
+ * what the gateway surely didn't take (SmsNotTaken) is tried again.
  */
 final class SendCodeBySms implements ShouldBeEncrypted, ShouldQueue
 {
@@ -37,11 +43,22 @@ final class SendCodeBySms implements ShouldBeEncrypted, ShouldQueue
     public function handle(TenantContext $context, SmsSender $sms): void
     {
         $context->run($this->workspaceId, function () use ($sms): void {
-            $row = OtpCode::query()->find($this->otpId);
-            if ($row === null || $row->status !== 'pending' || $row->expires_at->isPast()) {
+            $claimed = OtpCode::query()->whereKey($this->otpId)->where('status', 'pending')->where('expires_at', '>', now())->whereNull('sms_claimed_at')
+                ->update(['sms_claimed_at' => now()]);
+            if ($claimed === 0) {
                 return;
             }
-            $sms->send($this->phone, (string) trans('developer::otp.sms', ['code' => $this->code], $row->language === 'en' ? 'en' : 'ar'));
+            $language = OtpCode::query()->whereKey($this->otpId)->value('language');
+            try {
+                $sms->send($this->phone, (string) trans('developer::otp.sms', ['code' => $this->code], $language === 'en' ? 'en' : 'ar'));
+            } catch (SmsNotTaken $e) {
+                OtpCode::query()->whereKey($this->otpId)->update(['sms_claimed_at' => null]);
+
+                throw $e;
+            } catch (Throwable $e) {
+                // its text isn't logged: a gateway may repeat the message in it
+                Log::warning('developer.otp_sms_unclear', ['otp' => $this->otpId, 'error' => class_basename($e)]);
+            }
         });
     }
 }
