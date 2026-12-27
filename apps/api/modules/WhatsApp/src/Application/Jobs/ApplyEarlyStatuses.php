@@ -11,6 +11,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\DB;
+use Modules\WhatsApp\Application\LateReceipts;
 use Modules\WhatsApp\Application\Reactions;
 use Modules\WhatsApp\Application\WebhookBatchProcessor;
 
@@ -23,7 +24,10 @@ use Modules\WhatsApp\Application\WebhookBatchProcessor;
  * all of them every minute while any are left (so what never gets a message is looked at about LIFE_MINUTES times).
  *
  * Once each: a status is deleted in the transaction that applies it, and two runs never take the same one. What has no
- * message after LIFE_MINUTES never will: it wasn't sent by Trik, or the process that sent it died with its id.
+ * message after LIFE_MINUTES never will: it wasn't sent by Trik, or it is about a second copy of a message. Only one that names a single
+ * message still to be tried again waits for that (two hours at most: whatsapp:sweep gives it up then).
+ *
+ * Before that LateReceipts gives a message that was given up without an answer its id, when one of these statuses names it.
  */
 final class ApplyEarlyStatuses implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
@@ -58,9 +62,10 @@ final class ApplyEarlyStatuses implements ShouldBeUniqueUntilProcessing, ShouldQ
         return 'whatsapp-early-statuses:'.($this->all ? 'all:' : '').$this->workspaceId;
     }
 
-    public function handle(WebhookBatchProcessor $processor, Reactions $reactions, TenantContext $context): void
+    public function handle(WebhookBatchProcessor $processor, Reactions $reactions, TenantContext $context, LateReceipts $late): void
     {
-        $context->run($this->workspaceId, function () use ($processor, $reactions): void {
+        $context->run($this->workspaceId, function () use ($processor, $reactions, $late): void {
+            $late->match(); // committed before the look at them, so they are applied in this very run
             $until = hrtime(true) + self::RUN_SECONDS * 1_000_000_000;
             $last = null;
             do {
@@ -79,9 +84,12 @@ final class ApplyEarlyStatuses implements ShouldBeUniqueUntilProcessing, ShouldQ
                 if ($taken < self::BATCH) {
                     if ($this->all) {
                         // only right after a look at all of them: a status never ages out because the queue was away. One that
-                        // another run is applying is left to it
-                        DB::delete('delete from whatsapp_early_statuses where workspace_id = ? and id = any(array(select id from whatsapp_early_statuses'
-                            .' where workspace_id = ? and created_at < now() - make_interval(mins => ?) for update skip locked))', [$this->workspaceId, $this->workspaceId, self::LIFE_MINUTES]);
+                        // another run is applying is left to it, and so is one that names a message whose next try is still to come (a
+                        // paused number, workers that were away): without it LateReceipts::has() knows nothing, and it is sent twice. Not `not exists`,
+                        // which PostgreSQL makes a join of
+                        DB::delete('delete from whatsapp_early_statuses where workspace_id = ? and id = any(array(select e.id from whatsapp_early_statuses e'
+                            .' where e.workspace_id = ? and e.created_at < now() - make_interval(mins => ?)'
+                            ." and (select m.status from whatsapp_messages m where m.id = (e.statuses ->> 'row')::uuid limit 1) is distinct from 'queued' for update of e skip locked))", [$this->workspaceId, $this->workspaceId, self::LIFE_MINUTES]);
                     }
 
                     return;

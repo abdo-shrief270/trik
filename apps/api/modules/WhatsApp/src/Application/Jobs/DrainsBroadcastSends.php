@@ -198,7 +198,7 @@ trait DrainsBroadcastSends
         try {
             $message = $personal === null ? $this->template
                 : new TemplateMessage($this->template->name, $this->template->language, $personal->personalise($this->template->components, (string) $send->contact_phone));
-            $result = $adapter->send(PhoneNumber::fromString($send->contact_phone), $message);
+            $result = $adapter->send(PhoneNumber::fromString($send->contact_phone), $message, rowId: $send->id);
         } catch (ProviderRequestFailed $e) {
             if ($e->mayHaveArrived) {
                 // no clear answer: the customer may have it, so it is never sent again (as services/internal/dispatch)

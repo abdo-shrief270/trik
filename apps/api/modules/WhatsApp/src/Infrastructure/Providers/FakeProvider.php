@@ -39,7 +39,7 @@ final class FakeProvider implements WhatsAppProvider
         return true;
     }
 
-    public function send(PhoneNumber $to, OutgoingMessage $message, ?string $replyToMessageId = null): SendResult
+    public function send(PhoneNumber $to, OutgoingMessage $message, ?string $replyToMessageId = null, ?string $rowId = null): SendResult
     {
         if ($this->state->whileSending !== null) {
             ($this->state->whileSending)();

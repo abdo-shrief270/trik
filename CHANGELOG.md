@@ -13,6 +13,9 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   script can't load, the form says so and what to do. Also on an invitation's sign-up and on "Forgot your password?" in Settings › Security, which ask the API for the same. The site key is a
   setting of the server (`turnstile_site_key`, no new build): the edge gives it to the app and only then lets the app load anything from Cloudflare. Ansible refuses to turn the check on without
   both keys. The owner's steps: `docs/runbooks/bot-check.md`.
+- **"It may have arrived" is settled when WhatsApp reports on it.** A message whose answer never came had no id, so its receipts matched nothing. Now Trik's own id of the message goes along with it
+  (`biz_opaque_callback_data`) and Meta gives it back with each receipt: the campaign's send becomes delivered or read, with its cost, and a single message that WhatsApp already reported on isn't sent a second
+  time. Laravel and the Go dispatcher alike; numbers on Meta only, 360dialog doesn't document the field. No migration and no setting.
 
 ### Changed
 - **Tests and releases survive a moment without Docker Hub:** an image that can't be pulled is asked for again, five times in the tests of the Go services and the load test (`infra/production/test-images.sh`), three
@@ -72,6 +75,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   minute, once (`queue:resume-stored`, every minute). On WhatsApp, Messenger, Instagram and for codes by SMS. What is too late is failed instead (`send-too-late`): a code after its 10 minutes, a welcome, away or AI message
   after 10 minutes, everything else after 2 hours. One migration: the table `queue_stored_jobs`.
 - **Replies on Messenger and Instagram keep their order**, as on WhatsApp: a retry of the first no longer lets the second go before it.
+- **Nothing that a Messenger, Instagram or website chat message sets off is lost** when a process is killed right after storing it: the rules of a comment, the note to the teammate whose conversation it is. As on
+  WhatsApp since v1.13.0.
+- **The AI agent never leaves a customer without an answer when it stops in the middle** (its worker was killed): about a minute later the chat goes to a person, with what the customer asked and what the agent had
+  already changed. It stayed "pending" before, and nobody was told. The agent is off in production.
 - **A one-time code by SMS goes out once**, also when its worker is killed at the gateway or the gateway gives no clear answer (`developer_otp_codes.sms_claimed_at`). No SMS provider is connected yet.
 - **Lists that stood still while a lot was going on:** a screen waited for the end of a burst of updates before it read again, and during a campaign or an import there was none. It now reads at
   least every two seconds.
@@ -82,8 +89,18 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   every other one for ten seconds per event, and a job that hung on it six times was stopped half-way. An address that gets no answer, or says "not now" (429, 502, 503, 504), now rests for a minute
   with what waits for it and what happens meanwhile (a test or "send again" goes at once); one that is slow to answer comes after the others. A store's address gets its events in order whatever the number of workers (developers' addresses did already). The first retry comes after one minute,
   not up to two. No setting, no migration.
+- **Trik HQ counts a shop's orders up to 1,000** on its Summary and Start tabs ("1,000+" beyond), instead of all of them on every open. `more` says so in `GET /v1/admin/workspaces/{workspace}/start`; when the first order
+  was confirmed is said up to there.
 
-## [1.13.0] - not published yet
+## [1.13.1] - not published yet
+
+v1.13.0 with one correction. The notes: `docs/releases/v1.13.1.md`.
+
+### Fixed
+- **Work that meets a database outage goes on correctly, or stops with an error.** A connection that was opened again while PostgreSQL was still starting could lack the workspace it worked for, and what it wrote
+  was lost without an error. Such a connection isn't used any more: it is opened again with its workspace, or the work stops with an error. No setting and no migration.
+
+## [1.13.0] - 2026-12-27
 
 The notes: `docs/releases/v1.13.0.md`.
 

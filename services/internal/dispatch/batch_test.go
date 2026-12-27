@@ -15,6 +15,7 @@ type fixture struct {
 		Phone string          `json:"phone"`
 		Body  json.RawMessage `json:"body"`
 	} `json:"requests"`
+	CallbackData string `json:"callback_data"`
 }
 
 func readFixture(t testing.TB) fixture {
@@ -39,13 +40,28 @@ func TestTheRequestIsTheOnePHPSends(t *testing.T) {
 		t.Fatalf("%+v", b)
 	}
 	for i, r := range f.Requests {
-		body, err := b.Body(r.Phone, b.Sends[i].components)
+		body, err := b.Body(r.Phone, b.Sends[i].components, "")
 		if err != nil {
 			t.Fatal(err)
 		}
 		var got, want any
 		if json.Unmarshal(body, &got) != nil || json.Unmarshal(r.Body, &want) != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("send %d:\n%s\nwant\n%s", i, body, r.Body)
+		}
+	}
+}
+
+func TestMetaGetsTheSendsIDAndNobodyElse(t *testing.T) {
+	f := readFixture(t)
+	b, err := ParseBatch(f.Record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for provider, want := range map[string]any{"meta_cloud": f.CallbackData, "360dialog": nil} {
+		body, err := b.Body("201000000001", nil, Number{Provider: provider}.tag(b.Sends[0].ID))
+		var got map[string]any
+		if err != nil || json.Unmarshal(body, &got) != nil || got["biz_opaque_callback_data"] != want {
+			t.Errorf("%s: %s", provider, body)
 		}
 	}
 }
@@ -91,7 +107,7 @@ func BenchmarkParseBatch200(b *testing.B) {
 func BenchmarkBody(b *testing.B) {
 	batch, _ := ParseBatch(readFixture(b).Record)
 	for b.Loop() {
-		if _, err := batch.Body("201000000001", nil); err != nil {
+		if _, err := batch.Body("201000000001", nil, ""); err != nil {
 			b.Fatal(err)
 		}
 	}
