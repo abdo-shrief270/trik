@@ -1,3 +1,6 @@
+- name: The bot check's settings
+  ansible.builtin.import_tasks: bot_check.yml
+
 # {{ app_dir }} mirrors the repo paths compose.yml refers to (infra/production, infra/docker, infra/postgres).
 - name: App directories
   ansible.builtin.file:

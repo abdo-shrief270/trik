@@ -96,6 +96,8 @@ const KNOWN = new Set([
   // confirmation power-ups (#190–#193): the call queue, holds and deposits
   'call-claimed', 'call-closed', 'call-not-claimed', 'not-in-call-team', 'too-many-dials', 'order-on-hold', 'order-not-held',
   'deposit-required', 'deposit-open', 'deposit-not-open', 'order-not-pending', 'not-cod', 'links-unavailable',
+  // the bot check on sign-up and password reset (#364); the last one is the page's own (BotCheck.vue)
+  'bot-check-failed', 'bot-check-unavailable', 'bot-check-first',
 ])
 
 /** The i18n key for a toast or form-level message. */

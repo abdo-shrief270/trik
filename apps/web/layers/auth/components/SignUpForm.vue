@@ -16,6 +16,7 @@ const errors = reactive<Partial<Record<Field, string>>>({})
 const failure = ref('')
 const busy = defineModel<boolean>('busy', { default: false })
 const rulesId = useId()
+const check = ref<BotCheckHandle | null>(null)
 // One sentence for the whole form, shown and announced once per submit; each field keeps its own message.
 const summary = ref('')
 
@@ -36,7 +37,7 @@ async function submit() {
   if (!validate()) return showErrors()
   busy.value = true
   try {
-    await session.signUp({
+    await check.value!.send((proof) => session.signUp({
       name: form.name.trim(),
       email: form.email.trim(),
       password: form.password,
@@ -44,7 +45,8 @@ async function submit() {
       // The language they are reading now becomes the account's (#89): Trik's emails follow it.
       locale: isAppLocale(locale.value) ? locale.value : undefined,
       ...(props.invitation ? { invitation: props.invitation.token } : { workspace_name: form.workspace_name.trim() }),
-    })
+      ...proof,
+    }))
     await props.done()
   } catch (e) {
     if (e instanceof ApiError && e.problem.errors) {
@@ -85,7 +87,10 @@ async function showErrors() {
         <UiInput v-model="form.password" :label="t('auth.password')" type="password" autocomplete="new-password" dir="ltr" required :describedby="rulesId" :error="errors.password" />
         <PasswordRules :id="rulesId" :value="form.password" />
       </div>
-      <UiButton type="submit" size="lg" block :loading="busy">{{ invitation ? t('invite.createAndJoin') : t('auth.createAccount') }}</UiButton>
+      <div>
+        <BotCheck ref="check" action="register" />
+        <UiButton type="submit" size="lg" block :loading="busy">{{ invitation ? t('invite.createAndJoin') : t('auth.createAccount') }}</UiButton>
+      </div>
       <i18n-t keypath="auth.agree" tag="p" class="text-caption text-muted max-sm:text-center">
         <template #terms><a :href="terms" target="_blank" rel="noopener" class="text-indigo hover:underline">{{ t('auth.terms') }}</a></template>
         <template #privacy><a :href="privacy" target="_blank" rel="noopener" class="text-indigo hover:underline">{{ t('auth.privacy') }}</a></template>

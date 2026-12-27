@@ -6,6 +6,12 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Added
+- **A bot check on sign-up and password reset** (#364): Cloudflare Turnstile, off until its keys are set. Usually nobody sees it; a visitor Cloudflare is unsure about ticks a box. When Cloudflare's
+  script can't load, the form says so and what to do. Also on an invitation's sign-up and on "Forgot your password?" in Settings › Security, which ask the API for the same. The site key is a
+  setting of the server (`turnstile_site_key`, no new build): the edge gives it to the app and only then lets the app load anything from Cloudflare. Ansible refuses to turn the check on without
+  both keys. The owner's steps: `docs/runbooks/bot-check.md`.
+
 ## [1.13.0] - not published yet
 
 The notes: `docs/releases/v1.13.0.md`.
