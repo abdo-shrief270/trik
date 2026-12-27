@@ -550,11 +550,11 @@ describe('a worker that is killed', function (): void {
     });
 
     /** @return resource `queue:work`, as production starts it */
-    function csWorker(): mixed
+    function csWorker(array $env = []): mixed
     {
         $process = proc_open([PHP_BINARY, 'artisan', 'queue:work', 'redis', '--queue='.test()->queue, '--name=default', '--sleep=0.1', '--tries=3', '--max-time=60'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, base_path(), [
             ...getenv(), 'DB_DATABASE' => (string) config('database.connections.pgsql.database'), 'QUEUE_CONNECTION' => 'redis', 'CACHE_STORE' => 'redis', 'WHATSAPP_QUEUE' => test()->queue,
-            'META_GRAPH_URL' => test()->graph->url, 'D360_BASE_URL' => test()->graph->url,
+            'META_GRAPH_URL' => test()->graph->url, 'D360_BASE_URL' => test()->graph->url, ...$env,
         ]);
         expect($process)->not->toBeFalse();
         test()->workers->push($process);
@@ -591,6 +591,33 @@ describe('a worker that is killed', function (): void {
             ->and(max($this->graph->times()))->toBe(1)
             ->and((array) ($this->owner)()->table('whatsapp_broadcast_stats')->where('broadcast_id', $this->broadcast)->first(['queued', 'sent', 'failed']))->toBe(['queued' => 0, 'sent' => 150 - count($unknown), 'failed' => count($unknown)])
             ->and(($this->owner)()->table('whatsapp_broadcast_sends')->where('broadcast_id', $this->broadcast)->where('status', 'failed')->distinct()->pluck(DB::raw("error->>'code' as code"))->all())->toBe(['send-outcome-unknown']);
+    });
+
+    it('and one whose PostgreSQL is away for two seconds loses no answer', function (): void {
+        $proxy = function (string $port = '0'): string {
+            $process = proc_open([PHP_BINARY, __DIR__.'/../Fixtures/db-proxy.php', config('database.connections.pgsql.host').':'.config('database.connections.pgsql.port'), $port], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+            expect($process)->not->toBeFalse();
+            $this->workers->push($this->proxy = $process);
+
+            return trim((string) strrchr(trim((string) fgets($pipes[1])), ':'), ':');
+        };
+        $env = ['DB_HOST' => '127.0.0.1', 'DB_PORT' => $proxy()];
+        $worker = csWorker($env);
+        inWs($this->ws, function (): void {
+            DrainBroadcast::dispatch($this->number, $this->broadcast, new TemplateMessage('summer_sale', 'ar'));
+        });
+        for ($until = microtime(true) + 20; count($this->graph->asked()) < 60 && microtime(true) < $until; usleep(10_000));
+        $sent = count($this->graph->asked());
+        proc_terminate($this->proxy, SIGKILL);
+        proc_get_status($this->proxy);
+        sleep(2);
+        $proxy($env['DB_PORT']);
+        for ($until = microtime(true) + 25; proc_get_status($worker)['running'] && count($this->graph->asked()) < 150 && microtime(true) < $until; usleep(20_000));
+        usleep(1_500_000);
+
+        $unknown = ($this->owner)()->table('whatsapp_broadcast_sends')->where('broadcast_id', $this->broadcast)->where('status', 'queued')->where('attempts', '>', 0)->whereNull('error')->pluck('contact_phone')->all();
+        expect($sent)->toBeGreaterThanOrEqual(60)->and(max($this->graph->times()))->toBe(1)
+            ->and($unknown)->toBe([])->and(($this->status)()['sent'])->toBe(count($this->graph->asked()));
     });
 
     it('and one that is told to stop writes its last answers down first', function (): void {

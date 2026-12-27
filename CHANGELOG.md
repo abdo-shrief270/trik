@@ -17,6 +17,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - A campaign's message is no longer given up because WhatsApp throttled the number five times.
 - The load test can let WhatsApp answer slowly or never (`ANSWER_MS`, `HANG`).
 
+### Fixed
+- **A worker that reached PostgreSQL again after a restart could write nothing, without an error.** When the database was still away at the first try, the next connection opened without its workspace, and row-level security then let no
+  write match. Such a connection is given up now and opened again. It cost campaigns the answers to what was on its way.
+
 ## [1.13.0] - not published yet
 
 The notes: `docs/releases/v1.13.0.md`.
