@@ -169,6 +169,28 @@ customers' messages a second: the messages waited 20 seconds (p50) and a minute 
 the campaign's message twice (the fake Meta fails some answers on purpose). This run's script woke more campaign jobs than production does, so it may overstate the wait. v1.12.0 ended both: campaigns have queues
 of their own (in CI, p95 from 105 seconds to 0.8), and a send without a clear answer isn't tried again. Not measured again on this server.
 
+**Laravel alone after the work on what a message costs** (2026-12-27; the WhatsApp module's README, "What a message costs"). GitHub's runners, 4 CPUs for everything, the fake Meta too; ten sellers, customers' messages
+only, 120 seconds, four workers, no kills. Not the machine of the tables above, so compare the two halves, not these numbers with those. Each run is listed, because the runners differ; the "after" runs are of three states of the
+work, the last of each row of 300, 400 and 600 is the final one.
+
+| Asked for, a second | Before: carried | Ack p99 | To the inbox, p95 | CPU for 1,000 messages | After: carried | Ack p99 | To the inbox, p95 | CPU for 1,000 messages |
+|---|---|---|---|---|---|---|---|---|
+| 200 | all | 49, 57, 346 ms | 0.10 to 0.22 s | 14.6 to 16.2 s | all | 15 ms | 0.08 s | 12.7 s (a slow runner) |
+| 300 | all, 284, 250 | 124 ms, 3 s, 20 s | 0.3 to 1.2 s | 12.1 to 14.3 s | all | 563, 8, 486 ms | 0.47, 0.02, 0.29 s | 8.0, 5.8, 6.4 s |
+| 400 | 226, 306 | over 30 s | 1.2, 0.7 s | 16.0, 11.9 s | all | 11, 42, 30, 246, 8 ms | 0.03 to 0.14 s | 5.1 to 6.0 s |
+| 500 | – | – | – | – | all | 66 ms | 0.10 s | 6.8 s |
+| 600 | 259 | over 2 minutes | 0.8 s | 10.7 s | all | 97, 14, 14 ms | 0.33, 0.05, 0.05 s | 6.1, 5.1, 5.0 s |
+| 800 | – | – | – | – | 764 | 1.1 s | 2.7 s | 4.6 s |
+
+- **The end of the same machine went from about 250 to 300 messages a second to about 750.** 600 were carried with an ack p99 of 14 ms in two of three runs; before, 200 were at the edge. In every run nothing was lost, doubled or out of order. On the rented
+  server with 8 CPUs it wasn't measured again. Two runs at 300 had a p99 around half a second with half of the CPUs idle: the runner's disk or neighbours, as in one of 200 before.
+- **CPU for a message, in the final state at 400 and 600 a second:** PostgreSQL 1.8 ms (before 4.0 to 6.1), the API 0.9 (3.2 to 5.2), the workers 1.5 (2.7 to 4.6). Per message, whatever the machine: about 2 plans instead of 8 to 12, planning
+  0.1 ms instead of 2, WAL the same (4.6 kB, 27 records).
+- **With the Go services** (300 campaign messages, 900 receipts, 300 messages asked for) PostgreSQL's CPU for an event stayed within the spread of the runners: 0.9 to 1.3 ms before (three runs), 1.0 to 1.3 after (four). Planning fell from 0.35 to 0.45 ms an event to 0.07 in
+  the final state, but the batches there are large and most of the time is the writing itself.
+- **The next limit is still PostgreSQL**, now by writing, not by planning, and the workers beside it. What would take it further, in this order: more messages in a batch (a drain that waits 50 to 100 ms, at the price of that delay), the API and the workers on a machine of their
+  own, a second shard (ADR 0015). The words' search index is a third of a message's insert; to fill it later, in the background, is worth a decision when it is needed.
+
 A number sends 80 messages a second, or 1,000 after Meta raises it: 3,750 a second needs at least 47 ordinary numbers, or 4 raised ones.
 
 Measured while building the dispatcher (2026-12-25, a shared 4 vCPU server, PostgreSQL in memory with 1.5 CPUs, so only an order of magnitude): one dispatcher with

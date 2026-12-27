@@ -247,7 +247,7 @@ production; they are turned on in **HQ › Features**, not with `FEATURE_*` sett
 
 **v1.13.0 is next** (from `main`; notes in `docs/releases/v1.13.0.md`): the order form in a chat, "Start a shop" in HQ, stores hear what was agreed, reel links, and quick recovery after a crash. No Ansible run.
 
-**Measured on 2026-12-26** (8 CPUs, ADR 0017): about 2,300 events a second in comfort with the Go services, 5,000 at most; about 300 and 850 without them. Nothing was lost or out of order in any run. The peak of 15,000 isn't proven.
+**Measured on 2026-12-26** (8 CPUs, ADR 0017): about 2,300 events a second in comfort with the Go services, 5,000 at most; about 300 and 850 without them (since 2026-12-27 a message costs a third to half of that: on a 4-CPU runner the end went from about 280 to 750; not measured again on 8 CPUs). Nothing was lost or out of order in any run. The peak of 15,000 isn't proven.
 
 **Not set up in production yet:** a way for sellers to connect a WhatsApp number (Trik's own Meta app #336, 360dialog, or `own_meta_app`: `docs/integrations/own-meta-app.md`), and online payment (#149): the
 `billing` feature is off, and a payment made another way is entered in HQ › a workspace › Billing › Grant credit.
