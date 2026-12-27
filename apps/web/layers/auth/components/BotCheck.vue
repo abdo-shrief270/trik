@@ -24,6 +24,7 @@ let api: Turnstile | null = null
 let widget: string | null = null
 let token = ''
 let run = 0
+let left = false
 
 function drop() {
   token = ''
@@ -110,6 +111,7 @@ async function proof(): Promise<BotCheckProof> {
   if (!siteKey.value) return {}
   if (state.value === 'failed') void start()
   if (state.value === 'checking') await settled()
+  if (left) throw new ApiError({ status: 0, code: 'bot-check-first' }) // they went to another page meanwhile: nothing is sent behind their back
   if (state.value === 'ask') {
     group.value?.focus()
     throw new ApiError({ status: 422, code: 'bot-check-first' })
@@ -137,6 +139,7 @@ async function send<T>(request: (proof: BotCheckProof) => Promise<T>): Promise<T
 
 onMounted(() => { if (!props.lazy) void look() })
 onBeforeUnmount(() => {
+  left = true
   run++
   drop()
 })

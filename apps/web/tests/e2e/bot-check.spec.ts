@@ -120,6 +120,20 @@ test('a press before the token, and another language while Cloudflare is loading
   expect(await page.evaluate(() => (window as unknown as { widgets: { o: { language: string } }[] }).widgets.map((w) => w.o.language))).toEqual(['ar'])
 })
 
+test('leaving the page while a press waits for Cloudflare: nothing is sent later', async ({ page }) => {
+  await page.clock.install()
+  const s = await open(page, '/forgot-password', { cloudflare: 'silent' })
+  await expect.poll(() => page.evaluate(() => (window as unknown as { widgets?: unknown[] }).widgets?.length)).toBe(1)
+  await page.locator('main input[type=email]').fill('mona@example.test')
+  await page.locator('main form button[type=submit]').click()
+  await expect(page.locator('main form button[type=submit]')).toBeDisabled()
+  await page.locator('main a[href^="/sign-in"]').click()
+  await expect(page.locator('main input[type=password]')).toBeVisible()
+  await page.clock.fastForward(25_000)
+  await expect(page.locator('main input[type=password]')).toBeVisible()
+  expect(s.posts).toHaveLength(0)
+})
+
 test('nobody sees it when Cloudflare lets them pass; sign-up carries the token of its own form', async ({ page }) => {
   const s = await open(page, '/sign-up', { answers: [{ status: 422, body: { status: 422, code: 'validation-failed', errors: { email: ['The email has already been taken.'] } } }, { status: 201, body: {} }] })
   await expect(check(page)).toHaveAttribute('data-state', 'ready')
