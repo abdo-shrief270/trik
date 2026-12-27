@@ -24,4 +24,15 @@ final readonly class WebhookAttempt
     {
         return in_array($this->error, ['unsafe-url', 'secret-unreadable'], true);
     }
+
+    public function away(): bool
+    {
+        return self::isAway($this->error);
+    }
+
+    /** The address as a whole doesn't answer, or says "not now": the next delivery would hear the same, after as long a wait. */
+    public static function isAway(?string $error): bool
+    {
+        return in_array($error, ['timeout', 'connection-failed', 'http-429', 'http-502', 'http-503', 'http-504'], true);
+    }
 }
