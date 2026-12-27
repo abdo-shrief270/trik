@@ -64,8 +64,10 @@ onBeforeUnmount(() => {
 // A folded panel closes when the window grows to where it is a column. It also starts closed when the window shrinks
 // again: a page may have set `asideOpen` at `desk`, and a dialog must not jump up because a tablet was turned.
 watch(desk, () => { sideOpen.value = false; asideOpen.value = false })
-const route = useRoute() // the side panel holds links and filters: following one closes it
-watch(() => route.fullPath, () => { sideOpen.value = false })
+const route = useRoute() // the side panel holds links and filters: following a link closes it, a tick box leaves it open for the next one
+let ticking = false
+const touched = (e: Event) => { ticking = !!(e.target as HTMLElement | null)?.closest?.('label, input') }
+watch(() => [route.path, route.fullPath], ([path], [was]) => { if (!ticking || path !== was) sideOpen.value = false })
 
 const side = useDialog(sideOpen)
 const aside = useDialog(asideOpen, () => !props.asideHeld)
@@ -127,7 +129,7 @@ provide(UI_FRAME_ASIDE, { folded: computed(() => layout.value.aside !== 'inline'
             <UiIcon name="x" :size="16" />
           </button>
         </div>
-        <div v-if="sideOpen" class="relative min-h-0 flex-1 overflow-y-auto px-2.5 pt-1 pb-3.5">
+        <div v-if="sideOpen" class="relative min-h-0 flex-1 overflow-y-auto px-2.5 pt-1 pb-3.5" @click.capture="touched" @keydown.capture="touched">
           <component :is="host.sideHead" v-if="host?.sideHead" class="mb-3" />
           <slot name="side" />
         </div>

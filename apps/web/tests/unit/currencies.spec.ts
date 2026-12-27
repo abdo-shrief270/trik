@@ -9,7 +9,7 @@ import { discountBody, discountForm, endOfDay, startOfDay, dayOf, type Discount 
 import { costsBody, costsForm, type ProfitSettings } from '../../layers/settings/utils/profitCosts'
 import { depositBody, depositForm } from '../../layers/settings/utils/payments'
 import { fromDefinition, toDefinition } from '../../layers/crm/utils/segments'
-import { activeFilters, boardQuery, emptyFilters } from '../../layers/confirmations/utils/board'
+import { boardQuery, emptyFilters } from '../../layers/confirmations/utils/board'
 import { otherCurrencies } from '../../layers/analytics/utils/charts'
 
 const plain = (s: string) => s.replace(/[\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ')
@@ -65,11 +65,10 @@ describe('forms in a shop that sells in KWD', () => {
 })
 
 describe('the board in a shop that sells in KWD', () => {
-  it('reads an amount with three decimals, and counts it as a filter', () => {
+  it('reads an amount with three decimals, and leaves out what isn\'t an amount there', () => {
     const f = { ...emptyFilters(), minTotal: '١٢٫٥٠٠' }
     expect(boardQuery(f, null, 'KWD').min_total).toBe(12_500)
-    expect(activeFilters(f, 'KWD')).toBe(1)
-    expect(activeFilters(f)).toBe(0) // no such amount in pounds: nothing is filtered
+    expect(boardQuery(f).min_total).toBeUndefined() // no such amount in pounds: nothing is filtered
   })
 })
 

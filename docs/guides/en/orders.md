@@ -23,15 +23,20 @@ confirmation agents edit them; marketers and read-only members only look.
    under the status.
 2. To find one order, type in the search box at the top: an order number, a name, a phone or a tracking number, at least
    2 characters. If your role sees phone numbers hidden, a phone finds nothing: use the others.
-3. To narrow the list, use the side panel (on a phone or tablet, the button at the start of the top bar). Each choice
-   shows how many orders it has:
-   - **Status**: **All orders**, **New**, **Confirming**, **Awaiting deposit**, **Trik'd**, **Ready to ship**,
-     **Shipped**, **Delivered**, **Refused** or **Cancelled**;
+3. Choose a **Status** in the side panel (on a phone, the tabs above the search box): **All orders**, **New**,
+   **Confirming**, **Awaiting deposit**, **Trik'd**, **Ready to ship**, **Shipped**, **Delivered**, **Refused** or
+   **Cancelled**. You are in one at a time.
+4. Under it are the filters (on a phone, choose **Filters** under the search box). They add up with each other and with the
+   status, and each choice shows how many orders it leaves:
+   - **Placed**: **Today**, **Yesterday**, **Last 7 days**, or any other days with the button above the list;
    - **Payment**: **COD**, **Paid online** or **Deposit + COD**;
-   - **Courier**, when your orders have one;
+   - **Courier**, when your orders have one, and **Store**, when they come from more than one place;
    - **Address needs fixing**: the orders that can't be confirmed until the address is fixed.
-4. Above the list, **Any date** picks the days, and **Store** shows when your orders come from more than one place.
-5. Choose an order to open its page. **Reset** in the side panel brings the whole list back.
+5. What is on shows above the list: choose one to take it off, or **Clear all**. The status stays. When nothing matches, the
+   list says which filters are on.
+6. A filter typed in the search box is offered under it: type "bosta" and choose **Courier: Bosta**. **Enter** still
+   searches for the words.
+7. Choose an order to open its page. The filters are in the page's address, so you can keep a link to a filtered list.
 
 ## Add an order taken by phone or chat
 

@@ -3,7 +3,7 @@ import type { components } from '~/types/api'
 import type { TableColumn } from '../../../ui/components/UiTable.vue'
 import { tagDot } from '../../../inbox/utils/tools'
 import {
-  CONSENT_FILTERS, customerFilterChips, customerFilterCount, customerFiltersFromQuery, customerFiltersToRoute, customerSearch, customersQuery, FLAG_FILTERS, isMasked, NO_CUSTOMER_FILTERS, refusalTone, segmentFilters, shownPhone, TIERS,
+  CONSENT_FILTERS, customerFilterChips, customerFiltersFromQuery, customerFiltersToRoute, customerSearch, customersQuery, FLAG_FILTERS, isMasked, NO_CUSTOMER_FILTERS, refusalTone, segmentFilters, shownPhone, TIERS,
   type ContactProfile, type CustomerFilters,
 } from '../../utils/customers'
 
@@ -52,43 +52,50 @@ const query = computed(() => customersQuery(filters.value, search.value))
 const queryKey = computed(() => JSON.stringify(query.value))
 const toAddress = () => router.replace({ query: { ...route.query, ...customerFiltersToRoute(filters.value), q: undefined, phone: undefined } })
 watch(filters, toAddress)
+// a link to this page while it is open ("All customers", the rail) changes the address: the list follows it
+watch(() => route.query, (q) => {
+  const asked = customerFiltersFromQuery(q)
+  if (route.path === '/contacts' && JSON.stringify(asked) !== JSON.stringify(filters.value)) filters.value = asked
+})
 onMounted(() => { if ('q' in route.query || 'phone' in route.query) void toAddress() })
 // another workspace: other customers, and other tags
 watch(() => session.workspaceId, () => { clearSearch(); filters.value = { ...filters.value, tag: null } })
 
-const pick = <K extends 'tier' | 'flag' | 'marketing' | 'utility' | 'tag'>(key: K) => computed({
-  get: () => filters.value[key] as string | null,
-  set: (v: string | null) => (filters.value = { ...filters.value, [key]: v }),
-})
-const tier = pick('tier')
-const flag = pick('flag')
-const marketing = pick('marketing')
-const utility = pick('utility')
-const tag = pick('tag')
-const blocked = computed({ get: () => (filters.value.blocked ? 'blocked' : null), set: (v: string | null) => (filters.value = { ...filters.value, blocked: !!v }) })
 const FLAG_DOT = { any: undefined, refusals: 'bg-danger', high_risk_order: 'bg-warning', manual: 'bg-warning' } as const
-const tiers = computed(() => TIERS.map((x) => ({ value: x, label: t(`customers.tier.${x}`) })))
-const flags = computed(() => FLAG_FILTERS.map((x) => ({ value: x, label: t(`customers.filter.flagIs.${x}`), dot: FLAG_DOT[x] })))
-const consents = computed(() => CONSENT_FILTERS.map((x) => ({ value: x, label: t(`consent.status.${x}`) })))
-/** The quick filters of a phone (W10-M). */
-const quick = computed({
-  get: () => (filters.value.blocked ? 'blocked' : filters.value.tier ?? 'all'),
-  set: (v: string | string[] | undefined) => (filters.value = { ...filters.value, blocked: v === 'blocked', tier: v === 'vip' || v === 'regular' || v === 'new' ? v : null }),
+const fields = computed<FilterField[]>(() => {
+  const consents = CONSENT_FILTERS.map((x) => ({ value: x, label: t(`consent.status.${x}`) }))
+  return [
+    { id: 'tier', title: t('customers.filter.tier'), many: false, options: TIERS.map((x) => ({ value: x, label: t(`customers.tier.${x}`) })), hint: t('customers.filter.tierHint') },
+    { id: 'flag', title: t('customers.filter.flag'), many: false, options: FLAG_FILTERS.map((x) => ({ value: x, label: t(`customers.filter.flagIs.${x}`), dot: FLAG_DOT[x] })) },
+    { id: 'marketing', title: t('consent.purpose.marketing'), many: false, options: consents },
+    { id: 'utility', title: t('consent.purpose.utility'), many: false, options: consents },
+    { id: 'tag', title: t('customers.filter.tags'), many: false, options: mayTags.value ? tags.value.map((x) => ({ value: x.id, label: x.name, dot: tagDot(x.color) })) : [] },
+    { id: 'blocked', title: t('orders.filter.also'), many: true, options: [{ value: 'blocked', label: t('customers.filter.blockedOnly') }] },
+  ].filter((f) => f.options.length)
 })
-const quickChips = computed(() => [{ id: 'all', label: t('customers.filter.all') }, ...tiers.value.map((x) => ({ id: x.value, label: x.label })), { id: 'blocked', label: t('customers.filter.blocked') }])
+const chosen = computed<Chosen>(() => {
+  const f = filters.value
+  return { ...Object.fromEntries((['tier', 'flag', 'marketing', 'utility', 'tag'] as const).map((k) => [k, f[k] ? [f[k] as string] : []])), blocked: f.blocked ? ['blocked'] : [] }
+})
+function press(id: string, value: string) {
+  const f = filters.value
+  filters.value = { ...f, [id]: id === 'blocked' ? !f.blocked : f[id as 'tier'] === value ? null : value }
+}
+const pressId = (id: string) => press(filterOf(id).field, filterOf(id).value)
+const quick = computed(() => shortcuts(fields.value, chosen.value, [['tier', 'vip'], ['tier', 'regular'], ['tier', 'new'], ['flag', 'any'], ['blocked', 'blocked']]))
+const sheet = ref(false)
+/** A phone's tabs: every customer, then the segments (each opens its own list). */
+const { segments } = useCustomerSegments()
+const tabs = computed(() => [{ id: 'all', label: t('customers.side.all'), to: '/contacts' }, ...segments.value.map((s) => ({ id: s.id, label: s.name, icon: 'star' as const, count: s.count ?? undefined, to: `/contacts/segments?s=${s.id}` }))])
 
 const chipLabel = useCustomerFilterLabel()
-const applied = computed(() => customerFilterChips(query.value).filter((c) => c.id !== 'q' && c.id !== 'phone' && c.id !== 'tag').map((c) => ({ id: c.id, label: chipLabel(c) })))
-const dropFilter = (id: string) => (filters.value = { ...filters.value, [id]: id === 'blocked' ? false : null })
-const filtered = computed(() => customerFilterCount(filters.value) + (filters.value.blocked ? 1 : 0))
+const applied = computed(() => customerFilterChips(query.value).filter((c) => c.id !== 'q' && c.id !== 'phone').map((c) => ({ id: filterId(c.id, 'value' in c ? c.value : 'blocked'), label: chipLabel(c) })))
+const filtered = computed(() => applied.value.length)
 const searching = computed(() => search.value.state === 'ready')
 function clearSearch() {
   typed.value = settled.value = ''
 }
-function clear() {
-  clearSearch()
-  filters.value = { ...NO_CUSTOMER_FILTERS }
-}
+const clearFilters = () => (filters.value = { ...NO_CUSTOMER_FILTERS })
 const searchHint = computed(() => {
   const s = typing.value
   if (s.state === 'phoneOff') return t('customers.search.phoneOff')
@@ -152,13 +159,7 @@ const emptyKey = computed(() => (search.value.state === 'ready' && search.value.
   <UiFrame v-model:side-open="sideOpen" v-model:aside-open="asideOpen" :title="t('customers.title')" :side-label="t('customers.menu')" :aside-label="t('customers.profile.title')">
     <template #side>
       <CustomersSide current="all">
-        <template v-if="allowed">
-          <SideChoices v-model="tier" :title="t('customers.filter.tier')" :hint="t('customers.filter.tierHint')" :options="tiers" />
-          <SideChoices v-model="flag" :title="t('customers.filter.flag')" :options="flags" />
-          <SideChoices v-model="marketing" :title="t('consent.purpose.marketing')" :options="consents" />
-          <SideChoices v-model="utility" :title="t('consent.purpose.utility')" :options="consents" />
-          <SideChoices v-model="blocked" :title="t('customers.filter.label')" :options="[{ value: 'blocked', label: t('customers.filter.blockedOnly') }]" />
-        </template>
+        <UiFilterSide v-if="allowed && !phone" :fields="fields" :chosen="chosen" @press="press" @clear="clearFilters" />
       </CustomersSide>
     </template>
     <template #topbar>
@@ -172,28 +173,20 @@ const emptyKey = computed(() => (search.value.state === 'ready' && search.value.
 
     <UiProblemState v-if="permsLoaded && !allowed" kind="permission" centered class="m-auto" :title="t('contacts.noAccess.title')" :body="t('contacts.noAccess.body')" />
     <UiProblemState v-else-if="session.suspended" kind="suspended" centered class="m-auto" />
-    <div v-else class="flex flex-col gap-3 py-3 md:px-gutter [&>*]:shrink-0">
-      <div class="flex flex-wrap items-start gap-2 max-md:px-gutter">
-        <UiSearchField v-model="typed" class="w-full md:w-72" data-customers-search :label="t('customers.search.label')" :placeholder="t(!permsLoaded || maySearch ? 'customers.search.placeholderAny' : 'customers.search.placeholderName')" :debounce="350" :hint="searchHint" @search="settled = $event" />
-        <UiFilterChips v-if="phone" v-model="quick" class="w-full" :label="t('customers.filter.label')" :chips="quickChips" />
-        <UiButton class="desk:hidden" size="sm" variant="secondary" aria-haspopup="dialog" data-customers-filters @click="sideOpen = true">
-          <UiIcon name="filter" :size="14" />{{ t('shell.filters.button') }}
-          <template v-if="filtered"><UiBadge tone="indigo" :count="filtered" aria-hidden="true" /><span class="sr-only">{{ t('shell.filters.on', { n: num(filtered) }) }}</span></template>
-        </UiButton>
-        <UiFilterChip v-for="c in applied" :key="c.id" :label="c.label" active clearable @click="dropFilter(c.id)" @clear="dropFilter(c.id)" />
-        <UiMenu v-if="mayTags" :label="t('customers.filter.tag')">
-          <template #trigger="{ toggle, attrs }"><UiFilterChip icon="tag" :label="t('customers.filter.tag')" :value="tags.find((x) => x.id === tag)?.name" :active="!!tag" v-bind="attrs" @click="toggle" @clear="tag = null" /></template>
-          <template #default="{ close }">
-            <div class="relative max-h-72 overflow-y-auto">
-              <UiMenuItem v-for="x in tags" :key="x.id" :checked="tag === x.id" @click="close(); tag = x.id">
-                <template #icon><span class="size-2 rounded-pill" :class="tagDot(x.color)" aria-hidden="true" /></template><bdi>{{ x.name }}</bdi>
-              </UiMenuItem>
-            </div>
-          </template>
-        </UiMenu>
-        <UiButton v-if="filtered" size="sm" variant="ghost" @click="filters = { ...NO_CUSTOMER_FILTERS }">{{ t('ui.filters.clear') }}</UiButton>
-        <UiButton v-if="maySegment && segment" class="md:ms-auto" size="sm" variant="secondary" data-save-segment @click="savingSegment = true"><UiIcon name="filter" :size="14" />{{ t('customers.saveSegment.action') }}</UiButton>
+    <div v-else class="flex flex-col gap-3 pb-3 md:px-gutter md:pt-3 [&>*]:shrink-0">
+      <UiTabs v-if="phone && segments.length" model-value="all" class="px-gutter" :label="t('customers.filter.views')" :tabs="tabs" />
+      <div class="flex flex-col gap-2.5 max-md:px-gutter" :class="phone && !segments.length ? 'pt-3' : ''">
+        <UiFilterSearch v-model="typed" class="w-full md:w-80" data-customers-search :fields="fields" :chosen="chosen" :label="t('customers.search.label')" :placeholder="t(!permsLoaded || maySearch ? 'customers.search.placeholderAny' : 'customers.search.placeholderName')" :debounce="350" :hint="searchHint" @search="settled = $event" @press="press" />
+        <UiFilterBar v-if="phone" button :applied="applied" :shortcuts="quick" @open="sheet = true" @remove="pressId" @press="pressId" @clear="clearFilters" />
+        <div v-else class="flex flex-wrap items-center gap-2 empty:hidden">
+          <UiButton class="desk:hidden" size="sm" variant="secondary" aria-haspopup="dialog" data-customers-filters @click="sideOpen = true"><UiIcon name="filter" :size="14" />{{ t('shell.filters.button') }}</UiButton>
+          <UiFilterBar :applied="applied" @remove="pressId" @clear="clearFilters" />
+          <UiButton v-if="maySegment && segment" class="ms-auto" size="sm" variant="secondary" data-save-segment @click="savingSegment = true"><UiIcon name="star" :size="14" />{{ t('customers.saveSegment.action') }}</UiButton>
+        </div>
       </div>
+      <UiFilterSheet v-if="phone" v-model="sheet" :fields="fields" :chosen="chosen" :done="t('customers.filter.done')" @press="press" @clear="clearFilters">
+        <template v-if="maySegment && segment" #action><UiButton size="sm" variant="ghost" aria-haspopup="dialog" data-save-segment @click="savingSegment = true"><UiIcon name="star" :size="14" />{{ t('customers.saveSegment.action') }}</UiButton></template>
+      </UiFilterSheet>
       <p v-if="permsLoaded && !maySearch" class="flex items-start gap-2 text-caption text-muted max-md:px-gutter"><UiIcon name="eyeOff" :size="15" class="mt-0.5 shrink-0" />{{ t('contacts.masked') }}</p>
 
       <UiAlert v-if="searchRefused" tone="warning" class="mx-4 sm:mx-5 md:mx-0" :title="t('customers.piiRequired')">
@@ -248,12 +241,10 @@ const emptyKey = computed(() => (search.value.state === 'ready' && search.value.
           <UiEmptyState v-if="searching" variant="filtered" :title="t(emptyKey.title)" :body="t(emptyKey.body)">
             <UiButton variant="secondary" size="sm" @click="clearSearch">{{ t('contacts.clearSearch') }}</UiButton>
           </UiEmptyState>
-          <UiEmptyState v-else-if="customerFilterCount(filters)" variant="filtered" :title="t('customers.empty.filters')" :body="t('customers.empty.filtersBody')">
-            <UiButton variant="secondary" size="sm" @click="clear">{{ t('ui.filters.clear') }}</UiButton>
+          <UiEmptyState v-else-if="filters.blocked && filtered === 1" variant="filtered" icon="ban" :title="t('customers.empty.blocked')" :body="t('customers.empty.blockedBody')">
+            <UiButton variant="secondary" size="sm" @click="clearFilters">{{ t('customers.filter.showAll') }}</UiButton>
           </UiEmptyState>
-          <UiEmptyState v-else-if="filters.blocked" variant="filtered" icon="ban" :title="t('customers.empty.blocked')" :body="t('customers.empty.blockedBody')">
-            <UiButton variant="secondary" size="sm" @click="clear">{{ t('customers.filter.showAll') }}</UiButton>
-          </UiEmptyState>
+          <UiFilterNone v-else-if="filtered" :title="t('customers.empty.filters')" :applied="applied" @remove="pressId" @clear="clearFilters" />
           <UiEmptyState v-else icon="user" :title="t('contacts.empty.title')" :body="t('contacts.empty.body')">
             <UiButton v-if="mayImport" to="/contacts/import" variant="secondary" size="sm"><UiIcon name="upload" :size="14" />{{ t('customers.import.action') }}</UiButton>
           </UiEmptyState>

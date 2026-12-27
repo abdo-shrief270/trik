@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { callReasons, toggleBand, withoutOrder, activeFilters, boardQuery, eligibleFor, emptyFilters, eventView, summarizeBulk, waiting, confirmBlock, countsWithPinned, eventLook, splitForConfirm, withPinned, BULK_MAX, inChunks } from '../../layers/confirmations/utils/board'
+import { callReasons, toggleBand, withoutOrder, boardFiltersFrom, boardFiltersTo, boardQuery, eligibleFor, emptyFilters, eventView, summarizeBulk, waiting, confirmBlock, countsWithPinned, eventLook, splitForConfirm, withPinned, BULK_MAX, inChunks } from '../../layers/confirmations/utils/board'
 
 describe('boardQuery', () => {
   it('sends only what is set, amounts in minor units', () => {
@@ -14,10 +14,6 @@ describe('boardQuery', () => {
     expect(boardQuery({ ...emptyFilters(), minTotal: 'abc', from: '28/11/2026' })).toEqual({ stage: 'new' })
   })
 
-  it('counts ranges once', () => {
-    expect(activeFilters({ ...emptyFilters(), owner: 'me', minTotal: '1', maxTotal: '2', from: '2026-11-01', to: '2026-11-02' })).toBe(3)
-    expect(activeFilters(emptyFilters())).toBe(0)
-  })
 })
 
 describe('the days of a filter are the shop\'s days', () => {
@@ -43,7 +39,6 @@ describe('risk bands', () => {
     expect(ask(['low'])).toEqual({ stage: 'new', risk: 'low' })
     expect(ask(['high', 'medium'], { high_from: 75, medium_from: 55 })).toEqual({ stage: 'new', min_risk: 55 })
     expect(ask([])).toEqual({ stage: 'new' })
-    expect(activeFilters({ ...emptyFilters(), risk: ['high', 'medium'] })).toBe(1)
   })
   it('low stands alone: the API cannot ask for it with another', () => {
     expect(toggleBand(['high'], ['high', 'medium'])).toEqual(['high', 'medium'])
@@ -155,5 +150,17 @@ describe('the call queue\'s reasons', () => {
   it('counts each, known ones first, and everything unknown under one "other"', () => {
     expect(callReasons({ mystery: 2, no_reply: 5, strange: 1, risk_call: 0 })).toEqual([{ key: 'no_reply', codes: ['no_reply'], count: 5 }, { key: 'other', codes: ['mystery', 'strange'], count: 3 }])
     expect(callReasons(null)).toEqual([])
+  })
+})
+
+describe('the board in its address', () => {
+  it('keeps every filter, and Back or a shared link opens the same list', () => {
+    const f = { ...emptyFilters('awaiting_customer'), owner: 'me' as const, governorate: 'C', risk: ['high', 'medium'] as ('high' | 'medium')[], minTotal: '500', maxTotal: '٢٠٠٠', from: '2026-12-01', to: '2026-12-27' }
+    expect(boardFiltersFrom(boardFiltersTo(f))).toEqual(f)
+    expect(boardFiltersTo(emptyFilters())).toEqual({ stage: 'new' })
+  })
+  it('a link from before opens its stage; anything malformed is left out', () => {
+    expect(boardFiltersFrom({ stage: 'needs_call' })).toEqual(emptyFilters('needs_call'))
+    expect(boardFiltersFrom({ stage: 'x', owner: 'someone', gov: 'C\' or 1=1', risk: 'low,high', from: '2026-12-27', to: '2026-12-01', min: ['1'] })).toEqual(emptyFilters())
   })
 })

@@ -3,7 +3,7 @@ import {
   WEEKDAYS, applyAgentEvent, cleanClosures, cleanWeek, closureErrors, closurePast, copyChanges, copyDay, dayErrors, emptyWeek, joinMinutes, loadOf, messageError, nextRange, openNow,
   sortAgents, splitMinutes, timeOptions, toMinutes, toWeek, weekEmpty, weekValid, wholeNumber, zoneNow,
 } from '../../layers/settings/utils/teamHours'
-import { dueState, narrowingCount, stateFromFilters, viewFilters, waitParts } from '../../layers/inbox/utils/tools'
+import { dueState, narrowingCount, stateFromFilters, viewFilters, waitParts, wholeQueue } from '../../layers/inbox/utils/tools'
 import { matchesConversation } from '../../layers/inbox/utils/inbox'
 import { formatPhone, isMaskedPhone } from '../../layers/ui/utils/format'
 import { responsePeriod, secondsLabel } from '../../layers/analytics/utils/results'
@@ -205,14 +205,14 @@ describe('the team panel', () => {
 })
 
 describe('the inbox: team and overdue filters, the due badge', () => {
-  const base = { queue: 'open' as const, tag: null, priority: [], unread: false }
+  const base = wholeQueue()
 
   it('sends team and overdue to the list, and reads them back from a saved view', () => {
-    expect(viewFilters({ ...base, team: 'none', overdue: true })).toEqual({ status: 'open', team: 'none', overdue: true })
+    expect(viewFilters({ ...base, team: ['none'], overdue: true })).toEqual({ status: 'open', team: 'none', overdue: true })
     expect(viewFilters(base)).toEqual({ status: 'open' })
-    expect(stateFromFilters({ status: 'open', team: 't1', overdue: true }).state).toMatchObject({ team: 't1', overdue: true })
-    expect(stateFromFilters({ status: 'open' }).state).toMatchObject({ team: null, overdue: false })
-    expect(narrowingCount({ ...base, team: 't1', overdue: true })).toBe(2)
+    expect(stateFromFilters({ status: 'open', team: 't1', overdue: true }).state).toMatchObject({ team: ['t1'], overdue: true })
+    expect(stateFromFilters({ status: 'open' }).state).toMatchObject({ team: [], overdue: false })
+    expect(narrowingCount({ ...base, team: ['t1'], overdue: true })).toBe(2)
     expect(narrowingCount(base)).toBe(0)
   })
 

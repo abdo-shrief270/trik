@@ -519,7 +519,7 @@ describe('the kit in both apps', () => {
   it('every kit component is on a preview page', () => {
     const dir = join(repo, 'apps/web/layers/ui/components')
     const pages = ['kit', 'frame', 'motion'].map((p) => read(`apps/web/app/pages/dev/${p}.vue`)).join('\n')
-    const inside = new Set(['UiField', 'UiConfirmDialog', 'UiSpinner']) // shown through the components that render them (fields, useConfirm, a loading button)
+    const inside = new Set(['UiField', 'UiConfirmDialog', 'UiSpinner', 'UiFilterGroup']) // shown through the components that render them (fields, useConfirm, a loading button, UiFilterSide)
     const absent = readdirSync(dir).filter((f) => f.endsWith('.vue')).map((f) => f.replace('.vue', '')).filter((name) => !inside.has(name) && !new RegExp(`<${name}[\\s/>]`).test(pages))
     expect(absent).toEqual([])
   })

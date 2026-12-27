@@ -1,4 +1,5 @@
 import { waitParts } from '../../orders/utils/home'
+import { isDay } from '../../ui/utils/daterange'
 import { toWesternDigits } from '../../ui/utils/format'
 import { parseMinorUnits } from '../../ui/utils/money'
 
@@ -32,6 +33,8 @@ export const emptyFilters = (stage: Stage = 'new'): BoardFilters => ({
 function minor(v: string, currency: string): number | undefined {
   return parseMinorUnits(toWesternDigits(v).replace(/[^\d.٫]/g, '').replace(/\.$/, ''), Number.MAX_SAFE_INTEGER, currency) ?? undefined
 }
+/** The API uses the ISO 3166-2:EG suffix (C, GZ, ALX…), as GET /addresses/governorates returns it, and the whole code for a Gulf region (SA-01, AE-DU), which the summary's cities can hold. */
+const REGION = /^(?:[A-Z]{1,3}|[A-Z]{2}-[A-Z0-9]{1,3})$/
 const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v)
 
 export interface BoardQuery {
@@ -56,9 +59,7 @@ export interface BoardQuery {
 export function boardQuery(f: BoardFilters, bands: BandLimits | null = null, currency: string | null = 'EGP'): BoardQuery {
   const q: BoardQuery = { stage: f.stage }
   if (f.owner) q.owner = f.owner
-  // The API uses the ISO 3166-2:EG suffix (C, GZ, ALX…), as GET /addresses/governorates returns it, and the whole code for a
-  // Gulf region (SA-01, AE-DU), which the summary's cities can hold.
-  if (/^(?:[A-Z]{1,3}|[A-Z]{2}-[A-Z0-9]{1,3})$/.test(f.governorate)) q.governorate = f.governorate
+  if (REGION.test(f.governorate)) q.governorate = f.governorate
   if (f.risk.length === 1) q.risk = f.risk[0]
   else if (f.risk.length === 2) q.min_risk = bands?.medium_from ?? 40
   // null: the shop's currency isn't known (yet), so nobody can say how much was typed
@@ -81,16 +82,24 @@ export function toggleBand(on: readonly RiskBand[], next: readonly string[]): Ri
   return RISK_BANDS.filter((b) => next.includes(b) && (b !== 'low' || !added))
 }
 
-/** How many filter groups (besides the stage) are on; an amount or date range counts once. */
-export function activeFilters(f: BoardFilters, currency: string | null = 'EGP'): number {
-  const q = boardQuery(f, null, currency)
-  return [
-    q.owner !== undefined,
-    q.governorate !== undefined,
-    q.min_risk !== undefined || q.risk !== undefined,
-    q.min_total !== undefined || q.max_total !== undefined,
-    q.placed_from !== undefined || q.placed_to !== undefined,
-  ].filter(Boolean).length
+const text = (v: unknown, max = 20) => (typeof v === 'string' ? v.slice(0, max) : '')
+/** The board's address (`?stage=&owner=&gov=&risk=&min=&max=&from=&to=`) as filters; anything malformed is left out. */
+export function boardFiltersFrom(q: Record<string, unknown>): BoardFilters {
+  const [from, to] = [isDay(q.from) ? q.from : '', isDay(q.to) ? q.to : '']
+  const bands = text(q.risk).split(',')
+  const risk = RISK_BANDS.filter((b) => bands.includes(b))
+  return {
+    stage: isStage(q.stage) ? q.stage : 'new',
+    owner: q.owner === 'me' || q.owner === 'unassigned' ? q.owner : '',
+    governorate: REGION.test(text(q.gov)) ? text(q.gov) : '',
+    risk: risk.includes('low') && risk.length > 1 ? [] : risk, // the API can't ask for low with another band
+    minTotal: text(q.min),
+    maxTotal: text(q.max),
+    ...(from && to && from <= to ? { from, to } : { from: '', to: '' }),
+  }
+}
+export function boardFiltersTo(f: BoardFilters): Record<string, string | undefined> {
+  return { stage: f.stage, owner: f.owner || undefined, gov: f.governorate || undefined, risk: f.risk.join(',') || undefined, min: f.minTotal || undefined, max: f.maxTotal || undefined, from: f.from || undefined, to: f.to || undefined }
 }
 
 /** The ageing timer: "12 min", "7 h 12 min", "2 d 3 h"; amber after an hour, red after six. */

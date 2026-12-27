@@ -71,8 +71,12 @@ const courierOptions = computed(() => {
   const chosen = filters.value.courier
   return chosen && !list.some((c) => c.value === chosen) ? [...list, { value: chosen, label: chosen, count: undefined }] : list
 })
-const kind = computed({ get: () => (filters.value.kind ? [filters.value.kind as string] : []), set: (v: string[]) => setFilters({ kind: (v[0] as ReturnFilters['kind']) ?? null }) })
-const courier = computed({ get: () => (filters.value.courier ? [filters.value.courier] : []), set: (v: string[]) => setFilters({ courier: v[0] ?? null }) })
+const fields = computed<FilterField[]>(() => [
+  { id: 'kind', title: t('returns.col.kind'), many: false, options: kindOptions.value },
+  { id: 'courier', title: t('orders.filter.courier'), many: false, options: courierOptions.value },
+].filter((f) => f.options.length))
+const chosen = computed<Chosen>(() => ({ kind: filters.value.kind ? [filters.value.kind] : [], courier: filters.value.courier ? [filters.value.courier] : [] }))
+const press = (id: string, value: string) => setFilters({ [id]: filters.value[id as 'kind' | 'courier'] === value ? null : value })
 
 // ---- the open return (?r=): from the list, or read on its own when the list does not hold it ----
 const asideOpen = ref(false)
@@ -154,8 +158,7 @@ watch(() => session.workspaceId, () => { counts.value = null; acting.value = nul
     <template #side>
       <UiSideGroup :title="t('returns.rescue.title')" :items="rescueItems" collapsible @select="setRescue" />
       <UiSideGroup :title="t('returns.tabs.returns')" :items="returnItems" collapsible @select="setReturns" />
-      <SideChecks v-model="kind" one :title="t('returns.col.kind')" :options="kindOptions" data-filter="kind" />
-      <SideChecks v-if="courierOptions.length" v-model="courier" one :title="t('orders.filter.courier')" :options="courierOptions" data-filter="courier" />
+      <UiFilterSide :fields="fields" :chosen="chosen" :on="Number(filtered)" @press="press" @clear="clearFilters" />
       <UiSideGroup
         :title="t('board.also')"
         :items="[
