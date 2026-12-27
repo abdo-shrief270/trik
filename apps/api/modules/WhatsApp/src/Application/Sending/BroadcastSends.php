@@ -188,6 +188,8 @@ final class BroadcastSends
     {
         $times = array_map(fn (object $s): string => (string) $s->created_at, $sends);
 
-        return [min($times), max($times)];
+        sort($times);
+
+        return [(string) array_first($times), (string) array_last($times)];
     }
 }
