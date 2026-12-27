@@ -111,3 +111,13 @@ export function firstPageOver<T extends { id?: string | null }>(have: readonly T
   const seen = new Set(fresh.map((x) => x.id))
   return [...fresh, ...have.slice(fresh.length).filter((x) => !seen.has(x.id))]
 }
+
+const reading = new Map<string, Promise<unknown>>()
+/** One request for everybody who asks for the same thing at the same moment (a list several components share). */
+export function together<T>(key: string, read: () => Promise<T>): Promise<T> {
+  const running = reading.get(key)
+  if (running) return running as Promise<T>
+  const mine = read().finally(() => reading.delete(key))
+  reading.set(key, mine)
+  return mine
+}

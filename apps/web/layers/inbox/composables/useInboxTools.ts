@@ -31,7 +31,7 @@ export function useInboxTags() {
     tags.value = []
     void load()
   }, { immediate: true })
-  const soon = settle(load)
+  const soon = settle(() => together('inbox-tags', load))
   onRealtime((e) => (e.type === 'tags.updated' || e.type === 'resync') && soon())
   return { tags, reload: load }
 }
@@ -57,7 +57,7 @@ export function useSavedViews() {
     views.value = []
     void load()
   }, { immediate: true })
-  useLive('inbox_tools', load)
+  useLive('inbox_tools', () => together('inbox-views', load))
   const byName = (list: InboxView[]) => [...list].sort((a, b) => a.name.localeCompare(b.name))
   async function create(name: string, filters: ViewFilters, sort: InboxView['sort'] = 'newest') {
     const res = await call(useApi().POST('/inbox/views', { params: inWorkspace(), body: { name, filters, sort } }))
@@ -193,7 +193,7 @@ export function useQuickReplies() {
       loading.value = false
     }
   }
-  useLive('inbox_tools', () => load(true), { when: () => !!owner.value && owner.value === ws() })
+  useLive('inbox_tools', () => together('inbox-quick-replies', () => load(true)), { when: () => !!owner.value && owner.value === ws() })
   /** Fills a quick reply in for this customer (counts as a use). Throws ApiError: 409 window-closed outside the window. */
   async function render(conversation: string, quickReply: string, language: 'ar' | 'en') {
     const res = await call(useApi().POST('/inbox/conversations/{conversation}/quick-replies/{quickReply}/render', {

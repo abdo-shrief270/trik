@@ -204,7 +204,7 @@ export interface ShellBanner {
   kind: BannerKind
 }
 
-const BANNER_ORDER: readonly BannerKind[] = ['suspended', 'offline', 'maintenance', 'incident', 'billing', 'verify', 'live', 'warning', 'info']
+const BANNER_ORDER: readonly BannerKind[] = ['suspended', 'offline', 'maintenance', 'incident', 'billing', 'verify', 'warning', 'live', 'info']
 
 /** Most urgent first; notices of the same kind keep the order they came in. */
 export function orderBanners<T extends ShellBanner>(banners: readonly T[]): T[] {
