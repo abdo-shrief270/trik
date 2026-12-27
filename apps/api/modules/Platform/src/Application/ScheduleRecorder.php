@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Platform\Application;
 
+use App\Support\Realtime\Live;
 use App\Support\Sharding\Catalog;
 use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskFailed;
@@ -73,10 +74,15 @@ final class ScheduleRecorder
     private function write(Event $task, array $values): void
     {
         try {
+            $failed = $values['failed'] ?? null;
+            $before = $failed === null ? null : Catalog::table('platform_schedule_runs')->where('task', self::name($task))->value('failed');
             Catalog::table('platform_schedule_runs')->upsert([[
                 'task' => self::name($task), 'expression' => $task->expression,
                 'next_due_at' => $task->nextRunDate()->toDateTimeString(), 'updated_at' => now(), ...$values,
             ]], ['task'], ['expression', 'next_due_at', 'updated_at', ...array_keys($values)]);
+            if ($failed !== null && (bool) $before !== $failed) {
+                Live::staff('health'); // each run is written here, every minute: only a task that fails, or works again, is news
+            }
         } catch (Throwable $e) {
             report($e);
         }

@@ -94,7 +94,17 @@ done
 
 set_tag "$tag"
 
-if ! COMPOSE_PROFILES='' docker compose pull --quiet --ignore-buildable; then
+# Docker Hub (Redis, Centrifugo, Redpanda) answers 5xx for a moment now and then: three tries before a release is given up
+pull() {
+  local pause
+  for pause in 5 15 0; do
+    if docker compose "$@" pull --quiet --ignore-buildable; then return 0; fi
+    ((pause == 0)) || { log "an image could not be pulled, again in ${pause} s"; sleep "$pause"; }
+  done
+  return 1
+}
+
+if ! COMPOSE_PROFILES='' pull; then
   set_tag "${live:-$tag}"
   log "pull failed; nothing changed"
   record pull_failed
@@ -112,7 +122,7 @@ if [[ "$(env_value GO_SERVICES)" == true ]]; then
     record pull_failed
     exit 1
   elif ((without == 0)); then
-    if ! docker compose --profile go pull --quiet --ignore-buildable; then
+    if ! pull --profile go; then
       set_tag "${live:-$tag}"
       log "the Go services' images could not be pulled; nothing changed"
       record pull_failed

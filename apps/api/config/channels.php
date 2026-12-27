@@ -11,8 +11,9 @@ return [
     // many days before the order (last touch). The same setting as the campaign results report's window (#144).
     'attribution_days' => (int) env('ANALYTICS_ATTRIBUTION_DAYS', 7),
 
-    // Public link requests per minute and IP (clicks, QR scans, the website button's script).
-    'public_per_minute' => (int) env('CHAT_LINKS_PER_MINUTE', 60),
+    // Public link requests per minute and IP (clicks, QR scans, the website button's script). High: the customers of a campaign share the
+    // address of their mobile network. Codes that lead nowhere have a limit of their own, 60 (`customer-link` in Http/public.php).
+    'public_per_minute' => (int) env('CHAT_LINKS_PER_MINUTE', 1200),
 
     // Chat links per workspace.
     'max_links' => (int) env('CHAT_LINKS_MAX', 500),
@@ -56,7 +57,7 @@ return [
         'ip_messages_per_minute' => (int) env('WEBCHAT_IP_MESSAGES_PER_MINUTE', 30),
         // new visitors an hour per IP (their first message creates them), and sessions a minute per IP
         'new_visitors_per_hour' => (int) env('WEBCHAT_NEW_VISITORS_PER_HOUR', 20),
-        'sessions_per_minute' => (int) env('WEBCHAT_SESSIONS_PER_MINUTE', 30),
+        'sessions_per_minute' => (int) env('WEBCHAT_SESSIONS_PER_MINUTE', 300),
         // a widget's messages a minute, every visitor together (a flood from many IPs)
         'widget_messages_per_minute' => (int) env('WEBCHAT_WIDGET_MESSAGES_PER_MINUTE', 600),
         // a "continue on WhatsApp" code stays valid this many hours

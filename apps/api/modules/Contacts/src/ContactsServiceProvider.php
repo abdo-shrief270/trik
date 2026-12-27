@@ -73,7 +73,8 @@ final class ContactsServiceProvider extends ModuleServiceProvider
             $schedule->command('contacts:scan-duplicates')->dailyAt('02:10')->onOneServer()->withoutOverlapping(Overlap::minutes('contacts:scan-duplicates'));
         });
 
-        // Synchronous, inside the transaction that logs the messages (see MessagesLogged).
-        Event::listen(MessagesLogged::class, RevokeConsentOnStopWords::class);
+        // Synchronous, inside the transaction that logs the messages (see MessagesLogged). After every module's own: the inbox's locks
+        // the batch's contacts in one order (and announces the new ones), stop words then write to contacts that are locked already.
+        $this->app->booted(static fn () => Event::listen(MessagesLogged::class, RevokeConsentOnStopWords::class));
     }
 }

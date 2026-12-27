@@ -175,7 +175,8 @@ return [
         'tables' => [
             'platform_announcements' => 'announcements', 'platform_maintenance' => 'announcements', 'platform_whats_new' => 'announcements',
             'platform_status_incidents' => 'status', 'platform_status_updates' => 'status',
-            'platform_alerts' => 'health', 'platform_schedule_runs' => 'health',
+            // `health`: platform_alerts and platform_schedule_runs are written every minute, mostly to say that nothing changed. PlatformAlerts and
+            // ScheduleRecorder tell it when an alert or a task goes from one state to another
             'platform_feature_rules' => 'features', 'platform_feature_changes' => 'features', 'platform_feature_picks' => 'features',
             'platform_feature_controls' => 'features', 'workspace_features' => 'features',
             'workspaces' => 'workspaces', 'workspaces_organizations' => 'workspaces', 'workspaces_members' => 'workspaces', 'platform_limit_overrides' => 'workspaces',

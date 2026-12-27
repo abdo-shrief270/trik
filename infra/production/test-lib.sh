@@ -8,8 +8,12 @@ build_image() {
   local given=${!1:-} name=$2; shift 2
   if [[ -n "$given" ]]; then docker tag "$given" "$name"; else docker build -q -t "$name" "$@" > /dev/null; fi
 }
-build_images() { # <tag>; side by side
-  local pids=() pid
+build_images() { # <tag> [another image to pull…]; side by side
+  local pids=() pid from=(infra/production/compose.yml caddy:2-alpine "${@:2}")
+  [[ -n "${API_IMAGE:-}" ]] || from+=(apps/api/Dockerfile)
+  [[ -n "${INTAKE_IMAGE:-}" && -n "${WRITER_IMAGE:-}" && -n "${DISPATCHER_IMAGE:-}" ]] || from+=(services/Dockerfile)
+  docker image inspect trik-postgres:19 > /dev/null 2>&1 || from+=(infra/production/postgres/Dockerfile)
+  infra/production/test-images.sh "${from[@]}" || return 1
   build_image API_IMAGE "$registry/trik-api:$1" apps/api & pids+=($!)
   build_image INTAKE_IMAGE "$registry/trik-webhook-intake:$1" --build-arg SERVICE=webhook-intake services & pids+=($!)
   build_image WRITER_IMAGE "$registry/trik-message-writer:$1" --build-arg SERVICE=message-writer services & pids+=($!)

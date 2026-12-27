@@ -64,7 +64,7 @@ final class ContactImports
                 $import->forceFill(['status' => 'done', 'report' => $report, 'finished_at' => now()])->save();
 
                 return $import;
-            });
+            }, 3); // both numbers of a merged customer in one file: a deadlock is possible, then once more
 
             return [200, $this->present($import)];
         }
@@ -101,7 +101,7 @@ final class ContactImports
             DB::transaction(function () use ($import, $parsed, $options): void {
                 $report = $this->apply($import->id, $parsed, $options, $import->requested_by);
                 $import->forceFill(['status' => 'done', 'report' => $report, 'finished_at' => now()])->save();
-            });
+            }, 3);
         } catch (Throwable $e) {
             $import->forceFill(['status' => 'failed', 'error' => $e instanceof Problem ? $e->problemCode : 'import-failed', 'finished_at' => now()])->save();
             if (! $e instanceof Problem) {
@@ -187,7 +187,7 @@ final class ContactImports
     {
         $workspace = $this->tenant->require();
         $contacts = $parsed['contacts'];
-        usort($contacts, fn (array $a, array $b): int => strcmp($a['phone'], $b['phone'])); // a stable lock order
+        usort($contacts, fn (array $a, array $b): int => $a['phone'] <=> $b['phone']); // the lock order of every writer: as numbers, not as text
         $pick = fn (string $col): string => $options['overwrite'] ? "coalesce(excluded.{$col}, c.{$col})" : "coalesce(c.{$col}, excluded.{$col})";
         $attributes = $options['overwrite'] ? 'c.attributes || excluded.attributes' : 'excluded.attributes || c.attributes';
         $created = 0;

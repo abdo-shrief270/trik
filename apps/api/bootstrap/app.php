@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\HealthController;
+use App\Http\Middleware\CustomerLink;
 use App\Http\Middleware\EnsureEmailIsVerified;
 use App\Http\Middleware\EnsureFeatureEnabled;
 use App\Http\Middleware\HandleCors;
@@ -53,6 +54,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'verified.email' => EnsureEmailIsVerified::class,
             'feature' => EnsureFeatureEnabled::class,
             'bot-check' => VerifyBotCheck::class,
+            'customer-link' => CustomerLink::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Contacts\Application;
 
 use App\Support\Tenancy\TenantContext;
+use Closure;
 use Generator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,6 @@ use Modules\Contacts\Domain\ConsentPurpose;
 use Modules\Contacts\Domain\ConsentRules;
 use Modules\Contacts\Domain\ConsentSource;
 use Modules\Contacts\Domain\ConsentStatus;
-use Modules\Contacts\Infrastructure\Models\Contact;
 
 /**
  * The consent ledger (#76), for other modules and the consent API. Every method works in the active workspace.
@@ -23,6 +23,11 @@ use Modules\Contacts\Infrastructure\Models\Contact;
  * The ledger is append-only: a change adds an entry, and only when it changes the current state (the newest entry),
  * so repeating a grant or a revocation writes nothing. Grants need the seller's attestation that they hold the
  * customer's opt-in. Who may receive what is ConsentRules (marketing: opted in; utility: everyone except opt-outs).
+ *
+ * What a change depends on is read after its contacts are locked, in a statement of its own: a statement that locks and reads at once
+ * waits for the other writer, but still reads the ledger as it was before the wait. So a stop word and a grant of the same moment see each
+ * other whichever comes first, and the stop word wins. Contacts are locked in the order of their numbers (ContactDirectory, ContactImports
+ * too), merged-away ones before the contact they stand for (ContactMerges); callers with many numbers try again after a deadlock.
  */
 final class ContactConsents
 {
@@ -30,6 +35,9 @@ final class ContactConsents
 
     /** Phones per statement in the bulk writes. */
     private const BULK_CHUNK = 1000;
+
+    /** The order in which rows of contacts_contacts are locked, for a statement that finds them by something else than a list of numbers. */
+    public const string LOCK_ORDER = '(merged_into_id is null), length(phone), phone collate "C"';
 
     private const FIRST_ID = '00000000-0000-0000-0000-000000000000';
 
@@ -100,22 +108,28 @@ final class ContactConsents
     }
 
     /**
-     * Revokes consent for these phones (digits, wa_id format), creating the contacts that don't exist yet: one
-     * statement per 1,000 phones, whatever their state. Phones already revoked are left alone. A contact created here
-     * for an erased customer's number gets their other opt-outs back too (OptOutTombstones), unless `$tombstones` is
-     * false: a stop word revokes every purpose at once, so a tombstone could add nothing (and the webhook drain's
-     * stop-word path keeps one statement per purpose).
+     * Revokes consent for these phones (digits, wa_id format), creating the contacts that don't exist yet: two statements
+     * per 1,000 phones, whatever their state. Phones already revoked are left alone. A contact created here for an erased
+     * customer's number gets their other opt-outs back too (OptOutTombstones).
      *
      * @param  list<string>  $phones
      * @return int entries written
      */
-    public function revokePhones(array $phones, ConsentPurpose $purpose, ConsentSource $source, ?string $actorId = null, ConsentChannel $channel = ConsentChannel::WhatsApp, bool $tombstones = true): int
+    public function revokePhones(array $phones, ConsentPurpose $purpose, ConsentSource $source, ?string $actorId = null, ConsentChannel $channel = ConsentChannel::WhatsApp): int
     {
-        if ($tombstones) {
-            $this->reapplyToNew($phones);
-        }
+        return $this->atomically(fn (): int => $this->writeRevocations(array_keys($this->lockContacts($phones)), [$purpose], $source, $actorId, $channel));
+    }
 
-        return $this->writeRevocations($phones, $purpose, $source, $actorId, $channel);
+    /**
+     * These customers wrote a stop word: every purpose is revoked at once, so an erased customer's tombstone could add
+     * nothing and isn't looked up. Two statements per 1,000 phones (the webhook drain's path).
+     *
+     * @param  list<string>  $phones  digits, wa_id format
+     * @return int entries written
+     */
+    public function stop(array $phones, ConsentChannel $channel = ConsentChannel::WhatsApp): int
+    {
+        return $this->atomically(fn (): int => $this->writeRevocations(array_keys($this->lockContacts($phones, tombstones: false)), ConsentPurpose::cases(), ConsentSource::StopWord, null, $channel));
     }
 
     /**
@@ -129,71 +143,57 @@ final class ContactConsents
      */
     public function reapplyTombstones(array $phones): int
     {
-        return $phones === [] ? 0 : $this->writeTombstoned($this->tombstones->find($phones));
-    }
-
-    /**
-     * reapplyTombstones() for the numbers among these that have no contact yet (a bulk write is about to create them):
-     * a contact that exists keeps its ledger (a team member may have granted consent again since).
-     *
-     * @param  list<string>  $phones
-     */
-    private function reapplyToNew(array $phones): void
-    {
-        $found = $this->tombstones->find($phones);
-        if ($found === []) {
-            return;
-        }
-        $known = array_map('strval', Contact::withMerged()->whereIn('phone', array_map('strval', array_keys($found)))->pluck('phone')->all());
-        $this->writeTombstoned(array_diff_key($found, array_flip($known)));
-    }
-
-    /** @param array<array-key, list<array{channel: ConsentChannel, purpose: ConsentPurpose, source: ConsentSource, opted_out_on: string}>> $found */
-    private function writeTombstoned(array $found): int
-    {
         $groups = [];
-        foreach ($found as $phone => $entries) {
+        foreach ($phones === [] ? [] : $this->tombstones->find($phones) as $phone => $entries) {
             foreach ($entries as $e) {
                 $groups[$e['channel']->value.'|'.$e['purpose']->value.'|'.$e['source']->value][] = (string) $phone;
             }
         }
-        $written = 0;
-        foreach ($groups as $key => $phones) {
-            [$channel, $purpose, $source] = explode('|', (string) $key);
-            $written += $this->writeRevocations($phones, ConsentPurpose::from($purpose), ConsentSource::from($source), null, ConsentChannel::from($channel));
-        }
 
-        return $written;
+        return $groups === [] ? 0 : $this->atomically(function () use ($groups): int {
+            $written = 0;
+            foreach ($groups as $key => $phones) {
+                [$channel, $purpose, $source] = explode('|', (string) $key);
+                $contacts = array_keys($this->lockContacts($phones, tombstones: false));
+                $written += $this->writeRevocations($contacts, [ConsentPurpose::from($purpose)], ConsentSource::from($source), null, ConsentChannel::from($channel));
+            }
+
+            return $written;
+        });
     }
 
     /**
-     * revokePhones() without the tombstones: one statement per 1,000 phones.
+     * Revokes these purposes where the newest entry says something else: one statement per 1,000 contacts, which the caller has locked.
      *
-     * @param  list<string>  $phones
+     * @param  list<string>  $contactIds
+     * @param  non-empty-list<ConsentPurpose>  $purposes
      */
-    private function writeRevocations(array $phones, ConsentPurpose $purpose, ConsentSource $source, ?string $actorId, ConsentChannel $channel): int
+    private function writeRevocations(array $contactIds, array $purposes, ConsentSource $source, ?string $actorId, ConsentChannel $channel): int
     {
+        $workspace = $this->tenant->require();
         $written = 0;
-        foreach (array_chunk(array_values(array_unique($phones)), self::BULK_CHUNK) as $chunk) {
-            [$cte, $bindings] = $this->contactsFor($chunk);
-            $row = DB::selectOne(
-                $cte.$this->latestOfBatch($channel, $purpose, false).','
-                .' ins as (insert into contacts_consents (id, workspace_id, contact_id, channel, purpose, status, source, attested, actor_id, created_at)'
-                .' select uuidv7(), ?::uuid, id, ?, ?, ?, ?, false, ?::uuid, now() from latest where status is distinct from ? returning 1)'
-                .' select count(*) as n from ins',
-                [...$bindings, $this->tenant->require(), $this->tenant->require(), $channel->value, $purpose->value, ConsentStatus::Revoked->value, $source->value, $actorId, ConsentStatus::Revoked->value],
+        foreach (array_chunk($contactIds, self::BULK_CHUNK) as $chunk) {
+            $ids = self::pgArray($chunk);
+            $written += DB::affectingStatement(
+                'with '.$this->newest($channel, $purposes)
+                .' insert into contacts_consents (id, workspace_id, contact_id, channel, purpose, status, source, attested, actor_id, created_at)'
+                .' select uuidv7(), ?::uuid, t.id, ?, p.purpose, ?, ?, false, ?::uuid, now()'
+                .' from unnest(?::uuid[]) as t (id) cross join unnest(?::text[]) as p (purpose) left join k on k.contact_id = t.id and k.purpose = p.purpose'
+                .' where k.status is distinct from ?',
+                [$workspace, $ids, $workspace, $channel->value, ConsentStatus::Revoked->value, $source->value, $actorId, $ids,
+                    self::pgArray(array_column($purposes, 'value')), ConsentStatus::Revoked->value],
             );
-            $written += (int) ($row->n ?? 0);
         }
 
         return $written;
     }
 
     /**
-     * Grants consent for these phones (an import), creating the contacts that don't exist yet: one statement per
-     * 1,000 phones. Never grants again where consent was revoked (the customer said stop, or the team revoked it):
-     * only a team member can, one contact at a time. For utility, a marketing opt-out with no utility choice counts
-     * as an opt-out too (ConsentRules keeps such a contact out of utility sends; an import must not let them back in).
+     * Grants consent for these phones (an import), creating the contacts that don't exist yet: two statements per
+     * 1,000 phones. Never grants again where consent was revoked (the customer said stop, or the team revoked it), also
+     * a moment ago: only a team member can, one contact at a time. For utility, a marketing opt-out with no utility
+     * choice counts as an opt-out too (ConsentRules keeps such a contact out of utility sends; an import must not let
+     * them back in). An erased customer's number that comes back comes back opted out.
      *
      * @param  list<string>  $phones  digits, wa_id format
      */
@@ -206,29 +206,36 @@ final class ContactConsents
             throw new InvalidArgumentException('A stop word only ever revokes consent.');
         }
 
-        // an erased customer's number that comes back (an import) comes back opted out: before the grant, which then
-        // counts it as opted out
-        $this->reapplyToNew($phones);
+        return $this->atomically(function () use ($phones, $purpose, $source, $actorId, $channel): ConsentImportResult {
+            // utility: a marketing opt-out (a stop word) with no utility choice is an opt-out (ConsentRules)
+            $utility = $purpose === ConsentPurpose::Utility;
+            $optedOut = $utility ? "status = 'revoked' or (status is null and marketing = 'revoked')" : "status = 'revoked'";
+            $workspace = $this->tenant->require();
 
-        // utility: a marketing opt-out (a stop word) with no utility choice is an opt-out (ConsentRules)
-        $utility = $purpose === ConsentPurpose::Utility;
-        $optedOut = $utility ? "status = 'revoked' or (status is null and marketing = 'revoked')" : "status = 'revoked'";
+            $result = new ConsentImportResult;
+            foreach (array_chunk($this->lockContacts($phones), self::BULK_CHUNK, true) as $chunk) {
+                // A contact created just now has no consents. With none but those the ledger isn't read at all: while PostgreSQL has no statistics
+                // of the table (a bulk import that autovacuum hasn't analysed) it reads all of the shop's consents for it, more with each chunk.
+                $known = array_keys(array_filter($chunk, static fn (bool $new): bool => ! $new));
+                $row = DB::selectOne(
+                    'with '.($known === []
+                        ? 'latest as (select t.id, null::varchar as status, null::varchar as marketing from unnest(?::uuid[]) as t (id))'
+                        : $this->newest($channel, $utility ? [ConsentPurpose::Marketing, $purpose] : [$purpose])
+                            .', latest as (select t.id, p.status, '.($utility ? 'm.status' : 'null::varchar').' as marketing from unnest(?::uuid[]) as t (id)'
+                            ." left join k p on p.contact_id = t.id and p.purpose = '{$purpose->value}'"
+                            .($utility ? " left join k m on m.contact_id = t.id and m.purpose = '".ConsentPurpose::Marketing->value."'" : '').')')
+                    .', ins as (insert into contacts_consents (id, workspace_id, contact_id, channel, purpose, status, source, attested, actor_id, created_at)'
+                    ." select uuidv7(), ?::uuid, id, ?, ?, ?, ?, true, ?::uuid, now() from latest where status is null and ({$optedOut}) is not true returning 1)"
+                    .' select (select count(*) from ins) as granted,'
+                    ." count(*) filter (where status = 'granted') as already, count(*) filter (where {$optedOut}) as opted_out from latest",
+                    [...($known === [] ? [] : [$workspace, self::pgArray($known)]), self::pgArray(array_keys($chunk)),
+                        $workspace, $channel->value, $purpose->value, ConsentStatus::Granted->value, $source->value, $actorId],
+                );
+                $result = $result->plus(new ConsentImportResult((int) ($row->granted ?? 0), (int) ($row->already ?? 0), (int) ($row->opted_out ?? 0)));
+            }
 
-        $result = new ConsentImportResult;
-        foreach (array_chunk(array_values(array_unique($phones)), self::BULK_CHUNK) as $chunk) {
-            [$cte, $bindings] = $this->contactsFor($chunk);
-            $row = DB::selectOne(
-                $cte.$this->latestOfBatch($channel, $purpose, $utility).','
-                .' ins as (insert into contacts_consents (id, workspace_id, contact_id, channel, purpose, status, source, attested, actor_id, created_at)'
-                ." select uuidv7(), ?::uuid, id, ?, ?, ?, ?, true, ?::uuid, now() from latest where status is null and ({$optedOut}) is not true returning 1)"
-                .' select (select count(*) from ins) as granted,'
-                ." count(*) filter (where status = 'granted') as already, count(*) filter (where {$optedOut}) as opted_out from latest",
-                [...$bindings, $this->tenant->require(), $this->tenant->require(), $channel->value, $purpose->value, ConsentStatus::Granted->value, $source->value, $actorId],
-            );
-            $result = $result->plus(new ConsentImportResult((int) ($row->granted ?? 0), (int) ($row->already ?? 0), (int) ($row->opted_out ?? 0)));
-        }
-
-        return $result;
+            return $result;
+        });
     }
 
     /**
@@ -457,79 +464,133 @@ final class ContactConsents
         return is_string($value) ? ConsentStatus::from($value) : ConsentStatus::None;
     }
 
-    /** One entry when the newest one has another status (one statement). */
+    /**
+     * One entry when the newest one has another status (two statements: the lock, then what depends on it). A grant that waited here for a
+     * revocation doesn't undo it: whoever granted hadn't seen it. A revocation that waited for a merge goes to the customer they are now.
+     */
     private function append(string $contactId, ConsentChannel $channel, ConsentPurpose $purpose, ConsentStatus $status, ConsentSource $source, bool $attested, ?string $actorId): bool
     {
         if (! Str::isUuid($contactId)) {
             return false;
         }
 
-        return DB::affectingStatement(
-            'insert into contacts_consents (id, workspace_id, contact_id, channel, purpose, status, source, attested, actor_id, created_at)'
-            .' select uuidv7(), c.workspace_id, c.id, ?, ?, ?, ?, ?, ?::uuid, now() from contacts_contacts c'
-            .' where c.workspace_id = ?::uuid and c.id = ?::uuid'
-            .' and ('.$this->latestOf('c', $channel, $purpose).') is distinct from ?',
-            [$channel->value, $purpose->value, $status->value, $source->value, $attested, $actorId, $this->tenant->require(), $contactId, $status->value],
-        ) > 0;
+        return $this->atomically(function () use ($contactId, $channel, $purpose, $status, $source, $attested, $actorId): bool {
+            $workspace = $this->tenant->require();
+            $newest = fn (string $column): string => "(select k.{$column} from contacts_consents k where k.workspace_id = c.workspace_id and k.channel = '{$channel->value}'"
+                ." and k.purpose = '{$purpose->value}' and k.contact_id = c.id order by k.id desc limit 1)";
+            // `seen` is the newest entry before any wait for the lock
+            $contact = DB::selectOne("select {$newest('id')} as seen, c.merged_into_id from contacts_contacts c where c.workspace_id = ?::uuid and c.id = ?::uuid for no key update of c", [$workspace, $contactId]);
+
+            if ($contact?->merged_into_id !== null && $status === ConsentStatus::Revoked) {
+                return $this->append((string) $contact->merged_into_id, $channel, $purpose, $status, $source, $attested, $actorId);
+            }
+
+            return $contact !== null && DB::affectingStatement(
+                'insert into contacts_consents (id, workspace_id, contact_id, channel, purpose, status, source, attested, actor_id, created_at)'
+                .' select uuidv7(), c.workspace_id, c.id, ?, ?, ?, ?, ?, ?::uuid, now() from contacts_contacts c'
+                ." where c.workspace_id = ?::uuid and c.id = ?::uuid and {$newest('status')} is distinct from ?"
+                .($status === ConsentStatus::Granted ? " and ({$newest('status')} is distinct from 'revoked' or {$newest('id')} is not distinct from ?::uuid)" : ''),
+                [$channel->value, $purpose->value, $status->value, $source->value, $attested, $actorId, $workspace, $contactId, $status->value,
+                    ...($status === ConsentStatus::Granted ? [$contact->seen] : [])],
+            ) > 0;
+        });
     }
 
     /**
-     * `, k as materialized (…), latest as (…)` after contactsFor()'s `t`: each contact's newest status for the purpose
-     * (`status`) and, with $withMarketing, for marketing (`marketing`; else null). One binding: the workspace id.
+     * `k as materialized (…)`: the newest status per contact and purpose. Two bindings: the workspace and the array of the contacts' ids.
      *
      * Set-based on purpose: one pass over the batch's consents through an array of its ids (the leading columns of
      * contacts_consents_current_idx), then hash joins. A correlated `order by id desc limit 1` per contact let a stale
      * plan (a bulk import autovacuum hasn't analysed: the table looks empty) walk the primary key backwards over every
      * consent written so far, for each contact: O(n²), 130 s for a 50,000-row import in CI instead of 4 s.
      *
-     * With the same stale plan even this one pass reads all of the shop's consents (contacts_consents_recent_idx), so it isn't made for contacts this
-     * very statement created, which have none (`new`): the greater part of an import, whose chunks cost more with each one before.
+     * @param  non-empty-list<ConsentPurpose>  $purposes
      */
-    private function latestOfBatch(ConsentChannel $channel, ConsentPurpose $purpose, bool $withMarketing): string
+    private function newest(ConsentChannel $channel, array $purposes): string
     {
-        $purposes = array_values(array_unique([$purpose->value, ...($withMarketing ? [ConsentPurpose::Marketing->value] : [])]));
-
-        return ', k as materialized (select distinct on (c.contact_id, c.purpose) c.contact_id, c.purpose, c.status from contacts_consents c'
-            ." where c.workspace_id = ?::uuid and c.channel = '{$channel->value}' and c.purpose in ('".implode("', '", $purposes)."')"
-            .' and (select not bool_and(new) from t) and c.contact_id = any(array(select id from t where not new)) order by c.contact_id, c.purpose, c.id desc),'
-            .' latest as (select t.id, p.status, '.($withMarketing ? 'm.status' : 'null::varchar').' as marketing from t'
-            ." left join k p on p.contact_id = t.id and p.purpose = '{$purpose->value}'"
-            .($withMarketing ? " left join k m on m.contact_id = t.id and m.purpose = '".ConsentPurpose::Marketing->value."'" : '').')';
-    }
-
-    /** The newest status of a contact, as a scalar subquery (null: none recorded); $contacts aliases a row with `id` and `workspace_id`. */
-    private function latestOf(string $contacts, ConsentChannel $channel, ConsentPurpose $purpose): string
-    {
-        return "select k.status from contacts_consents k where k.workspace_id = {$contacts}.workspace_id and k.channel = '{$channel->value}'"
-            ." and k.purpose = '{$purpose->value}' and k.contact_id = {$contacts}.id order by k.id desc limit 1";
+        return 'k as materialized (select distinct on (c.contact_id, c.purpose) c.contact_id, c.purpose, c.status from contacts_consents c'
+            ." where c.workspace_id = ?::uuid and c.channel = '{$channel->value}' and c.purpose in ('".implode("', '", array_column($purposes, 'value'))."')"
+            .' and c.contact_id = any(?::uuid[]) order by c.contact_id, c.purpose, c.id desc)';
     }
 
     /**
-     * A `with t as (…)` CTE: the contacts of these phones (id, workspace_id), created when new (`new`). The no-op update makes
-     * an existing row come back too, even one a concurrent transaction just created.
+     * Locks the contacts whose ledgers these phones' consents belong to until the transaction ends, creating the ones that are new: one
+     * statement per 1,000 phones. The next statement then reads what everybody else committed, and nobody writes to these ledgers meanwhile.
+     *
+     * The no-op update makes an existing row come back too, even one a concurrent transaction just created. A merged contact's phone (#273)
+     * stands for the contact it was merged into (a STOP from either number opts the customer out), which is locked as well.
+     *
+     * With $tombstones, a contact created for an erased customer's number gets their opt-outs back (and isn't new any more). They are looked up
+     * as in ContactDirectory::resolve(), after the insert: an erasure that it waited for has written them by then.
      *
      * @param  list<string>  $phones
-     * @return array{0: string, 1: list<mixed>}
+     * @return array<string, bool> contact id => created here, without any consent
      */
-    private function contactsFor(array $phones): array
+    private function lockContacts(array $phones, bool $tombstones = true): array
     {
         $workspace = $this->tenant->require();
-        sort($phones); // a stable lock order between concurrent writers
-        $values = [];
-        $bindings = [];
-        foreach ($phones as $phone) {
-            $values[] = '(?::uuid, ?::uuid, ?, now(), now())';
-            array_push($bindings, (string) Str::uuid7(), $workspace, $phone);
+        $phones = array_values(array_unique(array_map('strval', $phones)));
+        sort($phones);
+
+        $contacts = [];
+        $merged = [];
+        $again = [];
+        foreach (array_chunk($phones, self::BULK_CHUNK) as $chunk) {
+            $hashes = $tombstones ? $this->tombstones->hashesOf($chunk) : [];
+            $rows = DB::select(
+                'with w as (insert into contacts_contacts (id, workspace_id, phone, created_at, updated_at)'
+                .' select uuidv7(), ?::uuid, p.phone, now(), now() from unnest(?::text[]) with ordinality as p (phone, place) order by p.place'
+                .' on conflict (workspace_id, phone) do update set updated_at = contacts_contacts.updated_at'
+                .' returning contacts_contacts.id, contacts_contacts.phone, contacts_contacts.merged_into_id, old.id is null as new)'
+                .' select id, phone, merged_into_id, new, null as hash from w'
+                .($tombstones ? ' union all select null, null, null, null, h from contacts_tombstone_hits(?::text[], (select count(*) from w)) as h' : ''),
+                [$workspace, self::pgArray($chunk), ...($tombstones ? [self::pgArray(array_map('strval', array_keys($hashes)))] : [])],
+            );
+            $created = [];
+            foreach ($rows as $row) {
+                if ($row->hash !== null) {
+                    $again[$hashes[(string) $row->hash]] = true;
+                } elseif ($row->merged_into_id !== null) {
+                    $merged[(string) $row->merged_into_id] = false;
+                } else {
+                    $contacts[(string) $row->id] = (bool) $row->new;
+                    if ($row->new) {
+                        $created[(string) $row->phone] = (string) $row->id;
+                    }
+                }
+            }
+            $again = array_intersect_key($again, $created);
+            if ($again !== []) { // rare: an erased customer who had opted out
+                $this->reapplyTombstones(array_map('strval', array_keys($again)));
+                $contacts = [...$contacts, ...array_fill_keys(array_values(array_intersect_key($created, $again)), false)];
+                $again = [];
+            }
         }
 
-        return [
-            // a merged contact's phone (#273) stands for the contact it was merged into: a STOP from either number opts
-            // the customer out
-            'with t0 as (insert into contacts_contacts (id, workspace_id, phone, created_at, updated_at) values '.implode(', ', $values)
-            .' on conflict (workspace_id, phone) do update set updated_at = contacts_contacts.updated_at'
-            .' returning coalesce(contacts_contacts.merged_into_id, contacts_contacts.id) as id, contacts_contacts.workspace_id, old.id is null as new),'
-            .' t as (select id, workspace_id, bool_and(new) as new from t0 group by id, workspace_id)',
-            $bindings,
-        ];
+        $merged = array_diff_key($merged, $contacts);
+        if ($merged !== []) {
+            DB::select('select id from contacts_contacts where workspace_id = ?::uuid and id = any(?::uuid[]) order by '.self::LOCK_ORDER.' for no key update', [$workspace, self::pgArray(array_keys($merged))]);
+        }
+
+        return $contacts + $merged;
+    }
+
+    /**
+     * Locks last until the end of the transaction: the caller's, or one of its own (no savepoint inside the webhook drain's).
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $write
+     * @return T
+     */
+    private function atomically(Closure $write): mixed
+    {
+        return DB::transactionLevel() > 0 ? $write() : DB::transaction($write, 3);
+    }
+
+    /** @param list<string> $values */
+    private static function pgArray(array $values): string
+    {
+        return '{'.implode(',', array_map(static fn (string $v): string => '"'.addcslashes($v, '"\\').'"', $values)).'}';
     }
 }

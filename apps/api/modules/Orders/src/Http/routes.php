@@ -40,7 +40,8 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:order
 
 // The order-tracking page's data (#289): a signed token instead of a session; any site may read it (a widget).
 Route::get('track/{token}', [TrackingController::class, 'show'])
-    ->where('token', '[A-Za-z0-9_-]{59}')->middleware('throttle:60,1')->name('orders.track');
+    ->where('token', '[A-Za-z0-9_-]{59}')
+    ->withoutMiddleware('throttle:api')->middleware(['throttle:customer-pages', 'customer-link:track,300,60'])->name('orders.track');
 
 // The public API (#284): a developer key with the scope (Developer module, `api-key`), not a member session; the
 // key's own limits replace the app-wide per-IP one.

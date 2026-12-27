@@ -156,6 +156,7 @@ You can also start from one customer: **Possible duplicate** on the profile, the
 
 1. In **Duplicates**, find the merge under **Recent merges**.
 2. Choose **Undo**, then **Undo the merge**. The other customer comes back with their orders, chat and consent.
+   If the customer refused messages while the two were one, neither of the two gets campaigns: Trik can't tell which number refused.
 
 You have 24 hours. A merge can't be undone once the kept customer was merged again, or the customer wrote in a new
 conversation since.

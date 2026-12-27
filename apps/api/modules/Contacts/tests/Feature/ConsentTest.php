@@ -238,30 +238,19 @@ describe('the CSV import', function (): void {
     });
 
     it('reads no consents for the numbers it has just created, however many the shop has', function (): void {
-        $statement = null;
-        DB::listen(function (QueryExecuted $q) use (&$statement): void {
+        $writes = [];
+        DB::listen(function (QueryExecuted $q) use (&$writes): void {
             if (str_contains($q->sql, 'insert into contacts_consents')) {
-                $statement ??= [$q->sql, $q->bindings];
+                $writes[] = str_contains($q->sql, 'from contacts_consents');
             }
         });
         $phones = fn (string $prefix): string => implode("\n", array_map(fn (int $i): string => $prefix.str_pad((string) $i, 6, '0', STR_PAD_LEFT), range(1, 1000)));
         consentImport($this->owner['headers'], $phones('201000'))->assertOk()->assertJsonPath('data.granted', 1000);
-        [$sql, $bindings] = $statement;
-        $reads = function (array $bindings) use ($sql): string { // the step that reads the table, as it ran
-            $plan = inWs($this->ws, fn (): string => collect(DB::select('explain (analyze, costs off) '.$sql, $bindings))->pluck('QUERY PLAN')->implode("\n"));
-
-            return implode('', array_filter(explode('->', $plan), fn (string $step): bool => str_contains($step, ' on contacts_consents c')));
-        };
-        expect($reads($bindings))->toContain('loops=1'); // the same ones again
-        foreach ($bindings as $i => $phone) {
-            if (is_string($phone) && str_starts_with($phone, '201000')) {
-                [$bindings[$i], $bindings[$i - 2]] = ['201100'.substr($phone, 6), (string) Str::uuid7()];
-            }
-        }
-        expect($reads($bindings))->toContain('never executed')->not->toContain('loops=1');
-        // and new ones beside known ones
+        consentImport($this->owner['headers'], $phones('201100'))->assertOk()->assertJsonPath('data.granted', 1000);
+        // the same ones again, and a new one beside them
         $mixed = consentImport($this->owner['headers'], $phones('201000')."\n201200000001")->assertOk();
-        expect($mixed->json('data'))->toMatchArray(['granted' => 1, 'already_granted' => 1000]);
+        expect($mixed->json('data'))->toMatchArray(['granted' => 1, 'already_granted' => 1000])
+            ->and($writes)->toBe([false, false, true, false]); // the last chunk holds only the new one
     });
 });
 
@@ -320,7 +309,21 @@ describe('stop words', function (): void {
             ->and(consentRows($other['workspace']))->toHaveCount(1);
     });
 
-    it('costs no query for a batch without stop words and one per purpose for a batch with many', function (): void {
+    it('comes after the inbox has locked the customers of the whole batch in one order, and announced the new ones', function (): void {
+        $statements = [];
+        DB::listen(function (QueryExecuted $q) use (&$statements): void {
+            if (str_contains($q->sql, 'insert into contacts_contacts')) {
+                $statements[] = array_values(array_filter(['201055555555', '201011111111'], fn (string $phone): bool => str_contains(json_encode($q->bindings), $phone)));
+            }
+        });
+        $payload = customerWrites(from: '201055555555', text: 'stop', id: 'wamid.L1');
+        $payload['entry'][] = customerWrites(from: '201011111111', text: 'hello', id: 'wamid.L2')['entry'][0];
+        deliver($this->number, $payload);
+
+        expect($statements)->toBe([['201055555555', '201011111111'], ['201055555555']])->and(consentRows($this->ws))->toHaveCount(2);
+    });
+
+    it('costs no query for a batch without stop words and two for a batch with many', function (): void {
         $message = fn (string $phone, string $text, Direction $direction = Direction::Inbound, string $type = 'text'): LoggedMessage => new LoggedMessage(
             (string) Str::uuid7(), $this->number->id, $direction, $phone, $type, now(), $text,
         );

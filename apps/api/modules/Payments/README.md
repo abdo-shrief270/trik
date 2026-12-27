@@ -117,12 +117,17 @@ finds the workspace from the deposit id; ids only).
 
 ## The customer's payment page (A14, C2, C3)
 
-`GET /v1/pay/{token}` (no session; 60 a minute per address): a link's state by its 40-character secret token
+`GET /v1/pay/{token}` (no session; an open page reads it every 15 seconds): a link's state by its 40-character secret token
 (`AccountRouter::workspaceOfToken`, then `Application\PaymentPage` in its workspace): status (`expired` also for an
 open link past its time), shop, order number, purpose, amount, discount, the order total, what is left to pay at the
 door (a deposit; from the order's cash to collect), deadline, paid time and amount, and the gateway's own checkout address while open (card details are
 never typed on Trik's pages). Nothing personal. Unknown, malformed, switched off (`payment_links` and `deposit_links`)
 or suspended: the same 404; `Cache-Control: no-store`.
+
+Its limits (`App\Http\Middleware\CustomerLink`, the tracking page too): 60 reads a minute of one link, 1,200 of one address, and 300 wrong
+links a minute of one address; after those, a link that address hasn't opened in the last hour is refused before it is looked up. So a hundred
+customers behind one mobile network's address read their pages, and a guesser learns about 300 tokens a minute
+(there are 62^40). Not fewer: above it nobody behind that address opens a new page, and one phone must not reach it by the way.
 
 **In messages (flag `customer_pages`).** `PaymentPage::url($link)` is the page's address (`FRONTEND_URL/pay/<token>`), used by
 `LinkMessages` and `DepositMessages` (reminders too). The token is made from the link's id with APP_KEY, so it is never
