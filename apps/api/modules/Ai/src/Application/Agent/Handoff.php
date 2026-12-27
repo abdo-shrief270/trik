@@ -73,7 +73,7 @@ final class Handoff
             $texts = array_filter($settings->handoff_message + self::DEFAULT_MESSAGE, fn (?string $t): bool => $t !== null && trim($t) !== '');
             $text = $texts[$language] ?? $texts['ar'] ?? self::DEFAULT_MESSAGE['ar'];
             try {
-                $sent = $this->send->fromNumber($numberId, PhoneNumber::fromString($conversation->contact_phone), new TextMessage($text), automatic: true)->id;
+                $sent = $this->send->fromNumber($numberId, PhoneNumber::fromString($conversation->contact_phone), new TextMessage($text), automatic: true, goodUntil: now()->addSeconds(Responder::GOOD_FOR_SECONDS))->id;
             } catch (Problem $e) {
                 Log::info('ai.handoff_message_skipped', ['code' => $e->problemCode, 'conversation' => $conversation->conversation_id]);
             }

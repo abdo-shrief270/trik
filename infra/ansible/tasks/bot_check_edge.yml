@@ -1,0 +1,18 @@
+# The bot check's public key for the edge, and with it Cloudflare's address for the web app's Content-Security-Policy. A file of its own, only there
+# with a key: without one compose.yml gives the edge exactly what it had, so nothing is a reason to replace it (other apps are behind it too).
+- name: The edge's settings for the bot check (edge.env)
+  ansible.builtin.copy:
+    content: |
+      TURNSTILE_SITE_KEY={{ turnstile_site_key | trim }}
+      BOT_CHECK_HOST=https://challenges.cloudflare.com
+    dest: "{{ app_dir }}/infra/production/edge.env"
+    owner: "{{ deploy_user }}"
+    group: "{{ deploy_user }}"
+    mode: "0600"
+  when: turnstile_site_key | default('', true) | trim | length > 0
+
+- name: No bot check, no edge.env
+  ansible.builtin.file:
+    path: "{{ app_dir }}/infra/production/edge.env"
+    state: absent
+  when: turnstile_site_key | default('', true) | trim | length == 0

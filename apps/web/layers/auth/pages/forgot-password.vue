@@ -15,9 +15,10 @@ const busy = ref(false)
 const emailInput = ref<{ focus: () => void } | null>(null)
 const heading = ref<HTMLElement | null>(null)
 const { show } = useAuthPanel()
+const check = ref<BotCheckHandle | null>(null)
 
 async function ask() {
-  await call(useApi().POST('/auth/forgot-password', { body: { email: email.value.trim() } }), { quiet401: true })
+  await check.value!.send((proof) => call(useApi().POST('/auth/forgot-password', { body: { email: email.value.trim(), ...proof } }), { quiet401: true }))
   startWait()
 }
 
@@ -105,10 +106,13 @@ const tip = 'flex items-start gap-2.5 px-3 py-2'
         <span>{{ t('auth.sentTips.wrong') }} <button type="button" class="relative text-indigo hit-44 hover:underline" @click="change">{{ t('auth.sentTips.change') }}</button></span>
       </li>
     </ul>
-    <UiButton variant="secondary" size="lg" block class="mt-4" :disabled="left > 0" :loading="busy" @click="again">
-      <i18n-t v-if="left" keypath="auth.resendIn" tag="span"><template #time><bdi class="tabular-nums">{{ clock }}</bdi></template></i18n-t>
-      <template v-else>{{ t('auth.resend') }}</template>
-    </UiButton>
+    <div class="mt-4">
+      <BotCheck ref="check" lazy action="forgot_password" />
+      <UiButton variant="secondary" size="lg" block :disabled="left > 0" :loading="busy" @click="again">
+        <i18n-t v-if="left" keypath="auth.resendIn" tag="span"><template #time><bdi class="tabular-nums">{{ clock }}</bdi></template></i18n-t>
+        <template v-else>{{ t('auth.resend') }}</template>
+      </UiButton>
+    </div>
     <p role="status" class="text-caption text-success" :class="resent ? 'mt-2' : ''">{{ resent ? t('auth.resent') : '' }}</p>
     <BackToSignIn />
   </div>
@@ -119,7 +123,10 @@ const tip = 'flex items-start gap-2.5 px-3 py-2'
     <UiAlert v-if="failure || summary" tone="danger" live="assertive" class="mt-5">{{ failure || summary }}</UiAlert>
     <form class="mt-5 space-y-4" novalidate @submit.prevent="submit">
       <UiInput ref="emailInput" v-model="email" :label="t('auth.email')" type="email" autocomplete="email" inputmode="email" dir="ltr" required :placeholder="t('auth.placeholders.email')" :error="error" />
-      <UiButton type="submit" size="lg" block :loading="busy">{{ t('auth.sendLink') }}</UiButton>
+      <div>
+        <BotCheck ref="check" action="forgot_password" />
+        <UiButton type="submit" size="lg" block :loading="busy">{{ t('auth.sendLink') }}</UiButton>
+      </div>
     </form>
     <p class="mt-4 flex items-start gap-2.5 rounded-card border border-line bg-surface-page px-3 py-2.5 text-caption text-muted"><UiIcon name="mail" :size="14" class="mt-0.5" />{{ t('auth.forgotNote') }}</p>
     <BackToSignIn />

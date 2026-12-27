@@ -173,6 +173,9 @@ characters, 1,000 on Instagram) and the same collision guard (`last_seen_message
   timeout: `meta-no-answer`), leaves `failed` / `send-outcome-unknown`; retryable refusals (rate limits, Meta down,
   a connection that never reached Meta) are tried again, others fail with Meta's reason (`token-invalid`,
   `recipient-unavailable`, `window-closed`).
+  Replies to one person leave **in the order they were written** (`Turns`): the next one waits until this one is sent or has failed; one that can't be sent for 10 minutes while another
+  waits is failed (`send-overtaken`). The sending is stored with the message (`App\Support\Queue\StoredJobs`): a process killed right after storing it, or a queue that is away, delays it by a minute at
+  most. Nothing is sent later than 2 hours after it was written (`send-too-late`).
 - **The website chat**: stored as `sent` and pushed to the visitor's channel (below).
 
 ## Meta client (`Application\Contracts\MetaMessagingClient`)

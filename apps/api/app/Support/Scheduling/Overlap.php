@@ -20,7 +20,7 @@ final class Overlap
     private const array MINUTES = [
         5 => [ // every minute; seconds long
             'automations:tick', 'campaigns:tick', 'commerce:sheets-sync', 'commerce:sweep', 'confirmation:tick', 'contacts:tick', 'developer:sweep', 'inbox:wake-snoozed',
-            'payments:tick', 'platform:features-tick', 'platform:watch', 'team:tick', 'whatsapp:sweep',
+            'payments:tick', 'platform:features-tick', 'platform:watch', 'queue:resume-stored', 'team:tick', 'whatsapp:sweep',
         ],
         10 => ['trik:outbox:relay'], // every minute, and up to a minute long
         15 => ['couriers:tick', 'selling:stock-alerts'], // every five minutes

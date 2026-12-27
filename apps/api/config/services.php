@@ -36,7 +36,7 @@ return [
     ],
 
     // Bot protection on sign-up and password reset (#364): Cloudflare Turnstile. On only with both TURNSTILE_ENABLED and
-    // the secret key (the site key is public: the web app's NUXT_PUBLIC_TURNSTILE_SITE_KEY). Off by default.
+    // the secret key (the site key is public: the edge's TURNSTILE_SITE_KEY, docs/runbooks/bot-check.md). Off by default.
     'turnstile' => [
         'enabled' => (bool) env('TURNSTILE_ENABLED', false),
         'secret_key' => env('TURNSTILE_SECRET_KEY'),
