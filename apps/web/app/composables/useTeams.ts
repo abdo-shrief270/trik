@@ -19,9 +19,9 @@ export async function reloadTeams() {
       teams.value = [...data].sort((a, b) => a.name.localeCompare(b.name))
       owner.value = workspace
     }
-  } catch {
-    // not allowed to see teams, or the inbox is off here: no team controls
-    if (workspace === ws()) {
+  } catch (e) {
+    // not allowed to see teams, or the inbox is off here: no team controls (no answer at all: those that are known stay)
+    if (workspace === ws() && !(owner.value === workspace && isTransient(e))) {
       teams.value = []
       owner.value = workspace
     }

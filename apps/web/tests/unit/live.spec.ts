@@ -80,6 +80,24 @@ describe('createLiveFeed', () => {
     expect(at.length).toBe(before + 1)
   })
 
+  it('tries again after a read that failed, with longer pauses, and gives up after a while', async () => {
+    const at: number[] = []
+    let away = true
+    const feed = createLiveFeed(() => { at.push(Date.now()); if (away) throw new Error('away') }, { now: Date.now })
+    const zero = Date.now()
+    feed.poke()
+    await vi.advanceTimersByTimeAsync(16_000)
+    expect(at.map((t) => t - zero)).toEqual([200, 5_200, 15_200])
+    away = false
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(at).toHaveLength(4) // answered: nothing more to ask
+    away = true
+    feed.poke()
+    await vi.advanceTimersByTimeAsync(3_600_000)
+    expect(at).toHaveLength(10) // once, and five times more
+    feed.stop()
+  })
+
   it('stays usable after a failure, and still after stop()', async () => {
     let n = 0
     const feed = createLiveFeed(() => { n++; throw new Error('away') })

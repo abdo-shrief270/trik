@@ -38,8 +38,8 @@ async function load() {
     } while (cursor && all.length < 500)
     if (workspace === session.workspaceId) links.value = all
   } catch (e) {
-    if (e instanceof ApiError) error.value = e
-    else throw e
+    if (!(e instanceof ApiError)) throw e
+    if (!links.value.length) error.value = e
   } finally {
     loading.value = false
   }

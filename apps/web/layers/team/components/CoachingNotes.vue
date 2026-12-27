@@ -31,7 +31,7 @@ async function load(older = false) {
     notes.value = older ? [...notes.value, ...res.data] : res.data
     next.value = res.meta.next_before
   } catch {
-    if (mine === run) failed.value = true
+    if (mine === run && (older || !notes.value.length)) failed.value = true
   } finally {
     if (mine === run) loading.value = false
   }

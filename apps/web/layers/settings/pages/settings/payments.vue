@@ -36,7 +36,7 @@ async function loadAccounts() {
     accounts.value = res.data
     providers.value = res.meta?.gateways ?? []
   } catch (e) {
-    state.error = t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic')
+    if (!accounts.value.length) state.error = t(e instanceof ApiError ? problemMessageKey(e.problem) : 'errors.generic')
   } finally {
     state.loading = false
   }

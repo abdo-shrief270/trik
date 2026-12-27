@@ -42,7 +42,8 @@ export function useDealBoard(owner: () => string | undefined) {
     return columns[stage]
   }
 
-  async function load(stage: string, more = false) {
+  /** `quiet`: a live change. The cards "Load more" brought stay, and so does everything when there is no answer. */
+  async function load(stage: string, more = false, quiet = false) {
     const c = own(stage)
     if (c.loading) return
     const mine = run
@@ -55,17 +56,23 @@ export function useDealBoard(owner: () => string | undefined) {
       const later = (d: Deal) => (placed.get(d.id) ?? 0) > since
       const kept = c.rows.filter((d) => more || later(d))
       const seen = new Set(kept.map((d) => d.id))
-      c.rows = [...kept, ...r.data.filter((d) => !seen.has(d.id) && !later(d))]
-      c.next = r.next
+      const rows = [...kept, ...r.data.filter((d) => !seen.has(d.id) && !later(d))]
+      if (quiet && r.next && c.rows.length > rows.length) {
+        const elsewhere = new Set(Object.values(columns).filter((x) => x !== c).flatMap((x) => x.rows.map((d) => d.id)))
+        c.rows = firstPageOver(c.rows, rows, true).filter((d) => !elsewhere.has(d.id))
+      } else {
+        c.rows = rows
+        c.next = r.next
+      }
       c.loaded = true
     } catch (e) {
-      if (mine === run) c.error = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
+      if (mine === run && !quiet) c.error = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
     } finally {
       if (mine === run) c.loading = false
     }
   }
   // a teammate moved a card, a won deal came in: each open column's first page again
-  useLive('deals', () => Promise.all(Object.keys(columns).filter((stage) => columns[stage]!.loaded).map((stage) => load(stage))), { gap: 2_000 })
+  useLive('deals', () => Promise.all(Object.keys(columns).filter((stage) => columns[stage]!.loaded).map((stage) => load(stage, false, true))), { gap: 2_000 })
   function reset() {
     run++
     placed.clear()
@@ -134,7 +141,7 @@ export function useDealTasks() {
       const data = (await call(useApi().GET('/crm/tasks', { params: { ...inWorkspace(), query: { per_page: 100 } } }))).data ?? []
       if (mine === run) tasks.value = data
     } catch {
-      if (mine === run) tasks.value = [] // the cards work without the chip
+      // the cards work without the chip
     }
   }
   watch([() => session.workspaceId, () => can('contacts.tasks.view'), () => view('crm')], reload, { immediate: true })
