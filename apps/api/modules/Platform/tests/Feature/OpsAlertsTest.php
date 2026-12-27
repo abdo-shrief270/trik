@@ -469,6 +469,14 @@ describe('queue lag', function (): void {
             ->and($rule(AlertLevel::Warn, 149))->toBe(AlertLevel::Ok);
     });
 
+    it('watches the queue of imports and exports too, by the hour', function (): void {
+        $rule = fn (int $seconds): AlertLevel => app(QueueLagSource::class)->rule('queue.lag.long', AlertLevel::Ok, ['oldest_seconds' => $seconds]);
+
+        expect(app(QueueLagSource::class)->keys())->toContain('queue.lag.default', 'queue.lag.long')
+            ->and($rule(3600))->toBe(AlertLevel::Ok)
+            ->and($rule(3 * 3600))->toBe(AlertLevel::Alert);
+    });
+
     it('counts a delayed job from when it became due, not when it was created', function (): void {
         $this->freezeTime();
         oaQueueJob(3600, delay: 3590); // created an hour ago, due 10 s ago

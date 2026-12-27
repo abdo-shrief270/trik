@@ -32,8 +32,9 @@ async function fetchScope(scope: LimitScope): Promise<LimitView[]> {
   return sortLimits(res.data, scope)
 }
 
-async function load(scope: LimitScope) {
+async function load(scope: LimitScope, quiet = false) {
   const s = sections[scope]
+  if (quiet && s.limits) return void (s.limits = await fetchScope(scope))
   s.error = null
   s.limits = null
   try {
@@ -64,6 +65,10 @@ onMounted(() => {
   load('workspace')
   if (props.organization) load('organization')
 })
+useLive('workspaces', async () => {
+  await load('workspace', true)
+  if (props.organization) await load('organization', true)
+}, { gap: 10_000 })
 </script>
 
 <template>

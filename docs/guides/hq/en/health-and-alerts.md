@@ -10,7 +10,7 @@ updated: 2026-12-23
 ## What it's for
 
 **Health** shows what the platform is doing right now: queues, scheduled tasks, webhook backlog, the database, Redis,
-disk, real time and the quality of the WhatsApp numbers. It refreshes every 30 seconds. The list of failed jobs is on
+disk, real time and the quality of the WhatsApp numbers. It refreshes every 15 seconds, and at once when an alert opens or closes. The list of failed jobs is on
 **Operations**. Owner, admin and engineer can open it.
 
 A watch runs every minute on the server and raises operational alerts. Owner staff get an email when an alert

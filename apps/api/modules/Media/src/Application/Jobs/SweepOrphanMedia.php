@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Media\Application\Jobs;
 
+use App\Support\Queue\LongQueue;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -29,7 +30,7 @@ final class SweepOrphanMedia implements ShouldBeUnique, ShouldQueue
 
     public function __construct(public readonly string $workspaceId, public readonly string $disk)
     {
-        $this->onQueue((string) config('media.queue', 'default'));
+        $this->onQueue(LongQueue::name((string) config('media.queue', 'default')));
     }
 
     public function uniqueId(): string

@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Support\Realtime\Realtime;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Modules\Platform\Domain\PlatformRole;
 use Modules\Platform\Infrastructure\CloudflareAccess;
 use Modules\Platform\Infrastructure\Models\AuditEvent;
@@ -158,5 +160,64 @@ describe('Cloudflare Access', function (): void {
 
         config(['trik.platform.access.aud' => '']);
         paAs($headers)->getJson('/v1/admin/me')->assertNotFound();
+    });
+});
+
+describe('live updates of HQ', function (): void {
+    beforeEach(fn () => config(['services.centrifugo.token_secret' => 'test-centrifugo-secret-at-least-32-characters']));
+
+    it('opens to each role the areas it can see, and nothing of a workspace', function (): void {
+        $channels = fn (PlatformRole $role): array => paAs(paSignIn(paUser($role)))->postJson('/v1/admin/realtime/token')->assertOk()->json('data.channels');
+
+        $all = $channels(PlatformRole::Owner);
+        expect($all)->toBe(array_map(fn (string $area): string => "workspace:hq:{$area}", array_keys(config('live.hq.areas'))));
+        expect($channels(PlatformRole::Finance))->toContain('workspace:hq:workspaces', 'workspace:hq:plans')
+            ->not->toContain('workspace:hq:desk', 'workspace:hq:audit', 'workspace:hq:health', 'workspace:hq:deletions', 'workspace:hq:staff');
+        expect($channels(PlatformRole::Support))->toContain('workspace:hq:desk')->not->toContain('workspace:hq:health', 'workspace:hq:audit', 'workspace:hq:plans');
+    });
+
+    it('is not there for anyone who is not staff, and a seller\'s token never names it', function (): void {
+        $seller = ownerWithWorkspace();
+        paAs($seller['headers'])->postJson('/v1/admin/realtime/token')->assertNotFound();
+        paAs([])->postJson('/v1/admin/realtime/token')->assertNotFound();
+        expect(implode(' ', paAs($seller['headers'])->postJson('/v1/realtime/token')->assertOk()->json('data.channels')))->not->toContain('workspace:hq');
+        // nor can anyone ask for the "workspace" hq
+        paAs([...$seller['headers'], 'X-Workspace-Id' => 'hq'])->postJson('/v1/realtime/token')->assertStatus(400);
+    });
+
+    it('does not keep a session alive for a page nobody touches', function (): void {
+        $staff = paSignIn(paUser(PlatformRole::Admin));
+        foreach (range(1, 5) as $_) {
+            $this->travel(5)->minutes();
+            paAs([...$staff, 'X-Unattended' => '1'])->getJson('/v1/admin/me')->assertOk();
+        }
+        $this->travel(6)->minutes();
+        paAs([...$staff, 'X-Unattended' => '1'])->getJson('/v1/admin/me')->assertUnauthorized()->assertJsonPath('code', 'admin-session-expired');
+    });
+
+    it('says nothing when a page is only read, whatever the read writes down', function (): void {
+        $staff = paSignIn(paUser(PlatformRole::Owner));
+        $seller = ownerWithWorkspace();
+        app()->instance(Realtime::class, $rt = new RecordingRealtime);
+        foreach (['me', 'overview', 'workspaces', "workspaces/{$seller['workspace']}", 'audit', 'users', 'desk/tickets', 'features', 'health', 'announcements'] as $page) {
+            paAs($staff)->getJson("/v1/admin/{$page}")->assertOk();
+        }
+        foreach (['workspace/setup', 'crm/segments', 'whatsapp/numbers', 'orders/board', 'team/agents', 'inbox/conversations', 'auth/me'] as $page) {
+            paAs($seller['headers'])->getJson("/v1/{$page}")->assertOk();
+        }
+        expect($rt->live)->toBe([]);
+    });
+
+    it('tells the staff\'s screens what changed, whoever changed it', function (): void {
+        $staff = paSignIn(paUser(PlatformRole::Admin));
+        $seller = ownerWithWorkspace();
+        app()->instance(Realtime::class, $rt = new RecordingRealtime);
+        paAs($seller['headers'])->postJson('/v1/support/tickets', ['subject' => 'Help', 'body' => 'Orders do not arrive'], ['Idempotency-Key' => (string) Str::uuid()])->assertCreated();
+        expect($rt->live)->toContain(['channel' => 'workspace:hq:desk', 'data' => ['type' => 'changed', 'area' => 'desk']]);
+
+        $rt->live = [];
+        paAs($staff)->putJson("/v1/admin/workspaces/{$seller['workspace']}/features/campaigns", ['enabled' => true, 'reason' => 'a pilot'])->assertOk();
+        $channels = array_column($rt->live, 'channel');
+        expect($channels)->toContain('workspace:hq:features', 'workspace:hq:audit', "workspace:{$seller['workspace']}");
     });
 });

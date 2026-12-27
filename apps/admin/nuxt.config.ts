@@ -50,6 +50,8 @@ export default defineNuxtConfig({
     public: {
       // NUXT_PUBLIC_API_BASE: https://trikhq.cloud/v1 in production (same origin)
       apiBase: 'http://localhost:8080/v1',
+      // NUXT_PUBLIC_CENTRIFUGO_URL: wss://trikhq.cloud/connection/websocket in production (same origin, behind Cloudflare Access)
+      centrifugoUrl: 'ws://localhost:8000/connection/websocket',
       // NUXT_PUBLIC_SITE_URL: the marketing site, for the links made on Reels and posts
       siteUrl: 'https://trik.chat',
     },

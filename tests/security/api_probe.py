@@ -1613,7 +1613,7 @@ else:
 
 # ---------------- platform administration (ADR 0013)
 ADMIN_ROUTES = [("GET", "/v1/admin/me"), ("GET", "/v1/admin/audit"), ("GET", "/v1/admin/staff"),
-                ("POST", "/v1/admin/step-up"), ("DELETE", "/v1/admin/session"),
+                ("POST", "/v1/admin/step-up"), ("DELETE", "/v1/admin/session"), ("POST", "/v1/admin/realtime/token"),
                 # System Lab (ADR 0014)
                 ("GET", "/v1/admin/lab/scenarios"), ("GET", "/v1/admin/lab/environments"), ("POST", "/v1/admin/lab/environments"),
                 ("DELETE", f"/v1/admin/lab/environments/{uuid.uuid4()}"), ("GET", "/v1/admin/lab/runs"), ("POST", "/v1/admin/lab/runs"),

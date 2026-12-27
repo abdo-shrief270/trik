@@ -16,9 +16,10 @@ useHead({ title: () => `${t('nav.audit')} · Trik HQ` })
 // and a filtered log can be shared or reloaded
 const filters = computed(() => auditFiltersFromQuery(route.query))
 const action = ref(filters.value.action)
-const { items, next, loading, loadingMore, failed, load, more } = useCursorList<Event>((cursor) =>
+const { items, next, loading, loadingMore, failed, load, more, refresh } = useCursorList<Event>((cursor) =>
   adminCall(() => api.GET('/admin/audit', { params: { query: { per_page: 50, ...auditParams(filters.value), ...(cursor ? { cursor } : {}) } } })))
 onMounted(() => load())
+useLive('audit', refresh, { gap: 5_000 })
 const key = computed(() => JSON.stringify(auditQuery(filters.value)))
 watch(key, () => {
   action.value = filters.value.action

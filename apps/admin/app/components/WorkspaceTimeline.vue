@@ -11,15 +11,17 @@ const { when, num, day } = useWhen()
 const events = ref<Event[] | null>(null)
 const failed = ref(false)
 
-async function load() {
-  failed.value = false
+async function load(how?: unknown) {
+  const quiet = how === 'quiet'
+  if (!quiet) failed.value = false
   try {
     events.value = (await adminCall(() => useAdminApi().GET('/admin/workspaces/{workspace}/timeline', { params: { path: { workspace: props.ws.id } } }))).data
   } catch {
-    failed.value = true
+    if (!quiet) failed.value = true
   }
 }
 onMounted(load)
+useLive(['workspaces', 'channels', 'features', 'billing'], () => load('quiet'), { gap: 10_000 })
 
 /** "team.member.invited" → its label; unknown kinds fall back to the raw kind, so nothing is ever hidden. */
 const label = (kind: string) => (te(`timeline.kinds.${kind}`) ? t(`timeline.kinds.${kind}`) : kind)

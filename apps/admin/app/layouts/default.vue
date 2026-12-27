@@ -16,7 +16,8 @@ const rail = computed(() => railItems(session.can))
 const barred = computed(() => { const needed = pagePermission(route.path); return needed !== null && !session.can(needed) })
 const command = useHqCommand()
 const { counts, load } = useHqCounts()
-onMounted(load)
+onMounted(() => load())
+useHqLive()
 // a link in the drawer was followed (or the route changed another way): close it
 watch(() => route.fullPath, () => (drawer.value = false))
 // the drawer is for narrow windows: if the window grows to where the panel is a column, close it
@@ -67,6 +68,7 @@ usePageMotion(main, () => route.path)
         <button type="button" class="ms-auto grid size-11 shrink-0 place-items-center rounded-control hover:bg-ink-2" :aria-label="t('shell.search')" @click="command.open.value = true"><UiIcon name="search" :size="18" /></button>
         <HqAccountMenu phone class="text-ink" />
       </header>
+      <HqStrip v-if="liveAway" tone="neutral" icon="offline" data-test="hq-live-away">{{ t('shell.liveAway') }}</HqStrip>
       <main id="main" ref="main" tabindex="-1" class="flex min-w-0 flex-1 flex-col outline-none" :class="frames ? 'min-h-0' : ''">
         <UiFrame v-if="barred" :title="t(`nav.${navKeyFor(route.path)}`)"><div class="px-gutter py-5"><UiProblemState kind="permission" :title="t('shell.noAccessTitle')" :body="t('shell.noAccessBody')"><UiButton to="/" variant="secondary">{{ t('nav.overview') }}</UiButton></UiProblemState></div></UiFrame>
         <slot v-else />
