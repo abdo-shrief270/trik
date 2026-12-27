@@ -99,13 +99,13 @@ final class ChangeFlow
      * @param  list<array{message_id: string, phone: string, type: string}>  $inbound
      * @return list<string> the phones whose words were taken
      */
-    public function routeReplies(array $inbound): array
+    public static function routeReplies(array $inbound): array
     {
         $texts = array_values(array_filter($inbound, fn (array $m): bool => $m['type'] === 'text'));
         if ($texts === []) {
             return [];
         }
-        $waiting = $this->changes->collectingFor(array_values(array_unique(array_column($texts, 'phone'))));
+        $waiting = OrderChangeRequests::collectingFor(array_values(array_unique(array_column($texts, 'phone'))));
         foreach ($texts as $m) {
             if (isset($waiting[$m['phone']])) {
                 Jobs\HandleChangeReply::dispatch($waiting[$m['phone']], $m['message_id'], $m['phone'])->afterCommit();

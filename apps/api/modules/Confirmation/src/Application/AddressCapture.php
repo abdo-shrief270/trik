@@ -170,7 +170,7 @@ final class AddressCapture
      * @param  list<array{message_id: string, phone: string}>  $inbound
      * @return list<string> the phones whose replies were taken (they are not a ladder answer)
      */
-    public function routeReplies(array $inbound): array
+    public static function routeReplies(array $inbound): array
     {
         if ($inbound === []) {
             return [];

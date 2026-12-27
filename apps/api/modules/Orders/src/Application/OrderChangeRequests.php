@@ -63,7 +63,7 @@ final class OrderChangeRequests
      * @param  list<string>  $phones
      * @return array<string, string> phone => request id
      */
-    public function collectingFor(array $phones): array
+    public static function collectingFor(array $phones): array
     {
         if ($phones === []) {
             return [];
