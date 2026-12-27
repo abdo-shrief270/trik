@@ -11,6 +11,7 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use PDO;
+use Throwable;
 
 /**
  * Holds the active workspace for this request or job.
@@ -96,7 +97,15 @@ final class TenantContext
         $this->workspaceId = $workspaceId;
         $this->readable = [$workspaceId];
         $this->shard = $shard;
-        $this->sync();
+
+        try {
+            $this->sync();
+        } catch (Throwable $e) {
+            // the database is away: in no workspace at all, so whoever goes on is refused and doesn't work in one that was never entered
+            rescue($this->forget(...), report: false);
+
+            throw $e;
+        }
     }
 
     public function forget(): void
@@ -118,9 +127,10 @@ final class TenantContext
     public function run(string $workspaceId, callable $callback): mixed
     {
         $previous = [$this->workspaceId, $this->readable, $this->shard];
-        $this->set($workspaceId);
 
         try {
+            $this->set($workspaceId); // inside: also when it fails, the caller is in the workspace it came from
+
             return $callback();
         } finally {
             $this->restore($previous);
@@ -158,9 +168,10 @@ final class TenantContext
         $this->workspaceId = null;
         $this->readable = array_values(array_unique($workspaceIds));
         $this->shard = $shards[0];
-        $this->sync();
 
         try {
+            $this->sync();
+
             return $callback();
         } finally {
             $this->restore($previous);
@@ -189,17 +200,29 @@ final class TenantContext
         }
 
         $open = $this->db->getConnections();
+        $failed = null;
         foreach (array_keys($this->carrying) as $name) {
             if (! $this->carries($name) && isset($open[$name])) {
-                $this->applyBindings($open[$name], $this->bindingsFor(null, []));
+                try {
+                    $this->applyBindings($open[$name], $this->bindingsFor(null, []));
+                } catch (Throwable $e) {
+                    $failed ??= $e;
+                }
             }
             unset($this->carrying[$name]);
         }
 
         foreach ($this->targets() as $name) {
             if (isset($open[$name])) {
-                $this->apply($open[$name]);
+                try {
+                    $this->apply($open[$name]);
+                } catch (Throwable $e) {
+                    $failed ??= $e;
+                }
             }
+        }
+        if ($failed !== null) { // only now: a database that is away must not leave the others in the workspace before
+            throw $failed;
         }
     }
 
@@ -224,7 +247,7 @@ final class TenantContext
 
     /**
      * Writes the settings into the connection's sessions: the primary's, and the read replica's when it has one and it
-     * is open (one that opens later gets them from applyToPdo(), on ReadConnectionEstablished).
+     * is open (one that opens later gets them from applyToRead(), on ReadConnectionEstablished).
      */
     public function apply(Connection $connection): void
     {
@@ -235,9 +258,15 @@ final class TenantContext
     }
 
     /** For a replica connection that just opened (it is not the primary's PDO, so statement() can't reach it). */
-    public function applyToPdo(PDO $pdo): void
+    public function applyToRead(Connection $connection, PDO $pdo): void
     {
-        $pdo->prepare(self::SQL)->execute($this->bindings());
+        try {
+            $pdo->prepare(self::SQL)->execute($this->bindings());
+        } catch (Throwable $e) {
+            self::giveUp($connection);
+
+            throw $e;
+        }
     }
 
     private const string SQL = 'select set_config(?, ?, false), set_config(?, ?, false)';
@@ -249,11 +278,29 @@ final class TenantContext
             return;
         }
 
-        $connection->statement(self::SQL, $bindings);
+        try {
+            $connection->statement(self::SQL, $bindings);
 
-        $read = $connection->getRawReadPdo();
-        if ($read instanceof PDO && $read !== $connection->getRawPdo()) {
-            $read->prepare(self::SQL)->execute($bindings);
+            $read = $connection->getRawReadPdo();
+            if ($read instanceof PDO && $read !== $connection->getRawPdo()) {
+                $read->prepare(self::SQL)->execute($bindings);
+            }
+        } catch (Throwable $e) {
+            self::giveUp($connection);
+
+            throw $e;
+        }
+    }
+
+    /**
+     * The database is away, or starts again. Kept, a connection that wasn't open yet would open for the next statement without being announced: a
+     * session without its workspace, whose reads find nothing and whose writes match no row, and nobody hears of it. Given up, it is announced again.
+     * One that is in a transaction is Laravel's to end.
+     */
+    private static function giveUp(Connection $connection): void
+    {
+        if ($connection->transactionLevel() === 0 || ! $connection->getRawPdo() instanceof PDO) {
+            $connection->disconnect();
         }
     }
 

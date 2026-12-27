@@ -172,7 +172,7 @@ final class AppServiceProvider extends ServiceProvider
             $context = app(TenantContext::class);
 
             if ($context->isActive() && $context->carries((string) $event->connection->getName())) {
-                $context->applyToPdo($event->pdo);
+                $context->applyToRead($event->connection, $event->pdo);
             }
         });
     }
