@@ -105,7 +105,11 @@ describe('a kept statement', function (): void {
     it('doesn\'t hold a closed session open, and works on the next one', function (): void {
         $pid = Kept::select('select pg_backend_pid() as pid', [], $this->db)[0]->pid;
         $this->db->disconnect();
-        $gone = fn (): bool => DB::scalar('select count(*) from pg_stat_activity where pid = ?', [$pid]) === 0;
+        $gone = function () use ($pid): bool {
+            DB::select('select pg_stat_clear_snapshot()'); // in the test's transaction every look repeats the first one, and that may come before the session is gone
+
+            return DB::scalar('select count(*) from pg_stat_activity where pid = ?', [$pid]) === 0;
+        };
         for ($i = 0; $i < 200 && ! $gone(); $i++) {
             usleep(10_000);
         }
