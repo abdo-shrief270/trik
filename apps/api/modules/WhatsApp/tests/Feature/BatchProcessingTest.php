@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Support\Realtime\Live;
+use App\Support\Realtime\Realtime;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
@@ -232,4 +235,17 @@ it('keeps a broadcast within the number\'s messages-per-second limit', function 
 
 it('runs daily maintenance', function (): void {
     $this->artisan('whatsapp:maintain')->assertSuccessful();
+});
+
+it('tells the screens that show numbers of the first message, not of each one', function (): void {
+    app()->instance(Realtime::class, $rt = new RecordingRealtime);
+    $heard = fn (string $area): int => count(array_filter($rt->live, fn (array $m): bool => $m['data']['area'] === $area));
+    deliver($this->number, customerWrites(id: 'wamid.L1'));
+    expect($heard('numbers'))->toBe(1)->and(inWs($this->owner['workspace'], fn () => $this->number->refresh()->webhook_verified_at))->not->toBeNull();
+    $this->travel(3)->seconds(); // another burst
+    app()->forgetInstance(Live::class);
+    Cache::flush();
+    deliver($this->number, customerWrites(id: 'wamid.L2'));
+    // an open inbox shows the numbers too: it would ask for them again with every customer's message
+    expect($heard('numbers'))->toBe(1)->and($heard('channels'))->toBeLessThanOrEqual(1);
 });

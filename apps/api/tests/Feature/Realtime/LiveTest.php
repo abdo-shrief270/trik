@@ -147,6 +147,9 @@ describe('a write tells its area by itself', function (): void {
         ['with n as (insert into contacts_contacts (id) values (?) on conflict do nothing returning id), u as (update orders_orders set a = 1 returning id) select * from n', ['contacts_contacts', 'orders_orders']],
         ['select * from orders_orders for update skip locked', []],
         ['select set_config(?, ?, false)', []],
+        // it says itself what it tells
+        ['with /* live: commerce_stores, orders_items */ v as (update whatsapp_numbers set a = 1 returning id) select * from v', ['commerce_stores', 'orders_items']],
+        ['with /* live: */ v as (update whatsapp_numbers set a = 1 returning id) select * from v', []],
         // a customer's words are bindings, and what is inside a statement is not its table
         ["insert into inbox_notes (body) values ('update orders_orders set x')", ['inbox_notes']],
     ]);
