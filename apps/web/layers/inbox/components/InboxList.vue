@@ -101,8 +101,8 @@ const countOf = (id: InboxQueue) => (id === 'closed' ? 0 : props.counts?.queues[
 const tabs = computed(() => [...INBOX_QUEUES.map((id) => ({ id: id as string, label: t(`inbox.filters.${id}`), count: countOf(id) || undefined })), ...props.views.map((v) => ({ id: v.id, label: v.name, icon: 'star' as const }))])
 const tabModel = computed({ get: () => props.tab, set: (id: string | undefined) => id && emit('tab', id) })
 const TABS = 'inbox-queue'
-/** The number beside the title: the queue's own, while nothing narrows it. */
-const titleCount = computed(() => (props.state.queue === 'closed' || props.applied.length || !props.counts ? null : countOf(props.state.queue)))
+/** The number beside the title: the queue's own, while no filter and no search narrows it. */
+const titleCount = computed(() => (props.state.queue === 'closed' || props.applied.length || props.highlight || !props.counts ? null : countOf(props.state.queue)))
 /** Wider than a phone the sort has its own menu above the rows. */
 const chips = computed(() => props.applied.filter((a) => filterOf(a.id).field !== 'sort'))
 
