@@ -680,7 +680,7 @@ export interface paths {
         };
         /**
          * Every number of the inbox's side panel in one call (W1)
-         * @description Requires the `inbox.conversations.view` permission in the workspace. Kept `meta.refresh_after` seconds for the whole team. There is no event of its own: ask again on `conversation.updated`, `order.updated` and `badges.updated` of the real-time channels, and once more `refresh_after` seconds after the last one. Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Without filters: the whole panel. With the list's own filters: `channels`, `numbers`, `teammates` and `orders` follow them, each under all the other filters but not its own (`number` and `channel` are one), and `total` is how many conversations the list has. `queues` and `comments` never follow them. Filtering by `order` needs `orders.orders.view` (403 `orders-not-visible`), as in the list. Kept `meta.refresh_after` seconds for the whole team (5; 10 with filters). There is no event of its own: ask again on `conversation.updated`, `order.updated` and `badges.updated` of the real-time channels, and once more `refresh_after` seconds after the last one. Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         get: operations["inboxCounts"];
         put?: never;
@@ -12837,9 +12837,10 @@ export interface components {
         };
         /**
          * InboxCounts
-         * @description The inbox's side panel in numbers (W1). Each number is the list's own under the same filter: open conversations, snoozed and blocked ones left out (`snoozed` counts the snoozed).
+         * @description The inbox's side panel in numbers (W1). Each number is the list's own under the same filter: without filters open conversations, snoozed and blocked ones left out (`snoozed` counts the snoozed). Exact, however large: show 999+ from 1,000 up.
          */
         InboxCounts: {
+            /** @description Each queue as a whole, whatever filters are sent */
             queues: {
                 open: number;
                 mine: number;
@@ -12847,6 +12848,10 @@ export interface components {
                 mentions: number;
                 snoozed: number;
             };
+            /** @description How many conversations the list has with these filters (its whole length, not a page) */
+            total: number;
+            /** @description More than 50,000 conversations before the counted filters: `total`, `channels`, `numbers`, `teammates` and `orders` are "at least" (show a + after them). Never without filters. */
+            partial: boolean;
             channels: {
                 whatsapp: number;
                 messenger: number;
@@ -23467,7 +23472,39 @@ export interface operations {
     };
     inboxCounts: {
         parameters: {
-            query?: never;
+            query?: {
+                status?: "open" | "closed" | "all";
+                /** @description `me`, `unassigned` or a user id. Several values, comma-separated (up to 20): any of them. */
+                assignee?: string;
+                /** @description Only conversations with unread customer messages */
+                unread?: boolean;
+                /** @description Only conversations with this tag (its id). Several values, comma-separated (up to 20): any of them. */
+                tag?: string;
+                /** @description Comma-separated priorities: `none`, `low`, `high`, `urgent` */
+                priority?: string;
+                /** @description Snoozed conversations are hidden by default; `only` lists them (the Snoozed view) */
+                snoozed?: "exclude" | "only" | "include";
+                /** @description Only conversations where a note mentions you (the Mentions view) */
+                mentioned?: boolean;
+                /** @description The contact's conversation (blocked or not) */
+                contact_id?: string;
+                /** @description Only the conversations of blocked contacts (#72); by default they are left out */
+                blocked?: boolean;
+                /** @description Search the customer's name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`, #85) and the text of their messages of the last 180 days (#69), and the name or username of Messenger, Instagram and website chat people (or the customer they are linked to), Arabic letter forms and diacritics ignored. Each result then carries `match`: where it matched, with a plain-text snippet of the newest matching message (#548). */
+                q?: string;
+                /** @description A team id, or `none` (no team) (#84). Several values, comma-separated (up to 20): any of them. */
+                team?: string;
+                /** @description Only conversations a person still has to answer, past their response target (#231) */
+                overdue?: boolean;
+                /** @description Only the conversations on this WhatsApp number (its id, #267). Several values, comma-separated (up to 20): any of them. With `channel`, it chooses among the WhatsApp conversations and leaves the other channels asked for alone: `number={id}&channel=instagram` is that number's and Instagram's. */
+                number?: string;
+                /** @description Comma-separated channels (WP26): whatsapp, messenger, instagram, webchat. */
+                channel?: string;
+                /** @description By the customer's open order (W1), also through the customer a Messenger, Instagram or website chat person is linked to: `any`, `none` (no open order), or what it waits for: `awaiting_confirmation`, `awaiting_deposit`, `high_risk` (still to confirm, at or over the seller's own refusal-risk limit; 422 where `risk` is off), `no_reply` (nobody answered the confirmation), `delivery_issue` (the courier's last attempt failed). Several values, comma-separated: an open order in any of the groups, or (`none`) no open order. Needs `orders.orders.view`: 403 `orders-not-visible` without it. */
+                order?: string;
+                /** @description `oldest_waiting`: only the conversations a customer waits in for a person, the longest wait first. A cursor belongs to the sort it came from. */
+                sort?: "newest" | "oldest_waiting";
+            };
             header: {
                 /** @description The workspace to act in. The caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceId"];
@@ -23496,6 +23533,8 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getConversation: {

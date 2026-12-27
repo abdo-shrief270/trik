@@ -3518,6 +3518,21 @@ for path in ["/v1/inbox/conversations?tag=" + ",".join(str(uuid.uuid4()) for _ i
              "/v1/orders?governorate=C,%27%29%20or%201%3D1--", "/v1/orders/counts?governorate=none,X%27", "/v1/orders/board?governorate=C,%27--", "/v1/orders/board?risk=high,low%27"]:
     r = pcall("GET", path, A["token"], A["ws"])
     check(f"GET {path[:60]} is refused", r.status_code == 422 and "sqlstate" not in r.text.lower(), f"{r.status_code} {r.text[:140]}")
+# the numbers under filters say no more than the list does
+for query in ["order=any", "order=none,awaiting_deposit", "channel=whatsapp&order=none"]:
+    r = pcall("GET", f"/v1/inbox/counts?{query}", R2_CU["token"], A["ws"])
+    check(f"the counts refuse {query} to someone who may not see orders", r.status_code == 403 and r.json().get("code") == "orders-not-visible", f"{r.status_code} {r.text[:140]}")
+r = pcall("GET", "/v1/inbox/counts?channel=whatsapp&status=all", A["token"], A["ws"])
+check("the owner's filtered counts include the orders", r.status_code == 200 and isinstance(r.json()["data"]["orders"], dict) and r.json()["data"]["total"] > 0, f"{r.status_code} {r.text[:200]}")
+r = pcall("GET", "/v1/inbox/counts?channel=whatsapp&status=all", R2_CU["token"], A["ws"])
+check("the same filtered counts, kept for the team, hide the orders from someone who may not see them", r.status_code == 200 and r.json()["data"]["orders"] is None, f"{r.status_code} {r.text[:200]}")
+r = pcall("GET", f"/v1/inbox/counts?status=all&snoozed=include&tag={TAG}&assignee={A['id']},unassigned", R2_OUT["token"], R2_OUT["ws"])
+check("filtered counts never count another workspace's conversations", r.status_code == 200 and r.json()["data"]["total"] == 0 and r.json()["data"]["teammates"] == [], f"{r.status_code} {r.text[:200]}")
+r = pcall("GET", "/v1/inbox/counts?channel=whatsapp", R2_OUT["token"], A["ws"])
+check("a non-member cannot GET another workspace's filtered counts", r.status_code in (403, 404), r.status_code)
+for query in ["assignee=me,%27--", "tag=x%27", "sort=id;drop", "order=any%27", "status=open%27%20or%201%3D1"]:
+    r = pcall("GET", f"/v1/inbox/counts?{query}", A["token"], A["ws"])
+    check(f"the counts refuse {query[:24]}", r.status_code == 422 and "sqlstate" not in r.text.lower(), f"{r.status_code} {r.text[:140]}")
 r = pcall("GET", "/v1/orders?governorate=C,GZ,none", R2_OUT["token"], R2_OUT["ws"])
 check("the governorate filter never finds another workspace's order", r.status_code == 200 and r.json()["data"] == [], f"{r.status_code} {r.text[:140]}")
 # exports: owners and admins, forged fields, another workspace, the daily limit

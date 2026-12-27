@@ -266,10 +266,19 @@ Agents get view and reply; they can take an unassigned conversation or let go of
 - **`GET /v1/inbox/counts`** (`InboxCounts`): queues, channels, numbers, teammates, order groups and open comments, each
   counted with the list's own filters. One entry per workspace for 5 seconds, computed by one request while the others wait. No event of its own: clients ask again on
   `conversation.updated`, `order.updated` and `badges.updated`, and once more `meta.refresh_after` seconds after the last.
+- **The counts follow the filters** when the list's query is sent to it: `total` is the list's length, and channels and numbers (one group), teammates and order groups are each counted under the
+  others' filters but not their own. The queues and the comments don't follow: they are other lists. Kept 10 seconds per set of filters (per person when it says `me`, mentions or a search).
+  Tags and teams have no numbers.
+  - One read whatever is ticked (`rows()`): the conversations, grouped by person, channel, number and order groups; the ticked values are applied to the groups in PHP
+    (`ConversationFilters::missed`, which must say what `apply()` says: a test compares every number with the list). At most 50,000 conversations; beyond that `partial` says the numbers are "at least".
+  - The open orders are put beside the conversations and sorted by customer. **Don't turn it into a join**: under row-level security (`coalesce` isn't leakproof) a probe per customer read
+    every open order each time, 39 seconds instead of 40 ms, and a plain join did the same as soon as the planner expected one conversation and got 3,000 (3 seconds).
 - **`GET …/messages`** also carries `order_events` (the orders' timeline, an allow-list of kinds and fields: no address, no
   free text) and `payments` (payment links and deposits with today's state, never the link) for the page's time span.
 - **Measured** (50,000 conversations, 100,000 orders in the workspace, three such workspaces, PostgreSQL 19 in Docker):
-  the plain list 3 ms, any `order=` filter 7–22 ms (at 400,000 open orders 12–76 ms), `oldest_waiting` 4 ms, all the counts about 115 ms uncached.
+  the plain list 3 ms, any `order=` filter 7–22 ms (at 400,000 open orders 12–76 ms), `oldest_waiting` 4 ms.
+  The counts (42,000 conversations, 11,000 open, 100,000 orders, 8,300 open): the whole panel 55 ms uncached (150 ms before it was one read), with any filters 32–46 ms, 30,000 closed
+  conversations 94 ms; with all 100,000 orders open 170–240 ms.
 
 ## Not yet
 

@@ -2277,8 +2277,113 @@ paths:
       summary: Every number of the inbox's side panel in one call (W1)
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - open
+          - closed
+          - all
+          default: open
+      - in: query
+        name: assignee
+        schema:
+          type: string
+          maxLength: 800
+          example: me,unassigned
+        description: '`me`, `unassigned` or a user id. Several values, comma-separated (up to 20): any of them.'
+      - in: query
+        name: unread
+        schema:
+          type: boolean
+        description: Only conversations with unread customer messages
+      - in: query
+        name: tag
+        schema:
+          type: string
+          maxLength: 800
+        description: 'Only conversations with this tag (its id). Several values, comma-separated (up to 20): any of them.'
+      - in: query
+        name: priority
+        schema:
+          type: string
+        description: 'Comma-separated priorities: `none`, `low`, `high`, `urgent`'
+      - in: query
+        name: snoozed
+        schema:
+          type: string
+          enum:
+          - exclude
+          - only
+          - include
+          default: exclude
+        description: Snoozed conversations are hidden by default; `only` lists them (the Snoozed view)
+      - in: query
+        name: mentioned
+        schema:
+          type: boolean
+        description: Only conversations where a note mentions you (the Mentions view)
+      - in: query
+        name: contact_id
+        schema:
+          type: string
+          format: uuid
+        description: The contact's conversation (blocked or not)
+      - in: query
+        name: blocked
+        schema:
+          type: boolean
+        description: Only the conversations of blocked contacts (#72); by default they are left out
+      - in: query
+        name: q
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 100
+        description: 'Search the customer''s name, phone (any way it is typed, at least 4 digits; only with `contacts.pii.view`, #85) and the text of their messages of the last 180 days (#69), and the name or username of Messenger, Instagram and website chat people (or the customer they are linked to), Arabic letter forms and diacritics ignored. Each result then carries `match`: where it matched, with a plain-text snippet of the newest matching message (#548).'
+      - in: query
+        name: team
+        schema:
+          type: string
+          maxLength: 800
+        description: 'A team id, or `none` (no team) (#84). Several values, comma-separated (up to 20): any of them.'
+      - in: query
+        name: overdue
+        schema:
+          type: boolean
+        description: Only conversations a person still has to answer, past their response target (#231)
+      - in: query
+        name: number
+        schema:
+          type: string
+          maxLength: 800
+        description: 'Only the conversations on this WhatsApp number (its id, #267). Several values, comma-separated (up to 20): any of them. With `channel`, it chooses among the WhatsApp conversations and leaves the other channels asked for alone: `number={id}&channel=instagram` is that number''s and Instagram''s.'
+      - in: query
+        name: channel
+        required: false
+        schema:
+          type: string
+          maxLength: 60
+        description: 'Comma-separated channels (WP26): whatsapp, messenger, instagram, webchat.'
+      - in: query
+        name: order
+        schema:
+          type: string
+          maxLength: 800
+          example: awaiting_confirmation,no_reply
+        description: 'By the customer''s open order (W1), also through the customer a Messenger, Instagram or website chat person is linked to: `any`, `none` (no open order), or what it waits for: `awaiting_confirmation`, `awaiting_deposit`, `high_risk` (still to confirm, at or over the seller''s own refusal-risk limit; 422 where `risk` is off), `no_reply` (nobody answered the confirmation), `delivery_issue` (the courier''s last attempt failed). Several values, comma-separated: an open order in any of the groups, or (`none`) no open order. Needs `orders.orders.view`: 403 `orders-not-visible` without it.'
+      - in: query
+        name: sort
+        schema:
+          type: string
+          enum:
+          - newest
+          - oldest_waiting
+          default: newest
+        description: '`oldest_waiting`: only the conversations a customer waits in for a person, the longest wait first. A cursor belongs to the sort it came from.'
       x-permission: inbox.conversations.view
-      description: 'Requires the `inbox.conversations.view` permission in the workspace. Kept `meta.refresh_after` seconds for the whole team. There is no event of its own: ask again on `conversation.updated`, `order.updated` and `badges.updated` of the real-time channels, and once more `refresh_after` seconds after the last one. Returns 404 where the inbox is not rolled out yet (feature flag).'
+      description: 'Requires the `inbox.conversations.view` permission in the workspace. Without filters: the whole panel. With the list''s own filters: `channels`, `numbers`, `teammates` and `orders` follow them, each under all the other filters but not its own (`number` and `channel` are one), and `total` is how many conversations the list has. `queues` and `comments` never follow them. Filtering by `order` needs `orders.orders.view` (403 `orders-not-visible`), as in the list. Kept `meta.refresh_after` seconds for the whole team (5; 10 with filters). There is no event of its own: ask again on `conversation.updated`, `order.updated` and `badges.updated` of the real-time channels, and once more `refresh_after` seconds after the last one. Returns 404 where the inbox is not rolled out yet (feature flag).'
       responses:
         '200':
           description: Counts
@@ -2308,6 +2413,10 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /inbox/conversations/{conversation}:
     get:
       operationId: getConversation
@@ -40577,9 +40686,11 @@ components:
     InboxCounts:
       title: InboxCounts
       type: object
-      description: 'The inbox''s side panel in numbers (W1). Each number is the list''s own under the same filter: open conversations, snoozed and blocked ones left out (`snoozed` counts the snoozed).'
+      description: 'The inbox''s side panel in numbers (W1). Each number is the list''s own under the same filter: without filters open conversations, snoozed and blocked ones left out (`snoozed` counts the snoozed). Exact, however large: show 999+ from 1,000 up.'
       required:
       - queues
+      - total
+      - partial
       - channels
       - numbers
       - teammates
@@ -40605,6 +40716,13 @@ components:
               type: integer
             snoozed:
               type: integer
+          description: Each queue as a whole, whatever filters are sent
+        total:
+          type: integer
+          description: How many conversations the list has with these filters (its whole length, not a page)
+        partial:
+          type: boolean
+          description: 'More than 50,000 conversations before the counted filters: `total`, `channels`, `numbers`, `teammates` and `orders` are "at least" (show a + after them). Never without filters.'
         channels:
           type: object
           required:

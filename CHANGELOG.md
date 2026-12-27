@@ -11,6 +11,9 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   filters together (`me`, `unassigned` and `none` may stand among them). The orders list, its counts and its export have a **governorate** filter (several, and `none` for orders whose address names no
   region), `GET /v1/orders/counts` counts the orders per governorate, and the confirmation board and its export take several governorates and several risk bands. One value means what it always did: old links and saved
   views keep working. No migration, no setting. A saved view with several values shows an error in the previous release (after a rollback), never the wrong list.
+- **The inbox's numbers follow the filters, the API's part.** `GET /v1/inbox/counts` takes the list's own filters: `total` says how many conversations the list has, and channels, numbers, teammates and
+  order groups are each counted under the other filters but not their own. The queues stay whole. Without filters it answers as before, in a third of the time (55 ms instead of 150 at 11,000 open conversations): one read
+  instead of seven. No migration, no setting.
 
 ## [1.14.0] - not published yet
 

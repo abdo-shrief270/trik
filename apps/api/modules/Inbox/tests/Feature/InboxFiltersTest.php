@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Support\Authorization\PermissionGate;
 use App\Support\Realtime\Realtime;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -165,4 +166,111 @@ it('saves several values with a view, and reads the views saved before', functio
     foreach ([['assignee' => 'me,bob'], ['tag' => 'x'], ['order' => 'any,x'], ['number' => ['a']]] as $bad) {
         inboxAs($this->h)->postJson('/v1/inbox/views', ['name' => 'Bad', 'filters' => $bad])->assertUnprocessable()->assertJsonValidationErrorFor('filters.'.array_key_first($bad));
     }
+});
+
+/** @return array<string, mixed> the panel's numbers under a query */
+function panel(array $headers, string $query = ''): array
+{
+    app(PermissionGate::class)->forget();
+    Cache::flush();
+
+    return inboxAs($headers)->getJson('/v1/inbox/counts?'.$query)->assertOk()->json('data');
+}
+
+it('counts each group under the others\' filters, the same as the list does', function (): void {
+    [$one, $two] = inWs($this->ws, fn (): array => array_map(fn (int $i): string => app(ConnectNumber::class)->handle(Provider::Fake, "PNID-N{$i}", ['api_key' => 'k'])->id, [1, 2]));
+    [$account, $linked, $tag] = [(string) Str::uuid7(), (string) Str::uuid7(), (string) Str::uuid7()];
+    inWs($this->ws, function () use ($account, $linked, $tag): void {
+        DB::table('channels_accounts')->insert(['id' => $account, 'workspace_id' => $this->ws, 'kind' => 'messenger', 'external_id' => '1001', 'name' => 'Page', 'settings' => '{}', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        // a Messenger person linked to a customer who waits for a delivery
+        $order = Order::factory()->create(['status' => OrderStatus::Shipped, 'delivery_status' => DeliveryStatus::FailedAttempt]);
+        DB::table('channels_identities')->insert(['id' => $linked, 'workspace_id' => $this->ws, 'account_id' => $account, 'channel' => 'messenger', 'external_id' => 'p1', 'name' => 'P', 'contact_id' => $order->contact_id, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('inbox_tags')->insert(['id' => $tag, 'workspace_id' => $this->ws, 'name' => 'VIP', 'color' => 'gray', 'created_at' => now(), 'updated_at' => now()]);
+        Conversation::factory()->create(['contact_id' => null, 'identity_id' => $linked, 'channel' => 'messenger', 'assignee_id' => $this->karim]);
+        Conversation::factory()->create(['contact_id' => $order->contact_id, 'number_id' => null]); // the same customer on WhatsApp
+    });
+    $me = $this->owner['user']->id;
+    $orders = [null, ['status' => OrderStatus::Confirming], ['status' => OrderStatus::New, 'risk_score' => 90], ['status' => OrderStatus::AwaitingDeposit, 'deposit_status' => 'requested', 'deposit_due' => 100], ['status' => OrderStatus::Delivered]];
+    foreach (range(0, 19) as $i) {
+        $id = filterChat($this->ws, ['assignee_id' => [$me, $this->mona, $this->karim, null][$i % 4], 'number_id' => [$one, $two, $one][$i % 3], 'unread_count' => $i % 2, 'awaiting_since' => $i % 3 === 0 ? now()->subHour() : null,
+            'status' => $i === 7 ? 'closed' : 'open', 'snoozed_until' => $i === 8 ? now()->addDay() : null], $orders[$i % 5]);
+        if ($i % 2 === 0) {
+            inWs($this->ws, fn () => DB::table('inbox_conversation_tags')->insert(['workspace_id' => $this->ws, 'conversation_id' => $id, 'tag_id' => $tag, 'created_at' => now()]));
+        }
+    }
+    $count = fn (array $filters): int => count(inboxAs($this->h)->getJson('/v1/inbox/conversations?per_page=100&'.http_build_query($filters))->assertOk()->json('data'));
+    $without = fn (array $filters, string ...$keys): array => array_diff_key($filters, array_flip($keys));
+
+    foreach ([
+        [], ['channel' => 'whatsapp'], ['number' => $one], ['number' => $two, 'channel' => 'messenger'], ['assignee' => 'me'], ['assignee' => "unassigned,{$this->karim}"], ['order' => 'awaiting_confirmation'],
+        ['order' => 'none,awaiting_deposit'], ['order' => 'delivery_issue', 'assignee' => $this->karim], ['channel' => 'whatsapp', 'order' => 'awaiting_confirmation,high_risk', 'assignee' => "{$this->karim},{$this->mona}"],
+        ['unread' => '1', 'order' => 'any'], ['tag' => $tag, 'number' => $one, 'assignee' => "me,{$this->karim}"], ['status' => 'all', 'snoozed' => 'include', 'channel' => 'messenger'], ['sort' => 'oldest_waiting', 'order' => 'any'],
+    ] as $filters) {
+        $panel = panel($this->h, http_build_query($filters));
+        $say = json_encode($filters);
+        expect($panel['total'])->toBe($count($filters), "total {$say}")->and($panel['partial'])->toBeFalse()
+            ->and($panel['queues']['open'])->toBe($count([]), "the queues stay as they are {$say}");
+        foreach (['whatsapp', 'messenger'] as $channel) {
+            expect($panel['channels'][$channel])->toBe($count([...$without($filters, 'number', 'channel'), 'channel' => $channel]), "{$channel} {$say}");
+        }
+        foreach ([$one, $two] as $number) {
+            expect(collect($panel['numbers'])->firstWhere('number_id', $number)['count'] ?? 0)->toBe($count([...$without($filters, 'number', 'channel'), 'number' => $number]), "number {$say}");
+        }
+        foreach ([$me, $this->mona, $this->karim] as $person) {
+            expect(collect($panel['teammates'])->firstWhere('user_id', $person)['count'] ?? 0)->toBe($count([...$filters, 'assignee' => $person]), "teammate {$say}");
+        }
+        foreach ($panel['orders'] as $group => $n) {
+            expect($n)->toBe($count([...$filters, 'order' => $group]), "{$group} {$say}");
+        }
+    }
+});
+
+it('keeps the counts to what a person may see, and each person\'s own apart', function (): void {
+    filterChat($this->ws, ['assignee_id' => $this->owner['user']->id], ['status' => OrderStatus::Confirming, 'customer_name' => 'Hana']);
+    filterChat($this->ws, ['assignee_id' => $this->mona]);
+    $mona = teammate($this->ws, WorkspaceRole::Agent);
+    // `me` is whoever asks, though both ask the same question within seconds
+    expect(inboxAs($this->h)->getJson('/v1/inbox/counts?assignee=me')->assertOk()->json('data.total'))->toBe(1)
+        ->and(inboxAs($mona['headers'])->getJson('/v1/inbox/counts?assignee=me')->assertOk()->json('data.total'))->toBe(0);
+
+    $role = inWs($this->ws, fn () => CustomRole::query()->create(['name' => 'Chat only', 'permissions' => ['inbox.conversations.view']]));
+    $who = teammate($this->ws, WorkspaceRole::Agent);
+    inWs($this->ws, fn () => WorkspaceMember::query()->where('user_id', $who['user']->id)->update(['role' => 'custom', 'custom_role_id' => $role->id]));
+    app(PermissionGate::class)->forget();
+    // the same answer is kept for both: one sees the orders' part, the other never does
+    expect(inboxAs($this->h)->getJson('/v1/inbox/counts?channel=whatsapp')->assertOk()->json('data.orders.any'))->toBe(1)
+        ->and(inboxAs($who['headers'])->getJson('/v1/inbox/counts?channel=whatsapp')->assertOk()->json('data.orders'))->toBeNull();
+    foreach (['order=any', 'order=none', 'channel=whatsapp&order=awaiting_deposit,none'] as $query) {
+        inboxAs($who['headers'])->getJson('/v1/inbox/counts?'.$query)->assertForbidden()->assertJsonPath('code', 'orders-not-visible');
+    }
+    config(['trik.features.risk' => 'none']);
+    app(PermissionGate::class)->forget();
+    inboxAs($this->h)->getJson('/v1/inbox/counts?order=any,high_risk')->assertUnprocessable();
+    expect(inboxAs($this->h)->getJson('/v1/inbox/counts?channel=whatsapp')->assertOk()->json('data.orders'))->not->toHaveKey('high_risk');
+
+    // another workspace: its own numbers, whatever ids it names
+    $stranger = ownerWithWorkspace('Strangers');
+    expect(panel($stranger['headers'], "assignee={$this->mona}"))->toMatchArray(['total' => 0, 'teammates' => [], 'numbers' => []]);
+    inboxAs($this->h)->getJson('/v1/inbox/counts?assignee=bob')->assertUnprocessable();
+    inboxAs($this->h)->getJson('/v1/inbox/counts?sort=random')->assertUnprocessable();
+});
+
+it('answers any set of filters with the same few queries', function (): void {
+    foreach ([$this->mona, $this->karim, null] as $who) {
+        filterChat($this->ws, ['assignee_id' => $who], ['status' => OrderStatus::Confirming]);
+    }
+    $queries = function (string $query): int {
+        Cache::flush();
+        $db = DB::connection(shardOf($this->ws)->getName());
+        $db->flushQueryLog();
+        $db->enableQueryLog();
+        inboxAs($this->h)->getJson('/v1/inbox/counts?'.$query)->assertOk();
+        $n = count(array_filter($db->getQueryLog(), fn (array $q): bool => str_contains($q['query'], 'inbox_conversations')));
+        $db->disableQueryLog();
+
+        return $n;
+    };
+    // the whole panel, the snoozed and the mentions; with filters, one more
+    expect($queries(''))->toBe(3)->and($queries('status=open&snoozed=exclude&sort=newest'))->toBe(3)
+        ->and($queries("channel=whatsapp,messenger&order=any,none&assignee=me,{$this->mona},{$this->karim}"))->toBe(4);
 });
