@@ -59,6 +59,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - After the device slept, a dead connection is noticed at once instead of after up to half a minute. A connection refused once (an answer 503 during a deploy) is asked for again; until now live
   updates stayed off until a reload.
 - While Centrifugo doesn't answer, requests and jobs no longer wait a second each for it.
+- **Webhooks to developers' and stores' addresses go out within seconds even when another address is away.** They were sent one after the other: an address that didn't answer held up
+  every other one for ten seconds per event, and a job that hung on it six times was stopped half-way. An address that gets no answer, or says "not now" (429, 502, 503, 504), now rests for a minute
+  with what waits for it and what happens meanwhile (a test or "send again" goes at once); one that is slow to answer comes after the others. A store's address gets its events in order whatever the number of workers (developers' addresses did already). The first retry comes after one minute,
+  not up to two. No setting, no migration.
 - **Trik HQ counts a shop's orders up to 1,000** on its Summary and Start tabs ("1,000+" beyond), instead of all of them on every open. `more` says so in `GET /v1/admin/workspaces/{workspace}/start`; when the first order
   was confirmed is said up to there.
 
