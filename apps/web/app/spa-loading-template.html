@@ -1,0 +1,48 @@
+<!-- What the first page shows while the app isn't there yet: nothing, unless one of its scripts didn't arrive or 20 seconds pass (a weak
+     connection). Then it says so and offers "Try again", with nothing but this file: no style, font or script of the app can be counted on,
+     so the words are here (the same as errors.network and ui.error.retry: tests/unit/firstPage.spec.ts) and the colours are the browser's own.
+     Nuxt takes all of it away when the app appears. -->
+<div id="first-page" role="alert" style="display: none; color-scheme: light dark; position: fixed; inset: 0; z-index: 1; overflow: auto; background: Canvas; color: CanvasText; font: 17px/1.7 system-ui, sans-serif; text-align: center"></div>
+<script>
+(function () {
+  var box = document.getElementById('first-page')
+  var words = {
+    ar: ['مش قادرين نوصل لتريك. اتأكد من النت وجرّب تاني.', 'جرّب تاني'],
+    en: ["We can't reach Trik. Check your connection and try again.", 'Try again']
+  }
+  function show() {
+    if (!box || !box.isConnected || box.firstChild) return
+    var picked = (document.cookie.match(/(?:^|; )trik_locale=(ar|en)/) || [])[1]
+    var lang = picked || (/^en/i.test(navigator.language || '') ? 'en' : 'ar')
+    var main = document.createElement('main')
+    main.lang = lang
+    main.dir = lang === 'ar' ? 'rtl' : 'ltr'
+    main.style.cssText = 'max-width: 26em; margin: 30vh auto 0; padding: 0 20px'
+    var text = document.createElement('p')
+    text.textContent = words[lang][0]
+    text.style.margin = '0 0 16px'
+    var again = document.createElement('button')
+    again.type = 'button'
+    again.textContent = words[lang][1]
+    again.style.cssText = 'min-height: 44px; padding: 0 24px; border: 1px solid; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer'
+    again.onclick = function () { again.disabled = true; location.reload() }
+    main.append(text, again)
+    box.style.display = 'block'
+    box.append(main)
+  }
+  // a script of the page that failed to load (the event doesn't bubble, so it is caught on its way down)
+  function failed(e) { if (e.target && e.target.tagName === 'SCRIPT' && e.target.type === 'module') show() }
+  window.addEventListener('error', failed, true)
+  // the app's own word that it can't: its texts are missing (app/plugins/texts.client.ts)
+  window.addEventListener('trik:cannot-start', show)
+  // one the app asks for itself before it shows (the first page), in each browser's words; any other failure waits for the clock
+  window.addEventListener('unhandledrejection', function (e) { if (/dynamically imported module|importing a module script/i.test(String(e.reason && e.reason.message))) show() })
+  setTimeout(show, 20000)
+})()
+</script>
+<noscript>
+  <main lang="ar" dir="rtl" style="max-width: 26em; margin: 30vh auto 0; padding: 0 20px; font: 17px/1.7 sans-serif; text-align: center">
+    <p>تريك محتاج JavaScript عشان يشتغل.</p>
+    <p lang="en" dir="ltr">Trik needs JavaScript to run.</p>
+  </main>
+</noscript>
