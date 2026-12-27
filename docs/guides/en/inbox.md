@@ -17,11 +17,12 @@ Open **Inbox** from the icon menu on a computer, or from the tab bar on a phone.
 
 ## Find a conversation
 
-On a wide computer screen the page has four parts: the views in the side panel, the list of conversations, the chat and
-the customer. On a smaller screen, open the views with **Open the views** at the top of the list. On a phone the list is
-the first screen, and the queues are the chips under the search box.
+On a wide computer screen the page has four parts: the queues, saved views and filters in the side panel, the list of
+conversations, the chat and the customer. On a smaller screen, open the side panel with **Open the views** at the top of
+the list. On a phone the list is the first screen: the queues are tabs above the search box, and **Filters** is under it.
 
-The queues are the first group in the side panel, with a number next to each one except **Closed**:
+The queues are the first group in the side panel, with a number next to each one except **Closed**. You are in one queue
+at a time:
 
 - **All open**: every open conversation;
 - **Assigned to me**: the ones you own;
@@ -30,16 +31,8 @@ The queues are the first group in the side panel, with a number next to each one
 - **Snoozed**: conversations put aside until a time;
 - **Closed**: finished conversations.
 
-Under them, the side panel has more views:
-
-- **Orders**: what the customer's open order waits for: **Awaiting confirmation**, **Awaiting deposit**, **High risk**,
-  **No reply** or **Delivery issue** (for roles that see orders);
-- **Channels**: one entry per WhatsApp number when you have more than one, and Instagram, Messenger, the live chat and
-  the [comments](./comments.md) where your workspace has them;
-- **Team**: one teammate's conversations;
-- **Teams**, **Tags** and **Saved views**.
-
-Choose a view again to go back to all the open conversations. **Load more** under the list shows older conversations.
+The [comments](./comments.md) have their own row under the queues, where your workspace has them. **Load more** under the
+list shows older conversations.
 
 ### Search
 
@@ -52,20 +45,35 @@ also finds closed and snoozed conversations.
 
 ### Filters and saved views
 
-Under the search box, one chip filters by the customer's order (**Order**) and one sorts the list: **Newest**, or
-**Longest wait**, which shows only customers who are waiting for a reply.
+The filters are under the queues in the side panel; on a phone, choose **Filters** under the search box. They add up: tick
+**WhatsApp**, **Awaiting confirmation** and a teammate, and the list shows only the conversations that are all three, in the
+queue you are in. Choose one again to take it off. Changing the queue keeps the filters.
 
-The **Filters** button at the top of the list opens **Filters and views**: **Unread only**, **Overdue only** (customers
-who waited past your response target), the order, the sort, **Priority**, **Tags**, and the team and WhatsApp number when
-you have more than one. On a phone and on a smaller screen it also has **Status**, **Channel** and **Assigned to**. The
-filters that are on show as chips; choose a chip to take it off, or **Clear filters**.
+- **Customer's order**: what the customer's open order waits for: **Awaiting confirmation**, **Awaiting deposit**, **High
+  risk**, **No reply** or **Delivery issue**; or **Has order** and **No open order** (for roles that see orders);
+- **Channel**: WhatsApp, Instagram, Messenger and the live chat, where your workspace has them;
+- **WhatsApp number**, when you have more than one;
+- **Teammate**: whose conversations;
+- **Team**, **Tags** and **Priority**;
+- **Also**: **Unread**, and **Overdue** (customers who waited past your response target).
+
+A square mark takes several choices at once (a conversation with any of them shows), a round one takes a single choice: another
+one replaces it. Two pairs can't both be true, so the last one you choose wins: a teammate with **Assigned to me** or
+**Unassigned** (the list goes back to **All open**), and a WhatsApp number with another channel.
+
+The numbers beside the filters are for every open conversation. They hide while a filter, a search or another queue
+is on, because the list then shows fewer.
+
+What is on shows as chips above the list: choose a chip to take it off, or **Clear all**. When nothing matches, the list says
+which filters are on and offers to take one off. The menu before the chips sorts the list: **Newest**, or **Longest wait**,
+which shows only customers who are waiting for a reply (on a phone it is in **Filters**).
 
 A queue with its filters and search can be kept as a view, yours alone (up to 20):
 
 1. Set the queue, the filters and the search you want.
-2. Choose **Filters**, type a name in **Save the current view as**, then choose **Save view**.
-3. Next time, pick the view under **Saved views** in the side panel, or in **Filters**. The two buttons next to a view
-   in **Filters** rename and delete it.
+2. Choose **+** beside **Saved views** (on a phone: **Filters**, then **Save as view**), type a name, then choose **Save view**.
+3. Next time, pick it under **Saved views** in the side panel; on a phone it is a tab with a star, after the queues. The two
+   buttons next to a view in the same window rename and delete it.
 
 A saved view keeps the sort. The channel filter is not kept.
 
@@ -143,8 +151,7 @@ Both are in the menu with the three dots at the top of the chat:
   admins and supervisors can create a tag in the same window, and manage the whole list in **Settings** › **Tags** (name
   and colour, up to 200 tags; deleting a tag takes it off every conversation).
 
-What you set shows in a line under the chat's header. To see one tag's conversations, choose it under **Tags** in the
-side panel; for priority, use **Filters**.
+What you set shows in a line under the chat's header. To see one tag's or one priority's conversations, use the filters.
 
 <a id="snooze"></a>
 

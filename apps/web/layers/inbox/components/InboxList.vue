@@ -1,16 +1,15 @@
 <script setup lang="ts">
 import type { Team } from '~/composables/useTeams'
 import type { Conversation } from '../composables/useInbox'
-import type { BulkBody, InboxTag } from '../composables/useInboxTools'
+import type { BulkBody, InboxTag, InboxView } from '../composables/useInboxTools'
 import { WINDOW_FROM, heldRows, scrollToRow, windowRange } from '../utils/list'
-import { isOrderFilter } from '../utils/orders'
 import type { InboxCounts } from '../composables/useInboxCounts'
-import { INBOX_CHANNELS, narrowingCount, type InboxChannel, type InboxQueue, type InboxViewState } from '../utils/tools'
+import { INBOX_QUEUES, type InboxQueue, type InboxViewState } from '../utils/tools'
 
 type NumberMark = { label?: string | null; display_phone_number?: string | null; external_id?: string; color?: string | null; test?: boolean }
 
 /**
- * The conversations column (W1): the queue's name and the filter button, the search, what narrows the list, the bulk
+ * The conversations column (W1): the queue's name (on a phone: tabs of queues and saved views), the search, what narrows the list, the bulk
  * bar, then the rows. It is its own component so typing a reply never redraws it.
  *
  * - Long lists draw only the rows near the viewport (every row has the same height); short ones draw all rows and
@@ -37,16 +36,21 @@ const props = defineProps<{
   selected: string | null
   picked: string[]
   busyBulk: boolean
-  applied: { id: string; label: string }[]
+  /** What narrows the queue: a chip for each. */
+  applied: AppliedFilter[]
+  /** A phone's daily shortcuts, beside what is on. */
+  shortcuts: (AppliedFilter & { count?: number })[]
+  /** How many conversations the list has ("4 conversations"), when that is known. */
+  total: string
+  views: InboxView[]
+  /** A phone's tab: a queue, or a saved view's id. */
+  tab: string
   members: { user_id?: string; name?: string }[]
   nameOf: (id?: string | null) => string | null
   teamNameOf: (id?: string | null) => string | null
   numberOf: (id?: string | null) => NumberMark | null | undefined
   tags: InboxTag[]
   teams: Team[]
-  channels: InboxChannel[]
-  /** The order filters this person may use, with their counts (empty: they can't see orders). */
-  orders: { id: string; label: string; count?: number }[]
   /** The side panel's numbers (null before the first answer). */
   counts?: InboxCounts | null
   timeZone: string
@@ -66,7 +70,12 @@ const props = defineProps<{
 const emit = defineEmits<{
   search: [string]
   change: [Partial<InboxViewState>]
+  tab: [string]
+  /** A shortcut, by its chip's id. */
+  press: [string]
   drop: [string]
+  /** Open the phone's filters. */
+  filters: []
   clearFilters: []
   clearSearch: []
   reload: []
@@ -81,40 +90,21 @@ const emit = defineEmits<{
 }>()
 const search = defineModel<string>('search', { default: '' })
 const selecting = defineModel<boolean>('selecting', { default: false })
-const filtersOpen = defineModel<boolean>('filtersOpen', { default: false })
 const { t, locale } = useI18n()
 const route = useRoute()
 const session = useSessionStore()
 const md = useBreakpoint('md')
 const desk = useMediaQuery(FRAME_QUERY.desk)
 
-const narrowing = computed(() => narrowingCount(props.state))
-const title = computed(() => (props.state.assignee && props.state.queue === 'open' ? props.nameOf(props.state.assignee) ?? t('inbox.filters.open') : t(`inbox.filters.${props.state.queue}`)))
+const title = computed(() => t(`inbox.filters.${props.state.queue}`))
 const countOf = (id: InboxQueue) => (id === 'closed' ? 0 : props.counts?.queues[id] ?? (id === 'mentions' ? props.mentionCount : id === 'mine' ? session.workspace?.badges?.assigned_to_me ?? 0 : 0))
-// A phone's chips: the queues, and the two order groups that lose money first (W1-M); every other one is in the filters.
-const quick = computed(() => props.orders.filter((o) => o.id === 'high_risk' || o.id === 'awaiting_deposit'))
-const queues = computed(() => {
-  const queue = (id: InboxQueue) => ({ id: id as string, label: t(`inbox.filters.${id}`), count: countOf(id) || undefined })
-  return [queue('mine'), queue('unassigned'), ...quick.value.map((o) => ({ ...o, id: `order:${o.id}`, count: o.count || undefined })), queue('open'), queue('mentions'), queue('snoozed'), queue('closed')]
-})
-const queueChip = computed({
-  get: () => (props.state.queue === 'open' && quick.value.some((o) => o.id === props.state.order) ? `order:${props.state.order}` : props.state.queue as string),
-  set: (v: string | string[] | undefined) => {
-    if (typeof v !== 'string' || v === queueChip.value) return
-    const order = v.startsWith('order:') ? v.slice(6) : null
-    if (order) emit('change', { queue: 'open', order: isOrderFilter(order) ? order : null, assignee: null })
-    else emit('change', { queue: v as InboxQueue, ...(queueChip.value.startsWith('order:') ? { order: null } : {}) })
-  },
-})
+const tabs = computed(() => [...INBOX_QUEUES.map((id) => ({ id: id as string, label: t(`inbox.filters.${id}`), count: countOf(id) || undefined })), ...props.views.map((v) => ({ id: v.id, label: v.name, icon: 'star' as const }))])
+const tabModel = computed({ get: () => props.tab, set: (id: string | undefined) => id && emit('tab', id) })
+const TABS = 'inbox-queue'
 /** The number beside the title: the queue's own, while nothing narrows it. */
-const titleCount = computed(() => (props.state.queue === 'closed' || narrowing.value || !props.counts ? null : countOf(props.state.queue)))
-
-// The chips under the search (W1): the channel, the customer's order, the sort. Each opens its choices.
-const channelNow = computed(() => (props.state.channel ?? []).map((c) => t(`inbox.channel.${c}`)).join(locale.value === 'ar' ? '، ' : ', '))
-const channelChoices = computed(() => INBOX_CHANNELS.filter((c) => c === 'whatsapp' || props.channels.includes(c)))
-const orderNow = computed(() => props.orders.find((o) => o.id === props.state.order)?.label)
-/** What is shown removable above the rows: the chips say the rest (a channel turned off here has no chip, yet an old address may name it). */
-const others = computed(() => props.applied.filter((a) => a.id === 'channel' ? channelChoices.value.length < 2 : a.id === 'order' ? !props.orders.length : a.id !== 'sort'))
+const titleCount = computed(() => (props.state.queue === 'closed' || props.applied.length || !props.counts ? null : countOf(props.state.queue)))
+/** Wider than a phone the sort has its own menu above the rows. */
+const chips = computed(() => props.applied.filter((a) => filterOf(a.id).field !== 'sort'))
 
 // ---- nothing moves under a mouse pointer
 const held = ref<Conversation[] | null>(null)
@@ -211,8 +201,8 @@ defineExpose({ move, focusSearch })
 
 <template>
   <section class="relative flex min-h-0 w-full shrink-0 flex-col border-line bg-surface md:w-[300px] md:border-e desk:w-80" :aria-label="t('inbox.conversations')" data-inbox-list>
-    <!-- A phone: the page's title, mentions and filters, the search, then the queues as chips (W1-M) -->
-    <header v-if="!md" class="shrink-0 px-4 pt-3 pb-2">
+    <!-- A phone: the page's title, mentions, the queues and saved views as tabs, the search, then the filters (W1-M) -->
+    <header v-if="!md" class="shrink-0 px-4 pt-3 pb-2.5">
       <div class="flex min-h-11 items-center justify-between gap-2">
         <component :is="headingTag" tabindex="-1" data-view-focus="list" class="font-display text-h1 font-bold outline-none">{{ t('nav.inbox') }}</component>
         <div class="flex items-center gap-1">
@@ -221,20 +211,19 @@ defineExpose({ move, focusSearch })
           <UiButton variant="ghost" class="relative" data-mentions aria-haspopup="dialog" :aria-label="newsCount ? `${t('notify.title')}, ${t('shell.unreadCount', { n: formatNumber(newsCount, locale) })}` : t('notify.title')" @click="emit('mentions')">
             <UiIcon name="bell" :size="20" /><UiBadge v-if="newsCount" class="absolute -end-0.5 -top-0.5" tone="alert" :count="newsCount" aria-hidden="true" />
           </UiButton>
-          <UiButton variant="ghost" class="relative" aria-haspopup="dialog" data-inbox-filters :aria-label="narrowing ? t('shell.filters.on', { n: formatNumber(narrowing, locale) }) : t('shell.filters.button')" @click="filtersOpen = true">
-            <UiIcon name="filter" :size="20" /><UiBadge v-if="narrowing" class="absolute -end-0.5 -top-0.5" tone="indigo" :count="narrowing" aria-hidden="true" />
-          </UiButton>
         </div>
       </div>
-      <UiSearchField v-model="search" data-inbox-search class="mt-1" :debounce="350" :label="t('inbox.search.label')" :placeholder="t('inbox.search.placeholder')" :hint="searchHint" @search="emit('search', $event)" />
-      <UiFilterChips v-model="queueChip" class="mt-2.5" :label="t('inbox.queue')" :chips="queues" />
-      <UiFilterChips v-if="applied.length" class="mt-2" removable clearable wrap :label="t('inbox.views.applied')" :chips="applied" @remove="emit('drop', $event)" @clear="emit('clearFilters')" />
+      <UiTabs :id="TABS" v-model="tabModel" class="-mx-4 px-4" :label="t('inbox.queue')" :tabs="tabs" data-inbox-tabs />
+      <UiSearchField v-model="search" data-inbox-search class="mt-3" :debounce="350" :label="t('inbox.search.label')" :placeholder="t('inbox.search.placeholder')" :hint="searchHint" @search="emit('search', $event)" />
+      <UiFilterBar class="mt-2.5" button :applied="applied" :shortcuts="shortcuts" :total="total" @open="emit('filters')" @remove="emit('drop', $event)" @press="emit('press', $event)" @clear="emit('clearFilters')" />
     </header>
 
-    <!-- From 768 px: the queue's name with "tick all" and the filter button, the search, what narrows the list -->
+    <!-- From 768 px: the queue's name with "tick all", the search, the sort and what narrows the list (the filters are in the side panel) -->
     <header v-else class="relative shrink-0 px-3.5 pt-2.5 pb-2.5">
       <div class="flex h-9 items-center gap-2">
-        <UiButton v-if="!desk" icon="sidebar" variant="ghost" size="sm" aria-haspopup="dialog" :label="t('inbox.side.open')" data-inbox-side-open @click="emit('side')" />
+        <UiButton v-if="!desk" variant="ghost" size="sm" class="relative" aria-haspopup="dialog" :aria-label="applied.length ? `${t('inbox.side.open')}, ${t('shell.filters.on', { n: formatNumber(applied.length, locale) })}` : t('inbox.side.open')" data-inbox-side-open data-inbox-filters @click="emit('side')">
+          <UiIcon name="sidebar" :size="16" /><UiBadge v-if="applied.length" class="absolute -end-1 -top-1" tone="indigo" :count="applied.length" aria-hidden="true" />
+        </UiButton>
         <label v-if="canReply" class="relative flex shrink-0 cursor-pointer items-center hit-44">
           <input type="checkbox" class="size-4 accent-indigo" :checked="allPicked" :indeterminate="picked.length > 0 && !allPicked" :aria-label="t('inbox.bulk.selectAll')" data-select-all @change="toggleAll">
         </label>
@@ -242,40 +231,17 @@ defineExpose({ move, focusSearch })
         <span v-if="titleCount !== null" class="text-caption text-muted tabular-nums" data-queue-count>{{ formatNumber(titleCount, locale) }}</span>
         <span class="ms-auto flex items-center gap-0.5">
           <UiButton v-if="canReply" icon="checkCircle" variant="ghost" size="sm" data-select-toggle :aria-pressed="selecting" :label="t('inbox.bulk.select')" @click="selecting = !selecting" />
-          <UiButton variant="ghost" size="sm" class="relative" aria-haspopup="dialog" :aria-expanded="filtersOpen" data-inbox-filters :aria-label="narrowing ? t('shell.filters.on', { n: formatNumber(narrowing, locale) }) : t('shell.filters.button')" @click="filtersOpen = !filtersOpen">
-            <UiIcon name="sliders" :size="16" /><UiBadge v-if="narrowing" class="absolute -end-1 -top-1" tone="indigo" :count="narrowing" aria-hidden="true" />
-          </UiButton>
         </span>
       </div>
       <UiSearchField v-model="search" data-inbox-search class="mt-1.5" :debounce="350" :label="t('inbox.search.label')" :placeholder="t('inbox.search.placeholder')" :hint="searchHint" @search="emit('search', $event)" />
-      <div class="mt-2 flex flex-wrap gap-1.5" data-list-chips>
-        <UiMenu v-if="channelChoices.length > 1" :label="t('inbox.narrow.channel')" width="w-52">
-          <template #trigger="{ toggle, attrs }"><UiFilterChip :label="channelNow || t('inbox.channel.all')" :active="!!channelNow" v-bind="attrs" @click="toggle" @clear="emit('change', { channel: [] })" /></template>
-          <template #default="{ close }">
-            <UiMenuItem :checked="!channelNow" @click="emit('change', { channel: [] }); close()">{{ t('inbox.channel.all') }}</UiMenuItem>
-            <UiMenuItem v-for="c in channelChoices" :key="c" :checked="state.channel?.length === 1 && state.channel[0] === c" @click="emit('change', { channel: [c] }); close()">
-              <template #icon><ChannelIcon :channel="c" :size="15" /></template>{{ t(`inbox.channel.${c}`) }}
-            </UiMenuItem>
-          </template>
-        </UiMenu>
-        <UiMenu v-if="orders.length" :label="t('inbox.byOrder.filter')" width="w-60" data-order-filter>
-          <template #trigger="{ toggle, attrs }"><UiFilterChip :label="orderNow ?? t('inbox.byOrder.label')" :active="!!orderNow" v-bind="attrs" @click="toggle" @clear="emit('change', { order: null })" /></template>
-          <template #default="{ close }">
-            <UiMenuItem :checked="!state.order" @click="emit('change', { order: null }); close()">{{ t('inbox.byOrder.all') }}</UiMenuItem>
-            <UiMenuItem v-for="o in orders" :key="o.id" :checked="state.order === o.id" @click="emit('change', { order: isOrderFilter(o.id) ? o.id : null }); close()">
-              {{ o.label }}<template v-if="o.count !== undefined && state.order !== o.id" #end><span class="text-caption text-muted tabular-nums">{{ formatNumber(o.count, locale) }}</span></template>
-            </UiMenuItem>
-          </template>
-        </UiMenu>
+      <UiFilterBar class="mt-2" :applied="chips" @remove="emit('drop', $event)" @clear="emit('clearFilters')">
         <UiMenu :label="t('inbox.sort.label')" width="w-52" data-sort>
           <template #trigger="{ toggle, attrs }"><UiFilterChip :label="t(`inbox.sort.${state.sort ?? 'newest'}`)" :active="!!state.sort" :clearable="false" v-bind="attrs" @click="toggle" /></template>
           <template #default="{ close }">
             <UiMenuItem v-for="s in (['newest', 'oldest_waiting'] as const)" :key="s" :checked="(state.sort ?? 'newest') === s" @click="emit('change', { sort: s === 'newest' ? null : s }); close()">{{ t(`inbox.sort.${s}`) }}</UiMenuItem>
           </template>
         </UiMenu>
-      </div>
-      <UiFilterChips v-if="others.length" class="mt-2" removable clearable wrap :label="t('inbox.views.applied')" :chips="others" @remove="emit('drop', $event)" @clear="emit('clearFilters')" />
-      <slot name="filters" />
+      </UiFilterBar>
     </header>
 
     <InboxBulkBar
@@ -300,19 +266,17 @@ defineExpose({ move, focusSearch })
       {{ t('inbox.list.waiting', { n: formatNumber(view.waiting, locale) }, view.waiting) }}
     </button>
 
-    <div ref="scroller" class="relative min-h-0 flex-1 overflow-y-auto border-t border-line" @scroll.passive="onScroll" @focusin="onFocusIn" @pointerenter="hold" @pointerleave="release">
+    <div ref="scroller" class="relative min-h-0 flex-1 overflow-y-auto border-t border-line" v-bind="md ? {} : { 'id': tabPanelId(TABS, tab), 'role': 'tabpanel', 'aria-labelledby': tabDomId(TABS, tab) }" @scroll.passive="onScroll" @focusin="onFocusIn" @pointerenter="hold" @pointerleave="release">
       <UiSkeletonRows v-if="loading && !loaded" shape="list" :rows="7" />
       <UiErrorState v-else-if="error" compact :message="explain(error)" :request-id="error.problem.requestId" :retrying="loading" @retry="emit('reload')" />
       <template v-else-if="!loaded">
         <UiEmptyState v-if="searched" compact variant="filtered" :title="t('inbox.search.none')" :body="t('inbox.search.noneApi')">
           <UiButton variant="secondary" size="sm" @click="emit('clearSearch')">{{ t('inbox.search.clear') }}</UiButton>
         </UiEmptyState>
-        <UiEmptyState v-else-if="state.sort && narrowing === 1" variant="done" :title="t('inbox.sort.empty.title')" :body="t('inbox.sort.empty.body')">
+        <UiEmptyState v-else-if="state.sort && applied.length === 1" variant="done" :title="t('inbox.sort.empty.title')" :body="t('inbox.sort.empty.body')">
           <UiButton variant="secondary" size="sm" @click="emit('change', { sort: null })">{{ t('inbox.sort.newest') }}</UiButton>
         </UiEmptyState>
-        <UiEmptyState v-else-if="narrowing" variant="filtered" :title="t('inbox.views.emptyFiltered.title')" :body="t('inbox.views.emptyFiltered.body')">
-          <UiButton variant="secondary" size="sm" @click="emit('clearFilters')">{{ t('ui.filters.clear') }}</UiButton>
-        </UiEmptyState>
+        <UiFilterNone v-else-if="applied.length" :title="t('inbox.views.emptyFiltered.title')" :applied="applied" @remove="emit('drop', $event)" @clear="emit('clearFilters')" />
         <UiEmptyState
           v-else-if="state.queue === 'open'"
           variant="first-run"

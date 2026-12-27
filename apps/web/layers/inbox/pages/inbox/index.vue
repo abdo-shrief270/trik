@@ -2,21 +2,21 @@
 import type { Message, Note, Order } from '../../composables/useInbox'
 import { useConversation, useConversationList } from '../../composables/useInbox'
 import { useInboxCounts } from '../../composables/useInboxCounts'
+import { useInboxFilters } from '../../composables/useInboxFilters'
 import { useInboxPeople } from '../../composables/useInboxPeople'
 import { useInboxSearch } from '../../composables/useInboxSearch'
-import { bulkAct, useInboxTags, usePresence, useSavedViews, type BulkBody, type InboxView } from '../../composables/useInboxTools'
+import { bulkAct, useInboxTags, usePresence, type BulkBody, type InboxView } from '../../composables/useInboxTools'
 import { attachErrorKey, type MediaFile } from '../../utils/attachments'
 import type { Collision } from '../../components/ChatComposer.vue'
 import { quietFocus } from '../../utils/focus'
 import { leaveByGoingBack, matchesConversation, messageView } from '../../utils/inbox'
-import { ORDER_FILTERS, allowedOrder } from '../../utils/orders'
-import { BULK_MAX, bulkSummary, clearedView, mentionIds, sameView, savableFilters, searchTerm, selectRange, stateFromView, untilLabel, viewFilters, viewFromQuery, viewQuery, type InboxChannel, type InboxViewState, type Priority, type SnoozeChoice } from '../../utils/tools'
+import { BULK_MAX, bulkSummary, mentionIds, savableFilters, searchTerm, selectRange, stateFromView, untilLabel, viewFilters, type InboxChannel, type InboxQueue, type Priority, type SnoozeChoice } from '../../utils/tools'
 import type { TemplatePayload } from '../../utils/templates'
 import { resendConfirmation, useOpsError } from '../../../orders/composables/useOrderOps'
 
 /**
  * The shared inbox (W1, W18, W19, X2, X3): views · conversations · chat · the customer and their order. State lives
- * in the URL (`viewQuery()`: ?f= queue and what narrows it, ?v= a saved view, ?c= conversation, ?p=customer | order),
+ * in the URL (`viewQuery()` in utils/tools.ts: ?f= queue and what narrows it, ?v= a saved view, ?c= conversation, ?p=customer | order),
  * so Back, a shared link and the side panel all land on the same view. What is searched for is never in it.
  *
  * From 1200 px all four columns show. Below it the views and the customer fold into drawers; on a phone one thing
@@ -30,19 +30,10 @@ const toast = useToast()
 const { can, loaded: permsLoaded, problem: permsProblem, refresh: askPerms } = usePermissions()
 useHead({ title: () => `${t('nav.inbox')} · ${t('brand.name')}` })
 
-const { enabled, optIn, loaded: featuresLoaded } = useFeatures()
-const seesOrders = computed(() => can('orders.orders.view') && enabled('orders'))
-const state = computed<InboxViewState>(() => {
-  const s = viewFromQuery(route.query)
-  // an order filter this person may not use is left out (the API would refuse the whole list) once that is known
-  return s.order && permsLoaded.value && featuresLoaded.value ? { ...s, order: allowedOrder(s.order, { orders: seesOrders.value, risk: enabled('risk') }) } : s
-})
+const { optIn } = useFeatures()
+const inbox = useInboxFilters()
+const { state, set: setState, saved, activeView } = inbox
 const queue = computed(() => state.value.queue)
-function setState(patch: Partial<InboxViewState>) {
-  const next = { ...state.value, ...patch }
-  const keep = next.queue === state.value.queue ? { c: route.query.c, p: route.query.p, v: route.query.v } : {}
-  void router.replace({ query: { ...viewQuery(next), ...keep } })
-}
 const selected = computed(() => (typeof route.query.c === 'string' ? route.query.c : null))
 
 // Search: what is typed narrows the loaded rows at once; once typing pauses (and it is 2 characters or more) the API
@@ -66,7 +57,6 @@ const clearSearch = () => {
 }
 // A saved view in the address (?v=, from the side panel, a reload or Back): its search goes into the box, and leaves
 // it with the view, unless something else was typed since.
-const saved = useSavedViews()
 const viewSearch = computed(() => {
   const view = typeof route.query.v === 'string' ? saved.views.value.find((v) => v.id === route.query.v) : null
   return view ? searchTerm(stateFromFilters(view.filters).q)?.q ?? null : undefined
@@ -117,29 +107,22 @@ const { tags, reload: reloadTags } = useInboxTags()
 const { timeZone } = useWorkspaceSettings()
 const confirm = useConfirm()
 const filtersOpen = ref(false)
+const viewsOpen = ref(false)
 // Teams (#84): the filter, the row's team and "move to a team". Empty for someone who can't see teams.
 const { teams, nameOf: teamNameOf } = useTeams()
 // Numbers (#267): with more than one connected, a filter and a coloured marker on each conversation.
 const { active: waNumbers, byId: numberById } = useWhatsAppNumbers()
 const manyNumbers = computed(() => waNumbers.value.length > 1)
-const numberLabel = (id: string) => {
-  const n = numberById(id)
-  return n ? n.label?.trim() || n.display_phone_number || n.external_id || t('inbox.number.one') : t('inbox.number.one')
-}
-// The other channels, where they are turned on (WP26).
-const channels = computed<InboxChannel[]>(() => (['instagram', 'messenger', 'webchat'] as const).filter((c) => optIn(c)))
 const showComments = computed(() => can('channels.comments.view') && (optIn('instagram') || optIn('messenger')))
-const activeView = computed(() => saved.views.value.find((v) => sameView(v, filters.value))?.id ?? null)
 function applyView(v: InboxView) {
-  const { state: next, q } = stateFromView(v)
-  setSearch(q)
-  void router.replace({ query: { ...viewQuery({ ...clearedView(next), ...next }), v: v.id } })
+  setSearch(stateFromView(v).q)
+  void router.replace(inbox.viewAddress(v))
 }
 const viewError = (e: unknown) => (e instanceof ApiError && (e.code === 'view-exists' || e.code === 'too-many-views') ? t(`inbox.views.errors.${e.code}`) : explain(e))
 async function saveView(name: string) {
   try {
     await saved.create(name, savableFilters(filters.value), filters.value.sort ?? 'newest')
-    toast.success(t('inbox.views.savedDone', { name }) + (state.value.channel?.length ? ` ${t('inbox.views.noChannel')}` : ''))
+    toast.success(t('inbox.views.savedDone', { name }) + (state.value.channel.length ? ` ${t('inbox.views.noChannel')}` : ''))
     return null
   } catch (e) {
     return viewError(e)
@@ -161,27 +144,25 @@ async function removeView(v: InboxView) {
     toast.error(explain(e))
   }
 }
-// What narrows the queue, as chips that can be taken off one by one.
-const applied = computed(() => [
-  ...(state.value.unread ? [{ id: 'unread', label: t('inbox.unreadOnly') }] : []),
-  ...(state.value.priority.length ? [{ id: 'priority', label: state.value.priority.map((p) => t(`inbox.priority.${p}`)).join(locale.value === 'ar' ? '، ' : ', ') }] : []),
-  ...(state.value.tag ? [{ id: 'tag', label: tags.value.find((x) => x.id === state.value.tag)?.name ?? t('inbox.tags.one') }] : []),
-  ...(state.value.team ? [{ id: 'team', label: state.value.team === 'none' ? t('inbox.team.none') : teamNameOf(state.value.team) ?? t('inbox.team.one') }] : []),
-  ...(state.value.overdue ? [{ id: 'overdue', label: t('inbox.due.filter') }] : []),
-  ...(state.value.number ? [{ id: 'number', label: numberLabel(state.value.number) }] : []),
-  ...(state.value.channel?.length ? [{ id: 'channel', label: state.value.channel.map((c) => t(`inbox.channel.${c}`)).join(locale.value === 'ar' ? '، ' : ', ') }] : []),
-  ...(state.value.assignee && queue.value !== 'mine' && queue.value !== 'unassigned' ? [{ id: 'assignee', label: nameOf(state.value.assignee) ?? t('inbox.teammate') }] : []),
-  ...(state.value.order ? [{ id: 'order', label: t(`inbox.byOrder.${state.value.order}`) }] : []),
-  ...(state.value.sort ? [{ id: 'sort', label: t(`inbox.sort.${state.value.sort}`) }] : []),
+/** What a saved view would keep of the list on screen, in words: everything but the channel. */
+const keeps = computed(() => [
+  t('inbox.views.queue', { name: t(`inbox.filters.${queue.value}`) }),
+  ...inbox.applied.value.filter((a) => filterOf(a.id).field !== 'channel').map((a) => a.label),
+  ...(asked.value ? [`"${asked.value}"`] : []),
 ])
-const DROP: Record<string, Partial<InboxViewState>> = {
-  unread: { unread: false }, priority: { priority: [] }, team: { team: null }, overdue: { overdue: false }, number: { number: null }, tag: { tag: null }, channel: { channel: [] }, assignee: { assignee: null }, order: { order: null }, sort: { sort: null },
+/** The tabs of a phone (W1-M): the queues, then the saved views. */
+const tab = computed(() => (inbox.inView.value ? activeView.value! : queue.value))
+function openTab(id: string) {
+  const view = saved.views.value.find((v) => v.id === id)
+  if (view) applyView(view)
+  else void router.replace(inbox.queueAddress(id as InboxQueue))
 }
-const dropFilter = (id: string) => setState(DROP[id] ?? {})
-// The side panel's numbers, also in the order filter and the phone's chips.
 const { counts, changed: countsChanged } = useInboxCounts()
-const orderChoices = computed(() => (seesOrders.value ? ORDER_FILTERS.filter((o) => o !== 'high_risk' || enabled('risk')) : []).map((id) => ({ id: id as string, label: t(`inbox.byOrder.${id}`), count: id === 'none' ? undefined : counts.value?.orders?.[id] })))
-const clearFilters = () => setState(clearedView(state.value))
+/** How many conversations the list has, once all of them are here (the API doesn't count a filtered list). */
+const total = computed(() => {
+  const n = shown.value.length
+  return !list.hasMore.value && !list.loading.value && !list.error.value && n ? t(`inbox.count.${pluralForm(n, locale.value)}`, { n: formatNumber(n, locale.value) }) : ''
+})
 
 // Keep the open conversation's row up to date (read, assignment, status).
 watch(() => chat.conversation.value, (c) => c && list.patchLocal(c))
@@ -582,10 +563,6 @@ useShortcuts({
   '/': () => listView.value?.focusSearch() ?? false,
 })
 const canReply = computed(() => can('inbox.conversations.reply'))
-const filterProps = computed(() => ({
-  state: state.value, tags: tags.value, teams: teams.value, numbers: manyNumbers.value ? waNumbers.value : [], channels: channels.value, people: people.value,
-  orders: orderChoices.value, views: saved.views.value, activeView: activeView.value, saveView, renameView, wide: desk.value,
-}))
 const canMoveTeam = computed(() => canReply.value && (can('inbox.conversations.assign') || !chat.conversation.value?.assignee_id || chat.conversation.value.assignee_id === session.user?.id))
 const panelProps = computed(() => ({
   conversation: loadedChat.value!,
@@ -610,7 +587,7 @@ const panelEvents = { orderAction, back: closePanel, createOrder: openCreate, te
 
 <template>
   <UiFrame v-model:side-open="sideOpen" v-model:aside-open="asideOpen" flush :side-label="t('inbox.side.label')" :aside-label="t('inbox.customerInfo')">
-    <template #side><InboxSidePanel /></template>
+    <template #side><InboxSidePanel @save-view="viewsOpen = true" /></template>
 
     <div ref="root" class="flex min-h-0 flex-1">
       <InboxList
@@ -618,7 +595,6 @@ const panelEvents = { orderAction, back: closePanel, createOrder: openCreate, te
         ref="listView"
         v-model:search="search"
         v-model:selecting="selecting"
-        v-model:filters-open="filtersOpen"
         :state="state"
         :items="shown"
         :loaded="list.items.value.length"
@@ -632,15 +608,17 @@ const panelEvents = { orderAction, back: closePanel, createOrder: openCreate, te
         :selected="selected"
         :picked="picked"
         :busy-bulk="busyBulk"
-        :applied="applied"
+        :applied="inbox.applied.value"
+        :shortcuts="inbox.quick.value"
+        :total="total"
+        :views="saved.views.value"
+        :tab="tab"
         :members="members"
         :name-of="nameOf"
         :team-name-of="teamNameOf"
         :number-of="(id) => (manyNumbers ? numberById(id) : null)"
         :tags="tags"
         :teams="teams"
-        :channels="channels"
-        :orders="orderChoices"
         :counts="counts"
         :time-zone="timeZone"
         :mention-count="mentionCount"
@@ -653,8 +631,11 @@ const panelEvents = { orderAction, back: closePanel, createOrder: openCreate, te
         :explain="explain"
         @search="onSearch"
         @change="setState"
-        @drop="dropFilter"
-        @clear-filters="clearFilters"
+        @tab="openTab"
+        @press="inbox.pressId"
+        @drop="inbox.remove"
+        @clear-filters="inbox.clear()"
+        @filters="filtersOpen = true"
         @clear-search="clearSearch"
         @reload="list.reload()"
         @more="list.loadMore()"
@@ -664,10 +645,21 @@ const panelEvents = { orderAction, back: closePanel, createOrder: openCreate, te
         @tags-created="reloadTags"
         @side="sideOpen = true"
         @mentions="openNews()"
+      />
+      <UiFilterSheet
+        v-if="!md"
+        v-model="filtersOpen"
+        :fields="[...inbox.fields.value, inbox.sortField.value]"
+        :chosen="inbox.chosen.value"
+        :on="inbox.applied.value.length"
+        :done="total ? t('inbox.views.show', { count: total }) : t('inbox.views.done')"
+        @press="inbox.press"
+        @clear="inbox.clear()"
       >
-        <template #filters><InboxFiltersSheet v-if="md" v-model="filtersOpen" v-bind="filterProps" @change="setState" @apply="applyView" @remove="removeView" @clear="clearFilters" /></template>
-      </InboxList>
-      <InboxFiltersSheet v-if="!md" v-model="filtersOpen" sheet v-bind="filterProps" @change="setState" @apply="applyView" @remove="removeView" @clear="clearFilters" />
+        <template #action><UiButton size="sm" variant="ghost" aria-haspopup="dialog" data-save-view @click="viewsOpen = true"><UiIcon name="star" :size="14" />{{ t('inbox.views.asView') }}</UiButton></template>
+        <template #option="{ field, option }"><ChannelIcon v-if="field.id === 'channel'" :channel="option.value as InboxChannel" :size="14" /></template>
+      </UiFilterSheet>
+      <InboxViewsDialog v-model="viewsOpen" :keeps="keeps" :channel="state.channel.length > 0" :views="saved.views.value" :active-view="activeView" :save-view="saveView" :rename-view="renameView" @apply="applyView" @remove="removeView" />
 
       <!-- Chat -->
       <template v-if="selected">

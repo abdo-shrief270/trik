@@ -118,6 +118,7 @@ Each file starts with a usage comment; this is the map. All are RTL-correct, key
 | `UiBadge` | A count (`<UiBadge :count="3" tone="alert" />`), and the older status chip (`tone`: neutral, indigo, info, success, warning, danger, ink): new code uses `UiChip` for a status | `<UiChip tone="warn">…</UiChip>` `<UiBadge :count="3" />` |
 | `UiAvatar` | Initials on a stable tint | `<UiAvatar :id="u.id" :name="u.name" size="sm" />` |
 | `UiFilterChips` | Quick-filter chips (`v-model`, `multiple`) or applied filters (`removable`, `clearable`) | `<UiFilterChips v-model="status" :label="…" :chips="[{ id, label, count }]" />` |
+| `UiFilterSide`, `UiFilterSheet`, `UiFilterBar`, `UiFilterNone`, `UiFilterGroup` | A list's filters: in the side panel, in a phone's sheet, above the list as chips, and what an empty list says | [List filters](ui-foundation.md#list-filters) |
 | `UiChecklist` | Setup steps with progress; the next step opens with its action | `<UiChecklist :steps="steps" @action="go" />` |
 
 ```vue

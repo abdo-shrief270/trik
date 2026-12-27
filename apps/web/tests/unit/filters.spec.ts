@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest'
+import { appliedFilters, filterOf, pressValue, searchFields, shortcuts, shownOptions, type FilterField } from '../../layers/ui/utils/filters'
+
+const fields: FilterField[] = [
+  { id: 'channel', title: 'القناة', many: true, options: [{ value: 'whatsapp', label: 'WhatsApp', count: 4 }, { value: 'instagram', label: 'إنستجرام', count: 0 }] },
+  { id: 'tag', title: 'Tags', many: false, options: [{ value: 't:1', label: 'مرتجع' }, { value: 't2', label: 'Wholesale' }] },
+  { id: 'sort', title: 'Sort', many: false, required: true, options: [{ value: 'newest', label: 'Newest' }, { value: 'oldest', label: 'Oldest' }] },
+]
+
+describe('a press on a filter', () => {
+  it('adds and takes off where several fit, replaces where one does', () => {
+    expect(pressValue(['a'], 'b', { many: true })).toEqual(['a', 'b'])
+    expect(pressValue(['a', 'b'], 'a', { many: true })).toEqual(['b'])
+    expect(pressValue(['a'], 'b', { many: false })).toEqual(['b'])
+    expect(pressValue(['a'], 'a', { many: false })).toEqual([])
+  })
+  it('never empties a field that always has one, nor passes the most it takes', () => {
+    expect(pressValue(['a'], 'a', { many: false, required: true })).toEqual(['a'])
+    expect(pressValue(['a', 'b'], 'c', { many: true, max: 2 })).toEqual(['a', 'b'])
+    expect(pressValue(['a', 'b'], 'b', { many: true, max: 2 })).toEqual(['a'])
+  })
+})
+
+describe('chips', () => {
+  it('one for each value that is on, and a name for what no option has', () => {
+    const on = appliedFilters(fields, { channel: ['whatsapp', 'instagram'], tag: ['gone'], sort: ['newest'] }, (f, v) => `${f}?${v}`)
+    expect(on).toEqual([{ id: 'channel:whatsapp', label: 'WhatsApp' }, { id: 'channel:instagram', label: 'إنستجرام' }, { id: 'tag:gone', label: 'tag?gone' }])
+    // of a field that always has one, all but the first
+    expect(appliedFilters(fields, { sort: ['oldest'] })).toEqual([{ id: 'sort:oldest', label: 'Oldest' }])
+  })
+  it('an id comes apart again, a colon in the value included', () => {
+    expect(filterOf('tag:t:1')).toEqual({ field: 'tag', value: 't:1' })
+  })
+  it('shortcuts leave out what is on, what isn\'t offered, and another value of a field that takes one', () => {
+    const wanted = [['channel', 'whatsapp'], ['channel', 'instagram'], ['tag', 't2'], ['order', 'x']] as const
+    expect(shortcuts(fields, {}, wanted)).toEqual([{ id: 'channel:whatsapp', label: 'WhatsApp', count: 4 }, { id: 'channel:instagram', label: 'إنستجرام', count: 0 }, { id: 'tag:t2', label: 'Wholesale' }])
+    expect(shortcuts(fields, { channel: ['whatsapp'], tag: ['t:1'] }, wanted).map((s) => s.id)).toEqual(['channel:instagram'])
+  })
+})
+
+describe('long lists', () => {
+  const many = Array.from({ length: 10 }, (_, i) => ({ value: `${i}`, label: `Tag ${i}` }))
+  it('start short, with the chosen ones wherever they are', () => {
+    expect(shownOptions(many, ['8'], 3).map((o) => o.value)).toEqual(['0', '1', '2', '8'])
+    expect(shownOptions(many.slice(0, 4), [], 3)).toHaveLength(4)
+  })
+  it('the search finds an option by its words, whatever the Arabic letter forms, or a field by its title', () => {
+    expect(searchFields(fields, 'انستجرام').map((f) => [f.id, f.options.length])).toEqual([['channel', 1]])
+    expect(searchFields(fields, 'القناه')[0]!.options).toHaveLength(2)
+    expect(searchFields(fields, 'zzz')).toEqual([])
+    expect(searchFields(fields, ' ')).toHaveLength(3)
+  })
+})

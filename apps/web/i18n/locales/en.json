@@ -166,7 +166,19 @@
     },
     "filters": {
       "remove": "Remove filter: {label}",
-      "clear": "Clear filters"
+      "clear": "Clear all",
+      "title": "Filters",
+      "addUp": "they add up",
+      "applied": "Filters on",
+      "shortcuts": "Shortcuts",
+      "on": "{n} on",
+      "onList": "Filters on: {list}",
+      "take": "Remove \"{label}\"",
+      "one": "one choice",
+      "more": "Show all ({n})",
+      "less": "Show fewer",
+      "find": "Search the filters",
+      "findNone": "No filter has these words."
     },
     "checklist": {
       "progress": "{done} of {total} done",
@@ -961,7 +973,6 @@
       "pickHint": "Pick a template to see it here.",
       "filled": "Filled from the customer and the order. Check every value."
     },
-    "unreadOnlyLong": "Unread only",
     "emptyUnread": {
       "title": "No unread conversations",
       "body": "You have read everything in this list.",
@@ -987,13 +998,9 @@
       "inMessage": "Found in a message"
     },
     "views": {
-      "sheetTitle": "Filters and views",
-      "applied": "Filters on",
       "saved": "Saved views",
-      "none": "No saved views yet. Set the queue and filters you use often, then save them here.",
-      "saveLabel": "Save the current view as",
       "renameLabel": "New name",
-      "placeholder": "e.g. Urgent returns",
+      "placeholder": "e.g. WhatsApp to confirm",
       "save": "Save view",
       "renameSave": "Rename",
       "rename": "Rename {name}",
@@ -1005,15 +1012,22 @@
       "full": "You have 20 saved views, the most allowed. Delete one to save another.",
       "done": "Show conversations",
       "emptyFiltered": {
-        "title": "No conversation matches these filters",
-        "body": "Take a filter off, or look in another queue."
+        "title": "No conversations match these filters"
       },
       "errors": {
         "view-exists": "You already have a view with this name.",
         "too-many-views": "You have 20 saved views, the most allowed. Delete one first."
       },
       "count": "{n} of {max}",
-      "noChannel": "The channel filter is not kept in a saved view."
+      "noChannel": "The channel filter is not kept in a saved view.",
+      "name": "Name",
+      "saveTitle": "Save this view",
+      "renameTitle": "Rename the view",
+      "keeps": "What is saved",
+      "queue": "Queue: {name}",
+      "asView": "Save as view",
+      "manage": "Save this view, or change your views",
+      "show": "Show {count}"
     },
     "notes": {
       "mode": "Note",
@@ -1141,8 +1155,6 @@
       "one": "Tag",
       "add": "Add tag",
       "change": "Tags",
-      "any": "Any tag",
-      "filter": "Filter by tag",
       "find": "Find a tag",
       "noMatch": "No tag matches.",
       "empty": "This workspace has no tags yet. An owner or admin can add them in Settings › Tags.",
@@ -1201,7 +1213,6 @@
     },
     "priority": {
       "label": "Priority",
-      "filter": "Filter by priority",
       "urgent": "Urgent",
       "high": "High",
       "low": "Low",
@@ -1253,13 +1264,10 @@
       "h": "{n} h",
       "d": "{n} d",
       "filter": "Overdue",
-      "filterLong": "Overdue only",
-      "filterHint": "Customers who have waited past the response target."
+      "filterHint": "Overdue: customers who have waited past the response target."
     },
     "team": {
       "label": "Team",
-      "filter": "Filter by team",
-      "any": "Any team",
       "none": "No team",
       "one": "Team",
       "unknown": "A deleted team",
@@ -1292,8 +1300,6 @@
     },
     "number": {
       "label": "WhatsApp number",
-      "filter": "Filter by WhatsApp number",
-      "any": "Any number",
       "one": "Number",
       "on": "On {name}"
     },
@@ -1332,25 +1338,15 @@
     "side": {
       "label": "Inbox views",
       "open": "Open the views",
-      "inbox": "Inbox",
-      "channels": "Channels",
-      "whatsappNumber": "WhatsApp · {name}",
       "comments": "Comments",
-      "team": "Team",
       "you": "{name} (you)",
-      "teams": "Teams",
-      "tags": "Tags",
-      "views": "Saved views",
-      "orders": "Orders"
+      "views": "Saved views"
     },
     "narrow": {
-      "status": "Status",
       "channel": "Channel",
-      "assignee": "Assigned to",
-      "anyone": "Anyone",
-      "me": "Me",
-      "nobody": "Nobody",
-      "clearN": "Clear filters ({n})"
+      "assignee": "Teammate",
+      "also": "Also",
+      "ownedHint": "{queue} already says whose conversations these are. Pick a teammate and the list goes back to All open."
     },
     "list": {
       "waiting": "1 new conversation · Show | {n} new conversations · Show",
@@ -1720,9 +1716,7 @@
       "addProduct": "Add a product"
     },
     "byOrder": {
-      "label": "Order",
-      "filter": "Filter by order",
-      "all": "Any order state",
+      "label": "Customer's order",
       "any": "Has order",
       "none": "No open order",
       "awaiting_confirmation": "Awaiting confirmation",
@@ -1804,6 +1798,13 @@
       "person": "{name} has this conversation now. Nothing changed.",
       "you": "This conversation is already with you. Nothing changed.",
       "nobody": "Nobody has this conversation any more. Nothing changed: assign it again if you still want to."
+    },
+    "count": {
+      "one": "1 conversation",
+      "two": "2 conversations",
+      "few": "{n} conversations",
+      "many": "{n} conversations",
+      "other": "{n} conversations"
     }
   },
   "board": {

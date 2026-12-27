@@ -99,7 +99,7 @@ async function act(page, job) {
       await page.waitForTimeout(500)
     }
   }
-  if (job.name === 'inbox-filters') await click('main [data-inbox-filters]')
+  if (job.name === 'inbox-filters') await click('main [data-inbox-filters], main [data-filters-open]')
   else if (/-filters$/.test(job.name)) await click('main button[aria-haspopup=dialog]')
   // inbox tools
   if (job.name === 'inbox-search') {

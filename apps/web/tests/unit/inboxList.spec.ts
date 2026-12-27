@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { heldRows, scrollToRow, windowRange } from '../../layers/inbox/utils/list'
-import { clearedView, narrowingCount, parseChannels, savableFilters, stateFromFilters, viewFilters, viewFromQuery, viewQuery, type InboxViewState } from '../../layers/inbox/utils/tools'
+import { narrowingCount, parseChannels, savableFilters, stateFromFilters, viewFilters, viewFromQuery, viewQuery, wholeQueue, type InboxViewState } from '../../layers/inbox/utils/tools'
 
-const base: InboxViewState = { queue: 'open', tag: null, priority: [], unread: false }
+const base: InboxViewState = wholeQueue()
 
 describe('windowRange', () => {
   it('draws the rows near the viewport and keeps the scroll height', () => {
@@ -53,11 +53,11 @@ describe('heldRows', () => {
 
 describe('the view in the URL', () => {
   it('round-trips every filter', () => {
-    const s: InboxViewState = { queue: 'closed', tag: 't1', priority: ['urgent', 'low'], unread: true, team: 'none', overdue: true, number: 'n1', channel: ['instagram', 'webchat'], assignee: 'u1', order: 'high_risk', sort: 'oldest_waiting' }
+    const s: InboxViewState = { queue: 'closed', tag: ['t1'], priority: ['urgent', 'low'], unread: true, team: ['none'], overdue: true, number: ['n1'], channel: ['instagram', 'webchat'], assignee: ['u1'], order: ['high_risk'], sort: 'oldest_waiting' }
     expect(viewFromQuery(viewQuery(s))).toEqual(s)
   })
   it('falls back to the open queue on anything odd', () => {
-    expect(viewFromQuery({ f: 'nope', pr: 'x', ch: ['whatsapp'], un: 'yes' })).toEqual({ ...clearedView(base) })
+    expect(viewFromQuery({ f: 'nope', pr: 'x', ch: ['whatsapp'], un: 'yes' })).toEqual(base)
   })
   it('reads channels in the menu order and drops unknown ones', () => {
     expect(parseChannels('webchat,sms,whatsapp')).toEqual(['whatsapp', 'webchat'])
@@ -66,19 +66,20 @@ describe('the view in the URL', () => {
 
 describe('channel and teammate filters', () => {
   it('go to the list query', () => {
-    expect(viewFilters({ ...base, channel: ['messenger', 'instagram'], assignee: 'u1' })).toEqual({ status: 'open', assignee: 'u1', channel: 'instagram,messenger' })
+    expect(viewFilters({ ...base, channel: ['messenger', 'instagram'], assignee: ['u1'] })).toEqual({ status: 'open', assignee: 'u1', channel: 'instagram,messenger' })
   })
   it('the mine and unassigned queues win over a teammate', () => {
-    expect(viewFilters({ ...base, queue: 'mine', assignee: 'u1' }).assignee).toBe('me')
-    expect(viewFilters({ ...base, queue: 'unassigned', assignee: 'u1' }).assignee).toBe('unassigned')
-    expect(narrowingCount({ ...base, queue: 'mine', assignee: 'u1' })).toBe(0)
+    expect(viewFilters({ ...base, queue: 'mine', assignee: ['u1'] }).assignee).toBe('me')
+    expect(viewFilters({ ...base, queue: 'unassigned', assignee: ['u1'] }).assignee).toBe('unassigned')
+    // an address that says both: the teammate is left out, so no chip promises what the list doesn't do
+    expect(narrowingCount(viewFromQuery({ f: 'mine', as: 'u1' }))).toBe(0)
   })
   it('count as narrowing', () => {
-    expect(narrowingCount({ ...base, channel: ['instagram'], assignee: 'u1' })).toBe(2)
+    expect(narrowingCount({ ...base, channel: ['instagram'], assignee: ['u1'] })).toBe(2)
   })
   it('a saved view keeps the teammate and never the channel', () => {
-    const f = viewFilters({ ...base, channel: ['instagram'], assignee: 'u1', tag: 't' })
+    const f = viewFilters({ ...base, channel: ['instagram'], assignee: ['u1'], tag: ['t'] })
     expect(savableFilters(f)).toEqual({ status: 'open', assignee: 'u1', tag: 't' })
-    expect(stateFromFilters(savableFilters(f)).state).toMatchObject({ queue: 'open', assignee: 'u1' })
+    expect(stateFromFilters(savableFilters(f)).state).toMatchObject({ queue: 'open', assignee: ['u1'] })
   })
 })

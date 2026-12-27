@@ -38,15 +38,7 @@ const { locale } = useI18n()
 const id = useId()
 const NuxtLink = resolveComponent('NuxtLink')
 
-const KEY = computed(() => `trik.side.${props.title}`)
-function stored(): boolean {
-  try { return sessionStorage.getItem(KEY.value) === 'closed' } catch { return false }
-}
-const closed = ref(props.collapsible && import.meta.client ? stored() : false)
-function toggle() {
-  closed.value = !closed.value
-  try { sessionStorage.setItem(KEY.value, closed.value ? 'closed' : 'open') } catch { /* not remembered */ }
-}
+const { folded: closed, toggle } = useFolded(() => props.title, props.collapsible)
 const row = (item: SideItem) => [
   'relative flex min-h-[31px] w-full items-center gap-2 rounded-control px-2 py-[5px] text-start transition-colors duration-fast max-md:min-h-11',
   item.active ? 'bg-indigo-soft font-semibold text-indigo-strong' : item.mark === 'locked' || item.mark === 'soon' || item.mark === 'off' ? 'text-muted hover:bg-surface-hover' : 'text-ink hover:bg-surface-hover',

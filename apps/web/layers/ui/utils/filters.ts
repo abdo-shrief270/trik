@@ -1,0 +1,77 @@
+/**
+ * The filters of a list, one shape for every screen (UiFilterGroup, UiFilterSide, UiFilterSheet, UiFilterBar): what can
+ * be chosen (`FilterField`), what is chosen (`Chosen`), and what a press does. Pure; tested in tests/unit/filters.spec.ts.
+ *
+ * Fields add up (AND); several values of one field are alternatives (OR). A field that takes one value (`many: false`)
+ * is drawn with a round mark: another value replaces the first, and a press on the chosen one takes it off. When the
+ * API learns to take a list for a field, `many: true` is the whole change here.
+ */
+export interface FilterOption {
+  value: string
+  label: string
+  /** How many rows it would leave; null or undefined shows nothing. */
+  count?: number | null
+  /** `danger`: the count is a red chip (high risk). */
+  tone?: 'danger'
+  /** A colour class before the words, never instead of them. */
+  dot?: string
+}
+export interface FilterField {
+  id: string
+  title: string
+  /** Square marks, several at once; else round marks, one at a time. */
+  many: boolean
+  /** One value is always on, the first when nothing is chosen ("Newest", "Everyone"). It can't be pressed off, and the first one is no filter: no chip. */
+  required?: boolean
+  options: FilterOption[]
+  /** A line under the options. */
+  hint?: string
+  /** The most values it takes at once. */
+  max?: number
+}
+/** The chosen values of each field, by the field's id. */
+export type Chosen = Readonly<Record<string, readonly string[]>>
+export interface AppliedFilter { id: string; label: string }
+
+/** The values after one is pressed: on or off, replacing the one before in a field that takes one. */
+export function pressValue(values: readonly string[], value: string, field: Pick<FilterField, 'many' | 'required' | 'max'>): string[] {
+  if (values.includes(value)) return field.required ? [...values] : values.filter((v) => v !== value)
+  if (!field.many) return [value]
+  return field.max && values.length >= field.max ? [...values] : [...values, value]
+}
+
+/** A chip's id for one chosen value (`channel:whatsapp`), and back. */
+export const filterId = (field: string, value: string): string => `${field}:${value}`
+export function filterOf(id: string): { field: string; value: string } {
+  const at = id.indexOf(':')
+  return at < 0 ? { field: id, value: '' } : { field: id.slice(0, at), value: id.slice(at + 1) }
+}
+
+/** What is on as chips, one for each value, in the fields' order. `name` names a value no option has (a deleted tag, an old link). */
+export function appliedFilters(fields: readonly FilterField[], chosen: Chosen, name: (field: string, value: string) => string = (_, v) => v): AppliedFilter[] {
+  return fields.flatMap((f) => (chosen[f.id] ?? []).filter((v) => !f.required || v !== f.options[0]?.value).map((v) => ({ id: filterId(f.id, v), label: f.options.find((o) => o.value === v)?.label ?? name(f.id, v) })))
+}
+
+/** The daily shortcuts that still make sense: not the ones that are on, nor another value of a field that takes one and has it. */
+export function shortcuts(fields: readonly FilterField[], chosen: Chosen, wanted: readonly (readonly [field: string, value: string])[]): (AppliedFilter & { count?: number })[] {
+  return wanted.flatMap(([id, value]) => {
+    const field = fields.find((f) => f.id === id)
+    const option = field?.options.find((o) => o.value === value)
+    if (!field || !option || chosen[id]?.includes(value) || (!field.many && chosen[id]?.length)) return []
+    return [{ id: filterId(id, value), label: option.label, ...(option.count === null || option.count === undefined ? {} : { count: option.count }) }]
+  })
+}
+
+/** The options to show in a long field: the first `limit`, and the chosen ones wherever they are. One more than the limit is shown too: a button would take its place. */
+export function shownOptions(options: readonly FilterOption[], chosen: readonly string[], limit: number): FilterOption[] {
+  return options.length <= limit + 1 ? [...options] : options.filter((o, i) => i < limit || chosen.includes(o.value))
+}
+
+/** Words without case, accents, Arabic vowels and letter forms (أ إ آ, ى, ة). */
+const bare = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u064b-\u065f\u0670]/g, '').replace(/ى/g, 'ي').replace(/ة/g, 'ه').trim()
+/** The fields with the options a search in the filters leaves: by an option's words, or all of a field by its title. */
+export function searchFields(fields: readonly FilterField[], text: string): FilterField[] {
+  const q = bare(text)
+  if (!q) return [...fields]
+  return fields.map((f) => (bare(f.title).includes(q) ? f : { ...f, options: f.options.filter((o) => bare(o.label).includes(q)) })).filter((f) => f.options.length)
+}

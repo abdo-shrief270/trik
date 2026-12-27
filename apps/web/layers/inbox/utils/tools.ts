@@ -3,6 +3,7 @@
  * conversation, tags, priority, snooze and bulk actions. Tested in tests/unit/inboxTools.spec.ts.
  */
 import { formatDate, formatTime, toWesternDigits, zoneOffsetMinutes } from '../../ui/utils/format'
+import { pressValue } from '../../ui/utils/filters'
 import type { IconName } from '../../ui/utils/icons'
 import { isOrderFilter, type OrderFilter } from './orders'
 
@@ -25,26 +26,37 @@ export function parsePriorities(v: unknown): Priority[] {
 }
 
 /**
- * What the list shows: a queue, narrowed by a tag, priorities, "unread only", a team (`none`: conversations of no
- * team, #84), "past the response target" (#231) and one WhatsApp number (#267).
+ * What the list shows: a queue, narrowed by what is chosen in each field. Fields add up; the values of one field are
+ * alternatives. An empty list: that field narrows nothing.
  */
 export interface InboxViewState {
   queue: InboxQueue
-  tag: string | null
+  /** By the customer's open order (W1): has one, has none, or what it waits for. */
+  order: OrderFilter[]
+  channel: InboxChannel[]
+  /** WhatsApp numbers (#267). */
+  number: string[]
+  /** Teammates, by user id. */
+  assignee: string[]
+  /** Teams (#84); `none`: conversations of no team. */
+  team: string[]
+  tag: string[]
   priority: Priority[]
   unread: boolean
-  team?: string | null
-  overdue?: boolean
-  number?: string | null
-  /** Only these channels (WP26); empty or missing: every channel. */
-  channel?: InboxChannel[]
-  /** One teammate's conversations (a user id). The "mine" and "unassigned" queues win over it. */
-  assignee?: string | null
-  /** By the customer's open order (W1): has one, has none, or what it waits for. */
-  order?: OrderFilter | null
+  /** Past the response target (#231). */
+  overdue: boolean
   /** The longest wait first, and only the conversations a customer waits in; else newest activity first. */
-  sort?: 'oldest_waiting' | null
+  sort: 'oldest_waiting' | null
 }
+/** The fields that hold values, in the side panel's order. */
+export const VIEW_FIELDS = ['order', 'channel', 'number', 'assignee', 'team', 'tag', 'priority'] as const
+export type ViewField = (typeof VIEW_FIELDS)[number]
+/**
+ * The fields whose filter GET /inbox/conversations takes as a list. The others take one value, so there another choice
+ * replaces the first (and the mark is round). When the API takes a list for one of them, add it here: the address, the
+ * query, saved views and the screens follow.
+ */
+export const LIST_FIELDS: readonly ViewField[] = ['channel', 'priority']
 
 export type InboxChannel = 'whatsapp' | 'messenger' | 'instagram' | 'webchat'
 export const INBOX_CHANNELS: readonly InboxChannel[] = ['whatsapp', 'instagram', 'messenger', 'webchat']
@@ -83,19 +95,20 @@ export interface ViewFilters {
  */
 export function viewFilters(state: InboxViewState, q?: string | null): ViewFilters {
   const f: ViewFilters = { status: state.queue === 'closed' ? 'closed' : state.queue === 'mentions' ? 'all' : 'open' }
+  const list = (field: ViewField) => state[field].join(',')
   if (state.queue === 'mine') f.assignee = 'me'
-  if (state.queue === 'unassigned') f.assignee = 'unassigned'
-  if (state.assignee && f.assignee === undefined) f.assignee = state.assignee
-  if (state.channel?.length) f.channel = INBOX_CHANNELS.filter((c) => state.channel?.includes(c)).join(',')
+  else if (state.queue === 'unassigned') f.assignee = 'unassigned'
+  else if (state.assignee.length) f.assignee = list('assignee')
+  if (state.channel.length) f.channel = INBOX_CHANNELS.filter((c) => state.channel.includes(c)).join(',')
   if (state.queue === 'mentions') Object.assign(f, { mentioned: true, snoozed: 'include' })
   if (state.queue === 'snoozed') f.snoozed = 'only'
-  if (state.tag) f.tag = state.tag
+  if (state.tag.length) f.tag = list('tag')
   if (state.priority.length) f.priority = PRIORITIES.filter((p) => state.priority.includes(p)).join(',')
   if (state.unread) f.unread = true
-  if (state.team) f.team = state.team
+  if (state.team.length) f.team = list('team')
   if (state.overdue) f.overdue = true
-  if (state.number) f.number = state.number
-  if (state.order) f.order = state.order
+  if (state.number.length) f.number = list('number')
+  if (state.order.length) f.order = list('order') as OrderFilter // one value, until `order` is in LIST_FIELDS
   if (state.sort) f.sort = state.sort
   if (q) {
     f.q = q
@@ -104,12 +117,50 @@ export function viewFilters(state: InboxViewState, q?: string | null): ViewFilte
   return f
 }
 
+/** `a,b` as the values a field may hold: as many as the API takes. */
+function values(field: ViewField, v: unknown): string[] {
+  const all = typeof v === 'string' ? [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))] : []
+  return LIST_FIELDS.includes(field) ? all : all.slice(0, 1)
+}
+/** The fields' values from an address or a saved view; anything malformed is left out, and so is a teammate in a queue that says whose conversations it has. */
+function fieldsFrom(read: (field: ViewField) => unknown, queue: InboxQueue): Pick<InboxViewState, ViewField> {
+  return {
+    order: values('order', read('order')).filter(isOrderFilter),
+    channel: parseChannels(read('channel')),
+    number: values('number', read('number')),
+    assignee: OWNED_QUEUES.includes(queue) ? [] : values('assignee', read('assignee')),
+    team: values('team', read('team')),
+    tag: values('tag', read('tag')),
+    priority: parsePriorities(read('priority')),
+  }
+}
+/** "Assigned to me" and "Unassigned" say whose conversations they are: a teammate beside them would contradict them. */
+export const OWNED_QUEUES: readonly InboxQueue[] = ['mine', 'unassigned']
+
+/** What pressing a queue changes: the filters stay, but for a teammate where the queue itself says whose they are. */
+export const queuePatch = (queue: InboxQueue): Partial<InboxViewState> => ({ queue, ...(OWNED_QUEUES.includes(queue) ? { assignee: [] } : {}) })
+
+/**
+ * What pressing one value of a field changes: on or off, beside every other field and the queue. Two pairs can't both be
+ * true, and there the last press wins: a teammate in "Assigned to me" or "Unassigned" (the queue becomes All open), and
+ * a WhatsApp number with another channel (a number is WhatsApp's own).
+ */
+export function fieldPatch(s: InboxViewState, field: ViewField, value: string): Partial<InboxViewState> {
+  const next = pressValue(s[field], value, { many: LIST_FIELDS.includes(field) })
+  const added = next.includes(value)
+  return {
+    [field]: next,
+    ...(added && field === 'assignee' && OWNED_QUEUES.includes(s.queue) ? { queue: 'open' as const } : {}),
+    ...(added && field === 'number' && s.channel.some((c) => c !== 'whatsapp') ? { channel: [] } : {}),
+    ...(added && field === 'channel' && value !== 'whatsapp' && s.number.length ? { number: [] } : {}),
+  }
+}
+
 /** A saved view's filters back as a view (and its search text). */
 export function stateFromFilters(f: ViewFilters | null | undefined): { state: InboxViewState; q: string } {
   const v = f ?? {}
   const queue: InboxQueue = v.mentioned ? 'mentions' : v.snoozed === 'only' ? 'snoozed' : v.status === 'closed' ? 'closed' : v.assignee === 'me' ? 'mine' : v.assignee === 'unassigned' ? 'unassigned' : 'open'
-  const assignee = v.assignee && v.assignee !== 'me' && v.assignee !== 'unassigned' ? v.assignee : null
-  return { state: { queue, tag: v.tag ?? null, priority: parsePriorities(v.priority), unread: v.unread === true, team: v.team || null, overdue: v.overdue === true, number: v.number || null, ...(v.channel ? { channel: parseChannels(v.channel) } : {}), ...(assignee ? { assignee } : {}), ...(isOrderFilter(v.order) ? { order: v.order } : {}) }, q: v.q ?? '' }
+  return { state: { queue, ...fieldsFrom((field) => v[field], queue), unread: v.unread === true, overdue: v.overdue === true, sort: null }, q: v.q ?? '' }
 }
 
 /** The `filters` of a saved view (POST /inbox/views): the list's without the channel, which the API does not store, and the sort, which is a field of its own. */
@@ -130,50 +181,34 @@ export function stateFromView(v: SavedList): { state: InboxViewState; q: string 
   const { state, q } = stateFromFilters(v.filters)
   return { state: { ...state, sort: v.sort === 'oldest_waiting' ? v.sort : null }, q }
 }
-/** Is this saved view the list on screen (`f`: its filters)? The sort counts: the same filters sorted another way are another view. */
-export const sameView = (v: SavedList, f: ViewFilters): boolean => sameFilters(v.filters ?? {}, savableFilters(f)) && (v.sort === 'oldest_waiting') === (f.sort === 'oldest_waiting')
+/** Is this saved view the list on screen (`f`: its filters)? The sort counts: the same filters sorted another way are another view. So does a channel, which no view keeps. */
+export const sameView = (v: SavedList, f: ViewFilters): boolean => !f.channel && sameFilters(v.filters ?? {}, savableFilters(f)) && (v.sort === 'oldest_waiting') === (f.sort === 'oldest_waiting')
 
-/** How many narrowing filters are on (the number on the "Filters" button). */
+/** How many filters are on, each value one: as many as the chips above the list. */
 export const narrowingCount = (s: InboxViewState): number =>
-  (s.tag ? 1 : 0) + (s.priority.length ? 1 : 0) + (s.unread ? 1 : 0) + (s.team ? 1 : 0) + (s.overdue ? 1 : 0) + (s.number ? 1 : 0) + (s.channel?.length ? 1 : 0) + (s.assignee && s.queue !== 'mine' && s.queue !== 'unassigned' ? 1 : 0) + (s.order ? 1 : 0) + (s.sort ? 1 : 0)
+  VIEW_FIELDS.reduce((n, field) => n + s[field].length, 0) + [s.unread, s.overdue, s.sort].filter(Boolean).length
+
+const URL_KEY: Record<ViewField, string> = { order: 'or', channel: 'ch', number: 'num', assignee: 'as', team: 'team', tag: 'tag', priority: 'pr' }
 
 /** The view as the inbox's URL query (`/inbox?f=…`): what the side panel links to and the page reads back. */
 export function viewQuery(s: InboxViewState): Record<string, string | undefined> {
   return {
     f: s.queue,
-    tag: s.tag ?? undefined,
-    pr: s.priority.join(',') || undefined,
+    ...Object.fromEntries(VIEW_FIELDS.map((field) => [URL_KEY[field], s[field].join(',') || undefined])),
     un: s.unread ? '1' : undefined,
-    team: s.team ?? undefined,
     od: s.overdue ? '1' : undefined,
-    num: s.number ?? undefined,
-    ch: s.channel?.length ? s.channel.join(',') : undefined,
-    as: s.assignee ?? undefined,
-    or: s.order ?? undefined,
     so: s.sort ? 'waiting' : undefined,
   }
 }
 
 /** The inbox's URL query back as a view; anything missing or malformed falls back to the open queue, not narrowed. */
 export function viewFromQuery(q: Record<string, unknown>): InboxViewState {
-  const text = (v: unknown) => (typeof v === 'string' && v ? v : null)
-  return {
-    queue: isInboxQueue(q.f) ? q.f : 'open',
-    tag: text(q.tag),
-    priority: parsePriorities(q.pr),
-    unread: q.un === '1',
-    team: text(q.team),
-    overdue: q.od === '1',
-    number: text(q.num),
-    channel: parseChannels(q.ch),
-    assignee: text(q.as),
-    order: isOrderFilter(q.or) ? q.or : null,
-    sort: q.so === 'waiting' ? 'oldest_waiting' : null,
-  }
+  const queue = isInboxQueue(q.f) ? q.f : 'open'
+  return { queue, ...fieldsFrom((field) => q[URL_KEY[field]], queue), unread: q.un === '1', overdue: q.od === '1', sort: q.so === 'waiting' ? 'oldest_waiting' : null }
 }
 
-/** The same view with nothing narrowing it (the queue stays). */
-export const clearedView = (s: InboxViewState): InboxViewState => ({ queue: s.queue, tag: null, priority: [], unread: false, team: null, overdue: false, number: null, channel: [], assignee: null, order: null, sort: null })
+/** A queue with nothing narrowing it. */
+export const wholeQueue = (queue: InboxQueue = 'open'): InboxViewState => ({ queue, order: [], channel: [], number: [], assignee: [], team: [], tag: [], priority: [], unread: false, overdue: false, sort: null })
 
 // ---------- response targets (#231) ----------
 
