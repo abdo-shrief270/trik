@@ -3327,7 +3327,7 @@ paths:
           type: string
           format: uuid
       x-permission: orders.orders.view
-      description: 'Requires the `orders.orders.view` permission in the workspace. Its author only (403 `not-your-view` for a shared view of somebody else, 404 for a private one). A shared view whose author left the workspace: whoever has `workspace.members.manage`. Returns 404 where orders are not rolled out yet (feature flag).'
+      description: 'Requires the `orders.orders.view` permission in the workspace. Its author, or, for a shared view, whoever has `workspace.members.manage` (owners and admins), at any time: written to the audit log. Otherwise 403 `not-your-view`, and 404 for somebody else''s private view. Returns 404 where orders are not rolled out yet (feature flag).'
       responses:
         '204':
           description: Done
@@ -15900,7 +15900,7 @@ paths:
           type: string
           format: uuid
       x-permission: inbox.conversations.view
-      description: 'Requires the `inbox.conversations.view` permission in the workspace. Its author only (403 `not-your-view` for a shared view of somebody else, 404 for a private one). A shared view whose author left the workspace: whoever has `workspace.members.manage`. Returns 404 where the inbox is not rolled out yet (feature flag).'
+      description: 'Requires the `inbox.conversations.view` permission in the workspace. Its author, or, for a shared view, whoever has `workspace.members.manage` (owners and admins), at any time: written to the audit log. Otherwise 403 `not-your-view`, and 404 for somebody else''s private view. Returns 404 where the inbox is not rolled out yet (feature flag).'
       responses:
         '204':
           description: Done
@@ -49643,6 +49643,7 @@ components:
       - author_id
       - mine
       - can_change
+      - can_delete
       - author_left
       - usable
       description: 'A saved view of the inbox: yours, or one the team shares. It holds the filters, never conversations: the list applies them with your own permissions, and `me` is you.'
@@ -49677,7 +49678,10 @@ components:
           type: boolean
         can_change:
           type: boolean
-          description: May you rename it, change its filters, stop sharing or delete it? Its author; for a shared view whose author left the workspace, whoever has `workspace.members.manage`.
+          description: May you rename it, change its filters or stop sharing it? Its author; for a shared view whose author left the workspace, whoever has `workspace.members.manage` (owners and admins).
+        can_delete:
+          type: boolean
+          description: May you delete it? Its author, and for a shared view, at any time, whoever has `workspace.members.manage` (owners and admins).
         author_left:
           type: boolean
           description: Its author is no longer in the workspace. Changing it makes it yours.
@@ -62635,6 +62639,7 @@ components:
       - author_id
       - mine
       - can_change
+      - can_delete
       - author_left
       - usable
       properties:
@@ -62667,7 +62672,10 @@ components:
           type: boolean
         can_change:
           type: boolean
-          description: May you rename it, change its filters, stop sharing or delete it? Its author; for a shared view whose author left the workspace, whoever has `workspace.members.manage`.
+          description: May you rename it, change its filters or stop sharing it? Its author; for a shared view whose author left the workspace, whoever has `workspace.members.manage` (owners and admins).
+        can_delete:
+          type: boolean
+          description: May you delete it? Its author, and for a shared view, at any time, whoever has `workspace.members.manage` (owners and admins).
         author_left:
           type: boolean
           description: Its author is no longer in the workspace. Changing it makes it yours.

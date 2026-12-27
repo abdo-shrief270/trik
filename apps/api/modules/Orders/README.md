@@ -182,7 +182,7 @@ per-row form. `OrdersMergeStep` moves a merged customer's orders (and the folded
 |---|---|---|
 | GET | `/orders?status=&contact_id=&needs_address_fix=1&phone=&governorate=&payment=&courier=&source=&placed=&placed_from=&placed_to=&profit=&q=` | `orders.orders.view` (`profit`: also `profit.finance.read`) |
 | GET | `/orders/counts` (the same filters) | `orders.orders.view` |
-| GET / POST | `/order-views?kind=orders\|board` (own and shared), PATCH / DELETE `/order-views/{id}` (its author) | `orders.orders.view` |
+| GET / POST | `/order-views?kind=orders\|board` (own and shared), PATCH `/order-views/{id}` (its author), DELETE (its author; a shared one also owners and admins) | `orders.orders.view` |
 | GET / POST | `/orders/exports` (Idempotency-Key), GET `/orders/exports/{id}/download` (flag `order_exports`) | `orders.orders.export` |
 | POST | `/orders` (create from chat, Idempotency-Key required) | `orders.orders.create` |
 | GET / PATCH | `/orders/{id}` | `orders.orders.view` / `orders.orders.update` |

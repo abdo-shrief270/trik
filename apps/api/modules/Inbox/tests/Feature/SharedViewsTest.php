@@ -54,7 +54,7 @@ it('shares a view with the team, and only its author changes it', function (stri
     $at = $kind === '' ? $path : "{$path}?kind={$kind}";
     $extra = $kind === '' ? [] : ['kind' => $kind];
     $private = viewsAs($this->mona, 'POST', $path, ['name' => 'Mine', 'filters' => $filters, ...$extra])->assertCreated()
-        ->assertJsonPath('data.shared', false)->assertJsonPath('data.mine', true)->assertJsonPath('data.can_change', true)->json('data');
+        ->assertJsonPath('data.shared', false)->assertJsonPath('data.mine', true)->assertJsonPath('data.can_change', true)->assertJsonPath('data.can_delete', true)->json('data');
     $shared = viewsAs($this->mona, 'POST', $path, ['name' => 'For all', 'filters' => $filters, 'shared' => true, ...$extra])->assertCreated()->json('data');
     expect($shared)->toMatchArray(['shared' => true, 'mine' => true, 'author_id' => $this->mona['user']->id, 'author_left' => false, 'usable' => true])
         ->and($shared['filters'])->toEqual($filters);
@@ -63,15 +63,15 @@ it('shares a view with the team, and only its author changes it', function (stri
     // his own first, then the team's: never her private one
     $seen = viewsAs($this->karim, 'GET', $at)->assertOk()->json('data');
     expect(array_column($seen, 'name'))->toBe(['A of Karim', 'For all'])
-        ->and($seen[1])->toMatchArray(['mine' => false, 'can_change' => false, 'author_left' => false, 'usable' => true, 'author_id' => $this->mona['user']->id])
+        ->and($seen[1])->toMatchArray(['mine' => false, 'can_change' => false, 'can_delete' => false, 'author_left' => false, 'usable' => true, 'author_id' => $this->mona['user']->id])
         ->and($seen[1]['filters'])->toEqual($filters); // `me` stays `me`: whoever opens it
 
     foreach ([$this->karim, $this->owner] as $somebody) { // the owner neither
         viewsAs($somebody, 'PATCH', "{$path}/{$shared['id']}", ['name' => 'Taken'])->assertForbidden()->assertJsonPath('code', 'not-your-view');
-        viewsAs($somebody, 'DELETE', "{$path}/{$shared['id']}")->assertForbidden();
         viewsAs($somebody, 'PATCH', "{$path}/{$private['id']}", ['name' => 'Taken'])->assertNotFound();
         viewsAs($somebody, 'DELETE', "{$path}/{$private['id']}")->assertNotFound();
     }
+    viewsAs($this->karim, 'DELETE', "{$path}/{$shared['id']}")->assertForbidden()->assertJsonPath('code', 'not-your-view');
     viewsAs($this->mona, 'PATCH', "{$path}/{$shared['id']}", ['filters' => $others, 'name' => ' New '])->assertOk()->assertJsonPath('data.name', 'New')->assertJsonPath('data.shared', true);
     viewsAs($this->mona, 'PATCH', "{$path}/{$shared['id']}", ['shared' => false])->assertOk()->assertJsonPath('data.shared', false);
     expect(array_column(viewsAs($this->karim, 'GET', $at)->json('data'), 'name'))->toBe(['A of Karim']);
@@ -95,15 +95,43 @@ it('keeps a shared view when its author leaves, for whoever manages the team to 
     leaves($this->ws, $this->mona);
 
     $agent = viewsAs($this->karim, 'GET', $at)->assertOk()->json('data');
-    expect(array_column($agent, 'name'))->toBe(['Other', 'Shared'])->and($agent[0])->toMatchArray(['author_left' => true, 'can_change' => false]);
+    expect(array_column($agent, 'name'))->toBe(['Other', 'Shared'])->and($agent[0])->toMatchArray(['author_left' => true, 'can_change' => false, 'can_delete' => false]);
     viewsAs($this->karim, 'PATCH', "{$path}/{$id['Shared']}", ['name' => 'x'])->assertForbidden();
     viewsAs($this->karim, 'DELETE', "{$path}/{$id['Shared']}")->assertForbidden();
 
-    expect(viewsAs($this->owner, 'GET', $at)->json('data.0'))->toMatchArray(['author_left' => true, 'can_change' => true, 'mine' => false]);
+    expect(viewsAs($this->owner, 'GET', $at)->json('data.0'))->toMatchArray(['author_left' => true, 'can_change' => true, 'can_delete' => true, 'mine' => false]);
     viewsAs($this->owner, 'PATCH', "{$path}/{$id['Private']}", ['name' => 'x'])->assertNotFound(); // hers alone, still
     viewsAs($this->owner, 'DELETE', "{$path}/{$id['Other']}")->assertNoContent();
     viewsAs($this->owner, 'PATCH', "{$path}/{$id['Shared']}", ['name' => 'Kept'])->assertOk()->assertJsonPath('data.mine', true)->assertJsonPath('data.author_left', false);
     expect(viewsAs($this->karim, 'GET', $at)->json('data.0'))->toMatchArray(['name' => 'Kept', 'author_id' => $this->owner['user']->id, 'author_left' => false]);
+})->with('lists');
+
+it('lets owners and admins delete a shared view while its author is still there, and says so in the audit log', function (string $path, string $kind, array $filters): void {
+    $at = $kind === '' ? $path : "{$path}?kind={$kind}";
+    $save = fn (string $name, bool $shared): string => viewsAs($this->mona, 'POST', $path, ['name' => $name, 'filters' => $filters, 'shared' => $shared, ...($kind === '' ? [] : ['kind' => $kind])])->assertCreated()->json('data.id');
+    [$first, $second, $own, $private] = [$save('A bad name', true), $save('Clutter', true), $save('Her own', true), $save('Private', false)];
+    $admin = teammate($this->ws, WorkspaceRole::Admin);
+    $supervisor = teammate($this->ws, WorkspaceRole::Supervisor);
+
+    foreach ([$this->owner, $admin] as $who) {
+        expect(viewsAs($who, 'GET', $at)->assertOk()->json('data.0'))->toMatchArray(['mine' => false, 'can_change' => false, 'can_delete' => true, 'author_left' => false]);
+        viewsAs($who, 'PATCH', "{$path}/{$first}", ['shared' => false])->assertForbidden()->assertJsonPath('code', 'not-your-view'); // deleting is all
+        viewsAs($who, 'DELETE', "{$path}/{$private}")->assertNotFound();
+    }
+    expect(viewsAs($supervisor, 'GET', $at)->json('data.0.can_delete'))->toBeFalse();
+    viewsAs($supervisor, 'DELETE', "{$path}/{$first}")->assertForbidden()->assertJsonPath('code', 'not-your-view');
+    viewsAs(ownerWithWorkspace('Strangers'), 'DELETE', "{$path}/{$first}")->assertNotFound();
+
+    viewsAs($this->owner, 'DELETE', "{$path}/{$first}")->assertNoContent();
+    viewsAs($admin, 'DELETE', "{$path}/{$second}")->assertNoContent();
+    viewsAs($admin, 'DELETE', "{$path}/{$second}")->assertNotFound();
+    viewsAs($this->mona, 'DELETE', "{$path}/{$own}")->assertNoContent(); // her own: nothing to tell
+    expect(array_column(viewsAs($this->mona, 'GET', $at)->json('data'), 'name'))->toBe(['Private']);
+
+    $action = $kind === '' ? 'inbox.view_deleted' : 'orders.view_deleted';
+    $written = collect(viewsAs($this->owner, 'GET', 'workspace/audit')->assertOk()->json('data'))->where('action', $action)->values();
+    expect($written)->toHaveCount(2)->and($written->pluck('data.name')->sort()->values()->all())->toBe(['A bad name', 'Clutter'])
+        ->and($written->pluck('data.author_id')->unique()->all())->toBe([$this->mona['user']->id]);
 })->with('lists');
 
 it('limits how many views the team shares, and how many each person keeps', function (string $path, string $kind, array $filters): void {

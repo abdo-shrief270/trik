@@ -15,9 +15,10 @@ use Illuminate\Support\Facades\Gate;
 /**
  * Saved views, theirs alone or shared with the workspace (the inbox's and the orders'):
  *  - everybody who sees the list sees the shared ones; a private one of somebody else doesn't exist for you (404);
- *  - only its author changes, stops sharing or deletes a view. Once the author has left the workspace, a shared view stays for
- *    the team, and whoever manages the members may take it over: changing it makes it theirs. If the author comes back
- *    before that, it is still theirs;
+ *  - only its author changes or stops sharing a view; its author deletes it, and so may whoever manages the members (owners
+ *    and admins) while it is shared: a bad name or clutter in everybody's menu must be removable. That is audited;
+ *  - once the author has left the workspace, a shared view stays for the team, and whoever manages the members may take it
+ *    over: changing it makes it theirs. If the author comes back before that, it is still theirs;
  *  - at most MAX_PER_PERSON of their own per list, shared ones included, and MAX_SHARED shared in the workspace.
  */
 final class TeamViews
@@ -31,7 +32,7 @@ final class TeamViews
     /** @var array<string, mixed>|null the workspace's members, read once and only when somebody else's view is there */
     private ?array $members = null;
 
-    public function __construct(private readonly TenantContext $tenant, private readonly WorkspaceMembers $directory) {}
+    public function __construct(private readonly TenantContext $tenant, private readonly WorkspaceMembers $directory, private readonly AuditLog $audit) {}
 
     /**
      * What this person sees: their own by name, then the team's.
@@ -49,17 +50,18 @@ final class TeamViews
     }
 
     /**
-     * The API's shape for this person: whose it is and whether they may change it.
+     * The API's shape for this person: whose it is and whether they may change or delete it.
      *
      * @param  bool  $usable  may this person use every filter in it?
      * @return array<string, mixed>
      */
     public function present(View $view, string $userId, bool $usable): array
     {
+        $mine = $view->user_id === $userId;
         $left = $this->authorLeft($view, $userId);
+        $manages = ! $mine && Gate::allows(self::MANAGES);
 
-        return [...$view->toApi(), 'mine' => $view->user_id === $userId, 'can_change' => $view->user_id === $userId || ($left && Gate::allows(self::MANAGES)),
-            'author_left' => $left, 'usable' => $usable];
+        return [...$view->toApi(), 'mine' => $mine, 'can_change' => $mine || ($left && $manages), 'can_delete' => $mine || $manages, 'author_left' => $left, 'usable' => $usable];
     }
 
     /**
@@ -108,7 +110,7 @@ final class TeamViews
      */
     public function toChange(Builder $views, string $id, string $userId): View
     {
-        $view = $views->where(fn ($q) => $q->where('user_id', $userId)->orWhere('shared', true))->findOrFail($id);
+        $view = $this->find($views, $id, $userId);
         if ($view->user_id !== $userId) {
             if (! $this->authorLeft($view, $userId) || ! Gate::allows(self::MANAGES)) {
                 throw Problem::forbidden('not-your-view', 'Only the person who saved this view can change it.');
@@ -117,6 +119,40 @@ final class TeamViews
         }
 
         return $view;
+    }
+
+    /**
+     * Deletes a view: their own, or a shared one of anybody for whoever manages the members, written to the audit log.
+     *
+     * @template T of View
+     *
+     * @param  Builder<T>  $views  one list's views
+     * @param  string  $action  the audit log's name for deleting somebody else's
+     */
+    public function delete(Builder $views, string $id, string $userId, string $action): void
+    {
+        $view = $this->find($views, $id, $userId);
+        $mine = $view->user_id === $userId;
+        if (! $mine && ! Gate::allows(self::MANAGES)) {
+            throw Problem::forbidden('not-your-view', 'Only the person who saved this view, or an owner or admin, can delete it.');
+        }
+        $view->delete();
+        if (! $mine) {
+            $this->audit->workspace($view->workspace_id, $action, $userId, null, ['view_id' => $view->id, 'name' => $view->name, 'author_id' => $view->user_id]);
+        }
+    }
+
+    /**
+     * A view this person sees: their own or a shared one. Anything else doesn't exist (404).
+     *
+     * @template T of View
+     *
+     * @param  Builder<T>  $views
+     * @return T
+     */
+    private function find(Builder $views, string $id, string $userId): View
+    {
+        return $views->where(fn ($q) => $q->where('user_id', $userId)->orWhere('shared', true))->findOrFail($id);
     }
 
     private function authorLeft(View $view, string $userId): bool

@@ -859,7 +859,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a saved view of the orders
-         * @description Requires the `orders.orders.view` permission in the workspace. Its author only (403 `not-your-view` for a shared view of somebody else, 404 for a private one). A shared view whose author left the workspace: whoever has `workspace.members.manage`. Returns 404 where orders are not rolled out yet (feature flag).
+         * @description Requires the `orders.orders.view` permission in the workspace. Its author, or, for a shared view, whoever has `workspace.members.manage` (owners and admins), at any time: written to the audit log. Otherwise 403 `not-your-view`, and 404 for somebody else's private view. Returns 404 where orders are not rolled out yet (feature flag).
          */
         delete: operations["deleteOrderView"];
         options?: never;
@@ -4811,7 +4811,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a saved view
-         * @description Requires the `inbox.conversations.view` permission in the workspace. Its author only (403 `not-your-view` for a shared view of somebody else, 404 for a private one). A shared view whose author left the workspace: whoever has `workspace.members.manage`. Returns 404 where the inbox is not rolled out yet (feature flag).
+         * @description Requires the `inbox.conversations.view` permission in the workspace. Its author, or, for a shared view, whoever has `workspace.members.manage` (owners and admins), at any time: written to the audit log. Otherwise 403 `not-your-view`, and 404 for somebody else's private view. Returns 404 where the inbox is not rolled out yet (feature flag).
          */
         delete: operations["deleteInboxView"];
         options?: never;
@@ -16505,8 +16505,10 @@ export interface components {
              */
             author_id: string;
             mine: boolean;
-            /** @description May you rename it, change its filters, stop sharing or delete it? Its author; for a shared view whose author left the workspace, whoever has `workspace.members.manage`. */
+            /** @description May you rename it, change its filters or stop sharing it? Its author; for a shared view whose author left the workspace, whoever has `workspace.members.manage` (owners and admins). */
             can_change: boolean;
+            /** @description May you delete it? Its author, and for a shared view, at any time, whoever has `workspace.members.manage` (owners and admins). */
+            can_delete: boolean;
             /** @description Its author is no longer in the workspace. Changing it makes it yours. */
             author_left: boolean;
             /** @description False: one of its filters is not for you (orders, profit, or a feature that is off here), and the list would refuse it. Show it as unavailable, or not at all. */
@@ -21755,8 +21757,10 @@ export interface components {
              */
             author_id: string;
             mine: boolean;
-            /** @description May you rename it, change its filters, stop sharing or delete it? Its author; for a shared view whose author left the workspace, whoever has `workspace.members.manage`. */
+            /** @description May you rename it, change its filters or stop sharing it? Its author; for a shared view whose author left the workspace, whoever has `workspace.members.manage` (owners and admins). */
             can_change: boolean;
+            /** @description May you delete it? Its author, and for a shared view, at any time, whoever has `workspace.members.manage` (owners and admins). */
+            can_delete: boolean;
             /** @description Its author is no longer in the workspace. Changing it makes it yours. */
             author_left: boolean;
             /** @description False: one of its filters is not for you (orders, profit, or a feature that is off here), and the list would refuse it. Show it as unavailable, or not at all. */

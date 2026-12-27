@@ -48,7 +48,7 @@ final class ViewController
 
     public function destroy(Request $request, string $view, TeamViews $views): Response
     {
-        $views->toChange(SavedView::query(), $view, ConversationController::userId($request))->delete();
+        $views->delete(SavedView::query(), $view, ConversationController::userId($request), 'inbox.view_deleted');
 
         return response()->noContent();
     }

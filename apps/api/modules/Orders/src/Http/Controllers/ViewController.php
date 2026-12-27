@@ -60,7 +60,7 @@ final class ViewController
 
     public function destroy(Request $request, string $view, TeamViews $views): Response
     {
-        $views->toChange(OrderView::query(), $view, self::userId($request))->delete();
+        $views->delete(OrderView::query(), $view, self::userId($request), 'orders.view_deleted');
 
         return response()->noContent();
     }

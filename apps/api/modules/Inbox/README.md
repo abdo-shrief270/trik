@@ -241,7 +241,7 @@ short-lived links (`GET /v1/media/{id}/url`), with the inbox's own permissions.
 | POST | `/conversations/{id}/quick-replies/{id}/render` | `inbox.conversations.reply` |
 | GET | `/tags`; POST `/tags`, PATCH / DELETE `/tags/{id}` | view; `inbox.tags.manage` |
 | POST, DELETE | `/conversations/{id}/snooze` | `inbox.conversations.reply` |
-| GET, POST | `/views` (own and shared); PATCH, DELETE `/views/{id}` (its author) | `inbox.conversations.view` |
+| GET, POST | `/views` (own and shared); PATCH `/views/{id}` (its author), DELETE (its author; a shared one also owners and admins) | `inbox.conversations.view` |
 | POST | `/conversations/{id}/read` | `inbox.conversations.view` |
 | GET | `/conversations/{id}/messages` | `inbox.conversations.view` |
 | POST | `/conversations/{id}/messages` (Idempotency-Key required; `last_seen_message_id`, `force`) | `inbox.conversations.reply` |
