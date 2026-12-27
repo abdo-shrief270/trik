@@ -16,7 +16,7 @@ const { t, locale } = useI18n()
 const id = useId()
 const { folded, toggle } = useFolded(() => props.field.title, props.look === 'rows')
 const all = ref(false)
-const options = computed(() => (all.value ? props.field.options : shownOptions(props.field.options, props.chosen, props.limit)))
+const options = computed(() => (all.value ? props.field.options : shownOptions(props.field.options, props.chosen, props.field.limit ?? props.limit)))
 const isOn = (o: FilterOption) => props.chosen.includes(o.value) || (!!props.field.required && !props.chosen.length && o === props.field.options[0])
 const full = computed(() => props.field.many && !!props.field.max && props.chosen.length >= props.field.max)
 /** A radio button says nothing when the chosen one is pressed again: here that takes it off (Space too, on key up like a click). */
@@ -32,7 +32,7 @@ const again = (o: FilterOption) => { if (!props.field.many && !props.field.requi
       </button>
       <template v-else><span :id="`${id}-title`">{{ field.title }}</span><span v-if="!field.many" class="font-normal text-muted">{{ t('ui.filters.one') }}</span></template>
     </h3>
-    <UiSegmented v-if="look === 'chips' && field.required" :model-value="options.find(isOn)?.value ?? ''" block :label="field.title" :options="field.options.map(({ value, label }) => ({ value, label }))" @update:model-value="emit('press', $event)" />
+    <UiSegmented v-if="look === 'chips' && field.required" :model-value="options.find(isOn)?.value ?? ''" block size="sm" class="h-9 [&>button]:h-8 [&>button]:px-1.5" :label="field.title" :options="field.options.map(({ value, label }) => ({ value, label }))" @update:model-value="emit('press', $event)" />
     <ul v-else v-show="!folded" :id="`${id}-list`" class="flex" :class="look === 'rows' ? 'flex-col gap-px' : 'flex-wrap gap-2'">
       <li v-for="o in options" :key="o.value">
         <label

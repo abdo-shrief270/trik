@@ -652,7 +652,7 @@ const panelEvents = { orderAction, back: closePanel, createOrder: openCreate, te
         :fields="[...inbox.fields.value, inbox.sortField.value]"
         :chosen="inbox.chosen.value"
         :on="inbox.applied.value.length"
-        :done="total ? t('inbox.views.show', { count: total }) : t('inbox.views.done')"
+        :done="total ? t('ui.filters.show', { count: total }) : t('inbox.views.done')"
         @press="inbox.press"
         @clear="inbox.clear()"
       >

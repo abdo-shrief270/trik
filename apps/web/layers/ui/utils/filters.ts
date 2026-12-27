@@ -28,10 +28,14 @@ export interface FilterField {
   hint?: string
   /** The most values it takes at once. */
   max?: number
+  /** How many options show before "Show all" (6 in a panel, 8 in a sheet). */
+  limit?: number
 }
 /** The chosen values of each field, by the field's id. */
 export type Chosen = Readonly<Record<string, readonly string[]>>
 export interface AppliedFilter { id: string; label: string }
+/** The chosen values that narrow: all but the first of a field that always has one. */
+const narrowing = (f: FilterField, chosen: Chosen): string[] => (chosen[f.id] ?? []).filter((v) => !f.required || v !== f.options[0]?.value)
 
 /** The values after one is pressed: on or off, replacing the one before in a field that takes one. */
 export function pressValue(values: readonly string[], value: string, field: Pick<FilterField, 'many' | 'required' | 'max'>): string[] {
@@ -49,7 +53,7 @@ export function filterOf(id: string): { field: string; value: string } {
 
 /** What is on as chips, one for each value, in the fields' order. `name` names a value no option has (a deleted tag, an old link). */
 export function appliedFilters(fields: readonly FilterField[], chosen: Chosen, name: (field: string, value: string) => string = (_, v) => v): AppliedFilter[] {
-  return fields.flatMap((f) => (chosen[f.id] ?? []).filter((v) => !f.required || v !== f.options[0]?.value).map((v) => ({ id: filterId(f.id, v), label: f.options.find((o) => o.value === v)?.label ?? name(f.id, v) })))
+  return fields.flatMap((f) => narrowing(f, chosen).map((v) => ({ id: filterId(f.id, v), label: f.options.find((o) => o.value === v)?.label ?? name(f.id, v) })))
 }
 
 /** The daily shortcuts that still make sense: not the ones that are on, nor another value of a field that takes one and has it. */
@@ -57,7 +61,7 @@ export function shortcuts(fields: readonly FilterField[], chosen: Chosen, wanted
   return wanted.flatMap(([id, value]) => {
     const field = fields.find((f) => f.id === id)
     const option = field?.options.find((o) => o.value === value)
-    if (!field || !option || chosen[id]?.includes(value) || (!field.many && chosen[id]?.length)) return []
+    if (!field || !option || chosen[id]?.includes(value) || (!field.many && narrowing(field, chosen).length)) return []
     return [{ id: filterId(id, value), label: option.label, ...(option.count === null || option.count === undefined ? {} : { count: option.count }) }]
   })
 }
@@ -74,4 +78,16 @@ export function searchFields(fields: readonly FilterField[], text: string): Filt
   const q = bare(text)
   if (!q) return [...fields]
   return fields.map((f) => (bare(f.title).includes(q) ? f : { ...f, options: f.options.filter((o) => bare(o.label).includes(q)) })).filter((f) => f.options.length)
+}
+
+/**
+ * The values whose words are typed in a list's search box, to offer them as filters: a typed word of 3 letters or more that
+ * starts one of the option's words. `rest`: what stays in the box without the words that were the filter.
+ */
+export function typedFilters(fields: readonly FilterField[], chosen: Chosen, text: string, max = 3): { field: FilterField; option: FilterOption; rest: string }[] {
+  const typed = text.trim().split(/\s+/).filter(Boolean)
+  const starts = (label: string, word: string) => [...word].length >= 3 && bare(label).split(/[\s()+]+/).some((w) => w.startsWith(word))
+  return fields.flatMap((field) => field.options
+    .filter((o, i) => !(field.required && i === 0) && !chosen[field.id]?.includes(o.value) && typed.some((w) => starts(o.label, bare(w))))
+    .map((option) => ({ field, option, rest: typed.filter((w) => !starts(option.label, bare(w))).join(' ') }))).slice(0, max)
 }
