@@ -34,7 +34,23 @@
     },
     "filters": {
       "remove": "Remove filter: {label}",
-      "clear": "Clear filters"
+      "clear": "Clear all",
+      "title": "Filters",
+      "addUp": "they add up",
+      "applied": "Filters on",
+      "shortcuts": "Shortcuts",
+      "on": "{n} on",
+      "onList": "Filters on: {list}",
+      "take": "Remove \"{label}\"",
+      "one": "one choice",
+      "more": "Show all ({n})",
+      "less": "Show fewer",
+      "find": "Search the filters",
+      "findNone": "No filter has these words.",
+      "typed": "Filters with these words",
+      "words": "Search for \"{q}\"",
+      "offers": "Filters with these words: {n}. Arrow down to choose.",
+      "show": "Show {count}"
     },
     "checklist": {
       "progress": "{done} of {total} done",
@@ -137,7 +153,9 @@
         "last90": "Last 90 days",
         "thisMonth": "This month",
         "lastMonth": "Last month"
-      }
+      },
+      "anyTime": "Any time",
+      "other": "Other dates"
     },
     "multiSelect": {
       "matches": "{n} of {total} match \"{query}\"",
@@ -551,7 +569,7 @@
     "search": "Search",
     "searchHint": "Name, id, a member’s email, or a WhatsApp number’s digits",
     "find": "Find",
-    "includeLab": "Include lab",
+    "includeLab": "With lab workspaces",
     "name": "Workspace",
     "owner": "Owner",
     "connected": "Connected",
@@ -564,7 +582,7 @@
       "many": "{n} members",
       "other": "{n} members"
     },
-    "none": "No workspace matches.",
+    "none": "No workspaces match these filters",
     "count": "{n} workspace | {n} workspaces",
     "nameOwner": "Workspace and owner",
     "numbersStoresCol": "Numbers · stores",
@@ -601,7 +619,13 @@
       "no_number": "No WhatsApp number is connected, so nothing can be confirmed.",
       "no_recent_orders": "It had orders before, and none lately.",
       "trial_ending": "The trial ends soon and no plan is chosen."
-    }
+    },
+    "onTrial": "On trial",
+    "also": "Also",
+    "views": "View",
+    "show": "Show workspaces",
+    "noneInView": "No workspace here now",
+    "showAll": "All workspaces"
   },
   "workspace": {
     "created": "created {when}",

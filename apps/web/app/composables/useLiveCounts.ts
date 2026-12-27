@@ -2,17 +2,18 @@
  * Numbers beside filters (an orders list's counts, the board's summary): asked for when `key` changes, and again after the live
  * changes that move them, one request at a time and never two within `gap` ms (as long as the API keeps an answer).
  *
- *   const { data: counts } = useLiveCounts({ key: () => JSON.stringify(query.value), ask: async () => (await call(…)).data, areas: ['orders'], gap: 10_000 })
+ *   const { data: counts, current } = useLiveCounts({ key: () => JSON.stringify(query.value), ask: async () => (await call(…)).data, areas: ['orders'], gap: 10_000 })
  *
  * `key` null: not asked for (no permission, the feature is off). The last numbers stay on screen while the next ones are
  * on their way, except in another workspace. They are a courtesy: a failure keeps what was there, silently,
- * but never under other filters (the numbers of the filters before these would not be true).
+ * but never under other filters (the numbers of the filters before these would not be true). `current`: the numbers on screen are of
+ * the filters that are on now. A list's own size waits for it: "3 of 1,284" over a list just narrowed to 3 is wrong, not late.
  */
 export function useLiveCounts<T>(opts: { key: () => string | null; ask: () => Promise<T | null | undefined>; areas: readonly string[]; gap?: number }) {
   const session = useSessionStore()
   const data = ref<T | null>(null) as Ref<T | null>
   let late = false
-  let holds: string | null = null // what the numbers on screen were asked for
+  const holds = ref<string | null>(null) // what the numbers on screen were asked for
   const at = () => `${session.workspaceId}:${opts.key()}`
 
   const feed = createCountsFeed(async () => {
@@ -26,10 +27,10 @@ export function useLiveCounts<T>(opts: { key: () => string | null; ask: () => Pr
       const answer = await opts.ask()
       if (at() === asked) {
         data.value = answer ?? null
-        holds = asked
+        holds.value = asked
       }
     } catch (e) {
-      if (at() === asked && (holds !== asked || (e instanceof ApiError && (e.status === 403 || e.status === 404)))) data.value = null
+      if (at() === asked && (holds.value !== asked || (e instanceof ApiError && (e.status === 403 || e.status === 404)))) data.value = null
     }
     return null
   }, { gap: opts.gap ?? 10_000 })
@@ -52,5 +53,5 @@ export function useLiveCounts<T>(opts: { key: () => string | null; ask: () => Pr
     feed.stop()
   })
   /** Something was just done here that moves them. */
-  return { data, changed: () => feed.poke() }
+  return { data, current: computed(() => data.value !== null && holds.value === at()), changed: () => feed.poke() }
 }

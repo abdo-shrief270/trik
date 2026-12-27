@@ -99,8 +99,9 @@ async function act(page, job) {
       await page.waitForTimeout(500)
     }
   }
-  if (job.name === 'inbox-filters') await click('main [data-inbox-filters]')
-  else if (/-filters$/.test(job.name)) await click('main button[aria-haspopup=dialog]')
+  if (job.name === 'inbox-filters') await click('main [data-inbox-filters], main [data-filters-open]')
+  // a phone's sheet; wider, the folded side panel
+  else if (/-filters$/.test(job.name)) await click((await page.locator('main [data-filters-open]:visible').count()) ? 'main [data-filters-open]' : 'main button[aria-haspopup=dialog]')
   // inbox tools
   if (job.name === 'inbox-search') {
     const search = page.locator('main [data-inbox-search] input').first()
