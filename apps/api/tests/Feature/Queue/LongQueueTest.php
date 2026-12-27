@@ -88,3 +88,16 @@ it('looks for work again after a fifth of a second', function (): void {
     event(new WorkerStarting('sync', 'default', $options = new WorkerOptions(sleep: 1)));
     expect($options->sleep)->toBe(1);
 });
+
+it('knows every job that may take ten minutes or more', function (): void {
+    $elsewhere = ['RescoreWorkspace' => 'it only queues short ones'];
+    $wrong = [];
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(base_path('modules'), FilesystemIterator::SKIP_DOTS)) as $file) {
+        $source = str_ends_with((string) $file, '.php') && ! str_contains((string) $file, '/tests/') ? (string) file_get_contents((string) $file) : '';
+        if (preg_match('/public int \$timeout = ([\d_]+);/', $source, $m) === 1 && (int) str_replace('_', '', $m[1]) >= 600
+            && ! str_contains($source, 'LongQueue::name(') && ! isset($elsewhere[basename((string) $file, '.php')])) {
+            $wrong[] = basename((string) $file, '.php');
+        }
+    }
+    expect($wrong)->toBe([], 'Queue these with LongQueue::name(), or say here why not');
+});
