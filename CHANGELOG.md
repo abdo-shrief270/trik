@@ -6,10 +6,17 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Added
+- **The guide "Pay Meta for messages"** (#137, part), in Arabic and English: how a seller adds a card at Meta, what is free and what costs money since 1 October 2026, and what stops without a payment
+  method, from Meta's own pages as they were on 27 December 2026. Linked from the WhatsApp step of the setup and from Settings › Message costs; the setup step no longer says that replies are always free.
+
 ### Changed
 - **The seller app's browser tests run on every change of `apps/web`** (#183, part): the 20 tests of the inbox, its templates and its order form, in Chromium against the built app, beside the other
   checks. The one that failed on `main` asked for what the app gave up on purpose: a reply refused because the 24-hour window just closed now has to stay in the chat as "Not sent", and
   to go out under the same key when the customer writes again. What isn't covered: `docs/frontend/browser-tests.md`.
+- **trik.chat for search engines and shared links** (#176): `sitemap.xml` with every page in Arabic and English, `robots.txt`, a picture of its own for each page when its link is shared (the prices on the
+  pricing page's), and structured data: who Trik is, the plans' prices in EGP, and the pricing page's questions. Only what the pages say: no ratings, no invented numbers. No setting and no owner's step;
+  telling Google Search Console about the sitemap is optional (`apps/landing/README.md`).
 - **Campaigns go out at the number's own rate from one worker.** A worker had one message on its way to WhatsApp at a time, about six a second; now it has as many as the number's rate and WhatsApp's answer time need
   (18 at 150 ms, 100 at most) and keeps an ordinary number at 76 a second, 95% of Meta's 80. The database gets a batch where it got a transaction for each message. Everything else stays: nobody
   gets a message twice, also when the worker is killed (what was on its way counts as "may have arrived" after 2 minutes), a cancel, a throttle or a suspension stops within a tenth of a second or so, and sellers take turns. For Meta and 360dialog. No
@@ -21,6 +28,17 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - The load test can let WhatsApp answer slowly or never (`ANSWER_MS`, `HANG`).
 
 ### Fixed
+- **The seller app's first page no longer stays white when one of its scripts doesn't arrive** on a weak connection: it says "We can't reach Trik" with **Try again**, in Arabic or English, at once when a
+  script failed and after 20 seconds when nothing came. It is a few lines inside the page itself, so it needs nothing that could be missing too. The same when the file with the
+  app's texts is the lost one: until now the app opened with the names of its texts on the buttons (`auth.signIn`).
+- **A stored message is always sent, or marked failed.** When a process was killed between storing a message (a reply, an order confirmation, a reminder, a deposit request, a one-time code) and queueing it, or the
+  queue was away at that moment, the message stayed "queued" for two hours and was then marked failed. Now its sending is stored with it: it goes out with the customer's next message, before that one, or within a
+  minute, once (`queue:resume-stored`, every minute). On WhatsApp, Messenger, Instagram and for codes by SMS. What is too late is failed instead (`send-too-late`): a code after its 10 minutes, a welcome, away or AI message
+  after 10 minutes, everything else after 2 hours. One migration: the table `queue_stored_jobs`.
+- **Replies on Messenger and Instagram keep their order**, as on WhatsApp: a retry of the first no longer lets the second go before it.
+- **A one-time code by SMS goes out once**, also when its worker is killed at the gateway or the gateway gives no clear answer (`developer_otp_codes.sms_claimed_at`). No SMS provider is connected yet.
+- **Work that meets a database outage goes on correctly, or stops with an error.** A connection that was opened again while PostgreSQL was still starting could lack the workspace it worked for, and what it wrote
+  was lost without an error. Such a connection isn't used any more: it is opened again with its workspace, or the work stops with an error. No setting and no migration.
 - **Redis going away costs a campaign no answers.** What WhatsApp said is written down first, and a worker that ends because Redis is gone waits for its last answers.
 - An answer that finds no message to be written to is reported.
 

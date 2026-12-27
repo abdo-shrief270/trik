@@ -52,7 +52,6 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
-use Throwable;
 
 final class AppServiceProvider extends ServiceProvider
 {
@@ -165,15 +164,7 @@ final class AppServiceProvider extends ServiceProvider
             $context = app(TenantContext::class);
 
             if ($context->isActive() && $context->carries((string) $event->connection->getName())) {
-                try {
-                    $context->apply($event->connection);
-                } catch (Throwable $e) {
-                    // the database is still away. Kept, this connection would open for the next statement without being announced again: a
-                    // session without its workspace, whose writes match no row and say nothing
-                    $event->connection->disconnect();
-
-                    throw $e;
-                }
+                $context->apply($event->connection);
             }
         });
 
@@ -181,7 +172,7 @@ final class AppServiceProvider extends ServiceProvider
             $context = app(TenantContext::class);
 
             if ($context->isActive() && $context->carries((string) $event->connection->getName())) {
-                $context->applyToPdo($event->pdo);
+                $context->applyToRead($event->connection, $event->pdo);
             }
         });
     }

@@ -5190,7 +5190,7 @@
       "90d": "Last 90 days"
     },
     "fees": {
-      "body": "Meta charges WhatsApp message fees directly to your own payment method in WhatsApp Manager.",
+      "body": "Meta charges WhatsApp message fees directly to your own payment method at Meta.",
       "month": "Estimated for this month:",
       "how": "How pricing works"
     },
@@ -10531,7 +10531,8 @@
     "emailConfirmed": "Email confirmed",
     "fees": {
       "title": "You pay Meta directly for WhatsApp messages",
-      "body": "Replies to customers are free. Your Trik plan covers the platform only."
+      "body": "Add a payment method at Meta: templates need one, and so do replies after the free ones of each month. Your Trik plan covers the platform only.",
+      "how": "How to pay Meta"
     },
     "whatsapp": {
       "quality": "Quality: {quality}",

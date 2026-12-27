@@ -648,7 +648,7 @@ describe('a worker that is killed', function (): void {
 
     it('and one whose PostgreSQL or Redis is away for two seconds loses no answer', function (string $server, string $variable): void {
         $proxy = function (string $port = '0') use ($server): string {
-            $process = proc_open([PHP_BINARY, __DIR__.'/../Fixtures/db-proxy.php', config($server.'.host').':'.config($server.'.port'), $port], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+            $process = proc_open([PHP_BINARY, base_path('tests/Fixtures/db-proxy.php'), config($server.'.host').':'.config($server.'.port'), $port], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
             expect($process)->not->toBeFalse();
             $this->workers->push($this->proxy = $process);
 

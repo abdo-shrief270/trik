@@ -35,6 +35,9 @@ use Modules\WhatsApp\Domain\PhoneNumber;
  */
 final class AutoReplies
 {
+    /** One that couldn't be sent for this long isn't sent any more: "we are closed now" isn't true for ever. */
+    private const int GOOD_FOR_SECONDS = 600;
+
     public function __construct(
         private readonly TenantContext $tenant,
         private readonly WorkingHours $hours,
@@ -83,7 +86,7 @@ final class AutoReplies
                 if ($claimed === 0 || $phone === null) {
                     return null; // already answered (a retry, a redelivery)
                 }
-                $message = $this->send->fromNumber((string) $wrote->numberId, PhoneNumber::fromString($phone), new TextMessage($text), automatic: true);
+                $message = $this->send->fromNumber((string) $wrote->numberId, PhoneNumber::fromString($phone), new TextMessage($text), automatic: true, goodUntil: now()->addSeconds(self::GOOD_FOR_SECONDS));
                 DB::table('team_auto_messages')->where('id', $id)->update(['message_id' => $message->id]);
 
                 return $kind;

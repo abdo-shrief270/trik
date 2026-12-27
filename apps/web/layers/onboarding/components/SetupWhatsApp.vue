@@ -64,6 +64,6 @@ async function createTest() {
       <UiButton v-if="test" variant="secondary" class="max-md:w-full" to="/settings/whatsapp">{{ t('setup.whatsapp.testOpen') }}</UiButton>
       <UiButton v-else variant="secondary" class="max-md:w-full" :loading="creating" :disabled="session.suspended" data-create-test @click="createTest">{{ t('whatsapp.testNumber.create') }}</UiButton>
     </section>
-    <UiAlert icon="card" :title="t('setup.fees.title')">{{ t('setup.fees.body') }} <a :href="helpUrl('costs-and-budget', locale)" target="_blank" rel="noopener" class="text-indigo hover:underline">{{ t('campaigns.fees.how') }}<span class="sr-only">{{ t('ui.newTab') }}</span></a></UiAlert>
+    <UiAlert icon="card" :title="t('setup.fees.title')">{{ t('setup.fees.body') }} <a :href="helpUrl('pay-meta', locale)" target="_blank" rel="noopener" class="text-indigo hover:underline">{{ t('setup.fees.how') }}<span class="sr-only">{{ t('ui.newTab') }}</span></a></UiAlert>
   </div>
 </template>

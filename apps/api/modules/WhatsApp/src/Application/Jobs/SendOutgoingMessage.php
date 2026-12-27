@@ -11,6 +11,7 @@ use App\Support\Queue\TakeTurn;
 use App\Support\Queue\Turn;
 use App\Support\Queue\Turns;
 use App\Support\Queue\WaitsItsTurn;
+use DateTimeInterface;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -47,6 +48,9 @@ use Throwable;
  *
  * A pause Meta puts on the number is nobody's failure: it spends neither the hold nor a try (waitOut()), however often a
  * campaign on the same number brings the next one. `whatsapp:sweep` ends it: queued for two hours is failed.
+ *
+ * **Too late.** Whatever kept it (a killed process, a queue that stood still, a pause), a message that no longer makes sense isn't sent but
+ * marked failed (`send-too-late`): after LATE_SECONDS, or after the time its writer gave (goodUntil(): a code's life, ten minutes for an automatic answer).
  */
 class SendOutgoingMessage implements InOrder, ShouldQueue
 {
@@ -58,11 +62,19 @@ class SendOutgoingMessage implements InOrder, ShouldQueue
     /** Long enough for WhatsApp being slow or down for some minutes: then the later messages would fail too, and giving up the first gains nothing. */
     public const int HOLD_SECONDS = 600;
 
+    /** A message is never sent later than this after it was written. `whatsapp:sweep` marks those that nobody sends. */
+    public const int LATE_SECONDS = 7200;
+
+    public const string TOO_LATE = 'send-too-late';
+
     /** Seconds between tries. */
     private const array BACKOFF = [10, 30, 60, 120, 300, 900, 1200];
 
     /** What is left of them, in a copy that waited (comeBack()). */
     public int $tries = 8;
+
+    /** Unix time after which it isn't worth sending; null: LATE_SECONDS alone. Not in the jobs of the release before. */
+    public ?int $goodUntil = null;
 
     public function __construct(
         public readonly string $messageId,
@@ -73,6 +85,13 @@ class SendOutgoingMessage implements InOrder, ShouldQueue
         public readonly ?string $numberId = null,
     ) {
         $this->onQueue((string) config('whatsapp.queue', 'default'));
+    }
+
+    public function goodUntil(?DateTimeInterface $at): static
+    {
+        $this->goodUntil = $at?->getTimestamp();
+
+        return $this;
     }
 
     public static function lane(string $numberId, string $phone): string
@@ -103,7 +122,7 @@ class SendOutgoingMessage implements InOrder, ShouldQueue
         // Two copies of this job must never send at the same time (redelivery after a timeout).
         $lock = Cache::lock('whatsapp-send:'.$this->messageId, 120, $this->job?->uuid());
 
-        if (! $lock->get() && ! self::takeBack($lock)) {
+        if (! $lock->get() && ! $this->takeBack($lock)) {
             $this->release(30);
 
             return;
@@ -116,10 +135,13 @@ class SendOutgoingMessage implements InOrder, ShouldQueue
         }
     }
 
-    /** This very job had the lock before, and its worker was killed (RecoveringRedisQueue gives it out again only then). */
-    private static function takeBack(Lock $lock): bool
+    /**
+     * This very job had the lock before, and its worker was killed (RecoveringRedisQueue gives it out again only then). Never on its first
+     * run: then a copy of it has the lock (StoredJobs can queue one twice after ten minutes) and may be at the provider.
+     */
+    private function takeBack(Lock $lock): bool
     {
-        return $lock->release() && $lock->get();
+        return $this->attempts() > 1 && $lock->release() && $lock->get();
     }
 
     private function send(ProviderRegistry $providers, EventPublisher $events): void
@@ -128,6 +150,13 @@ class SendOutgoingMessage implements InOrder, ShouldQueue
 
         if ($row === null || $row->status !== MessageStatus::Queued) {
             return; // already sent or cancelled: never send twice
+        }
+
+        if ($this->isTooLate($row)) {
+            $row->forceFill(['error' => ['message' => 'It could not be sent in time, and is too late now. Send it again if it still matters.', 'retryable' => false, 'http_status' => null, 'code' => self::TOO_LATE]])->save();
+            $this->markFailed($row, $events);
+
+            return;
         }
 
         $number = WhatsAppNumber::query()->findOrFail($row->number_id);
@@ -215,6 +244,13 @@ class SendOutgoingMessage implements InOrder, ShouldQueue
         $events->publish(new MessageStatusChanged($row->workspace_id, $row->number_id, $row->id, $result->messageId, MessageStatus::Sent));
     }
 
+    private function isTooLate(Message $row): bool
+    {
+        $now = now()->getTimestamp();
+
+        return ($this->goodUntil !== null && $now >= $this->goodUntil) || ($row->created_at !== null && $now - $row->created_at->getTimestamp() >= self::LATE_SECONDS);
+    }
+
     /**
      * A file stored in Trik (#65) is sent only once its scan says clean. Pending: this job comes back in 10 seconds (a
      * fresh job, no attempt spent), for up to 15 minutes. Infected, failed or deleted: the message fails for good.
@@ -281,6 +317,7 @@ class SendOutgoingMessage implements InOrder, ShouldQueue
         $this->keepsTurn = true;
         $copy = static::dispatch($this->messageId, $this->to, $this->message, $this->replyTo, $this->numberId ?? null)->delay($seconds);
         $copy->getJob()->tries = max(1, $this->tries - $this->attempts() + 1);
+        $copy->getJob()->goodUntil = $this->goodUntil;
     }
 
     /** Uploaded to the provider once per number: the media id is reused for 25 days (Meta keeps it 30). */
