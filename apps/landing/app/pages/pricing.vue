@@ -26,7 +26,7 @@ const here = `${siteUrl}${useLocalePath()('/pricing')}`
 useSchema(() => [
   organization(siteUrl),
   softwareApplication(siteUrl, {
-    description: t('meta.home.description'),
+    description: t('pricing.sub'),
     features: shared.value,
     plans: {
       terms: PLANS,

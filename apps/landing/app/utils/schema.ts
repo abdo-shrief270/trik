@@ -27,7 +27,7 @@ export function website(site: string): SchemaNode {
 
 export interface PlanCopy { name: string; description: string }
 
-/** The product. With `plans` (the pricing page, where they can be read) also what it costs a month, without VAT, as the page says. */
+/** The product. `description` and `features` are texts the page shows, not its meta description. With `plans` (the pricing page, where they can be read) also what it costs a month, without VAT, as the page says. */
 export function softwareApplication(site: string, o: { description: string; features: string[]; plans?: { terms: readonly PlanTerms[]; copy: PlanCopy[]; url: string } }): SchemaNode {
   return {
     '@type': 'SoftwareApplication',

@@ -12,7 +12,7 @@ const { siteUrl } = useRuntimeConfig().public
 useSchema(() => [
   organization(siteUrl),
   website(siteUrl),
-  softwareApplication(siteUrl, { description: t('meta.home.description'), features: FEATURE_SLUGS.map((s) => t(`features.items.${s}.title`)) }),
+  softwareApplication(siteUrl, { description: t('hero.sub'), features: FEATURE_SLUGS.map((s) => t(`features.items.${s}.title`)) }),
 ])
 </script>
 

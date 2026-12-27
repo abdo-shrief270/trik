@@ -74,8 +74,10 @@ test('structured data: on the home and pricing pages, and it says what the page 
     assert.deepEqual(graph.map((n) => n['@type']), kind === 'home' ? ['Organization', 'WebSite', 'SoftwareApplication'] : ['Organization', 'SoftwareApplication', 'FAQPage'])
     for (const [, id] of JSON.stringify(graph).matchAll(/"publisher":\{"@id":"([^"]+)"/g)) assert.ok(ids.includes(id), id)
     assert.ok(existsSync(path.join(DIR, new URL(graph[0].logo.url).pathname)))
-    if (kind === 'home') { assert.equal(graph[2].offers, undefined); continue }
     const body = text(p)
+    const app = graph.find((n) => n['@type'] === 'SoftwareApplication')
+    for (const said of [app.description, ...app.featureList, ...(app.offers ?? []).flatMap((o) => o.description.split(' · '))]) assert.ok(body.includes(said), `${url} doesn't say: ${said}`)
+    if (kind === 'home') { assert.equal(app.offers, undefined); continue }
     for (const o of graph[1].offers) {
       assert.equal(o.priceCurrency, 'EGP')
       assert.ok(body.includes(Number(o.price).toLocaleString('en-US')), `${url}: ${o.price} is not on the page`)
