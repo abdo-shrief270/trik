@@ -13,6 +13,9 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   No Ansible run. `WHATSAPP_SHORT_INTAKE=false` (`app.env`) sends every delivery the usual way again.
 - Every query of the API and the workers is one trip to PostgreSQL instead of three.
 - The load test's table says what one event costs, in CPU, statements, plans and WAL.
+- **The seller app's browser tests run on every change of `apps/web`** (#183, part): the 20 tests of the inbox, its templates and its order form, in Chromium against the built app, beside the other
+  checks. The one that failed on `main` asked for what the app gave up on purpose: a reply refused because the 24-hour window just closed now has to stay in the chat as "Not sent", and
+  to go out under the same key when the customer writes again. What isn't covered: `docs/frontend/browser-tests.md`.
 
 ## [1.13.0] - not published yet
 

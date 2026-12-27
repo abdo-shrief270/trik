@@ -55,13 +55,13 @@ async function mockApi(page: Page, opts: Options = {}) {
     if (path === '/sanctum/csrf-cookie') return route.fulfill({ status: 204 })
     if (path === '/auth/me') {
       return json(route, 200, {
-        user: { id: OWNER, name: 'Abdo', email: 'owner@example.test', email_verified: true },
+        user: { id: OWNER, name: 'Nadine', email: 'owner@example.test', email_verified: true },
         workspaces: [{ id: WS, name: 'Mona Store', slug: 'mona-store', role: 'owner', badges: { unread: 0, assigned_to_me: 1 } }],
         organizations: [],
       })
     }
     if (path === '/workspace/permissions') return json(route, 200, { data: { permissions: opts.permissions ?? OWNER_PERMS } })
-    if (path === '/workspace/members') return json(route, 200, { data: [{ user_id: OWNER, name: 'Abdo', role: 'owner' }] })
+    if (path === '/workspace/members') return json(route, 200, { data: [{ user_id: OWNER, name: 'Nadine', role: 'owner' }] })
     if (path === '/inbox/conversations') return json(route, 200, { data: [conversation(windowOpen)], meta: { next_cursor: null } })
     if (path === `/inbox/conversations/${CONV}`) return json(route, 200, { data: conversation(windowOpen) })
     if (path === `/inbox/conversations/${CONV}/orders`) return json(route, 200, { data: [] })
@@ -204,16 +204,27 @@ test('the workspace sent too many templates: says how long to wait, and "Try aga
   expect(api.posts[1]!.key).toBe(api.posts[0]!.key)
 })
 
-test('a text send that meets a closed window turns into the picker', async ({ page }) => {
-  const api = await mockApi(page, { windowOpen: true, sends: [{ status: 409, body: { code: 'window-closed', status: 409 } }] })
+test('a text send that meets a closed window turns into the picker, and the text waits as "Not sent"', async ({ page }) => {
+  const api = await mockApi(page, { windowOpen: true, sends: [{ status: 409, body: { code: 'window-closed', status: 409 } }, { status: 202 }] })
   await openInbox(page, 'en')
   await page.locator('textarea#reply').fill('Your order ships today')
   await page.locator('textarea#reply').press('Enter')
   await expect(page.getByText('The 24-hour window just closed')).toBeVisible()
   await expect(page.locator('textarea#reply')).toHaveCount(0)
-  await expect(page.getByText('Your order ships today')).toHaveCount(0) // the failed text is not left behind
+  // what they wrote is never lost: it stays in the chat, once, with a way to send it when the customer writes again
+  const waiting = page.getByRole('log').getByRole('listitem').filter({ hasText: 'Your order ships today' })
+  await expect(waiting).toHaveCount(1)
+  await expect(waiting).toContainText('Not sent.')
+  await expect(waiting.getByRole('button', { name: 'Discard' })).toBeVisible()
+  expect(api.posts).toHaveLength(1)
   expect(api.posts[0]!.body).toEqual({ type: 'text', text: 'Your order ships today' })
   await shot(page, 'just-closed-en')
+
+  api.reopen()
+  await waiting.getByRole('button', { name: 'Try again' }).click()
+  await expect.poll(() => api.posts.length).toBe(2)
+  expect(api.posts[1]).toEqual(api.posts[0]) // the same message under the same key: never twice
+  await expect(waiting.getByText('Not sent.')).toHaveCount(0)
 })
 
 test('a role without templates sees why, not an error', async ({ page }) => {
