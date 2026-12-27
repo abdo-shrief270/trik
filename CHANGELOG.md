@@ -6,6 +6,11 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Changed
+- **The seller app's browser tests run on every change of `apps/web`** (#183, part): the 20 tests of the inbox, its templates and its order form, in Chromium against the built app, beside the other
+  checks. The one that failed on `main` asked for what the app gave up on purpose: a reply refused because the 24-hour window just closed now has to stay in the chat as "Not sent", and
+  to go out under the same key when the customer writes again. What isn't covered: `docs/frontend/browser-tests.md`.
+
 ### Fixed
 - **A stored message is always sent, or marked failed.** When a process was killed between storing a message (a reply, an order confirmation, a reminder, a deposit request, a one-time code) and queueing it, or the
   queue was away at that moment, the message stayed "queued" for two hours and was then marked failed. Now its sending is stored with it: it goes out with the customer's next message, before that one, or within a
