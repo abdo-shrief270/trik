@@ -205,7 +205,7 @@ describe('one run', function (): void {
         $job = csRun($campaign);
 
         $code = fn (int $i): ?string => json_decode((string) csSend($campaign, $i)->error, true)['code'] ?? null;
-        expect(csCounts($campaign))->toBe(['queued' => 1, 'sent' => 2, 'failed' => 5])
+        expect(csCounts($campaign))->toBe(['queued' => 2, 'sent' => 2, 'failed' => 4])
             ->and([$code(2), $code(3), $code(4), $code(5), $code(6), $code(7)])->toBe(['131026', 'send-outcome-unknown', '131016', 'send-outcome-unknown', null, null])
             ->and(csSend($campaign, 4))->attempts->toBe(1)->lease_until->not->toBeNull();
         $job->assertReleased(3); // when the one WhatsApp put off may go again: 2 seconds, and never in the second before

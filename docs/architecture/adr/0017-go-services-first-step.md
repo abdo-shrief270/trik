@@ -169,6 +169,18 @@ customers' messages a second: the messages waited 20 seconds (p50) and a minute 
 the campaign's message twice (the fake Meta fails some answers on purpose). This run's script woke more campaign jobs than production does, so it may overstate the wait. v1.12.0 ended both: campaigns have queues
 of their own (in CI, p95 from 105 seconds to 0.8), and a send without a clear answer isn't tried again. Not measured again on this server.
 
+**Laravel's campaigns with many calls on their way at once** (2026-12-27, GitHub's runner: 4 CPUs for everything, the fake Meta too; two workers, as in production; 60 seconds a run). Before: v1.13.0. In every run nobody
+got a message twice, the counters agreed, and no number passed 77 a second.
+
+| Asked for, a second | Campaign messages a second, before → after | Customers' messages to the inbox, p95, before → after | Workers' CPU together, before → after |
+|---|---|---|---|
+| One campaign (76), 10 customers' messages | 11 → 72 | 0.98 → 0.76 s | 0.07 → 0.30 |
+| One campaign, 60 customers' messages | 6 → 46 | 0.03 → 0.06 s | 0.44 → 0.51 |
+| One campaign, answers in a second, one in 200 never | 2 → 70 | 1.41 → 0.57 s | 0.05 → 0.40 |
+| Four sellers (304), 20 customers' messages | 10 → 58 | 1.01 → 0.89 s | 0.12 → 0.46 |
+
+A worker serves one campaign at a time, so with several sellers it isn't the number's rate that ends it: the workers also apply the receipts, which go first. Sending for several numbers in one worker at once would be the next step there.
+
 A number sends 80 messages a second, or 1,000 after Meta raises it: 3,750 a second needs at least 47 ordinary numbers, or 4 raised ones.
 
 Measured while building the dispatcher (2026-12-25, a shared 4 vCPU server, PostgreSQL in memory with 1.5 CPUs, so only an order of magnitude): one dispatcher with
