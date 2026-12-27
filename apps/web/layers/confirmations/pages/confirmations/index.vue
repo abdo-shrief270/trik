@@ -162,7 +162,7 @@ const leaves = useWaysOut({
   fresh: () => summary.value,
   ask: async (id) => {
     const n = (await call(useApi().GET('/orders/board', { params: { ...inWorkspace(), query: { ...boardQuery(withoutOne(id), currencyKnown.value ? currency.value : null), per_page: 1 } } }))).counts[filters.value.stage]
-    return n === undefined ? null : countWords(n)
+    return n === undefined ? null : { n, words: countWords(n) }
   },
 })
 

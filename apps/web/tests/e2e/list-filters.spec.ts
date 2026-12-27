@@ -102,7 +102,7 @@ test('orders: governorates with the most orders first, all of them, and the ones
 test('orders: an empty list says how many come back without each filter', async ({ page }) => {
   await open(page, '/orders?status=confirming&gov=C&courier=Aramex', '/orders', 1440)
   const ways = page.locator('[data-filters-none] [data-way-out]')
-  await expect(ways.first()).toHaveText(/^Remove "Aramex" → \d+ orders?$/)
+  await expect(ways.first()).toHaveText(/^Remove "\u2068Aramex\u2069" → \d+ orders?$/)
   const back = (await ways.first().textContent())!.match(/→ (.*)$/)![1]!
   await ways.first().click()
   await expect(page.locator('[data-orders-total]')).toContainText(back)

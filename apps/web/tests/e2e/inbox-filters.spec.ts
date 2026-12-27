@@ -110,17 +110,18 @@ test('from 1,000 a number is 999+, and one that is only "at least" says so', asy
 test('an empty list says what is on and what comes back without each; a press takes it off', async ({ page }) => {
   const asked: string[] = []
   page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname === '/v1/inbox/counts') asked.push(u.search) })
-  await openInbox(page, '/inbox?f=open&ch=webchat&or=delivery_issue&pr=urgent', 1440)
+  await openInbox(page, '/inbox?f=open&ch=whatsapp&or=awaiting_deposit,high_risk&un=1&pr=urgent', 1440)
   const none = page.locator('[data-filters-none]')
-  await expect(none).toContainText('Filters on: Delivery issue, Live chat, Urgent')
-  const ways = none.locator('[data-way-out]')
-  await expect(ways).toHaveCount(3)
-  await expect(ways.last()).toHaveText(/^Remove "Delivery issue" → \d+ conversations?$/)
-  const back = Number((await ways.last().textContent())!.match(/→ (\d+)/)![1])
+  await expect(none).toContainText('Filters on: Awaiting deposit, High risk, WhatsApp, Urgent, Unread')
+  // (\u2068 and \u2069 keep a name in the other script apart from the number after it)
+  await expect(none.locator('[data-way-out]').first()).toHaveText(/^Remove "\u2068[^"]+\u2069" → [1-9]\d* conversations?$/)
+  await page.waitForLoadState('networkidle')
+  const [way] = await none.locator('[data-way-out]').allTextContents()
   expect(asked.length).toBeLessThanOrEqual(5) // the numbers beside the filters, and one for each button
-  await ways.last().click()
-  if (back) await expect.poll(() => rows(page)).toBe(back)
-  else await expect(none).toContainText('Filters on: Live chat, Urgent')
+  // one that brings nothing back is no way out
+  for (const text of await none.locator('[data-way-out]').allTextContents()) expect(text).not.toContain('→ 0')
+  await none.locator('[data-way-out]').first().click()
+  await expect.poll(() => rows(page)).toBe(Number(way!.match(/→ (\d+)/)![1]))
 })
 
 test('nothing found by a search with filters: only the list without the search is counted (30 searches a minute)', async ({ page }) => {
@@ -132,7 +133,7 @@ test('nothing found by a search with filters: only the list without the search i
   await page.locator('[data-inbox-search] input').fill('zzzz')
   const none = page.locator('[data-filters-none]')
   await expect(none).toContainText('"zzzz"')
-  await expect(none.locator('[data-way-out]').first()).toHaveText(/^Remove "zzzz" → \d+ conversations?$/)
+  await expect(none.locator('[data-way-out]').first()).toHaveText(/^Remove "\u2068zzzz\u2069" → \d+ conversations?$/)
   expect(searches).toHaveLength(1)
   await none.locator('[data-way-out]').first().click()
   await expect(page.locator('[data-inbox-search] input')).toHaveValue('')

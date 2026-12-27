@@ -237,7 +237,11 @@ const leaves = useWaysOut({
   key: () => (narrowing.value.length && listKey.value !== null && !loading.value && !error.value && !rows.value.length ? listKey.value : null),
   applied: () => narrowing.value,
   fresh: () => counts.value,
-  ask: async (id) => countWords((await call(useApi().GET('/orders/counts', { params: { ...inWorkspace(), query: id === 'q' ? ordersQuery(filters.value, null, sees.value) : ordersQuery({ ...filters.value, ...withoutOne(id) }, term.value, sees.value) } }))).data.total),
+  ask: async (id) => {
+    const query = id === 'q' ? ordersQuery(filters.value, null, sees.value) : ordersQuery({ ...filters.value, ...withoutOne(id) }, term.value, sees.value)
+    const n = (await call(useApi().GET('/orders/counts', { params: { ...inWorkspace(), query } }))).data.total
+    return { n, words: countWords(n) }
+  },
 })
 
 // ---- the spreadsheet (feature `order_exports`, owners and admins) ----

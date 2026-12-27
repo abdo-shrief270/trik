@@ -146,7 +146,7 @@ const under = (v: ListView) => (!v.usable ? t('views.unusable') : v.mine ? (v.sh
           <button type="button" class="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-control px-1.5 py-1 text-start max-md:min-h-11" :class="v.usable ? 'hover:bg-surface-hover' : 'cursor-not-allowed text-muted'" :aria-pressed="active === v.id" :disabled="!v.usable" data-view @click="apply(v)">
             <UiIcon :name="!v.usable ? 'lock' : v.shared ? 'users' : 'star'" :size="15" class="shrink-0" />
             <span class="min-w-0">
-              <span class="block truncate" :class="active === v.id ? 'font-semibold text-indigo' : ''" dir="auto">{{ v.name }}</span>
+              <bdi class="block w-fit max-w-full truncate" :class="active === v.id ? 'font-semibold text-indigo' : ''">{{ v.name }}</bdi>
               <span v-if="under(v)" class="block text-caption text-muted" :class="v.usable ? 'truncate' : ''">{{ under(v) }}</span>
             </span>
           </button>

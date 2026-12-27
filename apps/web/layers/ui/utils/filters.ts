@@ -71,6 +71,8 @@ export function shortcuts(fields: readonly FilterField[], chosen: Chosen, wanted
   })
 }
 
+/** What comes back when one of them is taken off: how many rows, and that in words. */
+export interface WayOut { n: number; words: string }
 /** Which of the filters that are on an empty list offers to take off: the last ones (the least used fields), three at most. */
 export const waysOut = (applied: readonly AppliedFilter[]): AppliedFilter[] => (applied.length > 1 ? applied.slice(-3).reverse() : [])
 

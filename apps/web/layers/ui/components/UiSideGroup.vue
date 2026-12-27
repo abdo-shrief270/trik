@@ -70,7 +70,8 @@ const row = (item: SideItem) => [
           @click="$emit('select', item.key)"
         >
           <slot name="item" :item="item"><UiIcon v-if="item.icon" :name="item.icon" :size="15" class="shrink-0" /></slot>
-          <span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
+          <!-- a name in the other script starts where the others do, and is cut at its own end -->
+          <span class="min-w-0 flex-1"><bdi class="block w-fit max-w-full truncate">{{ item.label }}</bdi></span>
           <UiFeatureMark v-if="item.mark" :state="item.mark" />
           <template v-else-if="item.count !== null && item.count !== undefined">
             <UiChip v-if="item.tone === 'danger'" tone="bad" class="tabular-nums">{{ countText(item.count, locale) }}</UiChip>

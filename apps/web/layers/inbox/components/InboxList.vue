@@ -42,8 +42,8 @@ const props = defineProps<{
   shortcuts: (AppliedFilter & { count?: number | string })[]
   /** The same with what is searched for: what an empty list names. */
   narrowing: AppliedFilter[]
-  /** What comes back without one of them, in words, by its id. */
-  leaves: Record<string, string>
+  /** What comes back without one of them, by its id. */
+  leaves: Record<string, WayOut>
   /** How many conversations the list has, when that is known. */
   size: { n: number; more: boolean } | null
   /** The same in words ("4 conversations"), for the row under a phone's chips. */

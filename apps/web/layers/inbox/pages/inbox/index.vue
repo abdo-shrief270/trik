@@ -147,7 +147,8 @@ const leaves = useWaysOut({
   fresh: () => counts.value,
   ask: async (id) => {
     if (asked.value && id !== 'q') return null
-    return sizeWords(await countWith(id === 'q' ? viewFilters(state.value) : viewFilters(inbox.without(id), asked.value)))
+    const back = await countWith(id === 'q' ? viewFilters(state.value) : viewFilters(inbox.without(id), asked.value))
+    return { n: back.n, words: sizeWords(back) }
   },
 })
 const viewNote = computed(() => saved.sharedWords(inbox.inView.value ? activeView.value : null))
