@@ -117,7 +117,7 @@ const rateText = (micros: number) => (micros ? `USD ${(micros / 1_000_000).toFix
       <SettingsCard v-if="rates.length" :title="t('costsPage.meta')" padded>
         <UiSelect v-model="market" class="mb-3" :label="t('costsPage.market')" hide-label :options="markets" />
         <SettingsFacts :facts="marketRates.map((r) => ({ label: t(`costs.category.${r.category}`), value: rateText(r.rate_micros) }))" />
-        <p class="mt-2.5 text-caption text-muted">{{ t('costsPage.metaNote', { date: since ? formatDate(since, locale) : '' }) }}</p>
+        <p class="mt-2.5 text-caption text-muted">{{ t('costsPage.metaNote', { date: since ? formatDate(since, locale) : '' }) }} <a :href="helpUrl('pay-meta', locale)" target="_blank" rel="noopener" class="text-indigo hover:underline">{{ t('setup.fees.how') }}<span class="sr-only">{{ t('ui.newTab') }}</span></a></p>
       </SettingsCard>
       <SettingsCard v-if="meter?.by_source.length" :title="t('costsPage.where')" padded><SettingsFacts :facts="meter.by_source.map((s) => ({ label: t(`costs.source.${s.key}`), value: usd(s.month.cost_micros) }))" /></SettingsCard>
     </template>
