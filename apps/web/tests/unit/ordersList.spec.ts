@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { courierChoices, exportBuilding, exportErrorKey, looksLikePhone, noOrderFilters, orderFilterCount, orderFiltersFrom, orderFiltersTo, orderSearchTerm, ordersQuery } from '../../layers/orders/utils/list'
+import { courierChoices, exportErrorKey, looksLikePhone, noOrderFilters, orderFilterCount, orderFiltersFrom, orderFiltersTo, orderSearchTerm, ordersQuery } from '../../layers/orders/utils/list'
 
 const sees = { profit: true }
 describe('the orders list\'s filters', () => {
@@ -30,8 +30,7 @@ describe('the orders list\'s filters', () => {
     expect(courierChoices(counts, ['Mylerz', 'Gone'], 1)).toEqual([{ value: 'Bosta', label: 'Bosta', count: 9 }, { value: 'Mylerz', label: 'Mylerz', count: 2 }, { value: 'Gone', label: 'Gone' }])
     expect(courierChoices(undefined, [])).toEqual([])
   })
-  it('knows an export still being built, and has words for the refusals it knows', () => {
-    expect(['queued', 'running', 'ready', 'failed'].map(exportBuilding)).toEqual([true, true, false, false])
+  it('has words for the refusals it knows', () => {
     expect(exportErrorKey('export-limit')).toBe('orders.export.errors.export-limit')
     expect(exportErrorKey('boom')).toBeNull()
   })

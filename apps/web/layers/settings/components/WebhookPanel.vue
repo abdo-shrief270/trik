@@ -72,6 +72,14 @@ async function load(more = false) {
   }
 }
 watch(status, () => void load(), { immediate: true })
+useLive('developer', async () => {
+  if (!props.webhook || loading.value) return
+  const wanted = status.value
+  const res = await call(useApi().GET('/developer/webhooks/{subscription}/deliveries', { params: { ...inWorkspace(), path: { subscription: props.webhook.id }, query: { per_page: 10, ...(wanted === 'all' ? {} : { status: wanted as Delivery['status'] }) } } }))
+  if (wanted !== status.value) return
+  if (log.value.length <= res.data.length) next.value = res.meta?.next_cursor ?? null
+  log.value = firstPageOver(log.value, res.data, !!res.meta?.next_cursor)
+}, { gap: 2_000 })
 const test = () => run('test', async () => {
   const res = await call(useApi().POST('/developer/webhooks/{subscription}/test', { params: { ...inWorkspaceOnce(), path: { subscription: props.webhook!.id } } }))
   log.value = [res.data, ...log.value]

@@ -50,6 +50,8 @@ onMounted(async () => {
   }
 })
 
+useLive('support_access', load)
+
 function forget() {
   token.value = null
   asked.value = null

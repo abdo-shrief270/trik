@@ -7,15 +7,18 @@ namespace Modules\Inbox;
 use App\Support\Inbox\WorkspaceBadges;
 use App\Support\Modules\ModuleServiceProvider;
 use App\Support\Privacy\PersonalDataRegistry;
+use App\Support\Realtime\Live;
 use App\Support\Scheduling\Overlap;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Modules\Inbox\Application\BadgeCounts;
+use Modules\Inbox\Application\Channels;
 use Modules\Inbox\Application\InboxPersonalData;
 use Modules\Inbox\Application\RecordConversationActivity;
 use Modules\Inbox\Infrastructure\Console\RecountBadgesCommand;
 use Modules\Inbox\Infrastructure\Console\WakeSnoozedCommand;
 use Modules\WhatsApp\Application\Events\MessagesLogged;
+use Modules\WhatsApp\Application\Events\MessageStatusChanged;
 
 /** The team inbox: one conversation per customer, the messaging window, assignment, notes, quick replies, tags, snooze. */
 final class InboxServiceProvider extends ModuleServiceProvider
@@ -53,5 +56,7 @@ final class InboxServiceProvider extends ModuleServiceProvider
 
         // Synchronous, inside the transaction that logs the messages (see MessagesLogged).
         Event::listen(MessagesLogged::class, RecordConversationActivity::class);
+        // sent, delivered, read, failed: the ticks of an open chat (a campaign's own messages have no such event)
+        Event::listen(MessageStatusChanged::class, static fn (MessageStatusChanged $e) => Live::these(Channels::inbox($e->workspaceId), 'message.status', $e->messageId));
     }
 }

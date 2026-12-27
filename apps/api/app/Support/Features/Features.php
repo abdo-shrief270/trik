@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support\Features;
 
 use App\Support\Cache\Generational;
+use App\Support\Realtime\Live;
 use App\Support\Sharding\Catalog;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -278,6 +279,7 @@ final class Features
         Memo::forgetAround(self::NAME.':'.$workspaceId);
         Generational::invalidate(self::NAME, $workspaceId);
         Generational::invalidate(self::PREVIOUS_NAME, $workspaceId);
+        Live::changed($workspaceId, 'features');
     }
 
     /**
@@ -296,10 +298,13 @@ final class Features
         $transaction = app('db.transactions')->callbackApplicableTransactions()
             ->last(static fn ($t): bool => $t->connection === $connection);
         if ($transaction === null) {
+            Live::changed($workspaceId, 'features');
+
             return;
         }
         $transaction->addCallback($again);
         $transaction->addCallbackForRollback($again);
+        Live::changed($workspaceId, 'features');
     }
 
     /** The name callers used before generations: the same as invalidate(). */

@@ -76,6 +76,7 @@
     },
     "profile": "Profile and settings",
     "offline": "You are offline. Trik reconnects by itself; what you see may be out of date until then.",
+    "liveAway": "Live updates are paused. Trik is reconnecting, and checks for news every minute until then.",
     "command": {
       "open": "Search and commands",
       "jump": "Jump to",
@@ -371,7 +372,10 @@
     "not-cod": "Only a cash-on-delivery order can take a deposit.",
     "links-unavailable": "No payment gateway takes deposit links here yet. Ask for a transfer instead.",
     "order-not-held": "This order is not on hold.",
-    "currency-unread": "We couldn't read your shop's currency, so you can't type amounts yet."
+    "currency-unread": "We couldn't read your shop's currency, so you can't type amounts yet.",
+    "bot-check-failed": "We couldn't check that you're not a robot. Try again.",
+    "bot-check-unavailable": "The check that you're not a robot isn't answering right now. Try again in a minute.",
+    "bot-check-first": "First tick the box above the button, then try again."
   },
   "auth": {
     "signIn": "Sign in",
@@ -468,6 +472,13 @@
     "resendIn": "Send the link again in {time}",
     "resent": "Sent again. Check your email.",
     "resetNote": "Saving signs you out on your other devices."
+  },
+  "botCheck": {
+    "label": "Check that you're not a robot",
+    "ask": "One more step: tick the box to show you're not a robot.",
+    "failedTitle": "The check that you're not a robot didn't work.",
+    "failedBody": "It comes from Cloudflare. Check your connection, turn off an ad blocker or VPN for this page, then try again.",
+    "write": "Still stuck? Write to us"
   },
   "forms": {
     "required": "Fill this in.",

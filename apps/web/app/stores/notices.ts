@@ -6,7 +6,7 @@ const DISMISSED_KEY = 'trik.dismissedAnnouncements'
 
 /**
  * What Trik is telling the user (#434): announcements running now for them, and maintenance mode. Loaded with the
- * app and every 5 minutes; a write answering 503 `maintenance` turns the banner on at once.
+ * app and again when they change (the live area `notices`: AppBanners); a write answering 503 `maintenance` turns the banner on at once.
  */
 export const useNoticesStore = defineStore('notices', {
   state: () => ({

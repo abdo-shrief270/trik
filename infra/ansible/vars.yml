@@ -72,7 +72,9 @@ payments_paymob_enabled: false
 # Logs and sessions (#31, #23): JSON log lines for a log shipper; sessions encrypted in Redis (signs web users out once).
 app_log_format: json
 session_encrypt: true
-# Bot protection on sign-up and password reset (#364): only with turnstile_secret_key in the vault and the web widget.
+# Bot protection on sign-up and password reset (#364, docs/runbooks/bot-check.md): first the widget's site key (public; the check
+# appears on the forms, nobody is refused), then turnstile_enabled with turnstile_secret_key in the vault (the API asks for it).
+turnstile_site_key: ""
 turnstile_enabled: false
 
 # Redis roles (#361, docs/runbooks/deploy.md "Redis roles cutover"). false: the app's cache stays on the queue

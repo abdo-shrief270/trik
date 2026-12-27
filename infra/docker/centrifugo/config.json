@@ -26,7 +26,8 @@
       {
         "name": "workspace",
         "history_size": 50,
-        "history_ttl": "300s"
+        "history_ttl": "300s",
+        "force_recovery": true
       },
       {
         "name": "user",
