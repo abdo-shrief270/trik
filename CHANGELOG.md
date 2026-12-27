@@ -56,6 +56,8 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   for opening the website chat (`WEBCHAT_SESSIONS_PER_MINUTE`, 300).
 - **Trik HQ no longer reads the health of the servers every minute on each open tab.** It is told when an alert or a scheduled task changes its state, and looks by itself every five minutes (Health: every 15 seconds,
   as before). In the audit log an open Health or Operations page is one view, a row per session every 15 minutes, not one per read.
+- **What search engines show of trik.chat says only what every shop has.** The home page's description promised a deposit for risky orders and the real profit of each order; both are off until they are turned on for a shop. So did
+  the features page's (refusal risk, store connectors) and "How it works" (connect your store).
 - **An import of phone numbers that opted in doesn't get slower with every thousand** (`POST /v1/contacts/consent/imports`): for the numbers it had just created it read all consents of the shop, once per 1,000 numbers, until
   PostgreSQL had analysed the table. 50,000 new numbers took twice as long as they do now.
 - **The seller app's first page no longer stays white when one of its scripts doesn't arrive** on a weak connection: it says "We can't reach Trik" with **Try again**, in Arabic or English, at once when a
