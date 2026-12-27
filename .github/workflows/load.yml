@@ -74,7 +74,7 @@ jobs:
         run: |
           (pipx install ansible-core > /dev/null && ansible-galaxy collection install community.general ansible.posix > /dev/null) > /tmp/ansible-setup.log 2>&1 &
           nohup tests/load/peak/meta.sh > /tmp/meta.log 2>&1 &
-          nohup bash -c 'for s in webhook-intake message-writer dispatcher; do docker build -q --build-arg "SERVICE=$s" -t "trik-$s:check" services || exit 1; done; touch /tmp/services-built' > /tmp/services.log 2>&1 &
+          nohup bash -c 'infra/production/test-images.sh services/Dockerfile infra/production/compose.yml caddy:2-alpine; for s in webhook-intake message-writer dispatcher; do docker build -q --build-arg "SERVICE=$s" -t "trik-$s:check" services || exit 1; done; touch /tmp/services-built' > /tmp/services.log 2>&1 &
       - name: API image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:

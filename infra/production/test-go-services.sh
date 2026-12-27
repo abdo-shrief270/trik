@@ -41,8 +41,8 @@ source infra/production/test-lib.sh
 # ---------------------------------------------------------------- images: v2 has the Go services, v1 has none, v3's writer is broken
 step "images"
 docker rm -f "$COMPOSE_PROJECT_NAME-registry" > /dev/null 2>&1 || true
+build_images v2 registry:3
 docker run -d --name "$COMPOSE_PROJECT_NAME-registry" -p "$registry:5000" registry:3 > /dev/null
-build_images v2
 # v1: an API without the command that wakes the drain, an edge that knows no switch
 printf 'FROM %s\nUSER root\nRUN rm modules/WhatsApp/src/Infrastructure/Console/WakeCommand.php \\\n && sed -i "s/, WakeCommand::class//" modules/WhatsApp/src/WhatsAppServiceProvider.php\nUSER www-data\n' "$registry/trik-api:v2" | docker build -q -t "$registry/trik-api:v1" - > /dev/null
 mkdir "$work/edge1"

@@ -15,6 +15,8 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   both keys. The owner's steps: `docs/runbooks/bot-check.md`.
 
 ### Changed
+- **Tests and releases survive a moment without Docker Hub:** an image that can't be pulled is asked for again, five times in the tests of the Go services and the load test (`infra/production/test-images.sh`), three
+  times by `deploy.sh`.
 - **The seller app's browser tests run on every change of `apps/web`** (#183, part): the 20 tests of the inbox, its templates and its order form, in Chromium against the built app, beside the other
   checks. The one that failed on `main` asked for what the app gave up on purpose: a reply refused because the 24-hour window just closed now has to stay in the chat as "Not sent", and
   to go out under the same key when the customer writes again. What isn't covered: `docs/frontend/browser-tests.md`.
