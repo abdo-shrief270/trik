@@ -31,6 +31,7 @@ use App\Support\Queue\RecoveringRedisConnector;
 use App\Support\Queue\Turns;
 use App\Support\Queue\WorkerSession;
 use App\Support\Realtime\CentrifugoRealtime;
+use App\Support\Realtime\Live;
 use App\Support\Realtime\NullRealtime;
 use App\Support\Realtime\Realtime;
 use App\Support\Sharding\ShardDirectory;
@@ -86,6 +87,7 @@ final class AppServiceProvider extends ServiceProvider
                 ? new CentrifugoRealtime($url, (string) config('services.centrifugo.api_key'))
                 : new NullRealtime;
         });
+        $this->app->singleton(Live::class);
         $this->app->singleton(PermissionRegistry::class);
         $this->app->singleton(PersonalDataRegistry::class);
         $this->app->singleton(ContactMergeSteps::class);

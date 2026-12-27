@@ -43,10 +43,10 @@ export function useWaiting(allowed: () => boolean) {
   const alerts = shallowRef<StockAlert[]>([])
   const whole = ref(false)
   let run = 0
-  async function reload() {
+  async function reload(quiet = false) {
     const mine = ++run
-    whole.value = false
-    alerts.value = []
+    if (!quiet) whole.value = false
+    if (!quiet) alerts.value = []
     if (!allowed()) return
     try {
       const res = await call(useApi().GET('/selling/stock-alerts', { params: { ...inWorkspace(), query: { status: 'waiting', per_page: 100 } } }))
@@ -57,6 +57,7 @@ export function useWaiting(allowed: () => boolean) {
       // no counts
     }
   }
-  watch([allowed, () => session.workspaceId], reload, { immediate: true })
-  return { total: computed(() => (whole.value ? alerts.value.length : null)), counts: computed(() => (whole.value ? countAlerts(alerts.value) : null)), reload }
+  watch([allowed, () => session.workspaceId], () => reload(), { immediate: true })
+  useLive('stock_alerts', () => reload(true), { when: () => allowed() })
+  return { total: computed(() => (whole.value ? alerts.value.length : null)), counts: computed(() => (whole.value ? countAlerts(alerts.value) : null)), reload: () => reload() }
 }

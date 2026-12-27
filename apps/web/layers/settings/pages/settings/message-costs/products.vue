@@ -58,6 +58,13 @@ async function load(more = false) {
   }
 }
 watch([() => session.workspaceId, allowed], () => void load(), { immediate: true })
+useLive('profit', async () => {
+  const [ws, q] = [session.workspaceId, sku.value.trim()]
+  const res = await call(useApi().GET('/profit/product-costs', { params: { ...inWorkspace(), query: { per_page: 20, ...(q ? { sku: q } : {}) } } }))
+  if (ws !== session.workspaceId || q !== sku.value.trim()) return
+  if (costs.value.length <= res.data.length) next.value = res.meta?.next_cursor ?? null
+  costs.value = firstPageOver(costs.value, res.data, !!res.meta?.next_cursor)
+}, { gap: 5_000, when: () => allowed.value && !list.loading })
 const now = computed(() => inEffect(costs.value, (c) => c.sku, today.value))
 const money = (amount: number, unit: string) => formatMoney({ amount, currency: unit }, locale.value)
 const columns = computed<SettingsColumn[]>(() => [

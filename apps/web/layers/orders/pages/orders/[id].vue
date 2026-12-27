@@ -61,12 +61,20 @@ const explain = useOpsError()
 const step = computed(() => nextStep(order.value))
 
 // The order changes elsewhere too (the customer answers, the courier reports, a teammate decides): refetch it.
-const soon = settle(() => refresh().then(() => activityKey.value++))
+const again = () => refreshQuietly([`order:${id.value}`])
+const soon = settle(() => again().then(() => activityKey.value++).catch(() => {}))
 onRealtime((e) => ((e.type === 'order.updated' && e.id === id.value) || (e.type === 'change_request.updated' && e.order_id === id.value) || e.type === 'resync') && soon())
 async function opsChanged() {
   await refresh()
   activityKey.value++
 }
+// What has no event with this order's id (its deposit, a payment, the courier's news): the area says that some order moved. The
+// parts beside the order are read again only when this one did.
+useLive('orders', async () => {
+  const before = JSON.stringify(order.value)
+  await again()
+  if (JSON.stringify(order.value) !== before) activityKey.value++
+}, { gap: 4_000 })
 
 // "Resend confirmation" (#105): the confirmation message again, now.
 const resending = ref(false)

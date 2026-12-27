@@ -52,6 +52,15 @@ async function load(more = false) {
   }
 }
 watch([status, () => session.workspaceId], () => void load(), { immediate: true })
+useLive('stock_alerts', async () => {
+  const [ws, wanted] = [session.workspaceId, status.value]
+  if (loading.value) return
+  const res = await call(useApi().GET('/selling/stock-alerts', { params: { ...inWorkspace(), query: { per_page: 10, ...(wanted === 'all' ? {} : { status: wanted as StockAlert['status'] }) } } }))
+  if (ws !== session.workspaceId || wanted !== status.value) return
+  if (list.value.length <= res.data.length) next.value = res.meta?.next_cursor ?? null
+  list.value = firstPageOver(list.value, res.data, !!res.meta?.next_cursor)
+  void names(res.data)
+})
 const { busy, run } = useSettingsAction()
 const cancel = (row: StockAlert) => run(row.id, async () => {
   const res = await call(useApi().POST('/selling/stock-alerts/{alert}/cancel', { params: { ...inWorkspace(), path: { alert: row.id } } }))

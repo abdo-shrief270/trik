@@ -17,6 +17,7 @@ One file per scenario. Each runbook says: how you notice, how bad it is, what to
 - [`database-roles.md`](database-roles.md): the PostgreSQL roles, where each is used, and the Go services' two
 - [`app-key-rotation.md`](app-key-rotation.md): APP_KEY escrow, rotation, re-encryption, rollback, a suspected leak
 - [`secret-rotation.md`](secret-rotation.md): every other secret: where it lives, how to rotate it, who notices
+- [`bot-check.md`](bot-check.md): Cloudflare Turnstile on sign-up and password reset: turning it on in two steps, off again, what people see
 - [`edge-proxy.md`](edge-proxy.md): client IPs and trusted proxies behind Cloudflare
 - [`failed-jobs-alert.md`](failed-jobs-alert.md): the failed jobs alert in HQ and by email, the first 10 minutes, healthchecks.io
 - [`ops-alerts.md`](ops-alerts.md): the other operational alerts (queue lag, webhook backlog, late scheduled tasks, backups, Redis memory): what each means, first checks, silencing and clearing

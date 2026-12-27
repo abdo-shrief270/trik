@@ -25,10 +25,10 @@ const items = ref<ManagedTemplate[]>([])
 const loading = ref(true)
 const error = ref<ApiError | null>(null)
 let asked = 0
-async function load() {
+async function load(quiet = false) {
   const mine = ++asked
-  loading.value = true
-  error.value = null
+  if (!quiet) loading.value = true
+  if (!quiet) error.value = null
   try {
     const all: ManagedTemplate[] = []
     let cursor: string | undefined
@@ -44,13 +44,15 @@ async function load() {
       if (number.value === 'all' && status.value === 'all') emit('count', all.length)
     }
   } catch (e) {
-    if (mine === asked) error.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
+    if (mine === asked && !quiet) error.value = e instanceof ApiError ? e : new ApiError(toProblem(0, null))
   } finally {
     if (mine === asked) loading.value = false
   }
 }
-onMounted(load)
-watch([number, status], load)
+onMounted(() => load())
+watch([number, status], () => load())
+// WhatsApp decided: the status and its reason show by themselves (an editor that is open keeps what is in it)
+useLive('templates', () => load(!loading.value))
 
 const numberOf = (id: string) => props.numbers.find((n) => n.id === id) ?? null
 const numberOptions = computed(() => [{ value: 'all', label: t('whatsapp.manager.allNumbers') }, ...props.numbers.map((n) => ({ value: n.id ?? '', label: numberName(n) }))])

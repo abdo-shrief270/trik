@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Support\Application;
 
 use App\Support\Http\Problem;
+use App\Support\Realtime\Live;
 use App\Support\Sharding\Catalog;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Pagination\Cursor;
@@ -119,6 +120,7 @@ final class Desk
                     'assignee_id' => $t->assignee_id ?? $this->staff->userId(), // whoever answers first takes it
                     'updated_at' => now(),
                 ]);
+                Live::person((string) $t->requester_id, 'support');
                 // in the seller's language (#89)
                 $requester = Catalog::table('users')->where('id', $t->requester_id)->first(['email', 'name', 'locale']);
                 $mail = new TicketReplied((string) $t->id, (int) $t->number, (string) $t->subject);
@@ -172,6 +174,9 @@ final class Desk
                 $changes['solved_at'] = now();
             }
             Catalog::table('support_tickets')->where('id', $t->id)->update($changes);
+            if (isset($changes['status'])) { // what else changes here is the desk's own business
+                Live::person((string) $t->requester_id, 'support');
+            }
         });
         $this->audit->record('ticket.updated', (string) $this->staff->email(), ['support_ticket', $id], $t->workspace_id !== null ? (string) $t->workspace_id : null, null, null, $in);
 

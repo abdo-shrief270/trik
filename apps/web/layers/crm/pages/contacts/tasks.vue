@@ -39,7 +39,7 @@ const when = computed<TaskWhen | null>(() => { const w = text(route.query.when);
 const list = useCursorPages<Task>(async (cursor) => {
   const res = await call(useApi().GET('/crm/tasks', { params: { ...inWorkspace(), query: { status: status.value as 'open' | 'done' | 'cancelled', per_page: 50, ...(owner.value === 'all' ? {} : { owner: owner.value }), ...whenQuery(when.value, new Date(), timeZone.value), ...(cursor ? { cursor } : {}) } } }))
   return { data: res.data ?? [], next: res.meta?.next_cursor ?? null }
-}, () => [owner.value, status.value, when.value, session.workspaceId, allowed.value, timeZone.value].join(), () => allowed.value)
+}, () => [owner.value, status.value, when.value, session.workspaceId, allowed.value, timeZone.value].join(), () => allowed.value, ['tasks'])
 const { rows, loading, error } = list
 const waiting = useDelayedLoading(() => loading.value)
 /** A page left open: a task turns overdue, and tomorrow's become today's, without a reload. */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use App\Support\Realtime\CentrifugoRealtime;
 use App\Support\Realtime\NullRealtime;
 use App\Support\Realtime\Realtime;
 use App\Support\Sharding\Shards;
@@ -24,6 +25,7 @@ abstract class TestCase extends BaseTestCase
         Http::preventStrayRequests();
         // Nor Centrifugo, whatever .env says: tests that check live updates bind a recorder (RecordingRealtime).
         $this->app->instance(Realtime::class, new NullRealtime);
+        CentrifugoRealtime::awake();
     }
 
     /**
