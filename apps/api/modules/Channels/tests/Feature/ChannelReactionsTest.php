@@ -8,6 +8,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Channels\Application\MetaInbound;
@@ -178,5 +179,65 @@ describe('a worker that is killed', function (): void {
         expect($this->real->artisan('queue:resume-stored'))->toContain('1 stored jobs queued');
         for ($until = microtime(true) + 15; $outcome() === null && microtime(true) < $until; usleep(50_000));
         expect($outcome())->toBe('no-match');
+    });
+
+    it('two deliveries that wait for each other: PostgreSQL ends one, which is done again, and nothing is lost or doubled', function (): void {
+        [$account, $db, $ws] = [(string) Str::uuid7(), $this->real->db(), $this->real->ws];
+        $db->table('channels_accounts')->insert(['id' => $account, 'workspace_id' => $ws, 'kind' => 'messenger', 'external_id' => '1001', 'page_id' => '1001', 'name' => 'Shop', 'status' => 'active', 'created_at' => now()]);
+        $db->table('channels_comment_rules')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => $ws, 'name' => 'Price', 'keywords' => '["price"]', 'private_reply' => '450 EGP', 'created_at' => now()]);
+        // the first delivery marks the comment's post first and the second's after it; the other the other way round
+        $events = [];
+        foreach ([['a', 'b'], ['b', 'a']] as $n => $posts) {
+            $entry = ['id' => '1001', 'time' => now()->getTimestamp(), 'changes' => []];
+            foreach ($posts as $post) {
+                $entry['changes'][] = ['field' => 'feed', 'value' => ['item' => 'comment', 'verb' => 'add', 'comment_id' => "1001_{$post}_{$n}", 'post_id' => "1001_{$post}", 'parent_id' => "1001_{$post}", 'from' => ['id' => '880', 'name' => 'Sara'],
+                    'message' => 'nice', 'created_time' => now()->getTimestamp(), 'post' => ['permalink_url' => "https://facebook.com/{$n}/{$post}"]]];
+            }
+            $db->table('channels_meta_events')->insert(['id' => $events[] = (string) Str::uuid7(), 'workspace_id' => $ws, 'account_id' => $account, 'created_at' => now(), 'payload' => json_encode(['object' => 'page', 'entry' => $entry])]);
+        }
+        $workers = array_map(fn (string $event): mixed => $this->real->start(<<<'PHP'
+            [, $ws, $event] = $argv;
+            [$posts, $tries] = [0, 0];
+            Illuminate\Support\Facades\DB::listen(function (object $q) use (&$posts, &$tries): void {
+                if (str_contains($q->sql, 'insert into channels_posts') && ++$posts === 1) {
+                    sleep(2); // the other one has its first post, too
+                }
+                $tries += (int) str_contains($q->sql, 'from "channels_meta_events"');
+            });
+            app(App\Support\Tenancy\TenantContext::class)->run($ws, function () use ($event): void {
+                app(Modules\Channels\Application\MetaInbound::class)->process(Modules\Channels\Infrastructure\Models\MetaEvent::query()->findOrFail($event));
+            });
+            echo $posts;
+            PHP, $ws, $event)[1], $events);
+        $posts = array_map(fn (mixed $says): int => (int) stream_get_contents($says), $workers);
+        expect(array_sum($posts))->toBeGreaterThan(4) // one was ended and began again
+            ->and($db->table('channels_meta_events')->where('workspace_id', $ws)->pluck('status')->all())->toBe(['done', 'done'])
+            ->and($db->table('channels_comments')->where('workspace_id', $ws)->count())->toBe(4)
+            ->and($db->table('queue_stored_jobs')->where('workspace_id', $ws)->count())->toBe(0)
+            ->and(Queue::connection('redis')->size($this->real->queue))->toBe(4);
+    });
+
+    it('a delivery that two workers have at the same moment is written once', function (): void {
+        [$account, $event, $db, $ws] = [(string) Str::uuid7(), (string) Str::uuid7(), $this->real->db(), $this->real->ws];
+        $db->table('channels_accounts')->insert(['id' => $account, 'workspace_id' => $ws, 'kind' => 'messenger', 'external_id' => '1001', 'page_id' => '1001', 'name' => 'Shop', 'status' => 'active', 'created_at' => now()]);
+        $db->table('channels_comment_rules')->insert(['id' => (string) Str::uuid7(), 'workspace_id' => $ws, 'name' => 'Price', 'keywords' => '["price"]', 'private_reply' => '450 EGP', 'created_at' => now()]);
+        $db->table('channels_meta_events')->insert(['id' => $event, 'workspace_id' => $ws, 'account_id' => $account, 'created_at' => now(), 'payload' => json_encode(['object' => 'page', 'entry' => chComment('1001_55_1', 'nice colour')['entry'][0]])]);
+        $workers = array_map(fn (): mixed => $this->real->start(<<<'PHP'
+            [, $ws, $event] = $argv;
+            Illuminate\Support\Facades\DB::listen(function (object $q): void {
+                if (str_contains($q->sql, 'insert into channels_comments')) {
+                    echo "written\n";
+                    sleep(2);
+                }
+            });
+            app(App\Support\Tenancy\TenantContext::class)->run($ws, function () use ($event): void {
+                $event = Modules\Channels\Infrastructure\Models\MetaEvent::query()->findOrFail($event);
+                sleep(1);
+                app(Modules\Channels\Application\MetaInbound::class)->process($event);
+            });
+            PHP, $ws, $event)[1], [1, 2]);
+        expect(implode('', array_map(stream_get_contents(...), $workers)))->toBe("written\n")
+            ->and($db->table('channels_comments')->where('workspace_id', $ws)->count())->toBe(1)
+            ->and(Queue::connection('redis')->size($this->real->queue))->toBe(1);
     });
 });

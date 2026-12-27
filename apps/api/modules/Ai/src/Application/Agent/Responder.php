@@ -330,6 +330,10 @@ final class Responder
 
         // with the outcome: never handed over and still unfinished
         return DB::transaction(function () use ($answer, $conversation, $settings, $reason, $summary, $numberId, $language): string {
+            // a person who took the chat meanwhile keeps it, and hears of nothing twice (as in deliver())
+            if (AgentConversation::query()->lockForUpdate()->find($conversation->conversation_id)?->state !== 'active') {
+                return $this->finish($answer, 'skipped', 'person_took_over');
+            }
             $sent = $this->handoff->run($conversation, $settings, $reason, $summary, $numberId, $language);
             if ($sent !== null) {
                 $answer->fill(['message_id' => $sent]);

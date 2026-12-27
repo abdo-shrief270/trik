@@ -3,9 +3,11 @@
 declare(strict_types=1);
 
 use App\Support\Realtime\Realtime;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Ai\Application\Contracts\LlmProvider;
+use Modules\Ai\Application\Exceptions\AiUnavailable;
 use Modules\Ai\Domain\Llm\ChatRequest;
 use Modules\Ai\Domain\Llm\ChatResponse;
 use Modules\Ai\Domain\Llm\Embeddings;
@@ -114,3 +116,21 @@ it('leaves a chat alone that a person took meanwhile', function (): void {
     queueWork();
     expect(($this->answer)())->toMatchArray(['outcome' => 'skipped', 'reason' => 'person_took_over'])->and(($this->sent)())->toBe([]);
 });
+
+it('leaves the chat to a person who takes it while it is handed over, and is never handed over twice', function (string $why): void {
+    $interrupted = $why === 'after a kill';
+    $this->thinks->then = fn () => $interrupted ? throw new RuntimeException('the worker is gone') : throw new AiUnavailable('down');
+    ($this->writes)('How much is shipping to Cairo?');
+    $taken = false;
+    DB::listen(function (QueryExecuted $q) use (&$taken, $interrupted): void { // the last thing read before the hand-off
+        if (! $taken && str_contains($q->sql, $interrupted ? 'from "ai_actions"' : 'from "whatsapp_messages"') && $this->thinks->asked > 0) {
+            $taken = true;
+            DB::table('ai_conversations')->update(['state' => 'paused', 'reason' => 'person_replied']);
+        }
+    });
+    queueWork();
+    $this->travel(80)->seconds();
+    queueWork();
+    expect($taken)->toBeTrue()->and(($this->answer)())->toMatchArray(['outcome' => 'skipped', 'reason' => 'person_took_over'])->and(($this->sent)())->toBe([])
+        ->and(inWs($this->ws, fn () => DB::table('ai_conversations')->value('state')))->toBe('paused');
+})->with(['after a kill', 'when the model is down']);
