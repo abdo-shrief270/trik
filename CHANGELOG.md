@@ -19,10 +19,9 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - **Live updates that stopped for a minute** for somebody who looked at many orders. The profit of an order on the screen, read again with its every change, used up the same limit as the live connection's token, the "I am here" of an agent, their status, and even Connect Shopify.
   The first four have limits of their own now.
 - The secret of a courier or payment gateway just connected says "Paste it into Bosta", not "bosta"; and beside a chat, an order that cost nothing yet to ship and advertise says 0, not -0.
-
-### Fixed
 - **The numbers beside the filters could be ten seconds old, and stay so.** The API keeps them for a few seconds; a page opened in that time showed the ones from before the last change until the next one
   ("3 orders" beside "All orders 2"). They are now asked for once more when a kept answer has run out: orders, confirmations and the inbox.
+- **After about ten invitations in an hour, connecting a store could be refused for up to an hour.** The limit on invitations shared one counter with other limits of the same person and made it last an hour. It has its own now.
 
 ## [1.15.0] - 2026-12-28
 
