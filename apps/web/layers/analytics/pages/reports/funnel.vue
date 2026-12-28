@@ -32,7 +32,7 @@ watch(by, () => (picked.value = ''))
 const NONE = '__none__'
 // what is on screen while a new split loads is still the last one: name it by the answer, not by the button
 const split = computed<By>(() => (data.value?.by as By | null) ?? 'source')
-const groupName = (k: string | null) => (k === null ? t(split.value === 'branch' ? 'branches.none' : 'reports.funnel.notSet') : split.value === 'branch' ? (branches.nameOf(k) ?? k) : split.value === 'source' ? t(`reports.sources.${k}`, k) : split.value === 'governorate' ? (governorates.nameOf(k) ?? k) : k)
+const groupName = (k: string | null) => (k === null ? t(split.value === 'branch' ? 'branches.none' : 'reports.funnel.notSet') : split.value === 'branch' ? (branches.nameOf(k) ?? t('branches.one')) : split.value === 'source' ? t(`reports.sources.${k}`, k) : split.value === 'governorate' ? (governorates.nameOf(k) ?? k) : k)
 const groups = computed<Group[]>(() => (data.value?.groups ?? []).map((g) => ({ ...g, id: g.key ?? NONE, name: groupName(g.key) })).sort((a, b) => b.stages.placed - a.stages.placed))
 const pickOptions = computed(() => [{ value: '', label: t(`reports.funnel.all.${split.value}`) }, ...groups.value.map((g) => ({ value: g.id, label: g.name }))])
 const one = computed(() => groups.value.find((g) => g.id === picked.value) ?? null)
@@ -106,7 +106,7 @@ const bys = computed(() => ([...(['source', 'governorate', 'courier'] as const),
 </script>
 
 <template>
-  <ReportsFrame report="funnel" comparable help="reports-funnel" :sub="t('reports.sub.funnel')" export-as="funnel" :export-extra="by === 'branch' ? {} : { by: by as Exclude<By, 'branch'> }">
+  <ReportsFrame report="funnel" comparable help="reports-funnel" :sub="t('reports.sub.funnel')" export-as="funnel" :export-extra="{ by: by as By }">
     <ReportBody :report="report">
       <template #loading><div class="grid gap-4 lg:grid-cols-[minmax(0,2.15fr)_minmax(0,1fr)]"><UiSkeleton class="h-96 w-full !rounded-card" /><UiSkeleton class="h-96 w-full !rounded-card" /></div></template>
       <template v-if="data && stages">

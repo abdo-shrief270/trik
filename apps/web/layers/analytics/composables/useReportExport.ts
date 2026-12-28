@@ -8,7 +8,7 @@ export function useReportExport() {
   const toast = useToast()
   const { timeZone } = useWorkspaceSettings()
   const exporting = ref(false)
-  async function download(report: ExportReport, range: DayRange | null, extra: { by?: 'source' | 'governorate' | 'courier' | 'agent'; source?: string } = {}) {
+  async function download(report: ExportReport, range: DayRange | null, extra: { by?: 'source' | 'governorate' | 'courier' | 'agent' | 'branch'; source?: string } = {}) {
     if (exporting.value) return
     exporting.value = true
     try {

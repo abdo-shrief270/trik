@@ -45,6 +45,13 @@ final class Branches implements BranchRouter
         return array_values(Branch::query()->orderBy('name')->orderBy('id')->get()->map(fn (Branch $b): array => $this->present($b))->all());
     }
 
+    /** @return array<string, string> id => name */
+    public function names(): array
+    {
+        /** @var array<string, string> */
+        return Branch::query()->pluck('name', 'id')->all();
+    }
+
     /**
      * @param  array{name?: string, team_id?: string|null, regions?: list<string>, districts?: list<string>, fallback?: bool}  $data
      * @return array<string, mixed>

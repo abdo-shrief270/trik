@@ -113,7 +113,7 @@ function placedIn(o, q) {
 }
 const region = (o) => o.address?.governorate ?? 'none'
 const sign = (o) => (!o.net_profit ? null : o.net_profit.amount < 0 ? 'loss' : 'profitable')
-const FACETS = { status: (o) => o.status, payment: kind, courier: (o) => o.delivery?.courier, source: (o) => o.source, governorate: region, profit: sign }
+const FACETS = { status: (o) => o.status, payment: kind, courier: (o) => o.delivery?.courier, source: (o) => o.source, governorate: region, branch_id: (o) => o.branch_id, profit: sign }
 const inOrders = (o, q, but) => (q.get('needs_address_fix') !== 'true' || o.address.needs_fix) && placedIn(o, q)
   && (!q.get('q') || JSON.stringify([o.number, o.customer.name, o.customer.phone]).toLowerCase().includes(q.get('q').toLowerCase()))
   && Object.entries(FACETS).every(([key, of]) => { const v = key === but ? [] : values(q.get(key)); return !v.length || v.includes(of(o)) })
@@ -124,7 +124,7 @@ export function ordersCounts(rows, q) {
   const all = (keys, o) => Object.fromEntries(keys.map((k) => [k, o[k] ?? 0]))
   return {
     total: rows.filter((o) => inOrders(o, q)).length, status: all(Object.keys(STATUS), by('status')), payment: all(['cod', 'prepaid', 'deposit'], by('payment')), courier: most(by('courier')).map(([courier, c]) => ({ courier, count: c })),
-    source: all(['chat', 'shopify', 'easyorders', 'woocommerce', 'custom'], by('source')), profit: all(['profitable', 'loss'], by('profit')), governorate: most(by('governorate')).map(([code, c]) => ({ code, count: c })),
+    source: all(['chat', 'shopify', 'easyorders', 'woocommerce', 'custom'], by('source')), profit: all(['profitable', 'loss'], by('profit')), governorate: most(by('governorate')).map(([code, c]) => ({ code, count: c })), branch: Object.entries(by('branch_id')).map(([branch_id, c]) => ({ branch_id, count: c })),
   }
 }
 

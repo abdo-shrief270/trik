@@ -30,6 +30,26 @@ const place = reactive({ region: 'GZ', district: '' })
 watch(() => place.region, (r) => { place.district = ''; void districts.load([r]) }, { immediate: true })
 const answer = computed(() => branchFor(branches.value, place.region, place.district))
 const saved = async (b: Branch) => { await refresh(); await open(branches.value.find((x) => x.id === b.id), true) }
+// the open branch changed or went somewhere else: the panel follows, unless somebody is typing in it
+watch(branches, (list) => {
+  if (!item.value) return
+  const now = list.find((b) => b.id === item.value?.id)
+  if (now) item.value = now
+  else if (!dirty.value) void open(undefined, true)
+})
+
+const confirm = useConfirm()
+const { run } = useSettingsAction()
+async function remove(b: Branch) {
+  const other = rest.value && rest.value.id !== b.id ? rest.value.name : null
+  const body = [t('branches.delete.orders'), other ? t('branches.delete.rest', { name: other }) : t('branches.delete.none')].join(' ')
+  if (!(await confirm({ title: t('branches.delete.title', { name: b.name }), body, confirmLabel: t('branches.delete.confirm'), tone: 'danger' }))) return
+  await run('remove', async () => {
+    await call(useApi().DELETE('/team/branches/{branch}', { params: { ...inWorkspace(), path: { branch: b.id } } }))
+    await open(undefined, true)
+    await refresh()
+  }, t('branches.delete.done'))
+}
 </script>
 
 <template>
@@ -60,7 +80,7 @@ const saved = async (b: Branch) => { await refresh(); await open(branches.value.
       </p>
     </SettingsCard>
     <template v-if="item !== undefined" #aside>
-      <BranchPanel :key="item?.id ?? 'new'" :branch="item" :branches="branches" :may-edit="manage" @close="open(undefined)" @saved="saved" @dirty="dirty = $event" />
+      <BranchPanel :key="item?.id ?? 'new'" :branch="item" :branches="branches" :may-edit="manage" @close="open(undefined)" @saved="saved" @remove="remove" @dirty="dirty = $event" />
     </template>
   </SettingsFrame>
 </template>

@@ -235,7 +235,6 @@ inside each workspace; suspended workspaces wait). `team:tick --prune` daily at 
 
 ## Not yet
 
-- Screens for branches in the web app (the API is below).
 - Routing new conversations to a team by number or keyword (today a person moves them; reopened ones keep theirs).
 - Skills-based routing; a resolution-time target; warnings before a target is missed (only the breach is sent).
 - Placeholders in welcome and away texts (`{name}`).
@@ -249,12 +248,15 @@ A place is served by one branch (422 `branch-overlap`); codes are checked agains
 - **Orders:** when an order's address is captured (new order, or an address fixed), `AddressScore::withBranch` asks
   `Branches::forAddress` (the `App\Support\Routing\BranchRouter` contract): a district match first, then the
   governorate or region (the store's, else the one the address parser suggests), then the fallback. The order keeps
-  `branch_id`; a new address that matches no branch keeps the old one. Egyptian governorates only for now on orders
+  `branch_id`; a new address that matches no branch takes it out of its old one. Egyptian governorates only for now on orders
   (the order address's governorate is Egypt's list); Gulf codes work in the data and the API.
 - **Conversations:** `RouteConversations` first sends a new or reopened, unrouted conversation to the team of the
   branch of the customer's latest order (`ConversationRouting::routeToTeam`, reason `branch`), then the usual rules
   assign an agent in that team.
-- **Reports:** `GET /v1/analytics/funnel?by=branch`; `GET /v1/orders?branch_id=`.
+- **Reports:** `GET /v1/analytics/funnel?by=branch`, and its CSV with the branches' names; `GET /v1/orders?branch_id=`, and
+  `branch` in `GET /v1/orders/counts` (the orders of each branch under the other filters).
+- **Screens:** Settings › Branches (`apps/web/layers/settings/pages/settings/branches.vue`), live on the `teams` area; the
+  branch filter of Orders, the branch on an order's address, and the funnel by branch. The guide: `docs/guides/en/branches.md`.
 
 | | |
 |---|---|

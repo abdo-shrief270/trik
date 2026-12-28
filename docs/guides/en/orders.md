@@ -31,6 +31,7 @@ confirmation agents edit them; marketers and read-only members only look.
    - **Placed**: **Today**, **Yesterday**, **Last 7 days**, or any other days with the button above the list;
    - **Governorate**: the ones with the most orders come first; **All governorates** shows the rest, and **No governorate**
      finds the orders whose address names none Trik knows;
+   - **Branch**, when you have [branches](./branches.md);
    - **Payment**: **COD**, **Paid online** or **Deposit + COD**;
    - **Courier**, when your orders have one, and **Store**, when they come from more than one place;
    - **Address needs fixing**: the orders that can't be confirmed until the address is fixed.

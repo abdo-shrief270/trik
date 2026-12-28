@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { districtsByRegion, type Branch } from '../utils/branches'
+import { branchBody, branchErrorKey, branchForm, districtsByRegion, type Branch } from '../utils/branches'
 
 /** One branch (#291): its name and team, the places it serves, and whether it takes the rest. A place another branch serves can't be chosen, and says whose it is. */
 const props = defineProps<{ branch: Branch | null; branches: Branch[]; mayEdit: boolean }>()
@@ -9,10 +9,9 @@ const governorates = useGovernorates()
 const districts = useDistrictNames()
 const { teams } = useTeams()
 
-const start = (b: Branch | null) => ({ name: b?.name ?? '', team: b?.team_id ?? '', regions: [...(b?.regions ?? [])], districts: [...(b?.districts ?? [])], fallback: b?.fallback ?? false })
-const form = ref(start(props.branch))
-const original = JSON.stringify(form.value)
-const dirty = computed(() => JSON.stringify(form.value) !== original)
+const form = ref(branchForm(props.branch))
+const was = ref(branchForm(props.branch))
+const dirty = computed(() => JSON.stringify(form.value) !== JSON.stringify(was.value))
 watch(dirty, (v) => emit('dirty', v))
 const others = computed(() => props.branches.filter((b) => b.id !== props.branch?.id))
 const takenBy = (kind: 'regions' | 'districts', code: string) => others.value.find((b) => b[kind].includes(code))?.name
@@ -25,6 +24,13 @@ const shared = ref(districtsByRegion(form.value.districts).map(([r]) => r))
 watch(shared, (r) => void districts.load(r), { immediate: true })
 const chosenIn = (r: string) => form.value.districts.filter((d) => d.startsWith(`${r}.`))
 const choose = (r: string, list: string[]) => { form.value.districts = [...form.value.districts.filter((d) => !d.startsWith(`${r}.`)), ...list] }
+// changed by somebody else: the form follows, unless somebody is typing in it
+watch(() => props.branch, (b) => { if (!dirty.value && JSON.stringify(branchForm(b)) !== JSON.stringify(was.value)) show(b) })
+function show(b: Branch | null) {
+  form.value = branchForm(b)
+  was.value = branchForm(b)
+  shared.value = [...new Set([...shared.value, ...districtsByRegion(form.value.districts).map(([r]) => r)])].filter((r) => chosenIn(r).length)
+}
 const drop = (r: string) => { choose(r, []); shared.value = shared.value.filter((x) => x !== r) }
 const addOptions = computed(() => [{ value: '', label: t('branches.pickOne') }, ...governorates.options.value.filter((o) => !shared.value.includes(o.value) && !form.value.regions.includes(o.value))])
 const adding = computed({ get: () => '', set: (r: string) => { if (r) shared.value = [...shared.value, r] } })
@@ -37,14 +43,19 @@ async function save() {
   nameError.value = form.value.name.trim() ? '' : t('teamHours.teams.errors.name')
   problem.value = ''
   if (nameError.value) return
-  const body = { name: form.value.name.trim(), team_id: form.value.team || null, regions: form.value.regions, districts: form.value.districts, fallback: form.value.fallback }
   await run('save', async () => {
     const res = props.branch
-      ? await call(useApi().PATCH('/team/branches/{branch}', { params: { ...inWorkspace(), path: { branch: props.branch.id } }, body }))
-      : await call(useApi().POST('/team/branches', { params: inWorkspace(), body }))
+      ? await call(useApi().PATCH('/team/branches/{branch}', { params: { ...inWorkspace(), path: { branch: props.branch.id } }, body: branchBody(form.value, was.value) }))
+      : await call(useApi().POST('/team/branches', { params: inWorkspace(), body: { ...branchBody(form.value, null), name: form.value.name.trim() } }))
+    if (props.branch) show(res.data)
     emit('dirty', false)
     emit('saved', res.data)
-  }, t('settingsUi.saved'), (e) => { problem.value = message(e); return true })
+  }, t('settingsUi.saved'), (e) => {
+    const refused = e instanceof ApiError ? e.problem : null
+    if (refused?.errors?.name) nameError.value = t('branches.errors.name')
+    else { const key = refused && branchErrorKey(refused); problem.value = key ? t(key) : message(e) }
+    return true
+  })
 }
 </script>
 

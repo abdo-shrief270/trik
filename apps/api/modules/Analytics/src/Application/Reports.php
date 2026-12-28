@@ -10,6 +10,7 @@ use Modules\MessageCosts\Application\CostReport;
 use Modules\Orders\Application\OrderReports;
 use Modules\Profit\Application\AdResults;
 use Modules\Profit\Application\ProfitReport;
+use Modules\Team\Application\Branches;
 use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
@@ -31,6 +32,7 @@ final class Reports
         private readonly CostReport $costs,
         private readonly ProfitReport $profit,
         private readonly AdResults $ads,
+        private readonly Branches $branches,
     ) {}
 
     public function range(string $workspaceId, ?string $from, ?string $to, int $maxDays = 366): ReportRange
@@ -160,9 +162,10 @@ final class Reports
                 break;
             case 'funnel':
                 $f = $this->funnel($range(), self::group($filters['by'] ?? null));
+                $names = $f['by'] === 'branch' ? $this->branches->names() : []; // a spreadsheet shows the name, not the id
                 $rows = [['group' => 'all', ...$f['stages']]];
                 foreach ($f['groups'] as $g) {
-                    $rows[] = ['group' => $g['key'] ?? '', ...$g['stages']];
+                    $rows[] = ['group' => $g['key'] === null ? '' : ($names[$g['key']] ?? $g['key']), ...$g['stages']];
                 }
                 break;
             case 'agents':

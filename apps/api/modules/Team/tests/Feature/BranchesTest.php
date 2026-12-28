@@ -99,6 +99,34 @@ it('routes an order to the branch serving its district, else its governorate, el
     expect(branchOrder($this->ws, new Address(governorate: Governorate::Giza, area: 'الهرم', street: 'فيصل', building: '9'), 'B-5')->branch_id)->toBeNull();
 });
 
+it('counts the orders of each branch under the other filters, and names the branches in the funnel\'s spreadsheet', function (): void {
+    $h = $this->owner['headers'];
+    $giza = inboxAs($h)->postJson('/v1/team/branches', ['name' => 'فرع الجيزة', 'regions' => ['GZ']])->json('data.id');
+    $cairo = inboxAs($h)->postJson('/v1/team/branches', ['name' => '=Cairo', 'regions' => ['C']])->json('data.id');
+    foreach ([[Governorate::Giza, 'C-1'], [Governorate::Giza, 'C-2'], [Governorate::Cairo, 'C-3'], [Governorate::Alexandria, 'C-4']] as [$place, $id]) {
+        branchOrder($this->ws, new Address(governorate: $place, area: 'x', street: 'y', building: '1'), $id);
+    }
+    $counts = fn (string $query = ''): array => inboxAs($h)->getJson('/v1/orders/counts'.$query)->assertOk()->json('data');
+    $by = fn (array $data): array => array_column($data['branch'], 'count', 'branch_id');
+
+    // the order without a branch is in the total and in no branch
+    expect($counts()['total'])->toBe(4)->and($by($counts()))->toEqualCanonicalizing([$giza => 2, $cairo => 1]);
+    // its own numbers don't follow the branch filter, the others do; an id in capitals is the same branch
+    foreach ([$giza, strtoupper($giza)] as $id) {
+        $chosen = $counts('?branch_id='.$id);
+        expect($chosen['total'])->toBe(2)->and($by($chosen))->toHaveCount(2)->toMatchArray([$giza => 2, $cairo => 1])
+            ->and($chosen['governorate'])->toBe([['code' => 'GZ', 'count' => 2]]);
+    }
+    expect($by($counts('?governorate=C')))->toBe([$cairo => 1]);
+    // another workspace's branch is nobody's here, and theirs shows no branch of ours
+    $other = ownerWithWorkspace('Other Store');
+    expect(inboxAs($other['headers'])->getJson('/v1/orders/counts?branch_id='.$giza)->assertOk()->json('data'))->toMatchArray(['total' => 0, 'branch' => []]);
+
+    $csv = inboxAs($h)->get('/v1/analytics/exports/funnel?by=branch')->assertOk()->getContent();
+    expect($csv)->toContain('فرع الجيزة')->toContain("'=Cairo") // a name is never a formula
+        ->not->toContain($giza)->not->toContain($cairo);
+});
+
 it("sends the customer's next conversation to their branch's team", function (): void {
     inboxAs($this->owner['headers'])->postJson('/v1/team/branches', ['name' => 'Giza', 'team_id' => $this->team, 'regions' => ['GZ']])->assertCreated();
     branchOrder($this->ws, new Address(governorate: Governorate::Giza, area: 'الهرم', street: 'فيصل', building: '3'), 'B-1', '01012345678');

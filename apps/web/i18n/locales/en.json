@@ -12870,7 +12870,6 @@
     "pickGovernorates": "Choose governorates",
     "districtsTitle": "Only some districts",
     "districtsHint": "For a governorate that two branches share.",
-    "addDistricts": "Districts of a governorate",
     "pickOne": "Choose a governorate",
     "districtsOf": "Districts in {place}",
     "pickDistricts": "Choose districts",
@@ -12904,6 +12903,21 @@
     "places": "What it serves",
     "newOnly": "Changes count for new orders and new addresses. Orders already with a branch stay there.",
     "one": "Branch",
-    "none": "No branch"
+    "none": "No branch",
+    "gone": "A deleted branch",
+    "delete": {
+      "title": "Delete {name}?",
+      "orders": "Its orders stay, without a branch.",
+      "rest": "New orders from its places go to {name}.",
+      "none": "New orders from its places will have no branch.",
+      "confirm": "Delete branch",
+      "done": "Branch deleted"
+    },
+    "errors": {
+      "overlap": "Another branch took one of these places meanwhile. Choose the places again.",
+      "name": "Another branch has this name.",
+      "many": "You have 100 branches, the most there can be. Delete one first.",
+      "team": "This team was deleted. Choose another one."
+    }
   }
 }

@@ -3,12 +3,12 @@ import type { components } from '~/types/api'
 import { HANDOFF_MAX, ORDER_STATUSES, handoffErrors, hasLabel, itemsSummary, mergeFirstPage, paymentKind, needsCourier, withBookings } from '../../utils/orders'
 import type { TableColumn } from '../../../ui/components/UiTable.vue'
 import type { SideItem } from '../../../ui/components/UiSideGroup.vue'
-import { COURIERS_MAX, NO_REGION, PAYMENTS, SOURCES, REGIONS_MAX, courierChoices, looksLikePhone, noOrderFilters, orderFiltersFrom, orderFiltersOf, orderFiltersTo, orderSearchTerm, orderViewFilters, ordersQuery, regionChoices, type OrderFilters, type ProfitSign } from '../../utils/list'
+import { COURIERS_MAX, NO_REGION, PAYMENTS, SOURCES, REGIONS_MAX, branchChoices, courierChoices, looksLikePhone, noOrderFilters, orderFiltersFrom, orderFiltersOf, orderFiltersTo, orderSearchTerm, orderViewFilters, ordersQuery, regionChoices, type OrderFilters, type ProfitSign } from '../../utils/list'
 import { phoneFromQuery } from '../../../contacts/utils/contacts'
 
 type Order = components['schemas']['Order']
 
-// All orders, newest first (W5). The filters live in the URL (`orderFiltersFrom()`: ?status=, ?pay=, ?courier=, ?src=, ?gov=, ?placed= or
+// All orders, newest first (W5). The filters live in the URL (`orderFiltersFrom()`: ?status=, ?pay=, ?courier=, ?src=, ?gov=, ?branch=, ?placed= or
 // ?from= and ?to=, ?profit=, ?fix=1; ?v= is the saved view that was opened); what is searched for never does (`useOrderSearch()`, #91). Each filter shows how many orders it
 // would leave (GET /orders/counts). Ticked orders can be handed to couriers in one go and their labels printed (#195),
 // where couriers are on; the list can be exported (`order_exports`; ?export=<id> is the link Trik emails).
@@ -158,7 +158,7 @@ const regions = computed(() => (governorates.options.value.length ? regionChoice
 const all = computed<FilterField[]>(() => [
   placedFilter.field.value,
   { id: 'governorate', title: t('board.governorate'), many: true, max: REGIONS_MAX, limit: 5, options: regions.value, more: t('board.allGovernorates', { n: formatNumber(regions.value.length - 1, locale.value) }) },
-  { id: 'branch', title: t('branches.one'), many: false, options: branches.branches.value.map((b) => ({ value: b.id, label: b.name })) },
+  { id: 'branch', title: t('branches.one'), many: false, limit: 5, options: branchChoices(counts.value?.branch, branches.branches.value) },
   { id: 'payment', title: t('orders.filter.payment'), many: true, options: PAYMENTS.map((p) => ({ value: p, label: t(`orders.pay.${p}`), count: counts.value?.payment[p] })) },
   { id: 'courier', title: t('orders.filter.courier'), many: true, max: COURIERS_MAX, options: courierChoices(counts.value?.courier, filters.value.courier) },
   { id: 'source', title: t('orders.filter.store'), many: true, options: storeOptions.value.length > 1 || filters.value.source.length ? storeOptions.value.map((s) => ({ value: s, label: sourceName(s), count: counts.value?.source[s] })) : [] },
@@ -221,7 +221,7 @@ function describe(f: OrderFilters): string[] {
 function nameOf(field: string, value: string): string {
   if (field === 'governorate') return value === NO_REGION ? t('board.noGovernorate') : governorates.nameOf(value) ?? value
   if (field === 'profit') return t(`orders.profitSign.${value}`) // a view saved while this person saw profit
-  if (field === 'branch') return branches.nameOf(value) ?? value
+  if (field === 'branch') return branches.nameOf(value) ?? t('branches.gone')
   return field === 'source' ? sourceName(value) : value
 }
 const describeView = (v: ListView) => describe(orderFiltersOf(v.filters))

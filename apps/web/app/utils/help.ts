@@ -40,6 +40,7 @@ export const HELP_GUIDES = [
   'team-and-roles',
   'account-security',
   'team-and-hours',
+  'branches',
   'live-team',
   'quality-and-targets',
   'audit-log',
@@ -141,6 +142,7 @@ export const HELP_TOPICS = {
   'auto-assignment': { guide: 'team-and-hours', anchor: 'auto-assignment' },
   'response-targets': { guide: 'team-and-hours', anchor: 'response-targets' },
   'agent-status': { guide: 'team-and-hours', anchor: 'agent-status' },
+  branches: { guide: 'branches' },
   'live-team': { guide: 'live-team' },
   'quality-and-targets': { guide: 'quality-and-targets' },
   'audit-log': { guide: 'audit-log' },
@@ -210,6 +212,7 @@ export function helpTopicForPath(path: string): HelpTopic | null {
   if (under('/settings/profile') || under('/settings/security')) return 'account-security'
   if (under('/settings/features')) return 'features'
   if (under('/settings/team-hours')) return 'team-and-hours'
+  if (under('/settings/branches')) return 'branches'
   if (under('/settings/team')) return 'team-and-roles'
   if (under('/settings/audit')) return 'audit-log'
   if (under('/settings/workspace')) return 'workspace-settings'

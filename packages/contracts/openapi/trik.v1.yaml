@@ -3035,7 +3035,7 @@ paths:
       tags:
       - Orders
       operationId: orderCounts
-      summary: 'The orders list in numbers: per status, payment, courier, store and profit sign (W5)'
+      summary: 'The orders list in numbers: per status, payment, courier, store, profit sign, governorate and branch (W5)'
       parameters:
       - $ref: '#/components/parameters/WorkspaceId'
       - in: query
@@ -18480,6 +18480,8 @@ paths:
           - governorate
           - courier
           - agent
+          - branch
+        description: 'The funnel''s rows. `branch` (#291): each branch by its name; empty for orders without one.'
       - in: query
         name: source
         schema:
@@ -39924,6 +39926,7 @@ components:
       - source
       - profit
       - governorate
+      - branch
       properties:
         total:
           type: integer
@@ -40028,6 +40031,20 @@ components:
             properties:
               code:
                 type: string
+              count:
+                type: integer
+        branch:
+          type: array
+          description: 'The branches (#291) with orders. Orders without a branch are in none of them; empty where there are no branches.'
+          items:
+            type: object
+            required:
+            - branch_id
+            - count
+            properties:
+              branch_id:
+                type: string
+                format: uuid
               count:
                 type: integer
     OrderExport:

@@ -30,6 +30,7 @@ In the app, **Help** › **Guide to this page** opens the guide for the screen y
 7. [Payment links and deposits](./payments.md): ask for a deposit, or send a link the customer pays from.
 8. [Team and roles](./team-and-roles.md): invite your team and choose what each person can do.
 9. [Team and working hours](./team-and-hours.md): working hours, teams, automatic assignment, welcome and away messages, response targets.
+10. [Branches](./branches.md): which branch serves which places, for a shop that ships from more than one.
 
 ## Orders and delivery
 

@@ -811,7 +811,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The orders list in numbers: per status, payment, courier, store and profit sign (W5)
+         * The orders list in numbers: per status, payment, courier, store, profit sign, governorate and branch (W5)
          * @description Requires the `orders.orders.view` permission in the workspace. The same filters as the list; kept 10 seconds. Returns 404 where orders are not rolled out yet (feature flag).
          */
         get: operations["orderCounts"];
@@ -12483,6 +12483,12 @@ export interface components {
             /** @description Every region with orders, the most orders first; `code` is what the `governorate` filter takes (`none`: the address names no region Trik knows) */
             governorate: {
                 code: string;
+                count: number;
+            }[];
+            /** @description The branches (#291) with orders. Orders without a branch are in none of them; empty where there are no branches. */
+            branch: {
+                /** Format: uuid */
+                branch_id: string;
                 count: number;
             }[];
         };
@@ -36738,7 +36744,8 @@ export interface operations {
                 from?: string;
                 /** @description Last day, included. Default: today. */
                 to?: string;
-                by?: "source" | "governorate" | "courier" | "agent";
+                /** @description The funnel's rows. `branch` (#291): each branch by its name; empty for orders without one. */
+                by?: "source" | "governorate" | "courier" | "agent" | "branch";
                 source?: string;
             };
             header: {

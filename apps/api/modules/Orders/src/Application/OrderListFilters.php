@@ -32,7 +32,7 @@ use Modules\Workspaces\Application\WorkspaceLocale;
 final class OrderListFilters
 {
     /** The filters the side panel counts, each under all the others (OrderCounts). */
-    public const array FACETS = ['status', 'payment', 'courier', 'source', 'profit', 'governorate'];
+    public const array FACETS = ['status', 'payment', 'courier', 'source', 'profit', 'governorate', 'branch_id'];
 
     public function __construct(
         private readonly TenantContext $tenant,
@@ -81,6 +81,9 @@ final class OrderListFilters
             if ($text($key) !== null) {
                 $filters[$key] = $text($key);
             }
+        }
+        if (isset($filters['branch_id'])) {
+            $filters['branch_id'] = strtolower($filters['branch_id']); // as the database writes it: the counts compare text
         }
         foreach (['governorate', 'payment', 'courier', 'source'] as $key) {
             if ($text($key) !== null) {

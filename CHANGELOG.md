@@ -6,6 +6,12 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Added
+- **Screens for branches** (#291; `branches`, off in production until it is turned on in Trik HQ). Settings › **Branches**: the shop's branches with the places and the team of each, who takes the rest, how many governorates have
+  no branch, and a try-out of one address. A place another branch serves can't be chosen and says whose it is; a save sends only what was changed. The orders list has a **Branch** filter with its numbers, which saved views keep;
+  an order's address shows its branch; the funnel splits by branch, in its spreadsheet by the branches' names. The branches follow a teammate's change by themselves. A guide in Arabic and English.
+- `GET /v1/orders/counts` has `branch` (the orders of each branch under the other filters), and `GET /v1/analytics/exports/funnel` takes `by=branch`. No migration.
+
 ## [1.15.0] - 2026-12-28
 
 The notes: `docs/releases/v1.15.0.md`.

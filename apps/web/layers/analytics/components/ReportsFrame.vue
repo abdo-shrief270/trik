@@ -27,7 +27,7 @@ const props = withDefaults(defineProps<{
   helpLabel?: string
   /** Which spreadsheet the API has for this report. None: no button. */
   exportAs?: 'dashboard' | 'funnel' | 'agents' | 'campaigns' | 'costs'
-  exportExtra?: { by?: 'source' | 'governorate' | 'courier' | 'agent'; source?: string }
+  exportExtra?: { by?: 'source' | 'governorate' | 'courier' | 'agent' | 'branch'; source?: string }
   asideLabel?: string
 }>(), { sub: undefined, ranged: true, comparable: false, maxDays: undefined, zone: undefined, help: 'reports', helpLabel: undefined, exportAs: undefined, exportExtra: undefined, asideLabel: undefined })
 const asideOpen = defineModel<boolean>('asideOpen', { default: false })

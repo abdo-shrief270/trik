@@ -188,6 +188,7 @@ async function act(page, job) {
     if (job.name.endsWith('codes')) { await page.locator('#otp').fill('482013'); await page.waitForTimeout(500) }
   }
   // team and hours
+  if (job.name === 'settings-branches-open') await click('main [data-branch] >> nth=1')
   if (job.name === 'settings-team-hours-team-new') await click('main [data-new-team]')
   if (job.name === 'settings-team-hours-agent') await click('main [data-edit-agent]')
   if (job.name === 'inbox-assignment') await click('main [data-assignment-toggle]')
