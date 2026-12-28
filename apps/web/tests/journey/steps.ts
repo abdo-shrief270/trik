@@ -1,10 +1,17 @@
 import fs from 'node:fs'
-import type { FullResult, Reporter, Suite, TestCase, TestResult } from '@playwright/test/reporter'
+import type { FullResult, Reporter, Suite, TestCase, TestError, TestResult } from '@playwright/test/reporter'
 
 /** The steps as they happen, and as a table: in the terminal, and in the run's summary on GitHub. */
 export default class Steps implements Reporter {
   private all: TestCase[] = []
   private done = new Map<TestCase, TestResult>()
+  /** What went wrong outside any step: a file that can't be read, a missing setting. */
+  private outside = ''
+  onError(e: TestError) {
+    this.outside ||= plain(e.message ?? '')
+    console.log(e.stack ?? e.message ?? '')
+  }
+
   onBegin(_: unknown, suite: Suite) { this.all = suite.allTests() }
   onTestEnd(test: TestCase, result: TestResult) {
     if (result.status === 'skipped') return
@@ -19,7 +26,7 @@ export default class Steps implements Reporter {
       const r = this.done.get(t)
       return `| ${!r ? 'not run' : r.status === 'passed' ? 'ok' : '**broken**'} | ${t.title} | ${r ? seconds(r.duration) : ''} |`
     })
-    const why = broken ? plain(this.done.get(broken)!.errors[0]?.message ?? '').split('\n').slice(0, 12).join('\n') : ''
+    const why = broken ? plain(this.done.get(broken)!.errors[0]?.message ?? '').split('\n').slice(0, 12).join('\n') : this.outside
     const said = [
       broken ? `## The journey broke at step ${broken.title}` : result.status === 'passed' ? `## The journey: all ${this.all.length} steps work` : '## The journey did not finish', '',
       '| | Step | Time |', '|---|---|---|', ...rows, '', ...(why ? ['```', why, '```', ''] : []),

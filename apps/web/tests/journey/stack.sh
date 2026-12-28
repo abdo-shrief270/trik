@@ -12,6 +12,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../../.." # the repository
 
+# shellcheck source=/dev/null
+[ -z "${JOURNEY_FENCED:-}" ] || . "$JOURNEY_FENCED" # sudo doesn't hand the environment on
 export JOURNEY_DIR=${JOURNEY_DIR:-/tmp/trik-journey}
 export API_PORT=${API_PORT:-8080} APP_PORT=${APP_PORT:-3000} LIVE_PORT=${LIVE_PORT:-8000} OUTSIDE_PORT=${OUTSIDE_PORT:-8090} SMTP_PORT=${SMTP_PORT:-1025} MAILBOX_PORT=${MAILBOX_PORT:-8025}
 export DB_CONNECTION=pgsql DB_HOST=${DB_HOST:-127.0.0.1} DB_PORT=${DB_PORT:-5432} DB_USERNAME=${DB_USERNAME:-trik} DB_PASSWORD=${DB_PASSWORD:-trik} DB_DATABASE=${JOURNEY_DATABASE:-trik_journey}
@@ -43,9 +45,10 @@ if [ -z "${JOURNEY_FENCED:-}" ]; then
   docker run -d --name trik-journey-mailpit -p "127.0.0.1:$SMTP_PORT:1025" -p "127.0.0.1:$MAILBOX_PORT:8025" axllent/mailpit:v1.34 > /dev/null
   db -c "drop database if exists $DB_DATABASE with (force)" -c "create database $DB_DATABASE"
 
-  sudo=; [ "$(id -u)" = 0 ] || sudo="sudo -E"
+  sudo=; [ "$(id -u)" = 0 ] || sudo=sudo
+  (umask 077; export -p > "$JOURNEY_DIR/environment")
   # everything from here on is in one unit of its own, which may talk to this machine only
-  $sudo systemd-run --quiet --scope --collect --uid="$(id -u)" --gid="$(id -g)" -p IPAddressDeny=any -p IPAddressAllow=localhost env "PATH=$PATH" "HOME=$HOME" JOURNEY_FENCED=1 "$PWD/apps/web/tests/journey/stack.sh" "$@"
+  $sudo systemd-run --quiet --scope --collect --uid="$(id -u)" --gid="$(id -g)" -p IPAddressDeny=any -p IPAddressAllow=localhost env JOURNEY_FENCED="$JOURNEY_DIR/environment" "$PWD/apps/web/tests/journey/stack.sh" "$@"
   exit
 fi
 
