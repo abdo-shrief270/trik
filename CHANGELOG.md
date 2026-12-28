@@ -11,6 +11,14 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   no branch, and a try-out of one address. A place another branch serves can't be chosen and says whose it is; a save sends only what was changed. The orders list has a **Branch** filter with its numbers, which saved views keep;
   an order's address shows its branch; the funnel splits by branch, in its spreadsheet by the branches' names. The branches follow a teammate's change by themselves. A guide in Arabic and English.
 - `GET /v1/orders/counts` has `branch` (the orders of each branch under the other filters), and `GET /v1/analytics/exports/funnel` takes `by=branch`. No migration.
+- **A robot is a seller every night** (`.github/workflows/journey.yml`; #183): on a copy of Trik with the real API, workers, database and live updates it signs up, connects WhatsApp and a Shopify store, gets an order,
+  has it confirmed on WhatsApp, answers the customer, ships it, reads the report and tries a branch, in Arabic, on a phone and in English. Meta, Shopify and the courier are played on the same machine; nothing leaves it, and
+  nothing touches the live site. The run's summary says which step broke (`docs/frontend/browser-tests.md`, "The journey").
+
+### Fixed
+- **Live updates that stopped for a minute** for somebody who looked at many orders. The profit of an order on the screen, read again with its every change, used up the same limit as the live connection's token, the "I am here" of an agent, their status, and even Connect Shopify.
+  The first four have limits of their own now.
+- The secret of a courier or payment gateway just connected says "Paste it into Bosta", not "bosta"; and beside a chat, an order that cost nothing yet to ship and advertise says 0, not -0.
 
 ## [1.15.0] - 2026-12-28
 

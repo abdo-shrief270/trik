@@ -16,7 +16,8 @@ if (!fs.existsSync(path.join(DIR, 'index.html'))) {
 const caddyfile = fs.readFileSync(new URL('../../../../infra/edge/Caddyfile', import.meta.url), 'utf8')
 const site = caddyfile.slice(caddyfile.indexOf('\n{$APP_DOMAIN} {'), caddyfile.indexOf('\n{$ADMIN_DOMAIN} {'))
 const policy = /Content-Security-Policy "([^"]+)"/.exec(site)?.[1]
-  .replace('https://{$API_DOMAIN}', 'http://localhost:8080').replace('wss://{$API_DOMAIN}', 'ws://localhost:8000')
+  .replace('https://{$API_DOMAIN}', new URL(process.env.NUXT_PUBLIC_API_BASE ?? 'http://localhost:8080').origin)
+  .replace('wss://{$API_DOMAIN}', new URL(process.env.NUXT_PUBLIC_CENTRIFUGO_URL ?? 'ws://localhost:8000').origin)
   .replaceAll('{$BOT_CHECK_HOST:}', 'https://challenges.cloudflare.com') // as on a server with the bot check's key (#364)
 if (!policy || policy.includes('{$')) {
   console.error('The app\'s Content-Security-Policy in infra/edge/Caddyfile was not understood:', policy)
