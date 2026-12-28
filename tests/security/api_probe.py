@@ -3518,8 +3518,68 @@ for path in ["/v1/inbox/conversations?tag=" + ",".join(str(uuid.uuid4()) for _ i
              "/v1/orders?governorate=C,%27%29%20or%201%3D1--", "/v1/orders/counts?governorate=none,X%27", "/v1/orders/board?governorate=C,%27--", "/v1/orders/board?risk=high,low%27"]:
     r = pcall("GET", path, A["token"], A["ws"])
     check(f"GET {path[:60]} is refused", r.status_code == 422 and "sqlstate" not in r.text.lower(), f"{r.status_code} {r.text[:140]}")
+# the numbers under filters say no more than the list does
+for query in ["order=any", "order=none,awaiting_deposit", "channel=whatsapp&order=none"]:
+    r = pcall("GET", f"/v1/inbox/counts?{query}", R2_CU["token"], A["ws"])
+    check(f"the counts refuse {query} to someone who may not see orders", r.status_code == 403 and r.json().get("code") == "orders-not-visible", f"{r.status_code} {r.text[:140]}")
+r = pcall("GET", "/v1/inbox/counts?channel=whatsapp&status=all", A["token"], A["ws"])
+check("the owner's filtered counts include the orders", r.status_code == 200 and isinstance(r.json()["data"]["orders"], dict) and r.json()["data"]["total"] > 0, f"{r.status_code} {r.text[:200]}")
+r = pcall("GET", "/v1/inbox/counts?channel=whatsapp&status=all", R2_CU["token"], A["ws"])
+check("the same filtered counts, kept for the team, hide the orders from someone who may not see them", r.status_code == 200 and r.json()["data"]["orders"] is None, f"{r.status_code} {r.text[:200]}")
+r = pcall("GET", f"/v1/inbox/counts?status=all&snoozed=include&tag={TAG}&assignee={A['id']},unassigned", R2_OUT["token"], R2_OUT["ws"])
+check("filtered counts never count another workspace's conversations", r.status_code == 200 and r.json()["data"]["total"] == 0 and r.json()["data"]["teammates"] == [], f"{r.status_code} {r.text[:200]}")
+r = pcall("GET", "/v1/inbox/counts?channel=whatsapp", R2_OUT["token"], A["ws"])
+check("a non-member cannot GET another workspace's filtered counts", r.status_code in (403, 404), r.status_code)
+for query in ["assignee=me,%27--", "tag=x%27", "sort=id;drop", "order=any%27", "status=open%27%20or%201%3D1"]:
+    r = pcall("GET", f"/v1/inbox/counts?{query}", A["token"], A["ws"])
+    check(f"the counts refuse {query[:24]}", r.status_code == 422 and "sqlstate" not in r.text.lower(), f"{r.status_code} {r.text[:140]}")
 r = pcall("GET", "/v1/orders?governorate=C,GZ,none", R2_OUT["token"], R2_OUT["ws"])
 check("the governorate filter never finds another workspace's order", r.status_code == 200 and r.json()["data"] == [], f"{r.status_code} {r.text[:140]}")
+# saved views, shared with the team: whose they are, forged fields, another workspace
+for base, extra in [("/v1/inbox/views", {}), ("/v1/order-views", {"kind": "orders"}), ("/v1/order-views", {"kind": "board"})]:
+    what = f"{base} {extra.get('kind', '')}".strip()
+    listed = base + ("?kind=" + extra["kind"] if extra else "")
+    r = pcall("POST", base, R2_AG["token"], A["ws"], {"name": f"shared-{uuid.uuid4().hex[:6]}", "filters": {}, "shared": True, "user_id": A["id"], "workspace_id": R2_OUT["ws"], **extra})
+    V_SHARED = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+    row = data_sql(f"select user_id || ' ' || workspace_id from {'orders_saved_views' if extra else 'inbox_saved_views'} where id = '{V_SHARED}'")
+    check(f"{what}: a view is its maker's, whatever the body says", r.status_code == 201 and row == f"{R2_AG['id']} {A['ws']}", f"{r.status_code} {row}")
+    r = pcall("POST", base, R2_AG["token"], A["ws"], {"name": f"private-{uuid.uuid4().hex[:6]}", "filters": {}, **extra})
+    V_PRIVATE = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+    r = pcall("GET", listed, A["token"], A["ws"])
+    check(f"{what}: the team sees the shared view, never the private one", r.status_code == 200 and V_SHARED in r.text and V_PRIVATE not in r.text, f"{r.status_code} {r.text[:160]}")
+    r = pcall("GET", listed, R2_OUT["token"], R2_OUT["ws"])
+    check(f"{what}: another workspace sees neither", r.status_code == 200 and V_SHARED not in r.text and V_PRIVATE not in r.text, f"{r.status_code} {r.text[:160]}")
+    r = pcall("PATCH", f"{base}/{V_SHARED}", A["token"], A["ws"], {"name": "taken", "shared": False})
+    check(f"{what}: PATCH on a teammate's shared view is refused, for the owner too", r.status_code == 403 and r.json().get("code") == "not-your-view", f"{r.status_code} {r.text[:140]}")
+    for method, body in [("PATCH", {"name": "taken", "shared": False}), ("DELETE", None)]:
+        r = pcall(method, f"{base}/{V_PRIVATE}", A["token"], A["ws"], body)
+        check(f"{what}: {method} on a teammate's private view finds nothing, for the owner too", r.status_code == 404, r.status_code)
+        for v in (V_SHARED, V_PRIVATE):
+            r = pcall(method, f"{base}/{v}", R2_OUT["token"], R2_OUT["ws"], body)
+            check(f"{what}: IDOR {method} from another workspace", r.status_code == 404, f"{r.status_code} {r.text[:140]}")
+    r = pcall("GET", listed, R2_OUT["token"], A["ws"])
+    check(f"{what}: a non-member cannot list them", r.status_code in (403, 404), r.status_code)
+    # deleting a shared one: its maker, owners and admins, nobody else; the audit log says whose it was
+    r = pcall("POST", base, A["token"], A["ws"], {"name": f"owners-{uuid.uuid4().hex[:6]}", "filters": {}, "shared": True, **extra})
+    V_OWNERS = r.json()["data"]["id"] if r.status_code == 201 else str(uuid.uuid4())
+    r = pcall("DELETE", f"{base}/{V_OWNERS}", R2_AG["token"], A["ws"])
+    check(f"{what}: an agent cannot delete a shared view of somebody else", r.status_code == 403 and r.json().get("code") == "not-your-view", f"{r.status_code} {r.text[:140]}")
+    r = pcall("DELETE", f"{base}/{V_SHARED}", R2_OUT["token"], A["ws"])
+    check(f"{what}: a non-member cannot delete a shared view", r.status_code in (403, 404), r.status_code)
+    r = pcall("DELETE", f"{base}/{V_SHARED}", R2_AD["token"], A["ws"])
+    row = sql(f"select count(*) from workspaces_audit_events where workspace_id = '{A['ws']}' and actor_id = '{R2_AD['id']}' and action = '{'orders' if extra else 'inbox'}.view_deleted' and data->>'view_id' = '{V_SHARED}' and data->>'author_id' = '{R2_AG['id']}'")
+    check(f"{what}: an admin deletes a teammate's shared view, and the audit log says so", r.status_code == 204 and row == "1", f"{r.status_code} {row}")
+for method in ("GET", "POST"):
+    r = pcall(method, "/v1/order-views", R2_CU["token"], A["ws"], {"name": "x", "filters": {}})
+    check(f"{method} /v1/order-views needs permission to see orders", r.status_code == 403, r.status_code)
+r = pcall("POST", "/v1/inbox/views", A["token"], A["ws"], {"name": "a search", "filters": {"q": "01000000001"}, "shared": True})
+check("a view with a search (a phone) is never shared", r.status_code == 422 and r.json().get("code") == "search-not-shareable", f"{r.status_code} {r.text[:140]}")
+for filters in [{"q": "x' or 1=1"}, {"phone": "0100000"}, {"contact_id": str(uuid.uuid4())}, {"status": "new' --"}, {"placed": "today'"}, {"governorate": "C,' or 1=1"}, "x", [1]]:
+    r = pcall("POST", "/v1/order-views", A["token"], A["ws"], {"name": "bad", "filters": filters})
+    check(f"an orders view refuses {str(filters)[:36]}", r.status_code == 422 and "sqlstate" not in r.text.lower(), f"{r.status_code} {r.text[:140]}")
+for path in ["/v1/orders?placed=today%27", "/v1/orders/board?placed=x", "/v1/order-views?kind=board%27--"]:
+    r = pcall("GET", path, A["token"], A["ws"])
+    check(f"GET {path[:44]} is refused", r.status_code == 422 and "sqlstate" not in r.text.lower(), f"{r.status_code} {r.text[:140]}")
 # exports: owners and admins, forged fields, another workspace, the daily limit
 r = pcall("POST", "/v1/orders/exports", R2_AG["token"], A["ws"], {"kind": "orders"}, headers=IDEM())
 check("an agent cannot export orders", r.status_code == 403, r.status_code)

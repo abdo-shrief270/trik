@@ -38,6 +38,9 @@ final class ConversationFilters
 
     public const array KEYS = ['status', 'assignee', 'unread', 'tag', 'priority', 'snoozed', 'mentioned', 'q', 'team', 'overdue', 'number', 'channel', 'order'];
 
+    /** The filters the side panel has a number for each value of (InboxCounts::filtered). */
+    public const array COUNTED = ['assignee', 'number', 'channel', 'order'];
+
     /** The `order` filter: no open order, any open order, or one in a group (Orders' OrderGroup). */
     public const string NO_ORDER = 'none';
 
@@ -66,7 +69,7 @@ final class ConversationFilters
             }],
             $prefix.'snoozed' => ['sometimes', Rule::in(['exclude', 'only', 'include'])],
             $prefix.'mentioned' => $flag,
-            $prefix.'q' => ['sometimes', 'string', 'min:2', 'max:100'],
+            $prefix.'q' => ['sometimes', 'string', 'min:2', 'max:100', 'not_regex:/\x00/'], // PostgreSQL's text and jsonb have no NUL
             $prefix.'team' => CommaList::rules(fn (string $v): bool => $v === 'none' || Str::isUuid($v), '"none" or a team id'),
             $prefix.'overdue' => $flag,
             // the WhatsApp numbers the conversation is on (#267)
@@ -93,16 +96,12 @@ final class ConversationFilters
     public function apply(Builder $query, array $filters, string $userId): Builder
     {
         $status = (string) ($filters['status'] ?? 'open');
-        $assignees = array_map(fn (string $v): ?string => match ($v) {
-            'me' => $userId, 'unassigned' => null, default => $v,
-        }, CommaList::values($filters['assignee'] ?? null));
         $snoozed = (string) ($filters['snoozed'] ?? 'exclude');
         $priorities = CommaList::values($filters['priority'] ?? null);
         $tags = CommaList::values($filters['tag'] ?? null);
         $teams = array_map(fn (string $v): ?string => $v === 'none' ? null : $v, CommaList::values($filters['team'] ?? null));
         $numbers = CommaList::values($filters['number'] ?? null);
         $channels = CommaList::values($filters['channel'] ?? null);
-        $others = array_values(array_diff($channels, [Channel::WhatsApp->value]));
         $text = isset($filters['q']) && is_string($filters['q']) ? trim($filters['q']) : '';
 
         $query
@@ -118,9 +117,9 @@ final class ConversationFilters
             ->when(self::flag($filters['overdue'] ?? null), fn ($q) => $q->whereNotNull('awaiting_since')->where('response_due_at', '<=', now()))
             ->when($channels !== [] && $numbers === [], fn ($q) => $q->whereIn('channel', $channels))
             ->when($numbers !== [], fn ($q) => $q->where(fn ($w) => $w->whereIn('number_id', $numbers)
-                ->when($others !== [], fn ($o) => $o->orWhereIn('channel', $others))));
+                ->when(self::besideWhatsApp($channels) !== [], fn ($o) => $o->orWhereIn('channel', self::besideWhatsApp($channels)))));
 
-        self::oneOf($query, 'assignee_id', $assignees);
+        self::oneOf($query, 'assignee_id', self::people($filters, $userId));
         self::oneOf($query, 'team_id', $teams);
         $orders = CommaList::values($filters['order'] ?? null);
         if ($orders !== []) {
@@ -147,6 +146,55 @@ final class ConversationFilters
         }
 
         return $query;
+    }
+
+    /**
+     * The same three filters as apply() on a conversation already read: which of `assignee`, `place` (the number and the
+     * channel) and `order` it doesn't pass. The panel's numbers are added up from it, so both must agree (a test
+     * compares every number with the list).
+     *
+     * @param  array<string, mixed>  $filters  validated
+     * @param  array<string, mixed>  $row  assignee_id, channel, number_id and a yes or no per order group
+     * @return list<'assignee'|'place'|'order'>
+     */
+    public static function missed(array $filters, string $userId, array $row): array
+    {
+        $people = self::people($filters, $userId);
+        $numbers = array_map(strtolower(...), CommaList::values($filters['number'] ?? null)); // as the database writes them
+        $channels = CommaList::values($filters['channel'] ?? null);
+        $orders = CommaList::values($filters['order'] ?? null);
+        $place = match (true) {
+            $numbers !== [] => in_array($row['number_id'], $numbers, true) || in_array($row['channel'], self::besideWhatsApp($channels), true),
+            $channels !== [] => in_array($row['channel'], $channels, true),
+            default => true,
+        };
+        $order = $orders === [] || array_filter($orders, fn (string $o): bool => $o === self::NO_ORDER ? ! (bool) $row[OrderGroup::Any->value] : (bool) $row[$o]) !== [];
+
+        return [
+            ...($people !== [] && ! in_array($row['assignee_id'], $people, true) ? ['assignee'] : []),
+            ...($place ? [] : ['place']),
+            ...($order ? [] : ['order']),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return list<string|null> whose conversations: ids, null for nobody's
+     */
+    private static function people(array $filters, string $userId): array
+    {
+        return array_map(fn (string $v): ?string => match ($v) {
+            'me' => $userId, 'unassigned' => null, default => strtolower($v),
+        }, CommaList::values($filters['assignee'] ?? null));
+    }
+
+    /**
+     * @param  list<string>  $channels
+     * @return list<string>
+     */
+    private static function besideWhatsApp(array $channels): array
+    {
+        return array_values(array_diff($channels, [Channel::WhatsApp->value]));
     }
 
     /**
@@ -182,12 +230,7 @@ final class ConversationFilters
      */
     private function byOrder(Builder $query, array $values): void
     {
-        if (! $this->orderRows->visible()) {
-            throw Problem::forbidden('orders-not-visible', 'Filtering conversations by order needs permission to see orders.');
-        }
-        if (in_array(OrderGroup::HighRisk->value, $values, true) && ! $this->orderRows->riskVisible()) {
-            throw Problem::invalid(['order' => ['The refusal risk score is not on for this workspace.']]);
-        }
+        $this->checkOrders($values);
         $groups = array_map(OrderGroup::from(...), array_values(array_diff($values, [self::NO_ORDER])));
         $query->where(function ($q) use ($values, $groups): void {
             if (in_array(self::NO_ORDER, $values, true)) {
@@ -199,6 +242,40 @@ final class ConversationFilters
                     ->orWhereExists($this->identities->linkedWhere('inbox_conversations.identity_id', fn (string $contact) => $this->orders->ofContact($groups, $contact)));
             }
         });
+    }
+
+    /**
+     * May the current person ask the list with these filters (a view somebody shared)?
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    public function usable(array $filters): bool
+    {
+        try {
+            $this->checkOrders(CommaList::values($filters['order'] ?? null));
+        } catch (Problem) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * May the current person filter by these order groups? Every value counts.
+     *
+     * @param  list<string>  $values
+     */
+    public function checkOrders(array $values): void
+    {
+        if ($values === []) {
+            return;
+        }
+        if (! $this->orderRows->visible()) {
+            throw Problem::forbidden('orders-not-visible', 'Filtering conversations by order needs permission to see orders.');
+        }
+        if (in_array(OrderGroup::HighRisk->value, $values, true) && ! $this->orderRows->riskVisible()) {
+            throw Problem::invalid(['order' => ['The refusal risk score is not on for this workspace.']]);
+        }
     }
 
     private static function flag(mixed $value): bool

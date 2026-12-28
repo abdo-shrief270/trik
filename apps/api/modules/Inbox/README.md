@@ -131,8 +131,9 @@ one; `order=none,awaiting_deposit`: no open order, or one that waits for a depos
 a number chooses among the WhatsApp conversations and leaves the other channels asked for alone (`number={id}&channel=instagram`: that number's, and Instagram's). One value means what it always did, so old links and views stay as they were. Every value of `order` is checked
 for permission: `any,high_risk` is refused where `risk` is off. An id of another workspace is a value that matches nothing (row-level security), not an error.
 
-Saved views (`inbox_saved_views`): a person's named filter sets, theirs alone (404
-for anyone else), up to 20, checked like the list's filters.
+Saved views (`inbox_saved_views`): a person's named filter sets, up to 20, checked like the list's filters; theirs alone, or `shared` with the workspace. The rules for sharing are
+the Workspaces module's `TeamViews` (its README), the same for the orders. A view holds the question, never the answer: whoever opens it asks the list under their own permissions, `me` and mentions are
+theirs, and `usable: false` marks one they may not ask (an `order` filter without permission to see orders). A view with a search is never shared.
 
 A saved view also keeps the list's order (`sort`: `newest` or `oldest_waiting`).
 
@@ -240,7 +241,7 @@ short-lived links (`GET /v1/media/{id}/url`), with the inbox's own permissions.
 | POST | `/conversations/{id}/quick-replies/{id}/render` | `inbox.conversations.reply` |
 | GET | `/tags`; POST `/tags`, PATCH / DELETE `/tags/{id}` | view; `inbox.tags.manage` |
 | POST, DELETE | `/conversations/{id}/snooze` | `inbox.conversations.reply` |
-| GET, POST | `/views`; PATCH, DELETE `/views/{id}` (own only) | `inbox.conversations.view` |
+| GET, POST | `/views` (own and shared); PATCH `/views/{id}` (its author), DELETE (its author; a shared one also owners and admins) | `inbox.conversations.view` |
 | POST | `/conversations/{id}/read` | `inbox.conversations.view` |
 | GET | `/conversations/{id}/messages` | `inbox.conversations.view` |
 | POST | `/conversations/{id}/messages` (Idempotency-Key required; `last_seen_message_id`, `force`) | `inbox.conversations.reply` |
@@ -266,10 +267,19 @@ Agents get view and reply; they can take an unassigned conversation or let go of
 - **`GET /v1/inbox/counts`** (`InboxCounts`): queues, channels, numbers, teammates, order groups and open comments, each
   counted with the list's own filters. One entry per workspace for 5 seconds, computed by one request while the others wait. No event of its own: clients ask again on
   `conversation.updated`, `order.updated` and `badges.updated`, and once more `meta.refresh_after` seconds after the last.
+- **The counts follow the filters** when the list's query is sent to it: `total` is the list's length, and channels and numbers (one group), teammates and order groups are each counted under the
+  others' filters but not their own. The queues and the comments don't follow: they are other lists. Kept 10 seconds per set of filters (per person when it says `me`, mentions or a search).
+  Tags and teams have no numbers.
+  - One read whatever is ticked (`rows()`): the conversations, grouped by person, channel, number and order groups; the ticked values are applied to the groups in PHP
+    (`ConversationFilters::missed`, which must say what `apply()` says: a test compares every number with the list). At most 50,000 conversations; beyond that `partial` says the numbers are "at least".
+  - The open orders are put beside the conversations and sorted by customer. **Don't turn it into a join**: under row-level security (`coalesce` isn't leakproof) a probe per customer read
+    every open order each time, 39 seconds instead of 40 ms, and a plain join did the same as soon as the planner expected one conversation and got 3,000 (3 seconds).
 - **`GET …/messages`** also carries `order_events` (the orders' timeline, an allow-list of kinds and fields: no address, no
   free text) and `payments` (payment links and deposits with today's state, never the link) for the page's time span.
 - **Measured** (50,000 conversations, 100,000 orders in the workspace, three such workspaces, PostgreSQL 19 in Docker):
-  the plain list 3 ms, any `order=` filter 7–22 ms (at 400,000 open orders 12–76 ms), `oldest_waiting` 4 ms, all the counts about 115 ms uncached.
+  the plain list 3 ms, any `order=` filter 7–22 ms (at 400,000 open orders 12–76 ms), `oldest_waiting` 4 ms.
+  The counts (42,000 conversations, 11,000 open, 100,000 orders, 8,300 open): the whole panel 55 ms uncached (150 ms before it was one read), with any filters 32–46 ms, 30,000 closed
+  conversations 94 ms; with all 100,000 orders open 170–240 ms.
 
 ## Not yet
 

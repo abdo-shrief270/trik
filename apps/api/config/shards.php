@@ -57,7 +57,7 @@ return [
         'contacts_segments', 'contacts_pipeline_stages', 'contacts_lost_reasons', 'contacts_deals', 'contacts_tasks', 'contacts_duplicates', 'contacts_duplicate_scans', 'contacts_merges',
         // "do not message" tombstones: an erased customer's opt-outs, as a keyed hash of the number (owner decision 2026-12-18)
         'contacts_optout_tombstones',
-        'orders_orders', 'orders_items', 'orders_events', 'orders_change_requests', 'orders_exports',
+        'orders_orders', 'orders_items', 'orders_events', 'orders_change_requests', 'orders_exports', 'orders_saved_views',
         'inbox_conversations', 'inbox_badge_counts', 'inbox_notes', 'inbox_mentions', 'inbox_quick_replies', 'inbox_tags',
         'inbox_conversation_tags', 'inbox_saved_views',
         'whatsapp_numbers', 'whatsapp_messages', 'whatsapp_webhook_events', 'whatsapp_inbound_keys', 'whatsapp_broadcast_sends', 'whatsapp_broadcast_stats', 'whatsapp_number_pace', 'whatsapp_early_statuses', 'whatsapp_reactions',

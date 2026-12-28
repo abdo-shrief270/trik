@@ -17,6 +17,7 @@ use Modules\Contacts\Application\ContactDirectory;
 use Modules\Orders\Domain\OrderSource;
 use Modules\Orders\Domain\OrderStatus;
 use Modules\Orders\Domain\PaymentKind;
+use Modules\Orders\Domain\PlacedWithin;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\WhatsApp\Domain\PhoneNumber;
 use Modules\Workspaces\Application\WorkspaceLocale;
@@ -24,7 +25,7 @@ use Modules\Workspaces\Application\WorkspaceLocale;
 /**
  * The orders list's filters (W5), shared by the list, its counts and its export (which stores them and applies them in
  * the queue): `status`, `contact_id`, `needs_address_fix`, `phone` (#91), `branch_id` (#291), `governorate` (OrderRegions),
- * `payment` (PaymentKind), `courier`, `source` (the store), `placed_from` / `placed_to` (whole days of the workspace's time zone), `profit`
+ * `payment` (PaymentKind), `courier`, `source` (the store), `placed` (PlacedWithin), `placed_from` / `placed_to` (whole days of the workspace's time zone), `profit`
  * (`profitable` | `loss`, only where the reader may see profit) and `q`: the order number (with or without `#`), the
  * tracking number, the customer's name, or the start of their phone for people who see phones.
  */
@@ -40,8 +41,11 @@ final class OrderListFilters
         private readonly WorkspaceLocale $locale,
     ) {}
 
-    /** @return array<string, mixed> validation rules, for a query string or (with $json) a JSON body */
-    public static function rules(bool $json = false): array
+    /**
+     * @param  string  $prefix  where the filters are in a JSON body (`filters.`), for the rules that name another filter
+     * @return array<string, mixed> validation rules, for a query string or (with $json) a JSON body
+     */
+    public static function rules(bool $json = false, string $prefix = ''): array
     {
         return [
             'status' => ['sometimes', Rule::enum(OrderStatus::class)],
@@ -54,6 +58,7 @@ final class OrderListFilters
             // the names on the orders themselves (a store's are free text, Arabic too), as GET /orders/counts lists them
             'courier' => ['sometimes', 'string', 'max:610', 'regex:/^[^,\p{C}]{1,60}(,[^,\p{C}]{1,60}){0,9}$/u'],
             'source' => ['sometimes', 'string', 'max:100', self::listOf(array_map(fn (OrderSource $s): string => $s->value, OrderSource::cases()))],
+            'placed' => self::placedRules($prefix),
             'placed_from' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:2000-01-01'],
             'placed_to' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:2000-01-01'],
             'profit' => ['sometimes', Rule::in(['profitable', 'loss'])],
@@ -91,6 +96,9 @@ final class OrderListFilters
                 ?? throw Problem::invalid(['phone' => ['Type at least 4 digits of the phone number.']]);
         }
         $timezone = $this->locale->timezone($this->tenant->require());
+        if ($text('placed') !== null) {
+            [$filters['placed_from'], $filters['placed_before']] = array_map(fn (CarbonImmutable $at): string => $at->toIso8601String(), self::placed((string) $text('placed'), $timezone));
+        }
         if ($text('placed_from') !== null) {
             $filters['placed_from'] = CarbonImmutable::parse($text('placed_from'), $timezone)->startOfDay()->utc()->toIso8601String();
         }
@@ -200,6 +208,25 @@ final class OrderListFilters
     private static function phoneStarts(Builder $query, string $prefix): Builder
     {
         return $query->whereRaw('customer_phone ~>=~ ? and customer_phone ~<~ ?', [$prefix, $prefix.':']);
+    }
+
+    /**
+     * `placed` stands instead of the two dates, never beside them.
+     *
+     * @return list<mixed>
+     */
+    public static function placedRules(string $prefix = ''): array
+    {
+        return ['sometimes', Rule::enum(PlacedWithin::class), "prohibits:{$prefix}placed_from,{$prefix}placed_to"];
+    }
+
+    /** @return array{0: CarbonImmutable, 1: CarbonImmutable} from its first moment to just before its end, in UTC */
+    public static function placed(string $within, string $timezone): array
+    {
+        [$first, $last] = PlacedWithin::from($within)->daysAgo();
+        $today = CarbonImmutable::now($timezone)->startOfDay();
+
+        return [$today->subDays($first)->startOfDay()->utc(), $today->subDays($last - 1)->startOfDay()->utc()];
     }
 
     /** @param list<string> $allowed */

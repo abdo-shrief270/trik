@@ -27,9 +27,9 @@ final class CommaList
         return ['sometimes', 'string', 'max:'.($max * 40), function (string $attribute, mixed $value, Closure $fail) use ($valid, $use, $max): void {
             $values = is_string($value) ? explode(',', $value) : [];
             if (count($values) > $max) {
-                $fail("Use at most {$max} values.");
+                $fail($max === 1 ? "Use one value: {$use}." : "Use at most {$max} values.");
             } elseif ($values === [] || array_filter($values, fn (string $v): bool => ! $valid($v)) !== []) {
-                $fail("Use {$use}, or several separated by commas.");
+                $fail($max === 1 ? "Use {$use}." : "Use {$use}, or several separated by commas.");
             }
         }];
     }

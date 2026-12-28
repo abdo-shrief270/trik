@@ -180,8 +180,9 @@ per-row form. `OrdersMergeStep` moves a merged customer's orders (and the folded
 
 | Method | Path | Permission |
 |---|---|---|
-| GET | `/orders?status=&contact_id=&needs_address_fix=1&phone=&payment=&courier=&source=&placed_from=&placed_to=&profit=&q=` | `orders.orders.view` (`profit`: also `profit.finance.read`) |
+| GET | `/orders?status=&contact_id=&needs_address_fix=1&phone=&governorate=&payment=&courier=&source=&placed=&placed_from=&placed_to=&profit=&q=` | `orders.orders.view` (`profit`: also `profit.finance.read`) |
 | GET | `/orders/counts` (the same filters) | `orders.orders.view` |
+| GET / POST | `/order-views?kind=orders\|board` (own and shared), PATCH `/order-views/{id}` (its author), DELETE (its author; a shared one also owners and admins) | `orders.orders.view` |
 | GET / POST | `/orders/exports` (Idempotency-Key), GET `/orders/exports/{id}/download` (flag `order_exports`) | `orders.orders.export` |
 | POST | `/orders` (create from chat, Idempotency-Key required) | `orders.orders.create` |
 | GET / PATCH | `/orders/{id}` | `orders.orders.view` / `orders.orders.update` |
@@ -203,6 +204,9 @@ Agents have all but the export (owners and admins).
 - **Governorate** (`OrderRegions`, the list, its counts, the board and both exports alike): the codes on the address (`C`, `GZ`; `SA-01` where `gulf` is on), up to 30, comma-separated, and `none` for the
   orders whose address names no region Trik knows (a store's free text nobody has read yet): they are in no city, so they have a value of their own. `orders_orders_governorate_idx` can't
   serve it under row-level security (`->>` is not leakproof); the list walks the newest orders until the page is full: 5 ms for a common city, about 50 ms at 100,000 orders for one nobody ordered from.
+- **`placed=today|yesterday|last_7_days`** (`PlacedWithin`; the list, the counts, the board and both exports) instead of two dates: a saved view asks for "today", not for the day it was saved on.
+- **Saved views** (`orders_saved_views`, `/order-views`): the list's (`kind=orders`) or the board's (`kind=board`), own or shared with the team by the rules of Workspaces' `TeamViews`. Their filters are
+  the query itself, checked by the same rules; no search, phone or customer. `usable: false`: a profit or risk filter this person may not use.
 - **Bulk actions take order ids, never filters** (`confirmation/bulk`, `couriers/handoffs`, `couriers/labels`): what is ticked is what is touched.
 - **Net profit** comes from the Profit module through `App\Support\Profit\OrderProfits` (Profit depends on Orders, so
   Orders asks through the contract); absent for people who may not see it, null until computed.

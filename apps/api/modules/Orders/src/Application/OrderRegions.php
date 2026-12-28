@@ -29,6 +29,12 @@ final class OrderRegions
             '"none" or a region code: an Egyptian governorate (GET /v1/addresses/governorates) or, where Gulf countries are on, a Gulf region (GET /v1/addresses/regions)', self::MAX);
     }
 
+    /** Does the filter still take these codes here? A saved view keeps a Gulf region after `gulf` was turned off. */
+    public static function known(mixed $value): bool
+    {
+        return array_all(CommaList::values($value), fn (string $code): bool => $code === self::NONE || RegionRule::countryOf($code) !== null);
+    }
+
     /**
      * @param  Builder<Order>  $query
      * @param  mixed  $codes  a list, or one code (an export asked for before the filter took several)
