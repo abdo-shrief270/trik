@@ -216,15 +216,20 @@ describe('one run', function (): void {
 
     it('never sends a message twice when a kept connection closes without an answer', function (): void {
         // curl would send the request again by itself on a new connection, and the customer would have the message twice
-        $graph = csGraph(['ms' => 20, 'to' => array_fill_keys(array_map(csPhone(...), [30, 31, 32]), [['do' => 'close'], []])]);
+        // Answered at once and far apart, so each finds an open connection that waits for work. One right after another didn't always: the one before
+        // had just closed its connection, and with the others busy the next one opened a new one, where there is nothing to try.
+        $closed = [15, 25, 35];
+        $graph = csGraph(['ms' => 0, 'to' => array_fill_keys(array_map(csPhone(...), $closed), [['do' => 'close'], []])]);
         $campaign = csCampaign(40);
         csRun($campaign);
 
         $asked = collect($graph->asked())->keyBy('to');
-        expect($asked[csPhone(31)]['kept'])->toBeGreaterThan(0)
+        expect(max(array_map(fn (int $i): int => $asked[csPhone($i)]['kept'], $closed)))->toBeGreaterThan(0)
             ->and(max($graph->times()))->toBe(1)
-            ->and(csCounts($campaign))->toBe(['sent' => 37, 'failed' => 3])
-            ->and(json_decode(csSend($campaign, 31)->error, true))->toEqual(DrainBroadcast::IN_DOUBT);
+            ->and(csCounts($campaign))->toBe(['sent' => 37, 'failed' => 3]);
+        foreach ($closed as $i) {
+            expect(json_decode(csSend($campaign, $i)->error, true))->toEqual(DrainBroadcast::IN_DOUBT);
+        }
     });
 
     it('reads what comes back as one message at a time does', function (): void {
