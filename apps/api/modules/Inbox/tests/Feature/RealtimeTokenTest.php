@@ -128,3 +128,15 @@ it('says real time is unavailable without a proper secret (clients keep polling)
     config(['services.centrifugo.token_secret' => 'too-short']);
     inboxAs($owner['headers'])->postJson('/v1/realtime/token')->assertStatus(503);
 });
+
+it('has a limit of its own: what the screens read by themselves never uses up the live connection', function (): void {
+    $owner = ownerWithWorkspace('Nour');
+    // the profit of each order somebody looks at is read again with every change of it; without a name of its own such a limit counts with all others
+    foreach (range(1, 31) as $_) {
+        inboxAs($owner['headers'])->getJson('/v1/profit/orders/'.str()->uuid7())->assertNotFound();
+    }
+    foreach (['realtime/token', 'team/agents/me/heartbeat'] as $path) {
+        inboxAs($owner['headers'])->postJson("/v1/{$path}")->assertOk();
+    }
+    inboxAs($owner['headers'])->putJson('/v1/team/agents/me/status', ['status' => 'away'])->assertOk();
+});
