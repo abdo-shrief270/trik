@@ -38,7 +38,11 @@ final class GraphApi
     /** @return list<array{at: float, to: string, open: int, kept: int, head: string, tag: string|null}> */
     public function asked(): array
     {
-        return array_map(fn (string $line): array => json_decode($line, true), file($this->files.'.asked', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: []);
+        // the other process may be in the middle of a line: what comes after the last line's end is read next time
+        $lines = explode("\n", (string) file_get_contents($this->files.'.asked'));
+        array_pop($lines);
+
+        return array_map(fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR), $lines);
     }
 
     /** How often each customer was asked for. @return array<string, int> */
