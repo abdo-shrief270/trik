@@ -16,18 +16,25 @@ export function useWaysOut(opts: { key: () => string | null; applied: () => read
   let turn = 0
   let of: string | null = null
   let at = 0
+  let whole = true // every filter of `of` was asked about
   watch([opts.key, () => opts.fresh?.()], async ([key]) => {
-    if (key === null) return void turn++
+    if (key === null) {
+      turn++
+      if (!whole) at = 0 // the list filled, or loads again: the rest is asked when it is empty after all
+      return
+    }
     if (key === of && Date.now() - at < (opts.again ?? 30_000)) return
     const mine = ++turn
     if (key !== of) leaves.value = {}
     of = key
     at = Date.now()
+    whole = false
     for (const { id } of waysOut(opts.applied())) {
       const way = await opts.ask(id).catch(() => null)
-      if (mine !== turn) return void (at = of === key ? 0 : at) // the list filled, or is another one: the rest was not asked
+      if (mine !== turn) return
       if (way) leaves.value = { ...leaves.value, [id]: way }
     }
+    whole = true
   }, { immediate: true })
   onScopeDispose(() => { turn++ })
   return leaves

@@ -52,8 +52,14 @@ async function edit(view: ListView) {
   await nextTick()
   field.value?.focus()
 }
-// a teammate deleted it while it was open here
-watch(views, (list) => { if (editing.value && !busy.value && !list.some((v) => v.id === editing.value?.id)) { start(); error.value = { key: null, text: t('views.errors.gone') } } })
+// a teammate deleted it while it was open here: the window says so, and the name that was typed stays, to save it as a new one
+watch(views, (list) => {
+  if (!editing.value || busy.value || list.some((v) => v.id === editing.value?.id)) return
+  const typed = name.value
+  start()
+  name.value = typed
+  error.value = { key: null, text: t('views.errors.gone') }
+})
 
 const mine = computed(() => views.value.filter((v) => v.mine).length)
 const full = computed(() => !editing.value && mine.value >= VIEWS_MAX)
@@ -131,7 +137,7 @@ const under = (v: ListView) => (!v.usable ? t('views.unusable') : v.mine ? (v.sh
       <UiInput ref="field" v-model="name" dir="auto" :maxlength="VIEW_NAME_MAX" :label="t('views.name')" :placeholder="t(`views.placeholder.${list}`)" :error="ofName ? error?.text : undefined" :hint="full ? t('views.full') : undefined" :disabled="full" />
       <div data-view-keeps>
         <p class="pb-1.5 text-caption font-semibold">{{ t('views.keeps') }}</p>
-        <ul class="flex flex-wrap gap-1.5"><li v-for="k in editing && !replace ? describe(editing) : keeps" :key="k" class="max-w-full"><UiChip tone="info" class="max-w-full"><bdi class="truncate">{{ k }}</bdi></UiChip></li></ul>
+        <ul class="flex flex-wrap gap-1.5"><li v-for="(k, i) in editing && !replace ? describe(editing) : keeps" :key="i" class="max-w-full"><UiChip tone="info" class="max-w-full"><bdi class="truncate">{{ k }}</bdi></UiChip></li></ul>
         <p v-if="!editing && notKept" class="mt-1.5 text-caption text-muted">{{ t('views.noSearch') }}</p>
         <div v-if="differs" class="mt-3"><UiCheckbox v-model="replace" :label="t('views.replace')" :description="keeps.join(locale === 'ar' ? '، ' : ', ')" /></div>
       </div>

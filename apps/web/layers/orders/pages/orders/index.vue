@@ -3,7 +3,7 @@ import type { components } from '~/types/api'
 import { HANDOFF_MAX, ORDER_STATUSES, handoffErrors, hasLabel, itemsSummary, mergeFirstPage, paymentKind, needsCourier, withBookings } from '../../utils/orders'
 import type { TableColumn } from '../../../ui/components/UiTable.vue'
 import type { SideItem } from '../../../ui/components/UiSideGroup.vue'
-import { COURIERS_MAX, PAYMENTS, SOURCES, REGIONS_MAX, courierChoices, looksLikePhone, noOrderFilters, orderFiltersFrom, orderFiltersOf, orderFiltersTo, orderSearchTerm, orderViewFilters, ordersQuery, regionChoices, type OrderFilters, type ProfitSign } from '../../utils/list'
+import { COURIERS_MAX, NO_REGION, PAYMENTS, SOURCES, REGIONS_MAX, courierChoices, looksLikePhone, noOrderFilters, orderFiltersFrom, orderFiltersOf, orderFiltersTo, orderSearchTerm, orderViewFilters, ordersQuery, regionChoices, type OrderFilters, type ProfitSign } from '../../utils/list'
 import { phoneFromQuery } from '../../../contacts/utils/contacts'
 
 type Order = components['schemas']['Order']
@@ -25,15 +25,15 @@ const governorates = useGovernorates()
 useHead({ title: () => `${t('nav.orders')} · ${t('brand.name')}` })
 
 const filters = computed(() => orderFiltersFrom(route.query))
-function setFilters(patch: Partial<OrderFilters>) {
+function setFilters(patch: Partial<OrderFilters>, leaveView = false) {
   // another status is not the saved view any more
-  const v = 'status' in patch && patch.status !== filters.value.status ? { v: undefined } : {}
+  const v = leaveView || ('status' in patch && patch.status !== filters.value.status) ? { v: undefined } : {}
   void router.replace({ query: { ...route.query, ...orderFiltersTo({ ...filters.value, ...patch }), ...v } })
 }
 const status = computed({
   get: () => filters.value.status ?? 'all',
-  // from a saved view it is the status as it is: the filters were the view's
-  set: (s: string) => setFilters({ ...(inView.value ? noOrderFilters() : {}), status: ORDER_STATUSES.find((x) => x === s) ?? null }),
+  // from a saved view it is the status as it is: the filters were the view's (also the view's own status: that isn't the view with a change)
+  set: (s: string) => setFilters({ ...(inView.value ? noOrderFilters() : {}), status: ORDER_STATUSES.find((x) => x === s) ?? null }, inView.value),
 })
 const needsFix = computed({ get: () => filters.value.fix, set: (v: boolean) => setFilters({ fix: v }) })
 const today = computed(() => todayIn(timeZone.value))
@@ -154,7 +154,7 @@ const listJoin = computed(() => (locale.value === 'ar' ? '، ' : ', '))
 const placedFilter = usePlacedFilter({ get: () => filters.value, set: setFilters, today: () => today.value, title: () => t('orders.filter.placed') })
 const placed = placedFilter.range
 const regions = computed(() => (governorates.options.value.length ? regionChoices(counts.value?.governorate, governorates.options.value, filters.value.governorate, t('board.noGovernorate')) : []))
-const fields = computed<FilterField[]>(() => [
+const all = computed<FilterField[]>(() => [
   placedFilter.field.value,
   { id: 'governorate', title: t('board.governorate'), many: true, max: REGIONS_MAX, limit: 5, options: regions.value, more: t('board.allGovernorates', { n: formatNumber(regions.value.length - 1, locale.value) }) },
   { id: 'payment', title: t('orders.filter.payment'), many: true, options: PAYMENTS.map((p) => ({ value: p, label: t(`orders.pay.${p}`), count: counts.value?.payment[p] })) },
@@ -162,12 +162,14 @@ const fields = computed<FilterField[]>(() => [
   { id: 'source', title: t('orders.filter.store'), many: true, options: storeOptions.value.length > 1 || filters.value.source.length ? storeOptions.value.map((s) => ({ value: s, label: sourceName(s), count: counts.value?.source[s] })) : [] },
   { id: 'profit', title: t('orders.filter.profit'), many: false, options: seesProfit.value ? (['profitable', 'loss'] as const).map((p) => ({ value: p, label: t(`orders.profitSign.${p}`), count: counts.value?.profit?.[p], dot: p === 'loss' ? 'bg-danger' : undefined })) : [] },
   { id: 'also', title: t('orders.filter.also'), many: true, options: [{ value: 'fix', label: t('orders.needsFix') }], hint: t('orders.needsFixHint') },
-].filter((f) => f.options.length))
+])
+/** What is offered. What is on keeps its chip without it (the governorates' names didn't come): nothing narrows the list unseen. */
+const fields = computed(() => all.value.filter((f) => f.options.length))
 const chosen = computed<Chosen>(() => ({
   placed: [placedFilter.value.value], governorate: filters.value.governorate, payment: filters.value.payment, courier: filters.value.courier, source: filters.value.source,
   profit: query.value.profit ? [query.value.profit] : [], also: needsFix.value ? ['fix'] : [],
 }))
-const applied = computed(() => appliedFilters(fields.value, chosen.value, nameOf))
+const applied = computed(() => appliedFilters(all.value, chosen.value, nameOf))
 /** On a wider screen the dates have their own button beside the chips. */
 const chips = computed(() => applied.value.filter((a) => filterOf(a.id).field !== 'placed'))
 const quick = computed(() => shortcuts(fields.value, chosen.value, [['placed', 'today'], ...regions.value.slice(0, 1).map((r) => ['governorate', r.value] as const), ['payment', 'deposit'], ['also', 'fix'], ['placed', 'yesterday']]))
@@ -175,7 +177,7 @@ const quick = computed(() => shortcuts(fields.value, chosen.value, [['placed', '
 function patchOf(id: string, value: string): Partial<OrderFilters> {
   if (id === 'also') return { fix: !needsFix.value }
   if (id === 'profit') return { profit: filters.value.profit === value ? null : value as ProfitSign }
-  const field = fields.value.find((f) => f.id === id)
+  const field = all.value.find((f) => f.id === id)
   return field ? { [id]: pressValue(chosen.value[id] ?? [], value, field) } : {}
 }
 const press = (id: string, value: string) => (id === 'placed' ? placedFilter.press(value) : setFilters(patchOf(id, value)))
@@ -209,12 +211,13 @@ function describe(f: OrderFilters): string[] {
   const days = placedFilter.describe(f)
   return [
     t('orders.statusIs', { name: f.status ? t(`order.status.${f.status}`) : t('orders.all') }), ...(days ? [days] : []),
-    ...appliedFilters(fields.value, { governorate: f.governorate, payment: f.payment, courier: f.courier, source: f.source, profit: f.profit ? [f.profit] : [], also: f.fix ? ['fix'] : [] }, nameOf).map((a) => a.label),
+    ...appliedFilters(all.value, { governorate: f.governorate, payment: f.payment, courier: f.courier, source: f.source, profit: f.profit ? [f.profit] : [], also: f.fix ? ['fix'] : [] }, nameOf).map((a) => a.label),
   ]
 }
 /** The words of a value the filters don't offer here (now). */
 function nameOf(field: string, value: string): string {
-  if (field === 'governorate') return governorates.nameOf(value) ?? value
+  if (field === 'governorate') return value === NO_REGION ? t('board.noGovernorate') : governorates.nameOf(value) ?? value
+  if (field === 'profit') return t(`orders.profitSign.${value}`) // a view saved while this person saw profit
   return field === 'source' ? sourceName(value) : value
 }
 const describeView = (v: ListView) => describe(orderFiltersOf(v.filters))
@@ -258,7 +261,7 @@ const exportChips = computed(() => [
   ...(query.value.payment ? filters.value.payment.map((p) => t(`orders.pay.${p}`)) : []),
   ...filters.value.courier,
   ...(query.value.source ? filters.value.source.map(sourceName) : []),
-  ...filters.value.governorate.map((g) => (g === 'none' ? t('board.noGovernorate') : nameOf('governorate', g))),
+  ...filters.value.governorate.map((g) => nameOf('governorate', g)),
   ...(placed.value ? [placedFilter.describe(filters.value)] : []),
   ...(query.value.profit ? [t(`orders.profitSign.${query.value.profit}`)] : []),
   ...(term.value ? [`"${term.value}"`] : []),

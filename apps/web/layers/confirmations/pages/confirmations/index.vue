@@ -5,7 +5,7 @@ import type { BoardOrder } from '../../composables/useBoard'
 import { useBoard, useGovernorates } from '../../composables/useBoard'
 import { RISK_BANDS, STAGES, boardFiltersFrom, boardFiltersOf, boardFiltersTo, boardQuery, boardViewFilters, confirmBlock, countsWithPinned, eligibleFor, emptyFilters, isStage, splitForConfirm, withPinned, type BoardFilters, type BulkAction } from '../../utils/board'
 import type { SideItem } from '../../../ui/components/UiSideGroup.vue'
-import { REGIONS_MAX, regionChoices } from '../../../orders/utils/list'
+import { NO_REGION, REGIONS_MAX, regionChoices } from '../../../orders/utils/list'
 
 // The confirmation board (W3, W8): the queue and filters in the side panel, orders with bulk actions, and the open
 // order in the end panel. The stage and the filters live in the URL (`boardFiltersTo()`). Confirming plays the signature (M6): the request
@@ -22,8 +22,13 @@ const governorates = useGovernorates()
 useHead({ title: () => `${t('nav.confirmations')} · ${t('brand.name')}` })
 
 const filters = ref<BoardFilters>(boardFiltersFrom(route.query))
-// (another stage is not the saved view, `?v=`, any more)
-watch(filters, (f) => router.replace({ query: { ...route.query, ...boardFiltersTo(f), ...(f.stage === boardFiltersFrom(route.query).stage ? {} : { v: undefined }) } }), { deep: true })
+// (another stage is not the saved view, `?v=`, any more, nor is the view's own stage without its filters)
+let leaveView = false
+watch(filters, (f) => {
+  const v = leaveView || f.stage !== boardFiltersFrom(route.query).stage ? { v: undefined } : {}
+  leaveView = false
+  void router.replace({ query: { ...route.query, ...boardFiltersTo(f), ...v } })
+}, { deep: true })
 // Back, or a link from Home or the rail, changes the address: the board follows it.
 watch(() => route.query, (q) => {
   const asked = boardFiltersFrom(q)
@@ -83,7 +88,11 @@ const deposits = computed(() => {
   return { value: list.length ? list.map((d) => formatMoney(d, locale.value)).join(' + ') : formatMoney({ amount: 0, currency: currency.value }, locale.value), hint: t(`orders.count.${pluralForm(orders, locale.value)}`, { n: formatNumber(orders, locale.value) }) }
 })
 // (from a saved view it is the stage as it is: the filters were the view's)
-const setStage = (s: string) => { if (isStage(s)) filters.value = { ...(inView.value ? emptyFilters() : filters.value), stage: s } }
+function setStage(s: string) {
+  if (!isStage(s)) return
+  leaveView = inView.value
+  filters.value = { ...(leaveView ? emptyFilters() : filters.value), stage: s }
+}
 const today = computed(() => todayIn(timeZone.value))
 
 // ---- the filters: in the side panel, in a phone's sheet, and as chips above the list ----
@@ -104,7 +113,7 @@ function amountWords({ min_total: min, max_total: max }: { min_total?: number; m
   if (min === undefined) return max === undefined ? '' : t('board.amountTo', { max: money(max) })
   return max === undefined ? t('board.amountFrom', { min: money(min) }) : `${money(min)} – ${money(max)}`
 }
-const nameOf = (field: string, v: string) => (field === 'risk' ? t('board.riskChip', { level: t(`board.risk.${v}`) }) : governorates.nameOf(v) ?? v)
+const nameOf = (field: string, v: string) => (field === 'risk' ? t('board.riskChip', { level: t(`board.risk.${v}`) }) : v === NO_REGION ? t('board.noGovernorate') : governorates.nameOf(v) ?? v)
 const applied = computed(() => [...appliedFilters(all.value, chosen.value, nameOf), ...(amounts.value ? [{ id: 'amount', label: amounts.value }] : [])])
 /** On a wider screen the dates have their own button in the top bar. */
 const chips = computed(() => applied.value.filter((a) => filterOf(a.id).field !== 'placed'))
@@ -223,7 +232,7 @@ const exportChips = computed(() => {
     t(`board.stage.${f.stage}`),
     ...(q.risk ? f.risk.map((b) => t('board.riskChip', { level: t(`board.risk.${b}`) })) : []),
     ...(f.owner ? [t(f.owner === 'me' ? 'board.ownerMe' : 'board.ownerNone')] : []),
-    ...f.governorate.map((g) => (g === 'none' ? t('board.noGovernorate') : nameOf('gov', g))),
+    ...f.governorate.map((g) => nameOf('gov', g)),
     ...(amounts.value ? [amounts.value] : []),
     ...(placed.value ? [placedFilter.describe(f)] : []),
   ]

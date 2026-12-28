@@ -190,3 +190,10 @@ test('orders: an offered filter stays under a press that would take the focus aw
   await page.locator('[data-offer]').first().click()
   await expect(page.locator('[data-applied]')).toContainText('Bosta')
 })
+
+test('a governorate of a kept link has its chip, to be taken off, also when the names of the governorates can\'t be read', async ({ page }) => {
+  const last = await open(page, '/orders?gov=C&status=shipped', '/orders', 1440, () => page.route('**/v1/addresses/governorates', (r) => r.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ code: 'server-error', status: 500 }) })))
+  await expect.poll(last).toEqual({ status: 'shipped', governorate: 'C' })
+  await page.locator('[data-applied]').getByRole('button', { name: 'Remove filter: C' }).click()
+  await expect.poll(last).toEqual({ status: 'shipped' })
+})
