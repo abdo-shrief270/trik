@@ -250,10 +250,13 @@ used; notes in `docs/releases/v1.9.2.md`), v1.9.1 (2026-12-24, from `85f9fba`: m
 refresh of every screen and email, feature flags v2, and the APIs behind the new screens (#603 to #637). Nearly every feature is off in
 production; they are turned on in **HQ › Features**, not with `FEATURE_*` settings: `docs/runbooks/feature-rollout.md`.
 
-**v1.14.0 is live** (since 2026-12-27, from `2c33936f`; notes in `docs/releases/v1.14.0.md`; v1.13.0 and v1.13.1 went live the same day): everything on the screen updates by itself, campaigns about six times as fast, long jobs in a
+**v1.14.0** (2026-12-27; notes in `docs/releases/v1.14.0.md`; v1.13.0 and v1.13.1 went live the same day): everything on the screen updates by itself, campaigns about six times as fast, long jobs in a
 queue of their own (`long`), stored messages always sent or marked failed.
 
-**v1.15.0 is next** (from `main`; notes in `docs/releases/v1.15.0.md`): filters that add up and saved views for the team, and about twice as many received messages a second. No Ansible run needed.
+**v1.15.0 is live** (since 2026-12-28, from `06eea2fe`; notes in `docs/releases/v1.15.0.md`): filters that add up and saved views for the team, and about twice as many received messages a second.
+
+**The status page is live** (https://status.trikhq.cloud, since 2026-12-28; `services/status-worker`). Unlike the rest, it deploys itself: a merge to `main` that touches `services/status-worker/`,
+`packages/design-tokens/` or its workflow puts the page live. Ask the owner before merging one.
 
 **Measured on 2026-12-26** (8 CPUs, ADR 0017): about 2,300 events a second in comfort with the Go services, 5,000 at most; about 300 and 850 without them (since 2026-12-27 a message costs a third to half of that: on a 4-CPU runner the end went from about 280 to 750; not measured again on 8 CPUs). Nothing was lost or out of order in any run. The peak of 15,000 isn't proven.
 
