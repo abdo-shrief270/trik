@@ -12,7 +12,9 @@ const { teams } = useTeams()
 const form = ref(branchForm(props.branch))
 const was = ref(branchForm(props.branch))
 const dirty = computed(() => JSON.stringify(form.value) !== JSON.stringify(was.value))
-watch(dirty, (v) => emit('dirty', v))
+/** The branch changed elsewhere while somebody typed here. */
+let missed = false
+watch(dirty, (v) => { emit('dirty', v); if (!v && missed) show(props.branch) })
 const others = computed(() => props.branches.filter((b) => b.id !== props.branch?.id))
 const takenBy = (kind: 'regions' | 'districts', code: string) => others.value.find((b) => b[kind].includes(code))?.name
 const mark = (kind: 'regions' | 'districts') => (o: { value: string; label: string }) => { const by = takenBy(kind, o.value); return by ? { ...o, label: t('branches.taken', { place: o.label, branch: by }), disabled: true } : o }
@@ -25,8 +27,9 @@ watch(shared, (r) => void districts.load(r), { immediate: true })
 const chosenIn = (r: string) => form.value.districts.filter((d) => d.startsWith(`${r}.`))
 const choose = (r: string, list: string[]) => { form.value.districts = [...form.value.districts.filter((d) => !d.startsWith(`${r}.`)), ...list] }
 // changed by somebody else: the form follows, unless somebody is typing in it
-watch(() => props.branch, (b) => { if (!dirty.value && JSON.stringify(branchForm(b)) !== JSON.stringify(was.value)) show(b) })
+watch(() => props.branch, (b) => { if (JSON.stringify(branchForm(b)) === JSON.stringify(was.value)) missed = false; else if (dirty.value) missed = true; else show(b) })
 function show(b: Branch | null) {
+  missed = false
   form.value = branchForm(b)
   was.value = branchForm(b)
   shared.value = [...new Set([...shared.value, ...districtsByRegion(form.value.districts).map(([r]) => r)])].filter((r) => chosenIn(r).length)
@@ -42,10 +45,10 @@ const nameError = ref('')
 async function save() {
   nameError.value = form.value.name.trim() ? '' : t('teamHours.teams.errors.name')
   problem.value = ''
-  if (nameError.value) return
+  if (nameError.value) return void nextTick(() => focusFirstInvalid(document))
   await run('save', async () => {
     const res = props.branch
-      ? await call(useApi().PATCH('/team/branches/{branch}', { params: { ...inWorkspace(), path: { branch: props.branch.id } }, body: branchBody(form.value, was.value) }))
+      ? await call(useApi().PATCH('/team/branches/{branch}', { params: { ...inWorkspace(), path: { branch: props.branch.id } }, body: branchBody(form.value, was.value, branchForm(props.branch)) }))
       : await call(useApi().POST('/team/branches', { params: inWorkspace(), body: { ...branchBody(form.value, null), name: form.value.name.trim() } }))
     if (props.branch) show(res.data)
     emit('dirty', false)
@@ -61,7 +64,7 @@ async function save() {
 
 <template>
   <UiEndPanel :title="branch?.name ?? t('branches.new')" :subtitle="branch?.fallback ? t('branches.rest') : undefined" @close="emit('close')">
-    <form id="branch-form" novalidate class="flex flex-col gap-3" @submit.prevent="save">
+    <form id="branch-form" novalidate class="flex flex-col gap-3" :inert="busy === 'save'" @submit.prevent="save">
       <UiAlert v-if="problem" tone="danger" live="assertive">{{ problem }}</UiAlert>
       <SettingsCard :title="t('branches.details')" :level="3" padded>
         <fieldset :disabled="!mayEdit" class="flex flex-col gap-3">
@@ -74,7 +77,7 @@ async function save() {
           <UiMultiSelect v-model="form.regions" :label="t('branches.governorates')" :placeholder="t('branches.pickGovernorates')" :options="regionOptions" :disabled="!mayEdit" />
           <div v-for="r in shared" :key="r" class="flex items-end gap-1.5">
             <UiMultiSelect class="min-w-0 flex-1" :model-value="chosenIn(r)" :label="t('branches.districtsOf', { place: governorates.nameOf(r) ?? r })" :placeholder="t('branches.pickDistricts')" :options="districts.optionsOf(r).map(mark('districts'))" :disabled="!mayEdit" @update:model-value="choose(r, $event)" />
-            <UiButton v-if="mayEdit" icon="x" variant="ghost" :label="t('settingsUi.delete')" @click="drop(r)" />
+            <UiButton v-if="mayEdit" icon="x" variant="ghost" :label="t('branches.dropDistricts', { place: governorates.nameOf(r) ?? r })" @click="drop(r)" />
           </div>
           <UiSelect v-if="mayEdit" v-model="adding" :label="t('branches.districtsTitle')" :hint="t('branches.districtsHint')" :options="addOptions" />
         </div>

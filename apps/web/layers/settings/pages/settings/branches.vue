@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { SettingsColumn } from '../../utils/phoneTable'
-import { branchFor, districtsByRegion, openRegions, type Branch } from '../../utils/branches'
+import { afterDelete, branchFor, districtsByRegion, openRegions, type Branch } from '../../utils/branches'
 
 /** Settings › Branches (#291): where the shop delivers from, who serves which places, and a try-out of one address. */
 const { t, locale } = useI18n()
 const { can } = usePermissions()
 const governorates = useGovernorates()
 const districts = useDistrictNames()
-const { branches, pending, error, refresh } = useBranches()
+const { branches, known, error, refresh } = useBranches()
 const { nameOf: teamName } = useTeams()
 useHead({ title: () => `${t('settingsNav.branches')} · ${t('brand.name')}` })
 const manage = computed(() => can('workspace.branches.manage'))
@@ -41,8 +41,8 @@ watch(branches, (list) => {
 const confirm = useConfirm()
 const { run } = useSettingsAction()
 async function remove(b: Branch) {
-  const other = rest.value && rest.value.id !== b.id ? rest.value.name : null
-  const body = [t('branches.delete.orders'), other ? t('branches.delete.rest', { name: other }) : t('branches.delete.none')].join(' ')
+  const { names, open: some } = afterDelete(branches.value, b)
+  const body = [t('branches.delete.orders'), names.length ? t(some ? 'branches.delete.some' : 'branches.delete.rest', { name: joined(names) }) : t('branches.delete.none')].join(' ')
   if (!(await confirm({ title: t('branches.delete.title', { name: b.name }), body, confirmLabel: t('branches.delete.confirm'), tone: 'danger' }))) return
   await run('remove', async () => {
     await call(useApi().DELETE('/team/branches/{branch}', { params: { ...inWorkspace(), path: { branch: b.id } } }))
@@ -57,13 +57,13 @@ async function remove(b: Branch) {
     <UiAlert v-if="branches.length && uncovered.length && !rest" tone="warning" :title="t('branches.open.title', { n: formatNumber(uncovered.length, locale) }, uncovered.length)">{{ t('branches.open.none') }}</UiAlert>
     <SettingsCard :title="t('branches.title')" :description="branches.length ? t('branches.desc') : undefined">
       <template v-if="manage && branches.length" #actions><UiButton size="sm" variant="secondary" data-new-branch @click="open(null)"><UiIcon name="plus" :size="14" />{{ t('branches.new') }}</UiButton></template>
-      <SettingsTable :caption="t('branches.title')" :columns="columns" :rows="branches" clickable :current="item?.id" :loading="pending && !branches.length" :error="!!error" :skeleton-rows="3" @row-click="open($event)">
+      <SettingsTable :caption="t('branches.title')" :columns="columns" :rows="branches" clickable :current="item?.id" :loading="!known && !error" :error="!!error" :skeleton-rows="3" @row-click="open($event)">
         <template #cell-name="{ row }"><span class="flex flex-wrap items-center gap-2"><button type="button" class="relative text-start font-medium hit-44 hover:text-indigo" data-branch @click="open(row)"><bdi>{{ row.name }}</bdi></button><UiChip v-if="row.fallback" tone="info">{{ t('branches.rest') }}</UiChip></span></template>
         <template #cell-serves="{ row }">
           <span v-for="(p, i) in places(row)" :key="p" class="block" :class="i && row.regions.length ? 'text-caption text-muted' : ''"><bdi>{{ p }}</bdi></span>
           <span v-if="!places(row).length" class="text-muted">{{ t(row.fallback ? 'branches.restLong' : 'branches.nothing') }}</span>
         </template>
-        <template #cell-team="{ row }"><bdi v-if="teamName(row.team_id)">{{ teamName(row.team_id) }}</bdi><span v-else class="text-muted">{{ t('branches.noTeam') }}</span></template>
+        <template #cell-team="{ row }"><bdi v-if="teamName(row.team_id)">{{ teamName(row.team_id) }}</bdi><span v-else class="text-muted">{{ row.team_id ? '—' : t('branches.noTeam') }}</span></template>
         <template #empty><UiEmptyState compact icon="building" :title="t('branches.empty')" :body="t('branches.emptyBody')"><UiButton v-if="manage" size="sm" @click="open(null)">{{ t('branches.new') }}</UiButton></UiEmptyState></template>
         <template #error><UiErrorState compact :message="t('errors.generic')" @retry="refresh()" /></template>
       </SettingsTable>

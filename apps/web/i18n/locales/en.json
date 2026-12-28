@@ -12873,6 +12873,7 @@
     "pickOne": "Choose a governorate",
     "districtsOf": "Districts in {place}",
     "pickDistricts": "Choose districts",
+    "dropDistricts": "Take out the districts in {place}",
     "taken": "{place} · {branch}",
     "nDistricts": "{n} district in {place} | {n} districts in {place}",
     "open": {
@@ -12909,6 +12910,7 @@
       "title": "Delete {name}?",
       "orders": "Its orders stay, without a branch.",
       "rest": "New orders from its places go to {name}.",
+      "some": "New orders from its places go to {name}, or have no branch.",
       "none": "New orders from its places will have no branch.",
       "confirm": "Delete branch",
       "done": "Branch deleted"
