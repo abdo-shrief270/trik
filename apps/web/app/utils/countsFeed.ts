@@ -1,7 +1,8 @@
 /**
  * When to ask for the counts again. The API keeps an answer for `gap` ms, so an answer is only sure to include an event
- * when it was asked for `gap` after it: ask once soon after the event, and once more when the gap has passed. One request at
- * a time, and never two within the gap, however many events arrive.
+ * when it was asked for `gap` after it: ask once soon after the event, and once more when the gap has passed. The first answer
+ * of a page may be a kept one too, from before a change that nobody here heard of, so it is asked for once more as well. One
+ * request at a time, and never two within the gap, however many events arrive.
  */
 export function createCountsFeed(ask: () => Promise<number | null>, opts: { soon?: number; gap?: number; now?: () => number } = {}) {
   const soon = opts.soon ?? 300
@@ -41,10 +42,10 @@ export function createCountsFeed(ask: () => Promise<number | null>, opts: { soon
       eventAt = now()
       if (!busy && timer === undefined && !stopped) plan(Math.max(eventAt + soon, askedAt + gap))
     },
-    /** Another workspace: ask at once, whatever was asked for the last one. */
+    /** A page that opens, other filters, another workspace: ask at once, whatever was asked for the last one, and once more when a kept answer has run out. */
     restart() {
       askedAt = -Infinity
-      eventAt = -Infinity
+      eventAt = now()
       if (busy) afresh = true
       else plan(now())
     },

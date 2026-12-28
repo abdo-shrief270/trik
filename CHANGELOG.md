@@ -20,6 +20,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   The first four have limits of their own now.
 - The secret of a courier or payment gateway just connected says "Paste it into Bosta", not "bosta"; and beside a chat, an order that cost nothing yet to ship and advertise says 0, not -0.
 
+### Fixed
+- **The numbers beside the filters could be ten seconds old, and stay so.** The API keeps them for a few seconds; a page opened in that time showed the ones from before the last change until the next one
+  ("3 orders" beside "All orders 2"). They are now asked for once more when a kept answer has run out: orders, confirmations and the inbox.
+
 ## [1.15.0] - 2026-12-28
 
 The notes: `docs/releases/v1.15.0.md`.
