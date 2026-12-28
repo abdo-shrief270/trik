@@ -30,7 +30,7 @@
     "vue-router": "^5.7.6"
   },
   "devDependencies": {
-    "@intlify/message-compiler": "11.5.3",
+    "@intlify/message-compiler": "11.6.0",
     "@nuxt/eslint": "^1.17.0",
     "@nuxt/test-utils": "^4.5.0",
     "@playwright/test": "^1.66.1",
