@@ -73,7 +73,7 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:inbox
 
 // Real-time connection for the current workspace (outside the inbox flag: badges arrive on the user's own channel).
 Route::post('realtime/token', RealtimeTokenController::class)
-    ->middleware(['auth:sanctum', 'verified.email', 'workspace', 'throttle:30,1'])->name('realtime.token');
+    ->middleware(['auth:sanctum', 'verified.email', 'workspace', 'throttle:30,1,realtime-token'])->name('realtime.token');
 
 // The public API (#284): a developer key with the scope (Developer module, `api-key`), not a member session; the
 // key's own limits replace the app-wide per-IP one.

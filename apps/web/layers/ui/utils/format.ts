@@ -64,7 +64,7 @@ export function formatMoney(money: { amount: number; currency: string } | null |
   if (!money) return '—'
   const digits = currencyDigits(money.currency)
   const maximumFractionDigits = money.amount % minorPerUnit(money.currency) === 0 ? 0 : digits
-  const value = minorToMajor(money.amount, money.currency)
+  const value = minorToMajor(money.amount, money.currency) + 0 // a cost of nothing, shown as a minus, is 0 and never -0
   const label = currencyLabel(money.currency, locale)
   if (label !== money.currency) {
     const n = new Intl.NumberFormat('en-GB', { minimumFractionDigits: maximumFractionDigits, maximumFractionDigits }).format(value)

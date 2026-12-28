@@ -1,0 +1,71 @@
+name: Journey
+
+# Every night a robot is a seller for a few minutes: it signs up, connects WhatsApp and a store, gets an order, has it confirmed on WhatsApp,
+# answers the customer, ships it, and reads the report; on a copy of Trik made here for the occasion, with the real API, workers, database and
+# live updates. Meta, Shopify, the courier and the mailbox are played on the same machine, and the kernel lets nothing of it reach another one.
+# What it does, and how to run it: docs/frontend/browser-tests.md, "The journey". A failed night is GitHub's own email to whoever changed the
+# schedule last; the run's summary says which step broke.
+on:
+  schedule:
+    - cron: "23 1 * * *" # 03:23 in Cairo, 04:23 in summer
+  workflow_dispatch:
+  pull_request:
+    paths: ["apps/web/tests/journey/**", ".github/workflows/journey.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  journey:
+    name: From sign-up to delivery
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with: { package_json_file: apps/web/package.json }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 26, cache: pnpm, cache-dependency-path: apps/web/pnpm-lock.yaml }
+      - name: The app and the browser, beside the next step
+        run: |
+          nohup bash -c 'pnpm install --frozen-lockfile && pnpm generate && pnpm exec playwright install --only-shell chromium && touch /tmp/app-built' > /tmp/app.log 2>&1 &
+          echo $! > /tmp/app.pid
+      - uses: ./.github/actions/api-setup
+        with: { databases: single }
+      - name: The app is built
+        run: |
+          while kill -0 "$(cat /tmp/app.pid)" 2> /dev/null; do sleep 1; done
+          [ -e /tmp/app-built ] || { tail -60 /tmp/app.log; exit 1; }
+          pnpm exec playwright install-deps chromium > /tmp/deps.log 2>&1 || { tail -30 /tmp/deps.log; exit 1; }
+          shellcheck -S warning tests/journey/stack.sh
+      - name: It empties nothing it did not make
+        run: |
+          refuses() { if "$@" > /tmp/refused 2>&1; then echo "::error::not refused: $*"; exit 1; fi; grep '^journey: ' /tmp/refused; }
+          mkdir /tmp/mine && touch /tmp/mine/file
+          refuses env JOURNEY_DIR=/tmp/mine tests/journey/stack.sh true
+          refuses env JOURNEY_DATABASE=trik_test tests/journey/stack.sh true
+          refuses env -u DB_PORT tests/journey/stack.sh true
+          refuses env DB_SHARD_1_DATABASE=trik_test tests/journey/stack.sh true
+          [ -e /tmp/mine/file ] && [ "$(psql -h 127.0.0.1 -U trik -d trik_test -Atc "select count(*) from pg_tables where schemaname = 'public'")" = 0 ]
+      - name: The journey
+        run: tests/journey/stack.sh pnpm --dir apps/web test:journey
+      # Everything secret in here was made by stack.sh for this run, and this workflow is given no secret of the repository
+      - name: What the browser did, and the logs of the API and its workers (`pnpm exec playwright show-trace trace.zip`)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: journey
+          path: |
+            apps/web/test-results/journey
+            /tmp/trik-journey/logs
+            /tmp/trik-journey/storage/logs
+          retention-days: 5
+          if-no-files-found: ignore

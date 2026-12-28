@@ -24,7 +24,7 @@ Route::middleware(['auth:sanctum', 'verified.email', 'workspace', 'feature:profi
     Route::put('fx-rates', [FxRateController::class, 'store'])->middleware('can:profit.costs.manage')->name('rates.store');
     Route::delete('fx-rates/{currency}/{day}', [FxRateController::class, 'destroy'])->where(['currency' => '[A-Z]{3}', 'day' => '\d{4}-\d{2}-\d{2}'])->middleware('can:profit.costs.manage')->name('rates.destroy');
 
-    Route::get('orders/{order}', [OrderProfitController::class, 'show'])->whereUuid('order')->middleware(['can:profit.finance.read', 'throttle:120,1'])->name('orders.show');
+    Route::get('orders/{order}', [OrderProfitController::class, 'show'])->whereUuid('order')->middleware(['can:profit.finance.read', 'throttle:120,1,order-profit'])->name('orders.show');
 });
 
 // Ad spend (#222): ad accounts and imports, behind `ad_spend` too.

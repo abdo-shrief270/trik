@@ -41,6 +41,7 @@ describe('the shared formatters', () => {
     expect(formatMoney({ amount: 125000, currency: 'EGP' }, 'en')).toMatch(/^EGP\s1,250$/) // a no-break space
     expect(formatMoney({ amount: 125050, currency: 'EGP' }, 'en')).toMatch(/^EGP\s1,250\.50$/)
     // Arabic: the number, then the currency as people write it, isolated so it reads right inside any direction
+    for (const l of ['ar', 'en']) expect(formatMoney({ amount: -0, currency: 'EGP' }, l)).toBe(formatMoney({ amount: 0, currency: 'EGP' }, l)) // a cost of nothing
     expect(formatMoney({ amount: 125000, currency: 'EGP' }, 'ar')).toBe('\u20671,250 ج.م\u2069')
     expect(formatMoney({ amount: 125050, currency: 'EGP' }, 'ar')).toBe('\u20671,250.50 ج.م\u2069')
     expect(formatMoney({ amount: -20500, currency: 'EGP' }, 'ar')).toBe('\u2067\u2066-205\u2069 ج.م\u2069')
