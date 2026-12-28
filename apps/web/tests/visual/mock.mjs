@@ -14,7 +14,7 @@ const SPEC = parse(fs.readFileSync(new URL('../../../../packages/contracts/opena
 export const API_ORIGIN = 'http://localhost:8080'
 
 // ---------- sample values ----------
-const NAMES = ['منى أحمد', 'كريم عبد الله', 'سارة محمود', 'يوسف إبراهيم', 'نهى السيد', 'أحمد فتحي', 'هدى مصطفى', 'عمر خالد', 'ريم طارق', 'Mahmoud Adel']
+const NAMES = ['منى أحمد', 'كريم حسن', 'سارة محمود', 'يوسف إبراهيم', 'نهى السيد', 'أحمد فتحي', 'هدى مصطفى', 'عمر خالد', 'ريم طارق', 'Mahmoud Adel']
 const STORES = ['بيت القطن', 'Nile Gadgets', 'عطور الشرق', 'Cairo Kicks', 'مطبخ ستي', 'Delta Home']
 const TEXTS = ['هو الأوردر هيوصل إمتى؟', 'تمام، أكّد الطلب', 'ممكن أغيّر العنوان؟', 'عايزة مقاس أكبر لو سمحت', 'الشحن بكام للإسكندرية؟', 'شكراً جداً', 'مش هقدر أستلم بكرة']
 const PRODUCTS = ['طقم ملايات قطن', 'سماعة بلوتوث', 'عطر عود 50 مل', 'حذاء رياضي أبيض', 'طقم حلل جرانيت']
@@ -776,7 +776,7 @@ const COMMENTS = [
   ['سلمى فؤاد', 'instagram', 'السعر كام؟ ومتاح مقاس L؟', 1.2, { rule_id: uuid('crule', 0), rule_outcome: 'private-sent', private_reply: ANSWER(1.19, 'أهلاً! الفستان بـ 1,190 جنيه ومتاح مقاس L. تحبي نحجزلك واحد؟') }],
   ['Dina Farouk', 'facebook', 'Is the white one available in XL?', 1.5, { rule_outcome: 'no-match' }],
   ['فادي نصار', 'instagram', 'بكام؟', 2, { rule_id: uuid('crule', 0), rule_outcome: 'private-sent,public-sent', private_reply: ANSWER(2, 'أهلاً!'), public_reply: ANSWER(2, 'بعتنالك التفاصيل في الرسايل') }],
-  ['رنا صبحي عبد الحميد محمد السيد إبراهيم', 'facebook', 'طلبت من أسبوع ومفيش حاجة وصلت!!', 4, { rule_outcome: 'blocked' }],
+  ['رنا صبحي مصطفى الحسيني محمد السيد إبراهيم', 'facebook', 'طلبت من أسبوع ومفيش حاجة وصلت!!', 4, { rule_outcome: 'blocked' }],
   ['Basma Ezzat', 'facebook', 'قماش رخيص، متشتروش', 27, { rule_outcome: 'no-match', hidden: true }],
   ['وائل جمال', 'instagram', 'التوصيل لإسكندرية كام؟', 30, { rule_id: uuid('crule', 1), rule_outcome: 'private-recipient-' }],
 ].map(([name, channel, text, hours, over], i) => ({
@@ -1428,7 +1428,7 @@ function polish(pathname, body, state, url = '', at = '') {
     if (state !== 'empty') Object.assign(body, chatActivity(body.data))
     body.notes = state === 'empty' ? [] : [
       NOTE(1, 1.6, uuid('user', 1), 'كلمت شركة الشحن: الأوردر هيتسلم بكرة قبل الضهر.', [], true),
-      NOTE(0, 3.9, member(2), '@كريم عبد الله العميلة طلبت تغيير العنوان، راجع قبل ما نشحن <b>مهم</b>', [member(1)]),
+      NOTE(0, 3.9, member(2), '@كريم حسن العميلة طلبت تغيير العنوان، راجع قبل ما نشحن <b>مهم</b>', [member(1)]),
     ]
   }
   if (/^\/inbox\/conversations(\/[^/]+(\/(read|snooze|unsnooze))?)?$/.test(pathname) && state !== 'empty') {

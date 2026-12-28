@@ -78,7 +78,7 @@ describe('search', () => {
 })
 
 describe('mentions', () => {
-  const team = [{ id: 'u1', name: 'Sara Mahmoud' }, { id: 'u2', name: 'Sara' }, { id: 'u3', name: 'كريم عبد الله' }, { id: 'me', name: 'Salma' }]
+  const team = [{ id: 'u1', name: 'Sara Mahmoud' }, { id: 'u2', name: 'Sara' }, { id: 'u3', name: 'كريم حسن' }, { id: 'me', name: 'Salma' }]
 
   it('finds the @ being typed at the caret', () => {
     expect(mentionQuery('ask @Sa', 7)).toEqual({ start: 4, query: 'Sa' })
@@ -93,7 +93,7 @@ describe('mentions', () => {
   it('offers the team without yourself, names that start with the query first', () => {
     expect(filterPeople(team, '', 'me').map((p) => p.id)).toEqual(['u1', 'u2', 'u3'])
     expect(filterPeople(team, 'sara', 'me').map((p) => p.id)).toEqual(['u1', 'u2'])
-    expect(filterPeople(team, 'عبد', 'me').map((p) => p.id)).toEqual(['u3'])
+    expect(filterPeople(team, 'حسن', 'me').map((p) => p.id)).toEqual(['u3'])
     expect(filterPeople(team, 'zz', 'me')).toEqual([])
   })
 
@@ -104,7 +104,7 @@ describe('mentions', () => {
 
   it('mentions exactly the people whose @Name is still in the note', () => {
     expect(mentionIds('@Sara Mahmoud راجعي العنوان', team)).toEqual(['u1'])
-    expect(mentionIds('@Sara and @كريم عبد الله', team)).toEqual(['u2', 'u3'])
+    expect(mentionIds('@Sara and @كريم حسن', team)).toEqual(['u2', 'u3'])
     expect(mentionIds('Sara without the sign, mail@Sara', team)).toEqual([])
     expect(mentionIds('@Saraa is someone else', team)).toEqual([])
     expect(mentionIds('@Salma', team)).toEqual(['me']) // the API drops yourself

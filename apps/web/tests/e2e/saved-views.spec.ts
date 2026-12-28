@@ -50,12 +50,12 @@ test('orders: "today in Cairo" is saved for the team as today, and opens from th
 test('a teammate\'s view: who shares it, and only the bin for the shop\'s owner', async ({ page }) => {
   const sent = await open(page, '/orders')
   const shared = side(page).getByRole('link').nth(1)
-  await expect(shared).toContainText('كريم عبد الله')
+  await expect(shared).toContainText('كريم حسن')
   await shared.click()
   await expect(page).toHaveURL(/gov=C/)
   await side(page).locator('[data-save-view]').click()
   const row = page.locator('dialog[open] [data-view-row]').nth(1)
-  await expect(row).toContainText('Shared by كريم عبد الله')
+  await expect(row).toContainText('Shared by كريم حسن')
   await expect(row.locator('[data-view-edit]')).toHaveCount(0)
   await row.locator('[data-view-delete]').click()
   await expect(page.getByRole('dialog').last()).toContainText('It goes for the whole team')
@@ -156,7 +156,7 @@ test('a phone: the view is a tab with a star, and says that the team has it', as
   await open(page, '/orders', 390)
   await page.locator('[data-status-tabs]').getByRole('tab', { name: 'القاهرة النهارده' }).click() // (the views come after the statuses)
   await expect(page).toHaveURL(/placed=today/)
-  await expect(page.locator('[data-filters-note]')).toContainText('Shared by كريم عبد الله')
+  await expect(page.locator('[data-filters-note]')).toContainText('Shared by كريم حسن')
   await page.locator('[data-filters-open]').click()
   await page.locator('dialog[open] [data-save-view]').click()
   await expect(page.locator('[data-view-keeps]')).toContainText('Cairo')
@@ -172,4 +172,32 @@ test('a view that a teammate shares shows by itself, and one they delete goes', 
   await expect.poll(async () => { await page.clock.runFor(20_000); return side(page).getByRole('link').count() }).toBe(1)
   views = []
   await expect.poll(async () => { await page.clock.runFor(20_000); return side(page).getByRole('link').count() }).toBe(0)
+})
+
+for (const [address, status] of [['/orders', 'Confirming'], ['/confirmations', 'Needs a call']] as const) {
+  test(`${address}: from a view, its own status without the filters is not the view with a change`, async ({ page }) => {
+    await open(page, address)
+    await side(page).getByRole('link').nth(address === '/orders' ? 1 : 0).click()
+    await expect(page).toHaveURL(/[?&]v=/)
+    await page.getByRole('button', { name: new RegExp(`^${status}`) }).click()
+    await expect(page.locator('[data-applied]')).toHaveCount(0)
+    await expect(page).not.toHaveURL(/[?&]v=/)
+    await page.locator('[data-saved-views] [data-save-view]').click()
+    await expect(page.locator('dialog[open] [data-view-keeps]')).toBeVisible()
+    await expect(page.locator('[data-view-changed]')).toHaveCount(0)
+  })
+}
+
+test('a view deleted elsewhere while its name was typed: said, and what was typed stays', async ({ page }) => {
+  await open(page, '/orders')
+  await page.locator('[data-save-view-top]').click()
+  const window = page.locator('dialog[open]')
+  await window.locator('[data-view-edit]').first().click()
+  await window.getByLabel('Name').fill('Late deposits, my words')
+  await refuse(page, '**/v1/order-views/**', 'PATCH', 404, 'not-found')
+  await page.route('**/v1/order-views?**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [] }) }))
+  await window.getByRole('button', { name: 'Save changes' }).click()
+  await expect(window.locator('[data-view-error]')).toContainText('isn\'t there any more')
+  await expect(window.locator('[data-view-row]')).toHaveCount(0)
+  await expect(window.getByLabel('Name')).toHaveValue('Late deposits, my words')
 })

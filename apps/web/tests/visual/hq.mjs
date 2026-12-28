@@ -74,11 +74,11 @@ const row = (n, name, owner, plan, state, over = {}) => ({
   suspended: false, plan, plan_name: plan && plan[0].toUpperCase() + plan.slice(1), state, trial_ends_at: null, needs_look: [], last_active_at: ago(n * 2), ...over,
 })
 const WORKSPACES = [
-  row(1, 'بيت القطن', 'منى أحمد', 'growth', 'active', { orders_30d: 1840 }), row(2, 'Nile Gadgets', 'كريم عبد الله', 'starter', 'past_due', { needs_look: ['past_due'], orders_30d: 341 }), row(3, 'عطور الشرق', 'سارة محمود', 'pro', 'active', { numbers_active: 3, stores_active: 2, orders_30d: 4120 }),
+  row(1, 'بيت القطن', 'منى أحمد', 'growth', 'active', { orders_30d: 1840 }), row(2, 'Nile Gadgets', 'كريم حسن', 'starter', 'past_due', { needs_look: ['past_due'], orders_30d: 341 }), row(3, 'عطور الشرق', 'سارة محمود', 'pro', 'active', { numbers_active: 3, stores_active: 2, orders_30d: 4120 }),
   row(4, 'Cairo Kicks', 'Mahmoud Adel', 'growth', 'trial', { trial_ends_at: at(60), needs_look: ['trial_ending', 'no_number'], numbers_active: 0, orders_30d: 12 }), row(5, 'مطبخ ستي', 'نهى السيد', 'starter', 'active', { needs_look: ['number_quality_low'], orders_30d: 260 }),
   row(6, 'Delta Home', 'أحمد فتحي', null, 'no_plan', { needs_look: ['no_recent_orders'], orders_30d: 0, last_order_at: ago(900), last_active_at: ago(700) }), row(7, 'دار الورق', 'هدى مصطفى', 'starter', 'suspended', { suspended: true, orders_30d: 0 }), row(8, 'Sinai Outdoor', 'عمر خالد', 'growth', 'active', { orders_30d: 720 }),
 ]
-const MEMBERS = [['منى أحمد', 'owner', true, 0.2], ['كريم عبد الله', 'admin', true, 3], ['سارة محمود', 'agent', false, 1.5], ['يوسف إبراهيم', 'confirmer', false, 29], ['نهى السيد', 'viewer', false, 720]]
+const MEMBERS = [['منى أحمد', 'owner', true, 0.2], ['كريم حسن', 'admin', true, 3], ['سارة محمود', 'agent', false, 1.5], ['يوسف إبراهيم', 'confirmer', false, 29], ['نهى السيد', 'viewer', false, 720]]
 const NUMBERS = [['+20 10 0123 4567', 'بيت القطن', 'active', 1204, 9], ['+20 11 0765 4321', 'بيت القطن جملة', 'active', 318, 41]].map(([phone, name, status, sent, failed], i) => ({ id: id(40 + i), provider: '360dialog', status, display_phone_number: phone, verified_name: name, connected_at: ago(2000 - i * 900), last_message_at: ago(0.1 + i), last_webhook_at: ago(0.05 + i), sent_24h: sent, failed_24h: failed, failure_codes_24h: i ? { 131049: 33, 131026: 8 } : { 131026: 9 }, webhook_backlog: i ? 6 : 0 }))
 const STORES = [['shopify', 'beit-elotn.example.test', 'active', 0, 0], ['easyorders', 'elotn.example.test', 'error', 14, 3]].map(([platform, shop_domain, status, skipped_7d, errors_7d], i) => ({ id: id(50 + i), platform, shop_domain, name: i ? 'القطن أونلاين' : 'Beit El Otn', status, installed_at: ago(1900), uninstalled_at: null, last_webhook_at: ago(0.3 + i * 5), backfill_status: 'done', webhook_backlog: i * 2, skipped_7d, errors_7d }))
 const GRANT = { id: id(60), mode: 'view', granted_by: 'منى أحمد', granted_at: ago(5), expires_at: at(19), revoked_at: null }
@@ -161,7 +161,7 @@ const DELETIONS = [
 const ticket = (n, name, workspace_name, subject, status, priority, hours, assignee) => ({ id: id(n), number: 1040 + n, subject, status, priority, channel: 'app', workspace_id: id(n + 1), created_at: ago(hours + 3), updated_at: ago(hours), requester: { name, email: `owner${n}@example.test` }, workspace_name, assignee: assignee ? { id: id(500), name: 'Salma Nabil' } : null, reason: null, waiting_since: status === 'waiting' ? null : ago(hours), first_reply_seconds: assignee ? 1080 : null })
 const TICKETS = [
   ticket(0, 'منى أحمد', 'بيت القطن', 'الرسائل مش بتوصل لبعض العملاء', 'open', 'high', 0.4, true), ticket(1, 'Mahmoud Adel', 'Cairo Kicks', "I can't connect my number", 'new', 'urgent', 0.7, false), ticket(2, 'نهى السيد', 'مطبخ ستي', 'سؤال عن فاتورة ديسمبر', 'waiting', 'normal', 5, true),
-  ticket(3, 'كريم عبد الله', 'Nile Gadgets', 'Templates stuck in review', 'open', 'normal', 9, false), ticket(4, 'عمر خالد', 'Sinai Outdoor', 'عايز أضيف متجر تاني', 'open', 'low', 26, true),
+  ticket(3, 'كريم حسن', 'Nile Gadgets', 'Templates stuck in review', 'open', 'normal', 9, false), ticket(4, 'عمر خالد', 'Sinai Outdoor', 'عايز أضيف متجر تاني', 'open', 'low', 26, true),
 ]
 const event = (n, kind, author_type, author, body, hours, data = {}) => ({ id: id(120 + n), kind, author_type, author, body, at: ago(hours), author_email: author_type === 'staff' ? STAFF[0] : null, data })
 const TICKET = {
