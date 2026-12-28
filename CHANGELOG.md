@@ -14,8 +14,8 @@ The notes: `docs/releases/v1.15.0.md`.
 - **What the filters below ask the API.** `order`, `assignee`, `team`, `tag` and `number` of `GET /v1/inbox/conversations` take several values, comma-separated (`me`, `unassigned` and `none` among them), and `GET /v1/inbox/counts`
   the list's own filters: `total` is the list's length, and each group is counted under the others but not its own. The orders list, its counts and its export have `governorate` (several, and `none`), the board and its
   export several governorates and risk bands, all of them `placed=today`, `yesterday` or `last_7_days`. Saved views have `shared`, and `/v1/order-views` keeps those of orders and the board. One value means what it always did. Two
-  small migrations: a column with a constant default on `inbox_saved_views`, and the new table `orders_saved_views`. A view with several values shows an error in the previous release (after a rollback), never the
-  wrong list. The inbox's numbers without filters take a third of the time (55 ms instead of 150 at 11,000 open conversations).
+  small migrations: a column with a constant default on `inbox_saved_views`, and the new table `orders_saved_views`. After a rollback the previous release shows an error for a view with several values, but the
+  whole queue for one with several order groups (`docs/releases/v1.15.0.md`, "Rolling back"). The inbox's numbers without filters take a third of the time (55 ms instead of 150 at 11,000 open conversations).
 
 ### Changed
 - **Filters that add up, on every daily list.** In the inbox only one could be on: WhatsApp, or awaiting confirmation, or a teammate. Now the queue is the one choice, and everything under **Filters** adds to the others and
