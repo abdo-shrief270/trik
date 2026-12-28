@@ -12,6 +12,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   an order's address shows its branch; the funnel splits by branch, in its spreadsheet by the branches' names. The branches follow a teammate's change by themselves. A guide in Arabic and English.
 - `GET /v1/orders/counts` has `branch` (the orders of each branch under the other filters), and `GET /v1/analytics/exports/funnel` takes `by=branch`. No migration.
 
+### Fixed
+- **The numbers beside the filters could be ten seconds old, and stay so.** The API keeps them for a few seconds; a page opened in that time showed the ones from before the last change until the next one
+  ("3 orders" beside "All orders 2"). They are now asked for once more when a kept answer has run out: orders, confirmations and the inbox.
+
 ## [1.15.0] - 2026-12-28
 
 The notes: `docs/releases/v1.15.0.md`.
