@@ -15,7 +15,7 @@ branch that serves its address, and the customer's next chat goes to that branch
 If you ship from one place, you don't need this page.
 
 Branches are there if they are on for your workspace. Until then **Settings** has no **Branches**, or shows it locked. Owners and
-admins add and change branches. Everyone else on the team can see them.
+admins add and change branches. The rest of the team can see them, except marketers.
 
 ## Add a branch
 
@@ -57,7 +57,7 @@ Trik looks for the district first, then for the governorate, then for the branch
 Choose the branch in the list, change it and choose **Save branch**. Changes count for new orders, and for an order
 whose address changes later. The other orders stay where they are.
 
-**Delete** removes the branch. Its orders stay, without a branch, and you can't bring the branch back.
+**Delete** removes the branch, and first says where new orders from its places go. Its orders stay, without a branch, and you can't bring the branch back.
 
 ## Common problems
 
