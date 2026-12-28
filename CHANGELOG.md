@@ -6,7 +6,7 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
-## [1.15.0] - not published yet
+## [1.15.0] - 2026-12-28
 
 The notes: `docs/releases/v1.15.0.md`.
 
