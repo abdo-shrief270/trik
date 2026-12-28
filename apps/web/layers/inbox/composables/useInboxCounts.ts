@@ -66,7 +66,7 @@ export function useInboxCounts() {
         const seen = () => {
           if (document.visibilityState !== 'visible' || !late) return
           late = false
-          mine.poke()
+          mine.restart() // at once: a turn that passed while nobody looked asked nothing
         }
         document.addEventListener('visibilitychange', seen)
         // no live updates here (not configured, or reconnecting): a slow poll instead
