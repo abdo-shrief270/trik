@@ -24,7 +24,10 @@ say() { echo "journey: $*"; }
 if [ -z "${JOURNEY_FENCED:-}" ]; then
   [ -f apps/web/.output/public/index.html ] || { say "no built app: run \`pnpm generate\` in apps/web first"; exit 1; }
   case "$DB_HOST" in 127.0.0.1|localhost) ;; *) say "the database must be on this machine, not on $DB_HOST"; exit 1 ;; esac
-  rm -rf "$JOURNEY_DIR"; mkdir -p "$JOURNEY_DIR"/{logs,php,storage/{app,logs,framework/{cache/data,sessions,views}}}
+  # it empties both, so it takes only what it made itself
+  [[ "$DB_DATABASE" == trik_journey* ]] || { say "its database is called trik_journey…, not $DB_DATABASE"; exit 1; }
+  [ ! -e "$JOURNEY_DIR" ] || [ -e "$JOURNEY_DIR/made-by-stack.sh" ] || { say "$JOURNEY_DIR is there already, and isn't an earlier journey's"; exit 1; }
+  rm -rf "$JOURNEY_DIR"; mkdir -p "$JOURNEY_DIR"/{logs,php,storage/{app,logs,framework/{cache/data,sessions,views}}}; touch "$JOURNEY_DIR/made-by-stack.sh"
 
   # every secret of this run is made here, and worth nothing outside it
   secret() { openssl rand -hex 24; }

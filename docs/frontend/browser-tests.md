@@ -71,7 +71,7 @@ cd apps/web && pnpm install && pnpm generate      # and `composer install` in ap
 DB_PORT=5432 DB_USERNAME=trik DB_PASSWORD=… tests/journey/stack.sh pnpm --dir apps/web test:journey
 ```
 
-Without PHP's Swoole extension the API runs without Octane, and it says so. It makes its own database, `trik_journey`, again at every start (`JOURNEY_DATABASE`), and prefixes its keys in Redis (`JOURNEY_PREFIX`). Where a port is taken: `API_PORT`,
+Without PHP's Swoole extension the API runs without Octane, and it says so. It makes its own database, `trik_journey`, again at every start (`JOURNEY_DATABASE`, a name that begins with it), and prefixes its keys in Redis (`JOURNEY_PREFIX`). Where a port is taken: `API_PORT`,
 `APP_PORT`, `LIVE_PORT`, `OUTSIDE_PORT`, `SMTP_PORT` and `MAILBOX_PORT`; the app is then built with `NUXT_PUBLIC_API_BASE` and `NUXT_PUBLIC_CENTRIFUGO_URL` for them. To look
 around yourself, give it another command: `tests/journey/stack.sh sleep 1h` leaves an empty copy of Trik open. The logs are in `/tmp/trik-journey` (`JOURNEY_DIR`).
 

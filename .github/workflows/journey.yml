@@ -46,6 +46,13 @@ jobs:
           [ -e /tmp/app-built ] || { tail -60 /tmp/app.log; exit 1; }
           pnpm exec playwright install-deps chromium > /tmp/deps.log 2>&1 || { tail -30 /tmp/deps.log; exit 1; }
           shellcheck -S warning tests/journey/stack.sh
+      - name: It empties nothing it did not make
+        run: |
+          refuses() { if "$@" > /tmp/refused 2>&1; then echo "::error::not refused: $*"; exit 1; fi; grep '^journey: ' /tmp/refused; }
+          mkdir /tmp/mine && touch /tmp/mine/file
+          refuses env JOURNEY_DIR=/tmp/mine tests/journey/stack.sh true
+          refuses env JOURNEY_DATABASE=trik_test tests/journey/stack.sh true
+          [ -e /tmp/mine/file ] && psql -h 127.0.0.1 -U trik -d trik_test -Atc 'select 1' > /dev/null
       - name: The journey
         run: tests/journey/stack.sh pnpm --dir apps/web test:journey
       # Everything secret in here was made by stack.sh for this run, and this workflow is given no secret of the repository
