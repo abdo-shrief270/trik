@@ -250,9 +250,10 @@ used; notes in `docs/releases/v1.9.2.md`), v1.9.1 (2026-12-24, from `85f9fba`: m
 refresh of every screen and email, feature flags v2, and the APIs behind the new screens (#603 to #637). Nearly every feature is off in
 production; they are turned on in **HQ › Features**, not with `FEATURE_*` settings: `docs/runbooks/feature-rollout.md`.
 
-**v1.13.0 is live** (published 2026-12-27 from `681a44f`; notes in `docs/releases/v1.13.0.md`): the order form in a chat, "Start a shop" in HQ, stores hear what was agreed, reel links, and quick recovery after a crash.
-**v1.13.1 is next** (branch `release/v1.13.1`: v1.13.0 and one correction for database outages; notes in `docs/releases/v1.13.1.md`), then **v1.14.0** (from `main`; notes in `docs/releases/v1.14.0.md`): everything on
-the screen updates by itself, campaigns about six times as fast, long jobs in a queue of their own (`long`), stored messages always sent or marked failed. No Ansible run needed.
+**v1.14.0 is live** (since 2026-12-27, from `2c33936f`; notes in `docs/releases/v1.14.0.md`; v1.13.0 and v1.13.1 went live the same day): everything on the screen updates by itself, campaigns about six times as fast, long jobs in a
+queue of their own (`long`), stored messages always sent or marked failed.
+
+**v1.15.0 is next** (from `main`; notes in `docs/releases/v1.15.0.md`): filters that add up and saved views for the team, and about twice as many received messages a second. No Ansible run needed.
 
 **Measured on 2026-12-26** (8 CPUs, ADR 0017): about 2,300 events a second in comfort with the Go services, 5,000 at most; about 300 and 850 without them (since 2026-12-27 a message costs a third to half of that: on a 4-CPU runner the end went from about 280 to 750; not measured again on 8 CPUs). Nothing was lost or out of order in any run. The peak of 15,000 isn't proven.
 

@@ -40,7 +40,7 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
   confirm, not the open tab's. A total now waits for its own count, and those numbers show only when the list would show that many.
 - **"All customers" left the filters on** while its address had none.
 
-## [1.14.0] - not published yet
+## [1.14.0] - 2026-12-27
 
 The notes: `docs/releases/v1.14.0.md`.
 
@@ -144,7 +144,7 @@ The notes: `docs/releases/v1.14.0.md`.
 - **Redis going away costs a campaign no answers.** What WhatsApp said is written down first, and a worker that ends because Redis is gone waits for its last answers.
 - An answer that finds no message to be written to is reported.
 
-## [1.13.1] - not published yet
+## [1.13.1] - 2026-12-27
 
 v1.13.0 with one correction. The notes: `docs/releases/v1.13.1.md`.
 
