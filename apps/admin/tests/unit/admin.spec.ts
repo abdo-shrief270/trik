@@ -124,7 +124,7 @@ describe('timeline', () => {
 
   it('says what an event carries, in one line', () => {
     expect(timelineDetail('messages.failed', { count: 12, code: '131026' })).toBe('×12 · 131026')
-    expect(timelineDetail('staff.flags.changed', { actor: 'abdo@trik', reason: 'pilot week 1' })).toBe('“pilot week 1” · abdo@trik')
+    expect(timelineDetail('staff.flags.changed', { actor: 'salma@trik', reason: 'pilot week 1' })).toBe('“pilot week 1” · salma@trik')
     expect(timelineDetail('team.member.invited', { actor_id: 'u1', subject_user_id: 'u2' })).toBe('')
   })
 })

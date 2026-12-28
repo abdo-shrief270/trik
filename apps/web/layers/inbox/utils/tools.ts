@@ -4,6 +4,7 @@
  */
 import { formatDate, formatTime, toWesternDigits, zoneOffsetMinutes } from '../../ui/utils/format'
 import { pressValue } from '../../ui/utils/filters'
+import { sameFilters } from '../../../app/utils/views'
 import type { IconName } from '../../ui/utils/icons'
 import { isOrderFilter, type OrderFilter } from './orders'
 
@@ -51,12 +52,8 @@ export interface InboxViewState {
 /** The fields that hold values, in the side panel's order. */
 export const VIEW_FIELDS = ['order', 'channel', 'number', 'assignee', 'team', 'tag', 'priority'] as const
 export type ViewField = (typeof VIEW_FIELDS)[number]
-/**
- * The fields whose filter GET /inbox/conversations takes as a list. The others take one value, so there another choice
- * replaces the first (and the mark is round). When the API takes a list for one of them, add it here: the address, the
- * query, saved views and the screens follow.
- */
-export const LIST_FIELDS: readonly ViewField[] = ['channel', 'priority']
+/** The most values of one field that GET /inbox/conversations takes. */
+export const VALUES_MAX = 20
 
 export type InboxChannel = 'whatsapp' | 'messenger' | 'instagram' | 'webchat'
 export const INBOX_CHANNELS: readonly InboxChannel[] = ['whatsapp', 'instagram', 'messenger', 'webchat']
@@ -82,7 +79,7 @@ export interface ViewFilters {
   overdue?: boolean
   /** A WhatsApp number's id (#267). */
   number?: string
-  /** Comma-separated channels (WP26). Not part of a saved view: see `savableFilters`. */
+  /** Comma-separated channels (WP26). */
   channel?: string
   order?: string
   /** A saved view keeps it beside its filters. */
@@ -108,7 +105,7 @@ export function viewFilters(state: InboxViewState, q?: string | null): ViewFilte
   if (state.team.length) f.team = list('team')
   if (state.overdue) f.overdue = true
   if (state.number.length) f.number = list('number')
-  if (state.order.length) f.order = list('order') as OrderFilter // one value, until `order` is in LIST_FIELDS
+  if (state.order.length) f.order = list('order')
   if (state.sort) f.sort = state.sort
   if (q) {
     f.q = q
@@ -117,20 +114,21 @@ export function viewFilters(state: InboxViewState, q?: string | null): ViewFilte
   return f
 }
 
-/** `a,b` as the values a field may hold: as many as the API takes. */
-function values(field: ViewField, v: unknown): string[] {
-  const all = typeof v === 'string' ? [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))] : []
-  return LIST_FIELDS.includes(field) ? all : all.slice(0, 1)
-}
-/** The fields' values from an address or a saved view; anything malformed is left out, and so is a teammate in a queue that says whose conversations it has. */
+/** `a,b` as the values a field holds: each once, as many as the API takes. */
+const values = (v: unknown): string[] => (typeof v === 'string' ? [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))].slice(0, VALUES_MAX) : [])
+/**
+ * The fields' values from an address or a saved view; anything malformed is left out, and so is a teammate in a queue that says
+ * whose conversations it has. A number is a part of WhatsApp: beside one, "WhatsApp" adds nothing (the API reads it the same way).
+ */
 function fieldsFrom(read: (field: ViewField) => unknown, queue: InboxQueue): Pick<InboxViewState, ViewField> {
+  const number = values(read('number'))
   return {
-    order: values('order', read('order')).filter(isOrderFilter),
-    channel: parseChannels(read('channel')),
-    number: values('number', read('number')),
-    assignee: OWNED_QUEUES.includes(queue) ? [] : values('assignee', read('assignee')),
-    team: values('team', read('team')),
-    tag: values('tag', read('tag')),
+    order: values(read('order')).filter(isOrderFilter),
+    channel: parseChannels(read('channel')).filter((c) => c !== 'whatsapp' || !number.length),
+    number,
+    assignee: OWNED_QUEUES.includes(queue) ? [] : values(read('assignee')),
+    team: values(read('team')),
+    tag: values(read('tag')),
     priority: parsePriorities(read('priority')),
   }
 }
@@ -141,48 +139,45 @@ export const OWNED_QUEUES: readonly InboxQueue[] = ['mine', 'unassigned']
 export const queuePatch = (queue: InboxQueue): Partial<InboxViewState> => ({ queue, ...(OWNED_QUEUES.includes(queue) ? { assignee: [] } : {}) })
 
 /**
- * What pressing one value of a field changes: on or off, beside every other field and the queue. Two pairs can't both be
- * true, and there the last press wins: a teammate in "Assigned to me" or "Unassigned" (the queue becomes All open), and
- * a WhatsApp number with another channel (a number is WhatsApp's own).
+ * What pressing one value of a field changes: on or off, beside every other field and the queue. A teammate in "Assigned to me" or
+ * "Unassigned" contradicts the queue, so the last press wins (the queue becomes All open). A channel and a number are one group to a
+ * person: all of WhatsApp takes the place of single numbers, and a number that of all of WhatsApp; the other channels stay beside either.
  */
 export function fieldPatch(s: InboxViewState, field: ViewField, value: string): Partial<InboxViewState> {
-  const next = pressValue(s[field], value, { many: LIST_FIELDS.includes(field) })
+  const next = pressValue(s[field], value, { many: true, max: VALUES_MAX })
   const added = next.includes(value)
   return {
     [field]: next,
     ...(added && field === 'assignee' && OWNED_QUEUES.includes(s.queue) ? { queue: 'open' as const } : {}),
-    ...(added && field === 'number' && s.channel.some((c) => c !== 'whatsapp') ? { channel: [] } : {}),
-    ...(added && field === 'channel' && value !== 'whatsapp' && s.number.length ? { number: [] } : {}),
+    ...(added && field === 'number' ? { channel: s.channel.filter((c) => c !== 'whatsapp') } : {}),
+    ...(added && field === 'channel' && value === 'whatsapp' ? { number: [] } : {}),
   }
 }
 
 /** A saved view's filters back as a view (and its search text). */
-export function stateFromFilters(f: ViewFilters | null | undefined): { state: InboxViewState; q: string } {
-  const v = f ?? {}
+export function stateFromFilters(f: object | null | undefined): { state: InboxViewState; q: string } {
+  const v = (f ?? {}) as ViewFilters
   const queue: InboxQueue = v.mentioned ? 'mentions' : v.snoozed === 'only' ? 'snoozed' : v.status === 'closed' ? 'closed' : v.assignee === 'me' ? 'mine' : v.assignee === 'unassigned' ? 'unassigned' : 'open'
   return { state: { queue, ...fieldsFrom((field) => v[field], queue), unread: v.unread === true, overdue: v.overdue === true, sort: null }, q: v.q ?? '' }
 }
 
-/** The `filters` of a saved view (POST /inbox/views): the list's without the channel, which the API does not store, and the sort, which is a field of its own. */
-export function savableFilters(f: ViewFilters): ViewFilters {
-  const { channel: _channel, sort: _sort, ...rest } = f
+/** The `filters` of a saved view (POST /inbox/views): the list's without the sort, which is a field of its own. */
+export function savableFilters(f: ViewFilters): Omit<ViewFilters, 'sort'> {
+  const { sort: _sort, ...rest } = f
   return rest
 }
 
-/** Two filter sets ask for the same list (key order and empty values aside). */
-export function sameFilters(a: ViewFilters, b: ViewFilters): boolean {
-  const norm = (f: ViewFilters) => JSON.stringify(Object.entries(f).filter(([, v]) => v !== undefined && v !== false && v !== '').sort(([x], [y]) => x.localeCompare(y)))
-  return norm(a) === norm(b)
-}
-
-interface SavedList { filters?: ViewFilters | null; sort?: string | null }
+interface SavedList { filters?: object | null; sort?: string | null }
 /** A saved view, sorted as it was saved, back as a view (and its search text). */
 export function stateFromView(v: SavedList): { state: InboxViewState; q: string } {
   const { state, q } = stateFromFilters(v.filters)
   return { state: { ...state, sort: v.sort === 'oldest_waiting' ? v.sort : null }, q }
 }
-/** Is this saved view the list on screen (`f`: its filters)? The sort counts: the same filters sorted another way are another view. So does a channel, which no view keeps. */
-export const sameView = (v: SavedList, f: ViewFilters): boolean => !f.channel && sameFilters(v.filters ?? {}, savableFilters(f)) && (v.sort === 'oldest_waiting') === (f.sort === 'oldest_waiting')
+/** Is this saved view the list on screen (`f`: its filters)? The sort counts: the same filters sorted another way are another view. */
+export function sameView(v: SavedList, f: ViewFilters): boolean {
+  const { state, q } = stateFromView(v) // as the screen would open it: a view from before may write the same list another way
+  return sameFilters(viewFilters(state, q), f)
+}
 
 /** How many filters are on, each value one: as many as the chips above the list. */
 export const narrowingCount = (s: InboxViewState): number =>

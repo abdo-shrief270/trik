@@ -182,7 +182,8 @@
       "typed": "Filters with these words",
       "words": "Search for \"{q}\"",
       "offers": "Filters with these words: {n}. Arrow down to choose.",
-      "show": "Show {count}"
+      "show": "Show {count}",
+      "takeLeaves": "Remove \"{label}\" → {count}"
     },
     "checklist": {
       "progress": "{done} of {total} done",
@@ -1004,35 +1005,11 @@
       "inMessage": "Found in a message"
     },
     "views": {
-      "saved": "Saved views",
-      "renameLabel": "New name",
-      "placeholder": "e.g. WhatsApp to confirm",
-      "save": "Save view",
-      "renameSave": "Rename",
-      "rename": "Rename {name}",
-      "delete": "Delete {name}",
-      "deleteTitle": "Delete the view \"{name}\"?",
-      "deleteBody": "Only the saved view goes. Its conversations stay where they are.",
-      "deleteYes": "Delete view",
-      "savedDone": "View \"{name}\" saved.",
-      "full": "You have 20 saved views, the most allowed. Delete one to save another.",
       "done": "Show conversations",
       "emptyFiltered": {
         "title": "No conversations match these filters"
       },
-      "errors": {
-        "view-exists": "You already have a view with this name.",
-        "too-many-views": "You have 20 saved views, the most allowed. Delete one first."
-      },
-      "count": "{n} of {max}",
-      "noChannel": "The channel filter is not kept in a saved view.",
-      "name": "Name",
-      "saveTitle": "Save this view",
-      "renameTitle": "Rename the view",
-      "keeps": "What is saved",
-      "queue": "Queue: {name}",
-      "asView": "Save as view",
-      "manage": "Save this view, or change your views"
+      "queue": "Queue: {name}"
     },
     "notes": {
       "mode": "Note",
@@ -1343,14 +1320,14 @@
       "label": "Inbox views",
       "open": "Open the views",
       "comments": "Comments",
-      "you": "{name} (you)",
-      "views": "Saved views"
+      "you": "{name} (you)"
     },
     "narrow": {
       "channel": "Channel",
       "assignee": "Teammate",
       "also": "Also",
-      "ownedHint": "{queue} already says whose conversations these are. Pick a teammate and the list goes back to All open."
+      "ownedHint": "{queue} already says whose conversations these are. Pick a teammate and the list goes back to All open.",
+      "channelNumbers": "Channel and number"
     },
     "list": {
       "waiting": "1 new conversation · Show | {n} new conversations · Show",
@@ -1808,7 +1785,8 @@
       "two": "2 conversations",
       "few": "{n} conversations",
       "many": "{n} conversations",
-      "other": "{n} conversations"
+      "other": "{n} conversations",
+      "atLeast": "at least {count}"
     }
   },
   "board": {
@@ -2149,9 +2127,11 @@
     },
     "menu": "Confirmations menu",
     "amount": "Order amount",
-    "riskAlone": "Low is chosen alone.",
     "amountFrom": "From {min}",
-    "amountTo": "Up to {max}"
+    "amountTo": "Up to {max}",
+    "noGovernorate": "No governorate",
+    "allGovernorates": "All governorates ({n})",
+    "queueIs": "Queue: {name}"
   },
   "rules": {
     "title": "Confirmation rules",
@@ -2420,7 +2400,8 @@
       "many": "{n} orders",
       "other": "{n} orders"
     },
-    "menu": "Orders menu"
+    "menu": "Orders menu",
+    "statusIs": "Status: {name}"
   },
   "create": {
     "title": "New order",
@@ -4794,7 +4775,7 @@
     },
     "views": {
       "title": "Saved views",
-      "body": "A view remembers a queue with its filters and search, so you open it in one tap. Views are yours alone; you can keep up to 20."
+      "body": "A view remembers a list with its filters, so you open it in one tap. It is yours alone (up to 20 for each list) until you share it with the team. A shared view gives nobody more than their role shows them."
     },
     "teamHours": {
       "title": "Team & hours",
@@ -12810,5 +12791,59 @@
     "brokenTitle": "This link doesn't work",
     "broken": "Open Trik in your WordPress and press Connect to Trik again.",
     "stores": "Go to your stores"
+  },
+  "views": {
+    "title": "Saved views",
+    "manage": "Save this view, or change your views",
+    "save": "Save",
+    "saveTitle": "Save this view",
+    "editTitle": "Change the view",
+    "change": "Save changes",
+    "button": "Save view",
+    "asView": "Save as view",
+    "name": "Name",
+    "placeholder": {
+      "inbox": "e.g. WhatsApp to confirm",
+      "orders": "e.g. Cairo today",
+      "board": "e.g. Risky orders in Giza"
+    },
+    "keeps": "What is saved",
+    "noSearch": "The search isn't saved: it may be a customer's name or number.",
+    "replace": "Save what the list shows now in it instead",
+    "share": "Share it with the team",
+    "shareHint": "Your team sees it under Saved views. Only you can change it; shop owners and admins can delete it.",
+    "shareSearch": "This view keeps a search (\"{q}\"), and a search is never shared: it may be a customer's name or number. Take the search off to share the view.",
+    "takeOver": "The person who saved it left the team. When you change it, it becomes yours.",
+    "changed": "You changed \"{name}\"",
+    "changedMine": "Save these filters in it, or give them a name of their own below.",
+    "changedShared": "Save these filters in it for the whole team, or give them a name of their own below.",
+    "updateIt": "Update the view",
+    "saved": "View \"{name}\" saved.",
+    "savedShared": "View \"{name}\" saved. Your team sees it too.",
+    "updated": "View \"{name}\" updated.",
+    "count": "{n} of {max} yours",
+    "full": "You have 20 saved views here, the most allowed. Delete one to save another.",
+    "edit": "Change {name}",
+    "delete": "Delete {name}",
+    "deleteTitle": "Delete the view \"{name}\"?",
+    "deleteMine": "Only the saved view goes. Nothing in the list changes.",
+    "deleteShared": "It goes for the whole team. Nothing in the list changes.",
+    "deleteYes": "Delete view",
+    "by": "Shared by {name}",
+    "withTeam": "Shared with the team",
+    "forTeam": "Saved for the team",
+    "authorLeft": "Its author left the team",
+    "teammate": "a teammate",
+    "unusable": "Not for you: it uses a filter your role can't see, or one that is turned off here.",
+    "errors": {
+      "view-exists": "You already have a view with this name. Choose another one.",
+      "too-many-views": "You have 20 saved views here, the most allowed. Delete one first.",
+      "too-many-shared-views": "The team shares 50 views here, the most allowed. Save it for yourself, or have one deleted first.",
+      "search-not-shareable": "A view with a search can't be shared: it may hold a customer's name or number. Take the search off first.",
+      "not-your-view": "Only the person who saved this view can change it; shop owners and admins can delete it.",
+      "gone": "This view isn't there any more: somebody deleted it, or stopped sharing it.",
+      "invalid": "One of these filters isn't accepted any more. Take it off, then save again.",
+      "name": "This name can't be used. Write it again as plain text on one line."
+    }
   }
 }

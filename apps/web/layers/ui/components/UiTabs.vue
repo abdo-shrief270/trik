@@ -2,7 +2,7 @@
 export interface TabItem {
   id: string
   label: string
-  count?: number
+  count?: number | string
   icon?: IconName
   /** Link mode: where the tab goes. Give every tab a `to`, or none. */
   to?: string
@@ -87,7 +87,7 @@ const tabClass = (on: boolean) => [
         <NuxtLink v-for="tab in tabs" :key="tab.id" ref="refs" :to="tab.to" :aria-current="current === tab.id ? 'page' : undefined" :class="tabClass(current === tab.id)">
           <UiIcon v-if="tab.icon" :name="tab.icon" :size="16" />
           {{ tab.label }}
-          <span v-if="tab.count !== undefined" class="text-caption tabular-nums" :class="current === tab.id ? '' : 'text-muted'">{{ formatNumber(tab.count, locale) }}</span>
+          <span v-if="tab.count !== undefined" class="text-caption tabular-nums" :class="current === tab.id ? '' : 'text-muted'">{{ countText(tab.count, locale) }}</span>
         </NuxtLink>
       </template>
       <template v-else>
@@ -107,7 +107,7 @@ const tabClass = (on: boolean) => [
         >
           <UiIcon v-if="tab.icon" :name="tab.icon" :size="16" />
           {{ tab.label }}
-          <span v-if="tab.count !== undefined" class="text-caption tabular-nums" :class="current === tab.id ? '' : 'text-muted'">{{ formatNumber(tab.count, locale) }}</span>
+          <span v-if="tab.count !== undefined" class="text-caption tabular-nums" :class="current === tab.id ? '' : 'text-muted'">{{ countText(tab.count, locale) }}</span>
         </button>
       </template>
     </component>

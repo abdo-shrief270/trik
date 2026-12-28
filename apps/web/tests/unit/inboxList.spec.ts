@@ -77,9 +77,9 @@ describe('channel and teammate filters', () => {
   it('count as narrowing', () => {
     expect(narrowingCount({ ...base, channel: ['instagram'], assignee: ['u1'] })).toBe(2)
   })
-  it('a saved view keeps the teammate and never the channel', () => {
+  it('a saved view keeps the teammate and the channel', () => {
     const f = viewFilters({ ...base, channel: ['instagram'], assignee: ['u1'], tag: ['t'] })
-    expect(savableFilters(f)).toEqual({ status: 'open', assignee: 'u1', tag: 't' })
-    expect(stateFromFilters(savableFilters(f)).state).toMatchObject({ queue: 'open', assignee: ['u1'] })
+    expect(savableFilters(f)).toEqual({ status: 'open', assignee: 'u1', tag: 't', channel: 'instagram' })
+    expect(stateFromFilters(savableFilters(f)).state).toMatchObject({ queue: 'open', assignee: ['u1'], channel: ['instagram'] })
   })
 })

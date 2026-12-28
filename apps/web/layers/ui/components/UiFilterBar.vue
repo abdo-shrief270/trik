@@ -9,7 +9,7 @@
  * `remove` and `press` carry a chip's id (`filterOf(id)` takes it apart). The default slot goes before the chips (a sort menu).
  * `button` with `wrap`: a wide screen whose side panel holds something else (HQ), so its filters open in a drawer.
  */
-const props = defineProps<{ applied: AppliedFilter[]; shortcuts?: (AppliedFilter & { count?: number })[]; total?: string; button?: boolean; wrap?: boolean }>()
+const props = defineProps<{ applied: AppliedFilter[]; shortcuts?: (AppliedFilter & { count?: number | string })[]; total?: string; /** Beside the size: whose saved view this is. */ note?: string; button?: boolean; wrap?: boolean }>()
 defineEmits<{ open: []; remove: [id: string]; press: [id: string]; clear: [] }>()
 defineSlots<{ default?: () => unknown }>()
 const { t, locale } = useI18n()
@@ -32,6 +32,7 @@ const { edges } = useOverflowFade(scroller)
     </div>
     <p v-if="!wrapped && applied.length" class="mt-2 flex min-h-5 items-center gap-3 text-caption">
       <span class="font-medium" role="status" data-filters-total>{{ total }}</span>
+      <span v-if="note" class="flex min-w-0 items-center gap-1 text-muted" data-filters-note><UiIcon name="users" :size="14" class="shrink-0" /><span class="truncate">{{ note }}</span></span>
       <button type="button" class="relative ms-auto font-medium text-indigo hit-44 hover:underline" data-clear-filters @click="$emit('clear')">{{ t('ui.filters.clear') }}</button>
     </p>
   </div>

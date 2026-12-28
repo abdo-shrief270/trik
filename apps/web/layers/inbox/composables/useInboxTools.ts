@@ -1,8 +1,7 @@
 import type { components } from '~/types/api'
-import { createHeartbeat, othersPresent, type PresenceState, type ViewFilters, type Viewer } from '../utils/tools'
+import { createHeartbeat, othersPresent, type PresenceState, type Viewer } from '../utils/tools'
 
 export type InboxTag = components['schemas']['InboxTag']
-export type InboxView = components['schemas']['InboxView']
 export type InboxMention = components['schemas']['InboxMention']
 export type QuickReply = components['schemas']['QuickReply']
 export type BulkResult = components['schemas']['InboxBulkResult']
@@ -34,45 +33,6 @@ export function useInboxTags() {
   const soon = settle(() => together('inbox-tags', load))
   onRealtime((e) => (e.type === 'tags.updated' || e.type === 'resync') && soon())
   return { tags, reload: load }
-}
-
-/** Your saved views (up to 20, yours alone). */
-export function useSavedViews() {
-  const views = useState<InboxView[]>('inbox-views', () => [])
-  const owner = useState<string | null>('inbox-views-ws', () => null)
-  async function load() {
-    const workspace = ws()
-    try {
-      const data = (await call(useApi().GET('/inbox/views', { params: inWorkspace() }))).data ?? []
-      if (workspace === ws()) {
-        views.value = data
-        owner.value = workspace
-      }
-    } catch {
-      // saved views are optional: the built-in queues always work
-    }
-  }
-  watch(ws, (id) => {
-    if (!id || owner.value === id) return
-    views.value = []
-    void load()
-  }, { immediate: true })
-  useLive('inbox_tools', () => together('inbox-views', load))
-  const byName = (list: InboxView[]) => [...list].sort((a, b) => a.name.localeCompare(b.name))
-  async function create(name: string, filters: ViewFilters, sort: InboxView['sort'] = 'newest') {
-    const res = await call(useApi().POST('/inbox/views', { params: inWorkspace(), body: { name, filters, sort } }))
-    views.value = byName([...views.value, res.data])
-    return res.data
-  }
-  async function rename(id: string, name: string) {
-    const res = await call(useApi().PATCH('/inbox/views/{view}', { params: { ...inWorkspace(), path: { view: id } }, body: { name } }))
-    views.value = byName(views.value.map((v) => (v.id === id ? res.data : v)))
-  }
-  async function remove(id: string) {
-    await call(useApi().DELETE('/inbox/views/{view}', { params: { ...inWorkspace(), path: { view: id } } }))
-    views.value = views.value.filter((v) => v.id !== id)
-  }
-  return { views, create, rename, remove }
 }
 
 /** How many notes mention you and are unread: one number for the rail, the phone top bar and the inbox. */

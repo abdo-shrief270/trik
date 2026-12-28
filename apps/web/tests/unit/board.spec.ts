@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { callReasons, toggleBand, withoutOrder, boardFiltersFrom, boardFiltersTo, boardQuery, eligibleFor, emptyFilters, eventView, summarizeBulk, waiting, confirmBlock, countsWithPinned, eventLook, splitForConfirm, withPinned, BULK_MAX, inChunks } from '../../layers/confirmations/utils/board'
+import { callReasons, withoutOrder, boardFiltersFrom, boardFiltersOf, boardFiltersTo, boardQuery, boardViewFilters, eligibleFor, emptyFilters, eventView, summarizeBulk, waiting, confirmBlock, countsWithPinned, eventLook, splitForConfirm, withPinned, BULK_MAX, inChunks } from '../../layers/confirmations/utils/board'
 
 describe('boardQuery', () => {
   it('sends only what is set, amounts in minor units', () => {
     expect(boardQuery(emptyFilters())).toEqual({ stage: 'new' })
-    expect(boardQuery({ ...emptyFilters('needs_call'), owner: 'me', governorate: 'C', risk: ['high'], minTotal: '500', maxTotal: '3,500', from: '2026-11-01', to: '2026-11-28' })).toEqual({
-      stage: 'needs_call', owner: 'me', governorate: 'C', risk: 'high', min_total: 50000, max_total: 350000, placed_from: '2026-11-01', placed_to: '2026-11-28',
+    expect(boardQuery({ ...emptyFilters('needs_call'), owner: 'me', governorate: ['C', 'GZ'], risk: ['high'], minTotal: '500', maxTotal: '3,500', from: '2026-11-01', to: '2026-11-28' })).toEqual({
+      stage: 'needs_call', owner: 'me', governorate: 'C,GZ', risk: 'high', min_total: 50000, max_total: 350000, placed_from: '2026-11-01', placed_to: '2026-11-28',
     })
   })
 
   it('drops impossible or malformed values instead of sending them', () => {
-    expect(boardQuery({ ...emptyFilters(), minTotal: '1000', maxTotal: '10', from: '2026-11-28', to: '2026-11-01', governorate: "C' or 1=1" })).toEqual({ stage: 'new', min_total: 100000, placed_from: '2026-11-28' })
-    expect(boardQuery({ ...emptyFilters(), minTotal: 'abc', from: '28/11/2026' })).toEqual({ stage: 'new' })
+    expect(boardQuery({ ...emptyFilters(), minTotal: '1000', maxTotal: '10' })).toEqual({ stage: 'new', min_total: 100000 })
+    expect(boardQuery({ ...emptyFilters(), minTotal: 'abc' })).toEqual({ stage: 'new' })
   })
 
 })
@@ -21,30 +21,24 @@ describe('the days of a filter are the shop\'s days', () => {
     expect(boardQuery({ ...emptyFilters(), from: '2026-12-23', to: '2026-12-23' })).toEqual({ stage: 'new', placed_from: '2026-12-23', placed_to: '2026-12-23' })
   })
   it('reads amounts in the shop\'s currency: three decimals in Kuwait', () => {
-    expect(boardQuery({ ...emptyFilters(), minTotal: '1.250', maxTotal: '٢٠ KWD' }, null, 'KWD')).toEqual({ stage: 'new', min_total: 1250, max_total: 20000 })
+    expect(boardQuery({ ...emptyFilters(), minTotal: '1.250', maxTotal: '٢٠ KWD' }, 'KWD')).toEqual({ stage: 'new', min_total: 1250, max_total: 20000 })
   })
 })
 
 describe('the city', () => {
   it('goes out as the summary names it, a Gulf region too, and never as anything else', () => {
-    const ask = (governorate: string) => boardQuery({ ...emptyFilters(), governorate }).governorate
-    expect(['C', 'ALX', 'SA-01', 'AE-DU'].map(ask)).toEqual(['C', 'ALX', 'SA-01', 'AE-DU'])
-    expect(['', 'cairo', 'SA-', 'C;1'].map(ask)).toEqual([undefined, undefined, undefined, undefined])
+    const ask = (gov: string) => boardQuery(boardFiltersFrom({ gov })).governorate
+    expect(['C', 'ALX,SA-01', 'AE-DU,none'].map(ask)).toEqual(['C', 'ALX,SA-01', 'AE-DU,none'])
+    expect(['', 'cairo', 'SA-', 'C;1', 'cairo,GZ'].map(ask)).toEqual([undefined, undefined, undefined, undefined, 'GZ'])
   })
 })
 
 describe('risk bands', () => {
-  const ask = (risk: ('high' | 'medium' | 'low')[], bands?: { high_from: number; medium_from: number }) => boardQuery({ ...emptyFilters(), risk }, bands)
-  it('one is the API\'s band, high and medium together are everything from the seller\'s medium up', () => {
-    expect(ask(['low'])).toEqual({ stage: 'new', risk: 'low' })
-    expect(ask(['high', 'medium'], { high_from: 75, medium_from: 55 })).toEqual({ stage: 'new', min_risk: 55 })
+  it('go out as they are, any of them; all three leave out the orders without a score', () => {
+    const ask = (risk: ('high' | 'medium' | 'low')[]) => boardQuery({ ...emptyFilters(), risk })
+    expect(ask(['low', 'high'])).toEqual({ stage: 'new', risk: 'high,low' })
+    expect(ask(['high', 'medium', 'low'])).toEqual({ stage: 'new', risk: 'high,medium,low' })
     expect(ask([])).toEqual({ stage: 'new' })
-  })
-  it('low stands alone: the API cannot ask for it with another', () => {
-    expect(toggleBand(['high'], ['high', 'medium'])).toEqual(['high', 'medium'])
-    expect(toggleBand(['high', 'medium'], ['high', 'medium', 'low'])).toEqual(['low'])
-    expect(toggleBand(['low'], ['low', 'high'])).toEqual(['high'])
-    expect(toggleBand(['high'], [])).toEqual([])
   })
 })
 
@@ -155,12 +149,24 @@ describe('the call queue\'s reasons', () => {
 
 describe('the board in its address', () => {
   it('keeps every filter, and Back or a shared link opens the same list', () => {
-    const f = { ...emptyFilters('awaiting_customer'), owner: 'me' as const, governorate: 'C', risk: ['high', 'medium'] as ('high' | 'medium')[], minTotal: '500', maxTotal: '٢٠٠٠', from: '2026-12-01', to: '2026-12-27' }
+    const f = { ...emptyFilters('awaiting_customer'), owner: 'me' as const, governorate: ['C', 'none'], risk: ['high', 'low'] as ('high' | 'low')[], minTotal: '500', maxTotal: '٢٠٠٠', from: '2026-12-01', to: '2026-12-27' }
     expect(boardFiltersFrom(boardFiltersTo(f))).toEqual(f)
     expect(boardFiltersTo(emptyFilters())).toEqual({ stage: 'new' })
   })
   it('a link from before opens its stage; anything malformed is left out', () => {
     expect(boardFiltersFrom({ stage: 'needs_call' })).toEqual(emptyFilters('needs_call'))
-    expect(boardFiltersFrom({ stage: 'x', owner: 'someone', gov: 'C\' or 1=1', risk: 'low,high', from: '2026-12-27', to: '2026-12-01', min: ['1'] })).toEqual(emptyFilters())
+    expect(boardFiltersFrom({ stage: 'x', owner: 'someone', gov: 'C\' or 1=1', risk: 'lowest', from: '2026-12-27', to: '2026-12-01', min: ['1'] })).toEqual(emptyFilters())
+  })
+  it('a link from before with one city, one band and two dates opens the same list', () => {
+    expect(boardQuery(boardFiltersFrom({ stage: 'new', gov: 'C', risk: 'high', from: '2026-12-01', to: '2026-12-02' }))).toEqual({ stage: 'new', governorate: 'C', risk: 'high', placed_from: '2026-12-01', placed_to: '2026-12-02' })
+  })
+  it('a saved view keeps "today" as today, and its amounts come back as they are typed', () => {
+    const f = { ...emptyFilters('needs_call'), governorate: ['GZ'], minTotal: '12.5', from: '2026-12-27', to: '2026-12-27' }
+    const saved = boardViewFilters(f, '2026-12-27', 'EGP')
+    expect(saved).toEqual({ stage: 'needs_call', governorate: 'GZ', min_total: 1250, placed: 'today' })
+    expect(boardFiltersOf(saved, 'EGP')).toEqual({ ...f, minTotal: '12.50', placed: 'today', from: null, to: null })
+    // another day's dates stay those dates
+    expect(boardViewFilters(f, '2026-12-28', 'EGP')).toMatchObject({ placed: 'yesterday' })
+    expect(boardViewFilters(f, '2027-01-05', 'EGP')).toMatchObject({ placed_from: '2026-12-27', placed_to: '2026-12-27' })
   })
 })

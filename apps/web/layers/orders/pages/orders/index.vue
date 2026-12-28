@@ -3,14 +3,13 @@ import type { components } from '~/types/api'
 import { HANDOFF_MAX, ORDER_STATUSES, handoffErrors, hasLabel, itemsSummary, mergeFirstPage, paymentKind, needsCourier, withBookings } from '../../utils/orders'
 import type { TableColumn } from '../../../ui/components/UiTable.vue'
 import type { SideItem } from '../../../ui/components/UiSideGroup.vue'
-import type { DateRange } from '../../../ui/utils/daterange'
-import { COURIERS_MAX, PAYMENTS, SOURCES, courierChoices, looksLikePhone, noOrderFilters, orderFiltersFrom, orderFiltersTo, orderSearchTerm, ordersQuery, type OrderFilters, type ProfitSign } from '../../utils/list'
+import { COURIERS_MAX, NO_REGION, PAYMENTS, SOURCES, REGIONS_MAX, courierChoices, looksLikePhone, noOrderFilters, orderFiltersFrom, orderFiltersOf, orderFiltersTo, orderSearchTerm, orderViewFilters, ordersQuery, regionChoices, type OrderFilters, type ProfitSign } from '../../utils/list'
 import { phoneFromQuery } from '../../../contacts/utils/contacts'
 
 type Order = components['schemas']['Order']
 
-// All orders, newest first (W5). The filters live in the URL (`orderFiltersFrom()`: ?status=, ?pay=, ?courier=, ?src=, ?from=,
-// ?to=, ?profit=, ?fix=1); what is searched for never does (`useOrderSearch()`, #91). Each filter shows how many orders it
+// All orders, newest first (W5). The filters live in the URL (`orderFiltersFrom()`: ?status=, ?pay=, ?courier=, ?src=, ?gov=, ?placed= or
+// ?from= and ?to=, ?profit=, ?fix=1; ?v= is the saved view that was opened); what is searched for never does (`useOrderSearch()`, #91). Each filter shows how many orders it
 // would leave (GET /orders/counts). Ticked orders can be handed to couriers in one go and their labels printed (#195),
 // where couriers are on; the list can be exported (`order_exports`; ?export=<id> is the link Trik emails).
 const { t, locale } = useI18n()
@@ -26,18 +25,17 @@ const governorates = useGovernorates()
 useHead({ title: () => `${t('nav.orders')} · ${t('brand.name')}` })
 
 const filters = computed(() => orderFiltersFrom(route.query))
-function setFilters(patch: Partial<OrderFilters>) {
-  void router.replace({ query: { ...route.query, ...orderFiltersTo({ ...filters.value, ...patch }) } })
+function setFilters(patch: Partial<OrderFilters>, leaveView = false) {
+  // another status is not the saved view any more
+  const v = leaveView || ('status' in patch && patch.status !== filters.value.status) ? { v: undefined } : {}
+  void router.replace({ query: { ...route.query, ...orderFiltersTo({ ...filters.value, ...patch }), ...v } })
 }
 const status = computed({
   get: () => filters.value.status ?? 'all',
-  set: (s: string) => setFilters({ status: ORDER_STATUSES.find((x) => x === s) ?? null }),
+  // from a saved view it is the status as it is: the filters were the view's (also the view's own status: that isn't the view with a change)
+  set: (s: string) => setFilters({ ...(inView.value ? noOrderFilters() : {}), status: ORDER_STATUSES.find((x) => x === s) ?? null }, inView.value),
 })
 const needsFix = computed({ get: () => filters.value.fix, set: (v: boolean) => setFilters({ fix: v }) })
-const placed = computed<DateRange | null>({
-  get: () => (filters.value.from && filters.value.to ? { from: filters.value.from, to: filters.value.to } : null),
-  set: (r) => setFilters({ from: r?.from ?? null, to: r?.to ?? null }),
-})
 const today = computed(() => todayIn(timeZone.value))
 const known = computed(() => permsLoaded.value && featuresLoaded.value)
 const seesProfit = computed(() => view('profit') === 'on' && can('profit.finance.read'))
@@ -143,8 +141,8 @@ const statusItems = computed<SideItem[]>(() => {
   const c = counts.value?.status
   const all = c ? Object.values(c).reduce((n, x) => n + x, 0) : null
   return [
-    { key: 'all', label: t('orders.all'), active: status.value === 'all', count: all },
-    ...ORDER_STATUSES.map((s) => ({ key: s, label: t(`order.status.${s}`), active: status.value === s, count: c?.[s] ?? null, tone: s === 'returned' && (c?.returned ?? 0) > 0 ? 'danger' as const : undefined })),
+    { key: 'all', label: t('orders.all'), active: !inView.value && status.value === 'all', count: all },
+    ...ORDER_STATUSES.map((s) => ({ key: s, label: t(`order.status.${s}`), active: !inView.value && status.value === s, count: c?.[s] ?? null, tone: s === 'returned' && (c?.returned ?? 0) > 0 ? 'danger' as const : undefined })),
   ]
 })
 /** The stores orders came from: only the ones that have any, and the chosen ones. */
@@ -153,33 +151,41 @@ const sourceName = (s: string) => t(`board.source.${s}`)
 const listJoin = computed(() => (locale.value === 'ar' ? '، ' : ', '))
 
 // ---- the filters: in the side panel, in a phone's sheet, and as chips above the list ----
-const placedFilter = usePlacedFilter(placed, () => today.value, () => t('orders.filter.placed'))
-const fields = computed<FilterField[]>(() => [
+const placedFilter = usePlacedFilter({ get: () => filters.value, set: setFilters, today: () => today.value, title: () => t('orders.filter.placed') })
+const placed = placedFilter.range
+const regions = computed(() => (governorates.options.value.length ? regionChoices(counts.value?.governorate, governorates.options.value, filters.value.governorate, t('board.noGovernorate')) : []))
+const all = computed<FilterField[]>(() => [
   placedFilter.field.value,
+  { id: 'governorate', title: t('board.governorate'), many: true, max: REGIONS_MAX, limit: 5, options: regions.value, more: t('board.allGovernorates', { n: formatNumber(regions.value.length - 1, locale.value) }) },
   { id: 'payment', title: t('orders.filter.payment'), many: true, options: PAYMENTS.map((p) => ({ value: p, label: t(`orders.pay.${p}`), count: counts.value?.payment[p] })) },
   { id: 'courier', title: t('orders.filter.courier'), many: true, max: COURIERS_MAX, options: courierChoices(counts.value?.courier, filters.value.courier) },
   { id: 'source', title: t('orders.filter.store'), many: true, options: storeOptions.value.length > 1 || filters.value.source.length ? storeOptions.value.map((s) => ({ value: s, label: sourceName(s), count: counts.value?.source[s] })) : [] },
   { id: 'profit', title: t('orders.filter.profit'), many: false, options: seesProfit.value ? (['profitable', 'loss'] as const).map((p) => ({ value: p, label: t(`orders.profitSign.${p}`), count: counts.value?.profit?.[p], dot: p === 'loss' ? 'bg-danger' : undefined })) : [] },
   { id: 'also', title: t('orders.filter.also'), many: true, options: [{ value: 'fix', label: t('orders.needsFix') }], hint: t('orders.needsFixHint') },
-].filter((f) => f.options.length))
+])
+/** What is offered. What is on keeps its chip without it (the governorates' names didn't come): nothing narrows the list unseen. */
+const fields = computed(() => all.value.filter((f) => f.options.length))
 const chosen = computed<Chosen>(() => ({
-  placed: [placedFilter.value.value], payment: filters.value.payment, courier: filters.value.courier, source: filters.value.source,
+  placed: [placedFilter.value.value], governorate: filters.value.governorate, payment: filters.value.payment, courier: filters.value.courier, source: filters.value.source,
   profit: query.value.profit ? [query.value.profit] : [], also: needsFix.value ? ['fix'] : [],
 }))
-const applied = computed(() => appliedFilters(fields.value, chosen.value))
+const applied = computed(() => appliedFilters(all.value, chosen.value, nameOf))
 /** On a wider screen the dates have their own button beside the chips. */
 const chips = computed(() => applied.value.filter((a) => filterOf(a.id).field !== 'placed'))
-const quick = computed(() => shortcuts(fields.value, chosen.value, [['placed', 'today'], ['payment', 'deposit'], ['also', 'fix'], ['placed', 'yesterday']]))
-function press(id: string, value: string) {
-  const field = fields.value.find((f) => f.id === id)
-  if (id === 'placed') placedFilter.press(value)
-  else if (id === 'also') needsFix.value = !needsFix.value
-  else if (id === 'profit') setFilters({ profit: filters.value.profit === value ? null : value as ProfitSign })
-  else if (field) setFilters({ [id]: pressValue(chosen.value[id] ?? [], value, field) })
+const quick = computed(() => shortcuts(fields.value, chosen.value, [['placed', 'today'], ...regions.value.slice(0, 1).map((r) => ['governorate', r.value] as const), ['payment', 'deposit'], ['also', 'fix'], ['placed', 'yesterday']]))
+/** What a press on a value changes (the days are placedFilter's). */
+function patchOf(id: string, value: string): Partial<OrderFilters> {
+  if (id === 'also') return { fix: !needsFix.value }
+  if (id === 'profit') return { profit: filters.value.profit === value ? null : value as ProfitSign }
+  const field = all.value.find((f) => f.id === id)
+  return field ? { [id]: pressValue(chosen.value[id] ?? [], value, field) } : {}
 }
+const press = (id: string, value: string) => (id === 'placed' ? placedFilter.press(value) : setFilters(patchOf(id, value)))
 const pressId = (id: string) => press(filterOf(id).field, filterOf(id).value)
+/** What taking off one of the filters that are on changes, by its chip's id. */
+const withoutOne = (id: string): Partial<OrderFilters> => (filterOf(id).field === 'placed' ? { placed: null, from: null, to: null } : patchOf(filterOf(id).field, filterOf(id).value))
 /** A chip's ×; "q" is what was searched for, which an empty list names too. */
-const remove = (id: string) => (id === 'q' ? clearSearch() : filterOf(id).field === 'placed' ? press('placed', 'any') : pressId(id))
+const remove = (id: string) => (id === 'q' ? clearSearch() : setFilters(withoutOne(id)))
 const sheet = ref(false)
 const clearSearch = () => { typed.value = settled.value = '' }
 /** The status stays: it is the list's one choice, not a filter. */
@@ -189,7 +195,37 @@ function clearAll() {
   clearSearch()
   clearFilters()
 }
-const tabs = computed(() => statusItems.value.map((i) => ({ id: i.key, label: i.label, count: i.count ?? undefined })))
+
+// ---- saved views: the one the list shows now stands in for its status (its own row, or tab) ----
+const saved = useListViews('orders')
+const viewsOpen = ref(false)
+const sees = computed(() => ({ profit: seesProfit.value }))
+const now = computed(() => orderViewFilters(filters.value, today.value, sees.value))
+const openedView = computed(() => saved.views.value.find((v) => v.id === route.query.v) ?? null)
+const activeView = computed(() => viewOnScreen(saved.views.value.filter((v) => v.usable), (v) => sameFilters(orderViewFilters(orderFiltersOf(v.filters), today.value, sees.value), now.value), openedView.value?.id))
+const inView = computed(() => !!activeView.value && applied.value.length > 0)
+const viewAddress = (v: ListView) => ({ path: '/orders', query: { ...orderFiltersTo(orderFiltersOf(v.filters)), v: v.id } })
+const openView = (v: ListView) => void router.replace(viewAddress(v))
+/** A view in words: its status, then what narrows it. */
+function describe(f: OrderFilters): string[] {
+  const days = placedFilter.describe(f)
+  return [
+    t('orders.statusIs', { name: f.status ? t(`order.status.${f.status}`) : t('orders.all') }), ...(days ? [days] : []),
+    ...appliedFilters(all.value, { governorate: f.governorate, payment: f.payment, courier: f.courier, source: f.source, profit: f.profit ? [f.profit] : [], also: f.fix ? ['fix'] : [] }, nameOf).map((a) => a.label),
+  ]
+}
+/** The words of a value the filters don't offer here (now). */
+function nameOf(field: string, value: string): string {
+  if (field === 'governorate') return value === NO_REGION ? t('board.noGovernorate') : governorates.nameOf(value) ?? value
+  if (field === 'profit') return t(`orders.profitSign.${value}`) // a view saved while this person saw profit
+  return field === 'source' ? sourceName(value) : value
+}
+const describeView = (v: ListView) => describe(orderFiltersOf(v.filters))
+const tab = computed({
+  get: () => (inView.value && activeView.value ? activeView.value.id : status.value),
+  set: (id: string) => { const v = saved.views.value.find((x) => x.id === id); if (v) openView(v); else status.value = id },
+})
+const tabs = computed(() => [...statusItems.value.map((i) => ({ id: i.key, label: i.label, count: i.count ?? undefined })), ...saved.views.value.filter((v) => v.usable).map((v) => ({ id: v.id, label: v.name, icon: 'star' as const }))])
 /** How many orders the filters leave: what is loaded once that is all of them, else the count for these filters. Null until it is known: never the count of the filters before. */
 const total = computed(() => {
   if (error.value) return null
@@ -197,10 +233,18 @@ const total = computed(() => {
   return countsCurrent.value ? counts.value?.total ?? null : null
 })
 /** The same in words ("9 orders"). */
-const summaryLine = computed(() => {
-  const n = total.value
-  if (n === null) return ''
-  return t(`orders.count.${pluralForm(n, locale.value)}`, { n: formatNumber(n, locale.value) })
+const countWords = (n: number) => t(`orders.count.${pluralForm(n, locale.value)}`, { n: formatNumber(n, locale.value) })
+const summaryLine = computed(() => (total.value === null ? '' : countWords(total.value)))
+/** What comes back to an empty list without each of its last filters. */
+const leaves = useWaysOut({
+  key: () => (narrowing.value.length && listKey.value !== null && !loading.value && !error.value && !rows.value.length ? listKey.value : null),
+  applied: () => narrowing.value,
+  fresh: () => counts.value,
+  ask: async (id) => {
+    const query = id === 'q' ? ordersQuery(filters.value, null, sees.value) : ordersQuery({ ...filters.value, ...withoutOne(id) }, term.value, sees.value)
+    const n = (await call(useApi().GET('/orders/counts', { params: { ...inWorkspace(), query } }))).data.total
+    return { n, words: countWords(n) }
+  },
 })
 
 // ---- the spreadsheet (feature `order_exports`, owners and admins) ----
@@ -217,7 +261,8 @@ const exportChips = computed(() => [
   ...(query.value.payment ? filters.value.payment.map((p) => t(`orders.pay.${p}`)) : []),
   ...filters.value.courier,
   ...(query.value.source ? filters.value.source.map(sourceName) : []),
-  ...(placed.value ? [`${formatDate(placed.value.from, locale.value, 'medium')} – ${formatDate(placed.value.to, locale.value, 'medium')}`] : []),
+  ...filters.value.governorate.map((g) => nameOf('governorate', g)),
+  ...(placed.value ? [placedFilter.describe(filters.value)] : []),
   ...(query.value.profit ? [t(`orders.profitSign.${query.value.profit}`)] : []),
   ...(term.value ? [`"${term.value}"`] : []),
 ])
@@ -255,7 +300,7 @@ const pickReady = ref(false)
 function shipReady() {
   pickReady.value = true
   if (status.value === 'confirmed') tickReady()
-  else status.value = 'confirmed'
+  else setFilters({ status: 'confirmed' })
 }
 function tickReady() {
   pickReady.value = false
@@ -288,6 +333,7 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
     <template #side>
       <UiButton v-if="can('orders.orders.create')" block to="/orders/new"><UiIcon name="plus" :size="16" />{{ t('orders.create') }}</UiButton>
       <UiSideGroup class="mt-3.5" :title="t('orders.status')" :items="statusItems" collapsible @select="(k) => (status = k)" />
+      <SavedViews class="mt-3.5" list="orders" :active="inView ? activeView?.id ?? null : null" :to="viewAddress" @manage="viewsOpen = true" />
       <UiFilterSide v-if="tablet" :fields="fields" :chosen="chosen" @press="press" @clear="clearFilters">
         <p class="mt-1 px-2"><UiHelp :title="t('help.needsFix.title')" :text="t('help.needsFix.body')" :href="helpUrl('address-capture', locale)" /></p>
       </UiFilterSide>
@@ -301,6 +347,7 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
         <UiHelp :title="t('nav.orders')" :text="t('orders.help')" :href="helpUrl('orders', locale)" />
         <UiButton v-if="canExport" size="sm" variant="secondary" class="max-md:hidden" aria-haspopup="dialog" data-export-open @click="exporting = true"><UiIcon name="download" :size="14" />{{ t('customers.export.action') }}</UiButton>
         <UiButton v-if="canExport" size="sm" variant="ghost" class="md:hidden" icon="download" :label="t('customers.export.action')" aria-haspopup="dialog" @click="exporting = true" />
+        <UiButton size="sm" variant="secondary" class="max-desk:hidden" aria-haspopup="dialog" data-save-view-top @click="viewsOpen = true"><UiIcon name="star" :size="14" />{{ t('views.button') }}</UiButton>
         <UiButton v-if="canShip" size="sm" variant="secondary" @click="shipReady"><UiIcon name="truck" :size="14" />{{ t('orders.ship.ready') }}</UiButton>
         <UiButton v-if="can('orders.orders.create')" size="sm" to="/orders/new" class="desk:hidden"><UiIcon name="plus" :size="14" />{{ t('orders.create') }}</UiButton>
       </div>
@@ -309,13 +356,14 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
     <UiProblemState v-if="permsLoaded && !can('orders.orders.view')" kind="permission" centered class="m-gutter" :title="t('board.denied.title')" :body="t('board.denied.body')" />
 
     <div v-else class="flex min-h-full flex-col gap-3 pb-4 md:px-gutter md:pt-4">
-      <UiTabs v-if="!tablet" id="orders-status" v-model="status" class="px-gutter" :label="t('orders.status')" :tabs="tabs" data-status-tabs />
+      <UiTabs v-if="!tablet" id="orders-status" v-model="tab" class="px-gutter" :label="t('orders.status')" :tabs="tabs" data-status-tabs />
       <div class="flex flex-col gap-2.5 px-gutter md:px-0">
         <UiFilterSearch v-model="typed" class="w-full md:w-96" :fields="fields" :chosen="chosen" :label="t('orders.search')" :placeholder="t('orders.search')" :debounce="350" :hint="searchHint" @search="settled = $event" @press="press" />
-        <UiFilterBar v-if="!tablet" button :applied="applied" :shortcuts="quick" :total="summaryLine" @open="sheet = true" @remove="remove" @press="pressId" @clear="clearFilters" />
+        <UiFilterBar v-if="!tablet" button :applied="applied" :shortcuts="quick" :total="summaryLine" :note="saved.sharedWords(inView ? activeView : null)" @open="sheet = true" @remove="remove" @press="pressId" @clear="clearFilters" />
         <UiFilterBar v-else :applied="chips" @remove="remove" @clear="clearFilters"><UiDateRange v-model="placed" clearable :label="t('orders.filter.placed')" :today="today" :max="today" /></UiFilterBar>
       </div>
       <UiFilterSheet v-if="!tablet" v-model="sheet" :fields="fields" :chosen="chosen" :done="summaryLine ? t('ui.filters.show', { count: summaryLine }) : t('shell.filters.done')" @press="press" @clear="clearFilters">
+        <template #action><UiButton size="sm" variant="ghost" aria-haspopup="dialog" data-save-view @click="viewsOpen = true"><UiIcon name="star" :size="14" />{{ t('views.asView') }}</UiButton></template>
         <section class="mt-3.5"><h3 class="pb-1.5 text-caption font-semibold">{{ t('ui.dateRange.other') }}</h3><UiDateRange v-model="placed" clearable :label="t('orders.filter.placed')" :today="today" :max="today" /></section>
       </UiFilterSheet>
 
@@ -326,7 +374,7 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
         <template v-else-if="shippable.length < selected.length" #note>{{ t('orders.ship.onlyReady', { n: shippable.length, total: selected.length }) }}</template>
       </UiBulkBar>
 
-      <div class="contents" v-bind="tablet ? {} : { 'id': tabPanelId('orders-status', status), 'role': 'tabpanel', 'aria-labelledby': tabDomId('orders-status', status) }">
+      <div class="contents" v-bind="tablet ? {} : { 'id': tabPanelId('orders-status', tab), 'role': 'tabpanel', 'aria-labelledby': tabDomId('orders-status', tab) }">
         <OrderCards v-if="!tablet && rows.length" v-model:selected="selected" :selecting="canShip && selected.length > 0" :rows="rows" :city="city" :profit="seesProfit" :total="total" :has-more="!!next" :loading-more="loading && rows.length > 0" @load-more="loadMore" />
         <UiTable
           v-else
@@ -381,7 +429,7 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
             <UiErrorState :message="t(problemMessageKey(error!.problem))" :request-id="error?.problem.requestId" :retrying="loading" support-to="/support" @retry="reload" />
           </template>
           <template #empty>
-            <UiFilterNone v-if="narrowing.length" :title="t('orders.empty.filtered')" :applied="narrowing" @remove="remove" @clear="clearAll" />
+            <UiFilterNone v-if="narrowing.length" :title="t('orders.empty.filtered')" :applied="narrowing" :leaves="leaves" @remove="remove" @clear="clearAll" />
             <UiEmptyState v-else-if="status !== 'all'" :title="t('orders.empty.status')" :body="t('orders.empty.statusBody')">
               <UiButton variant="secondary" size="sm" @click="status = 'all'">{{ t('orders.all') }}</UiButton>
             </UiEmptyState>
@@ -403,6 +451,7 @@ const city = (o: Order) => [o.address?.area, governorates.nameOf(o.address?.gove
           </template>
         </UiTable>
       </div>
+      <ViewsDialog v-model="viewsOpen" list="orders" :now="{ filters: now }" :keeps="describe(filters)" :not-kept="term" :describe="describeView" :active="activeView?.id ?? null" :opened="openedView?.id === activeView?.id ? null : openedView" @apply="openView" />
       <OrderExportsDialog v-if="canExport" v-model="exporting" kind="orders" :body="query" :chips="exportChips" :focus="exportId" />
     </div>
   </UiFrame>

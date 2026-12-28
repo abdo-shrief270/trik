@@ -43,7 +43,7 @@ search messages too, and at least 4 digits for a phone number. The match is mark
 were found in a message, the row shows that part of the message instead of the last one. A search from **All open**
 also finds closed and snoozed conversations.
 
-### Filters and saved views
+### Filters
 
 The filters are under the queues in the side panel; on a phone, choose **Filters** under the search box. They add up: tick
 **WhatsApp**, **Awaiting confirmation** and a teammate, and the list shows only the conversations that are all three, in the
@@ -51,31 +51,47 @@ queue you are in. Choose one again to take it off. Changing the queue keeps the 
 
 - **Customer's order**: what the customer's open order waits for: **Awaiting confirmation**, **Awaiting deposit**, **High
   risk**, **No reply** or **Delivery issue**; or **Has order** and **No open order** (for roles that see orders);
-- **Channel**: WhatsApp, Instagram, Messenger and the live chat, where your workspace has them;
-- **WhatsApp number**, when you have more than one;
+- **Channel**: WhatsApp, Instagram, Messenger and the live chat, where your workspace has them. With more than one WhatsApp
+  number, each number is under **WhatsApp**: choose one of them, or **WhatsApp** for all;
 - **Teammate**: whose conversations;
 - **Team**, **Tags** and **Priority**;
 - **Also**: **Unread**, and **Overdue** (customers who waited past your response target).
 
-A square mark takes several choices at once (a conversation with any of them shows), a round one takes a single choice: another
-one replaces it. Two pairs can't both be true, so the last one you choose wins: a teammate with **Assigned to me** or
-**Unassigned** (the list goes back to **All open**), and a WhatsApp number with another channel.
+Every filter takes several choices, and a conversation with any of them shows: tick two teammates and you see the conversations of
+both. A teammate can't go with **Assigned to me** or **Unassigned**, which already say whose conversations they are: choose one,
+and the list goes back to **All open**.
 
-The numbers beside the filters are for every open conversation. They hide while a filter, a search or another queue
-is on, because the list then shows fewer.
+The number beside a choice is how many conversations you would see with it, together with the other filters that are on. From
+1,000 it says **999+**. The numbers beside the queues are always for the whole queue. Teams, tags and priorities have no numbers.
 
 What is on shows as chips above the list: choose a chip to take it off, or **Clear all**. When nothing matches, the list says
-which filters are on and offers to take one off. The menu before the chips sorts the list: **Newest**, or **Longest wait**,
-which shows only customers who are waiting for a reply (on a phone it is in **Filters**).
+which filters are on and how many conversations come back when you take one off. The menu before the chips sorts the list:
+**Newest**, or **Longest wait**, which shows only customers who are waiting for a reply (on a phone it is in **Filters**).
 
-A queue with its filters and search can be kept as a view, yours alone (up to 20):
+<a id="saved-views"></a>
 
-1. Set the queue, the filters and the search you want.
-2. Choose **+** beside **Saved views** (on a phone: **Filters**, then **Save as view**), type a name, then choose **Save view**.
-3. Next time, pick it under **Saved views** in the side panel; on a phone it is a tab with a star, after the queues. The two
-   buttons next to a view in the same window rename and delete it.
+### Saved views
 
-A saved view keeps the sort. The channel filter is not kept.
+A queue with its filters can be kept as a view and opened in one tap. [Orders](./orders.md) and the
+[confirmation board](./confirmation-board.md) have saved views too, and they work the same way. You can keep 20 for each list.
+
+1. Set the queue and the filters you want.
+2. Choose **+** beside **Saved views** (on a phone: **Filters**, then **Save as view**) and type a name. **What is saved** lists
+   what the view keeps.
+3. To give it to your team, turn on **Share it with the team**. Then choose **Save**.
+4. Next time, pick it under **Saved views** in the side panel; on a phone it is a tab with a star, after the queues.
+
+A star marks your own views, two people mark one the team shares, with the name of who shared it. A shared view gives nobody more
+than their role lets them see, and **Assigned to me** in it means whoever opens it. If a view uses a filter your role can't see, it
+has a lock and doesn't open.
+
+- **Change a view**: open the same window and choose the pencil beside it. You can change its name, stop or start sharing it, or save
+  what the list shows now in it. If you opened a view and changed its filters, the window offers **Update the view** at once.
+- **Who can change a shared view**: only the person who saved it. Shop owners and admins can delete it, and that is written to the
+  audit log. When its author leaves the team the view stays, and owners and admins can change it; it is then theirs.
+- **A search is never shared**: it may be a customer's name or number. A view with a search in the inbox stays yours alone; orders
+  save the filters without the search.
+- The team can share up to 50 views for each list.
 
 On a computer: **J** and **K** move through the list, **Enter** opens a conversation, **R** goes to the reply box,
 **M** to a note, **E** closes the conversation, **S** snoozes it, **T** opens its tags, **P** its priority, **X** ticks
