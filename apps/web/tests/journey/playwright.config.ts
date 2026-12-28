@@ -10,6 +10,7 @@ export default defineConfig({
   workers: 1,
   forbidOnly: !!process.env.CI,
   retries: 0,
+  captureGitInfo: { commit: false, diff: false }, // it would ask GitHub, and nothing here asks anybody
   timeout: 60_000,
   // what comes by itself passes through a queue, a worker and the live connection
   expect: { timeout: 20_000 },
