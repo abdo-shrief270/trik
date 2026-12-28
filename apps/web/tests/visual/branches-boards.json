@@ -1,0 +1,91 @@
+[
+ {
+  "file": "1-branches-desktop",
+  "title": "Settings › Branches (new page)",
+  "sub": "A list of your branches, what each one serves, and its team. Open one to change it. Below the list, try any address and see which branch would get the order.",
+  "wide": 980,
+  "rows": [
+   [
+    [
+     "open-en-1440",
+     "1. One branch open: whole governorates, or only some districts of a shared one"
+    ],
+    [
+     "places-en-1440",
+     "2. Choosing places: what another branch serves is grey, with that branch's name"
+    ]
+   ],
+   [
+    [
+     "try-en-1440",
+     "3. Try an address: the answer and the reason"
+    ],
+    [
+     "list-ar-1440",
+     "4. The same page in Arabic"
+    ]
+   ]
+  ]
+ },
+ {
+  "file": "2-branches-phone",
+  "title": "The same page on a phone",
+  "sub": "The branch opens as a sheet. The yellow note shows only when some governorates have no branch and nobody takes the rest.",
+  "rows": [
+   [
+    [
+     "empty-ar-390",
+     "1. Nothing yet: who needs this page, and who doesn't"
+    ],
+    [
+     "list-ar-390",
+     "2. The list"
+    ],
+    [
+     "open-ar-390",
+     "3. One branch"
+    ],
+    [
+     "norest-ar-390",
+     "4. Places left without a branch"
+    ]
+   ]
+  ]
+ },
+ {
+  "file": "3-orders",
+  "title": "Orders: a branch filter, and the branch on each order",
+  "sub": "Both show only in a shop that has branches. Everyone else sees no change.",
+  "wide": 980,
+  "rows": [
+   [
+    [
+     "orders-en-1440",
+     "1. Orders of one branch (new group \"Branch\" in the side panel, and its chip above the list)"
+    ],
+    [
+     "order-en-1440",
+     "2. An order: its branch is the last line of the delivery address"
+    ]
+   ]
+  ]
+ },
+ {
+  "file": "4-report",
+  "title": "Analytics › Funnel: compare your branches",
+  "sub": "A fourth way to split the report: placed, confirmed, delivered and refused for each branch.",
+  "wide": 980,
+  "rows": [
+   [
+    [
+     "report-en-1440",
+     "1. Split by branch"
+    ],
+    [
+     "report-ar-1440",
+     "2. In Arabic"
+    ]
+   ]
+  ]
+ }
+]

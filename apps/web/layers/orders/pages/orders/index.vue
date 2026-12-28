@@ -22,6 +22,7 @@ const { can, loaded: permsLoaded } = usePermissions()
 const { view, mark, optIn, loaded: featuresLoaded } = useFeatures()
 const { timeZone } = useWorkspaceSettings()
 const governorates = useGovernorates()
+const branches = useBranches()
 useHead({ title: () => `${t('nav.orders')} · ${t('brand.name')}` })
 
 const filters = computed(() => orderFiltersFrom(route.query))
@@ -157,6 +158,7 @@ const regions = computed(() => (governorates.options.value.length ? regionChoice
 const all = computed<FilterField[]>(() => [
   placedFilter.field.value,
   { id: 'governorate', title: t('board.governorate'), many: true, max: REGIONS_MAX, limit: 5, options: regions.value, more: t('board.allGovernorates', { n: formatNumber(regions.value.length - 1, locale.value) }) },
+  { id: 'branch', title: t('branches.one'), many: false, options: branches.branches.value.map((b) => ({ value: b.id, label: b.name })) },
   { id: 'payment', title: t('orders.filter.payment'), many: true, options: PAYMENTS.map((p) => ({ value: p, label: t(`orders.pay.${p}`), count: counts.value?.payment[p] })) },
   { id: 'courier', title: t('orders.filter.courier'), many: true, max: COURIERS_MAX, options: courierChoices(counts.value?.courier, filters.value.courier) },
   { id: 'source', title: t('orders.filter.store'), many: true, options: storeOptions.value.length > 1 || filters.value.source.length ? storeOptions.value.map((s) => ({ value: s, label: sourceName(s), count: counts.value?.source[s] })) : [] },
@@ -166,7 +168,7 @@ const all = computed<FilterField[]>(() => [
 /** What is offered. What is on keeps its chip without it (the governorates' names didn't come): nothing narrows the list unseen. */
 const fields = computed(() => all.value.filter((f) => f.options.length))
 const chosen = computed<Chosen>(() => ({
-  placed: [placedFilter.value.value], governorate: filters.value.governorate, payment: filters.value.payment, courier: filters.value.courier, source: filters.value.source,
+  placed: [placedFilter.value.value], governorate: filters.value.governorate, branch: filters.value.branch ? [filters.value.branch] : [], payment: filters.value.payment, courier: filters.value.courier, source: filters.value.source,
   profit: query.value.profit ? [query.value.profit] : [], also: needsFix.value ? ['fix'] : [],
 }))
 const applied = computed(() => appliedFilters(all.value, chosen.value, nameOf))
@@ -177,6 +179,7 @@ const quick = computed(() => shortcuts(fields.value, chosen.value, [['placed', '
 function patchOf(id: string, value: string): Partial<OrderFilters> {
   if (id === 'also') return { fix: !needsFix.value }
   if (id === 'profit') return { profit: filters.value.profit === value ? null : value as ProfitSign }
+  if (id === 'branch') return { branch: filters.value.branch === value ? null : value }
   const field = all.value.find((f) => f.id === id)
   return field ? { [id]: pressValue(chosen.value[id] ?? [], value, field) } : {}
 }
@@ -211,13 +214,14 @@ function describe(f: OrderFilters): string[] {
   const days = placedFilter.describe(f)
   return [
     t('orders.statusIs', { name: f.status ? t(`order.status.${f.status}`) : t('orders.all') }), ...(days ? [days] : []),
-    ...appliedFilters(all.value, { governorate: f.governorate, payment: f.payment, courier: f.courier, source: f.source, profit: f.profit ? [f.profit] : [], also: f.fix ? ['fix'] : [] }, nameOf).map((a) => a.label),
+    ...appliedFilters(all.value, { governorate: f.governorate, branch: f.branch ? [f.branch] : [], payment: f.payment, courier: f.courier, source: f.source, profit: f.profit ? [f.profit] : [], also: f.fix ? ['fix'] : [] }, nameOf).map((a) => a.label),
   ]
 }
 /** The words of a value the filters don't offer here (now). */
 function nameOf(field: string, value: string): string {
   if (field === 'governorate') return value === NO_REGION ? t('board.noGovernorate') : governorates.nameOf(value) ?? value
   if (field === 'profit') return t(`orders.profitSign.${value}`) // a view saved while this person saw profit
+  if (field === 'branch') return branches.nameOf(value) ?? value
   return field === 'source' ? sourceName(value) : value
 }
 const describeView = (v: ListView) => describe(orderFiltersOf(v.filters))

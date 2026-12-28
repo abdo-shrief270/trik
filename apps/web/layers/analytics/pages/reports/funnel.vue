@@ -12,13 +12,14 @@ import { barWidth, funnelSteps, shareOf } from '../../utils/reports'
  * one shows the funnel of that one alone.
  */
 type Funnel = components['schemas']['OrderFunnel']
-type By = 'source' | 'governorate' | 'courier'
+type By = 'source' | 'governorate' | 'courier' | 'branch'
 type Group = Funnel['groups'][number] & { id: string; name: string }
 
 const { t, num, pct, points, count, locale } = useReportText()
 const { can } = usePermissions()
 const { range, before, key, days, last90 } = useReportRange()
 const governorates = useGovernorates()
+const branches = useBranches()
 const phone = usePhone()
 
 const by = ref<string>('source')
@@ -31,7 +32,7 @@ watch(by, () => (picked.value = ''))
 const NONE = '__none__'
 // what is on screen while a new split loads is still the last one: name it by the answer, not by the button
 const split = computed<By>(() => (data.value?.by as By | null) ?? 'source')
-const groupName = (k: string | null) => (k === null ? t('reports.funnel.notSet') : split.value === 'source' ? t(`reports.sources.${k}`, k) : split.value === 'governorate' ? (governorates.nameOf(k) ?? k) : k)
+const groupName = (k: string | null) => (k === null ? t(split.value === 'branch' ? 'branches.none' : 'reports.funnel.notSet') : split.value === 'branch' ? (branches.nameOf(k) ?? k) : split.value === 'source' ? t(`reports.sources.${k}`, k) : split.value === 'governorate' ? (governorates.nameOf(k) ?? k) : k)
 const groups = computed<Group[]>(() => (data.value?.groups ?? []).map((g) => ({ ...g, id: g.key ?? NONE, name: groupName(g.key) })).sort((a, b) => b.stages.placed - a.stages.placed))
 const pickOptions = computed(() => [{ value: '', label: t(`reports.funnel.all.${split.value}`) }, ...groups.value.map((g) => ({ value: g.id, label: g.name }))])
 const one = computed(() => groups.value.find((g) => g.id === picked.value) ?? null)
@@ -101,11 +102,11 @@ const phoneRows = computed<ReportRow[]>(() => rows.value.map((r) => ({
   id: r.id, title: r.name, sub: count('orders', r.stages.placed), chip: { tone: r.high ? 'bad' : 'mute', text: t('reports.funnel.refusedChip', { n: r.refused, p: r.rate }) },
   facts: (['confirmed', 'shipped', 'delivered'] as const).map((s) => ({ label: t(`reports.funnel.stage.${s}`), value: pct(shareOf(r.stages[s], r.stages.placed)) })),
 })))
-const bys = computed(() => (['source', 'governorate', 'courier'] as const).map((b) => ({ value: b as string, label: t(`reports.funnel.by.${b}`) })))
+const bys = computed(() => ([...(['source', 'governorate', 'courier'] as const), ...(branches.branches.value.length ? ['branch' as const] : [])]).map((b) => ({ value: b as string, label: t(`reports.funnel.by.${b}`) })))
 </script>
 
 <template>
-  <ReportsFrame report="funnel" comparable help="reports-funnel" :sub="t('reports.sub.funnel')" export-as="funnel" :export-extra="{ by: by as By }">
+  <ReportsFrame report="funnel" comparable help="reports-funnel" :sub="t('reports.sub.funnel')" export-as="funnel" :export-extra="by === 'branch' ? {} : { by: by as Exclude<By, 'branch'> }">
     <ReportBody :report="report">
       <template #loading><div class="grid gap-4 lg:grid-cols-[minmax(0,2.15fr)_minmax(0,1fr)]"><UiSkeleton class="h-96 w-full !rounded-card" /><UiSkeleton class="h-96 w-full !rounded-card" /></div></template>
       <template v-if="data && stages">

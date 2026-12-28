@@ -182,6 +182,14 @@ function inboxTools(pathname, method, state) {
 }
 // Team and hours (#544): the rules, teams, the team panel, response times and a conversation's assignment timeline.
 const TEAMS = [['المبيعات', [0, 1, 3], null], ['خدمة العملاء', [2, 4, 5], 'least_busy'], ['المرتجعات', [1, 6], 'off']].map(([name, people, strategy], i) => ({ id: uuid('team', i), name, assignment_strategy: strategy, member_ids: people.map(member), created_at: ago(400) }))
+const BRANCHES = [
+  ['فرع الإسكندرية', 1, ['ALX', 'BH', 'MT', 'KFS'], [], false], ['فرع الجيزة', 0, ['FYM', 'BNS'], ['GZ.dokki', 'GZ.mohandessin', 'GZ.haram', 'GZ.faisal'], false],
+  ['فرع أكتوبر', null, [], ['GZ.6-october', 'GZ.sheikh-zayed'], false], ['المخزن الرئيسي', 1, ['C', 'KB'], [], true],
+].map(([name, team, regions, districts, fallback], i) => ({ id: uuid('branch', i), name, team_id: team === null ? null : TEAMS[team].id, regions, districts, fallback, created_at: ago(300), updated_at: ago(30) }))
+const DISTRICTS = {
+  GZ: [['dokki', 'الدقي', 'Dokki'], ['mohandessin', 'المهندسين', 'Mohandessin'], ['haram', 'الهرم', 'Haram'], ['faisal', 'فيصل', 'Faisal'], ['6-october', '6 أكتوبر', '6th of October'], ['sheikh-zayed', 'الشيخ زايد', 'Sheikh Zayed'], ['imbaba', 'إمبابة', 'Imbaba'], ['agouza', 'العجوزة', 'Agouza']],
+  C: [['nasr-city', 'مدينة نصر', 'Nasr City'], ['maadi', 'المعادي', 'Maadi'], ['heliopolis', 'مصر الجديدة', 'Heliopolis'], ['shubra', 'شبرا', 'Shubra']],
+}
 const DAY = [{ from: '10:00', to: '14:00' }, { from: '17:00', to: '22:00' }]
 /** The workspace's default capacity (#553): what an agent without their own gets. */
 const DEFAULT_CAPACITY = 15
@@ -216,14 +224,17 @@ const ASSIGNMENTS = [
   { id: uuid('asg', 1), source: 'auto', reason: 'agent_offline', actor_id: null, assignee_id: null, previous_assignee_id: member(4), team_id: TEAMS[0].id, previous_team_id: TEAMS[0].id, at: ago(5) },
   { id: uuid('asg', 0), source: 'auto', reason: 'new', actor_id: null, assignee_id: member(4), previous_assignee_id: null, team_id: TEAMS[0].id, previous_team_id: null, at: ago(26) },
 ]
-function teamPack(pathname, method, state) {
+function teamPack(pathname, method, state, url = '') {
   const blank = state === 'empty' || state === 'firstrun'
   const ok = (data, status = 200) => ({ status, body: { data } })
   if (/^\/inbox\/conversations\/[^/]+\/assignments$/.test(pathname)) return { status: 200, body: { data: blank ? [] : ASSIGNMENTS, meta: { next_cursor: null } } }
+  if (pathname === '/addresses/districts') { const g = new URL(url, 'http://x').searchParams.get('governorate'); return ok((DISTRICTS[g] ?? []).map(([c, name_ar, name_en]) => ({ code: `${g}.${c}`, governorate: g, name_ar, name_en }))) }
   if (!pathname.startsWith('/team/')) return null
   if (pathname === '/team/rules') return ok(blank ? RULES_OFF : RULES)
   if (pathname === '/team/teams') return method === 'GET' ? ok(blank ? [] : TEAMS) : ok(TEAMS[0], 201)
   if (/^\/team\/teams\//.test(pathname)) return ok(TEAMS[0])
+  if (pathname === '/team/branches') return method === 'GET' ? ok(blank ? [] : state === 'norest' ? BRANCHES.map((b) => ({ ...b, fallback: false })) : BRANCHES) : ok(BRANCHES[0], 201)
+  if (/^\/team\/branches\//.test(pathname)) return ok(BRANCHES[0])
   if (pathname === '/team/agents') return ok(blank ? [] : AGENTS)
   if (pathname === '/team/agents/me' || pathname === '/team/agents/me/heartbeat' || pathname === '/team/agents/me/status') return ok({ ...AGENTS[0], status: blank ? 'offline' : 'online', status_source: 'manual' })
   if (/^\/team\/agents\//.test(pathname)) return ok(AGENTS[0])
@@ -530,7 +541,7 @@ const SELLER_PERMS = ['couriers.settings.view', 'couriers.settings.manage', 'cou
 const STAFF_PERMS = ['platform.accounts.manage', 'platform.accounts.suspend', 'platform.audit.view', 'platform.deletions.approve', 'platform.deletions.request', 'platform.desk.assign', 'platform.desk.reply', 'platform.desk.view', 'platform.diagnostics.view', 'platform.flags.manage', 'platform.lab.run', 'platform.limits.above_ceiling', 'platform.maintenance.manage', 'platform.notes.write', 'platform.staff.view', 'platform.support.session', 'platform.users.view', 'platform.workspaces.view', 'platform.billing.manage', 'platform.plans.manage', 'platform.users.audit', 'platform.billing.currency']
 
 /** Settings pack (#32, #83, #87, #91, #92): what an owner also holds. Kept apart from the list above. */
-const SETTINGS_PERMS = ['contacts.segments.view', 'workspace.audit.view', 'workspace.roles.manage', 'workspace.workspace.update', 'contacts.contacts.view']
+const SETTINGS_PERMS = ['workspace.branches.view', 'workspace.branches.manage', 'contacts.segments.view', 'workspace.audit.view', 'workspace.roles.manage', 'workspace.workspace.update', 'contacts.contacts.view']
 /** Customers (#73…#78): what an owner holds. `contacts.pii.view` is left out in the `masked` state (#85). */
 const CONTACT_PERMS = ['contacts.contacts.update', 'contacts.contacts.block', 'contacts.contacts.import', 'contacts.contacts.export', 'contacts.attributes.manage',
   // customers (UI refresh): segments, deals, follow-ups, the catalogue and its stock alerts
@@ -555,6 +566,7 @@ const FUNNEL_GROUPS = {
   source: [['shopify', 0.62], ['easy_orders', 0.31], ['manual', 0.07]],
   governorate: [['القاهرة', 0.34], ['الجيزة', 0.22], ['الإسكندرية', 0.17], ['الدقهلية', 0.12], ['الشرقية', 0.09], [null, 0.06]],
   courier: [['Bosta', 0.55], ['Mylerz', 0.33], [null, 0.12]],
+  get branch() { return [[BRANCHES[3].id, 0.46], [BRANCHES[1].id, 0.24], [BRANCHES[0].id, 0.19], [BRANCHES[2].id, 0.08], [null, 0.03]] },
 }
 const PERIOD = (key, n, orders, conf, refusal, confirmedMinor, deliveredMinor, conversations, costs) => ({
   key, from: dayOf(n - 1), to: dayOf(0), orders, confirmation_rate: conf, refusal_rate: refusal,
@@ -857,7 +869,7 @@ function sellerHandlers(state, locale = 'ar') {
     // `agentown`: an agent, who sees their own performance and none of the other reports or the budget (#143)
     '/workspace/permissions': () => ({ data: { permissions: [...SELLER_PERMS, ...SETTINGS_PERMS, ...BILLING_PERMS, ...CONTACT_PERMS, ...REPORT_PERMS, ...SETTINGS_REFRESH_PERMS, ...INBOX_PERMS, ...ORDER_PERMS].filter((p) => state !== 'masked' || (p !== 'contacts.pii.view' && p !== 'workspace.teams.manage')).filter((p) => state !== 'agentown' || !/^(analytics\.reports|message_costs|profit|couriers\.scorecard|team\.(supervision|quality|targets|commission))\b/.test(p)) } }),
     // every feature on, except in the `featureoff` state (a workspace without Campaigns)
-    '/workspace/features': () => ({ data: { features: { inbox: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, reports: true, command_bar: true, customer_pages: true, ad_spend: true, supervision: true, commerce_woocommerce: true, commerce_sheets: true, commerce_custom: true, store_pages: true, own_meta_app: true, whatsapp_onboarding: state !== 'walegacy' && !state?.startsWith('oaold'),
+    '/workspace/features': () => ({ data: { features: { inbox: true, branches: true, orders: true, commerce: true, risk: true, campaigns: state !== 'featureoff', billing: true, reports: true, command_bar: true, customer_pages: true, ad_spend: true, supervision: true, commerce_woocommerce: true, commerce_sheets: true, commerce_custom: true, store_pages: true, own_meta_app: true, whatsapp_onboarding: state !== 'walegacy' && !state?.startsWith('oaold'),
       // the confirmation power-ups (WP19): on, so their settings, the call queue and the order's deposit card show
       confirmation_ladder: true, call_queue: true, risk_actions: true, deposits: true, deposit_links: false, order_checks: true, upsell: true,
       // orders and home: the catalogue picker
@@ -1588,7 +1600,7 @@ const SHOP_DAY = Array.from({ length: DAY_ORDERS.length }, (_, i) => dayOrder(i)
 const withProfit = (o, i) => ({ ...o, net_profit: PROFITS[i % PROFITS.length] === null ? null : { ...EGP(PROFITS[i % PROFITS.length]), estimated: !['delivered', 'returned'].includes(o.status), costed: true } })
 let orders = null
 /** The whole list and the whole board, each made once: their numbers are counted from them (lists.mjs). */
-const shopOrders = () => (orders ??= orderRows(SHOP_DAY, dayOrder).map(withProfit))
+const shopOrders = () => (orders ??= orderRows(SHOP_DAY, dayOrder).map(withProfit).map((o) => ({ ...o, branch_id: BRANCHES[{ ALX: 0, BH: 0, MT: 0, KFS: 0, FYM: 1, BNS: 1, GZ: /أكتوبر/.test(o.address?.area ?? '') ? 2 : 1 }[o.address?.governorate] ?? 3].id })))
 let board = null
 const shopBoard = () => (board ??= boardRows(SHOP_DAY, dayOrder))
 const RESCUES = [
@@ -1623,8 +1635,8 @@ function ordersPack(pathname, method, state, url) {
       const asked = (q.get('ids') ?? '').split(',')
       return ok(asked.flatMap((id) => { const o = SHOP_DAY.find((x) => x.id === id); return o ? [mask(o)] : [] }), { meta: { missing: asked.filter((id) => !SHOP_DAY.some((x) => x.id === id)) } })
     }
-    if (one && state !== 'shipped' && state !== 'book') return ok(mask(SHOP_DAY.find((o) => o.id === one[1]) ?? SHOP_DAY[0]))
-    if (pathname === '/orders') { const p = ordersPage(shopOrders(), q); return ok(p.data.map(mask), { meta: p.meta }) }
+    if (one && state !== 'shipped' && state !== 'book') return ok(mask({ ...(SHOP_DAY.find((o) => o.id === one[1]) ?? SHOP_DAY[0]), branch_id: BRANCHES[3].id }))
+    if (pathname === '/orders') { const p = ordersPage(shopOrders().filter((o) => !q.get('branch_id') || o.branch_id === q.get('branch_id')), q); return ok(p.data.map(mask), { meta: p.meta }) }
     if (pathname === '/orders/board') {
       const p = boardPage(shopBoard(), q)
       return { status: 200, body: { ...p, data: p.data.map((o) => ({ ...o, ladder: LADDERS[p.stage]?.(o) ?? null })).map(mask) } }
@@ -1712,7 +1724,7 @@ function roundTwo(pathname, method, state, url) {
   const ok = (data, more = {}) => ({ status: 200, body: { data, ...more } })
   if (pathname === '/inbox/counts' && blank) return ok({ queues: { open: 0, mine: 0, unassigned: 0, mentions: 0, snoozed: 0 }, total: 0, partial: false, channels: { whatsapp: 0, messenger: 0, instagram: 0, webchat: 0 }, numbers: [], teammates: [], orders: { any: 0, awaiting_confirmation: 0, awaiting_deposit: 0, high_risk: 0, no_reply: 0, delivery_issue: 0 }, comments: 0 }, { meta: { refresh_after: 5 } })
   if (pathname === '/inbox/counts') return ok(inboxCounts(shopInbox(), q, uuid('user', 1)), { meta: { refresh_after: q.size ? 10 : 5 } })
-  if (pathname === '/orders/counts') return ok(ordersCounts(blank ? [] : shopOrders(), q))
+  if (pathname === '/orders/counts') return ok(ordersCounts(blank ? [] : shopOrders().filter((o) => !q.get('branch_id') || o.branch_id === q.get('branch_id')), q))
   if (pathname === '/orders/exports') return method === 'POST' ? { status: 202, body: { data: { ...ORDER_EXPORTS[0], status: 'queued' } } } : ok(blank ? [] : ORDER_EXPORTS)
   if (pathname === '/confirmation/summary') return ok(blank ? { ...boardSummary([]), deposits_today: [] } : boardSummary(shopBoard()))
   if (pathname === '/search') {
@@ -1802,7 +1814,7 @@ export async function mockApi(page, app, state = 'data', locale = 'ar') {
     if (access) return json(access.status, access.body)
     const hq = app === 'admin' ? hqPack(pathname, req.method(), state, req.url(), STAFF_PERMS, page.url()) : null
     if (hq) return json(hq.status, hq.body)
-    const tools = app === 'web' ? (chatLinksPack(pathname, req.method(), state) ?? teamPack(pathname, req.method(), state) ?? inboxTools(pathname, req.method(), state) ?? inboxScreens(pathname, req.method(), state, req.url())) : null
+    const tools = app === 'web' ? (chatLinksPack(pathname, req.method(), state) ?? teamPack(pathname, req.method(), state, req.url()) ?? inboxTools(pathname, req.method(), state) ?? inboxScreens(pathname, req.method(), state, req.url())) : null
     if (tools) return json(tools.status, tools.body)
     const wa = app === 'web' ? whatsappPack(pathname, req.method(), state, req.url()) : null
     if (wa?.hang) return // the provider's answer never comes: the page stays on "Connecting your number…"

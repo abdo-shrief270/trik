@@ -16,7 +16,7 @@ export type ShellFeature = 'inbox' | 'orders' | 'commerce' | 'risk' | 'campaigns
   // settings sections of the UI refresh (S11, S12, S18 to S20, S22, S28)
   | 'instagram' | 'messenger' | 'webchat' | 'payment_links' | 'deposits' | 'ai_agent' | 'ai_assist' | 'chat_commerce' | 'developer_api' | 'profit' | 'couriers'
   // reports on other modules' numbers
-  | 'ad_spend' | 'supervision'
+  | 'ad_spend' | 'supervision' | 'branches'
 
 /** On everywhere unless Trik turns them off: shown while the list is loading, so the shell never starts empty. */
 export const CORE_FEATURES: readonly ShellFeature[] = ['inbox', 'orders']
@@ -285,6 +285,7 @@ export const SETTINGS_NAV: readonly SettingsNavGroup[] = [
       { id: 'team', to: '/settings/team', icon: 'users', permission: 'workspace.members.view' },
       // working hours, teams, assignment, automatic messages, response targets and the team panel (#59, #84, #58, #132, #231, #86)
       { id: 'teamHours', to: '/settings/team-hours', icon: 'clock', permission: 'workspace.teams.view', feature: 'inbox' },
+      { id: 'branches', to: '/settings/branches', icon: 'building', permission: 'workspace.branches.view', feature: 'branches' },
       { id: 'organisation', to: '/settings/organisation', icon: 'building', organisation: true },
       { id: 'billing', to: '/settings/billing', icon: 'card', permission: 'billing.subscription.view', feature: 'billing' },
       { id: 'features', to: '/settings/features', icon: 'flag' },

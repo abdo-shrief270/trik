@@ -12,6 +12,7 @@ const emit = defineEmits<{ asked: [] }>()
 const editing = defineModel<boolean>('editing', { required: true })
 const { t } = useI18n()
 const governorates = useGovernorates()
+const branches = useBranches()
 
 const form = ref<AddressForm>(addressForm(null))
 const tried = ref(false)
@@ -46,6 +47,7 @@ const fields = computed(() => {
     ['order.floor', a.floor],
     ['orders.apartment', a.apartment],
     ['orders.landmark', a.landmark],
+    ['branches.one', branches.nameOf(props.order.branch_id)],
   ] as const).filter((f): f is [typeof f[0], string] => !!f[1]).map(([key, value]) => ({ key, value }))
 })
 </script>
