@@ -52,7 +52,9 @@ jobs:
           mkdir /tmp/mine && touch /tmp/mine/file
           refuses env JOURNEY_DIR=/tmp/mine tests/journey/stack.sh true
           refuses env JOURNEY_DATABASE=trik_test tests/journey/stack.sh true
-          [ -e /tmp/mine/file ] && psql -h 127.0.0.1 -U trik -d trik_test -Atc 'select 1' > /dev/null
+          refuses env -u DB_PORT tests/journey/stack.sh true
+          refuses env DB_SHARD_1_DATABASE=trik_test tests/journey/stack.sh true
+          [ -e /tmp/mine/file ] && [ "$(psql -h 127.0.0.1 -U trik -d trik_test -Atc "select count(*) from pg_tables where schemaname = 'public'")" = 0 ]
       - name: The journey
         run: tests/journey/stack.sh pnpm --dir apps/web test:journey
       # Everything secret in here was made by stack.sh for this run, and this workflow is given no secret of the repository

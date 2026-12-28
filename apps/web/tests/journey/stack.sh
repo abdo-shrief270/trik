@@ -5,18 +5,18 @@
 #
 # The real API (Octane), two queue workers, the scheduler and Centrifugo, from this checkout, on an empty database of its own. Around it
 # everything Trik talks to is played here: Meta and Shopify by outside.mjs, the mailbox by Mailpit. From the moment the API starts, the kernel
-# lets nothing of it reach another machine (systemd's IPAddressDeny), the browser included.
+# lets nothing of it reach another machine (systemd's IPAddressDeny), the browser included; Centrifugo and Mailpit are containers beside it.
 #
-# Needs PostgreSQL and Redis (DB_HOST, DB_PORT, DB_USERNAME, DB_PASSWORD, REDIS_HOST, REDIS_PORT…; in CI: .github/actions/api-setup), PHP with
+# Needs PostgreSQL and Redis (DB_PORT, always; DB_HOST, DB_USERNAME, DB_PASSWORD, REDIS_HOST, REDIS_PORT…; in CI: .github/actions/api-setup), PHP with
 # Swoole, Docker, systemd, `composer install`, and the built app (`pnpm generate`).
 set -euo pipefail
 cd "$(dirname "$0")/../../../.." # the repository
 
 # shellcheck source=/dev/null
-[ -z "${JOURNEY_FENCED:-}" ] || . "$JOURNEY_FENCED" # sudo doesn't hand the environment on
+[ -z "${JOURNEY_FENCED:-}" ] || { . "$JOURNEY_FENCED"; rm -f "$JOURNEY_FENCED"; } # sudo doesn't hand the environment on; read once, then gone
 export JOURNEY_DIR=${JOURNEY_DIR:-/tmp/trik-journey}
 export API_PORT=${API_PORT:-8080} APP_PORT=${APP_PORT:-3000} LIVE_PORT=${LIVE_PORT:-8000} OUTSIDE_PORT=${OUTSIDE_PORT:-8090} SMTP_PORT=${SMTP_PORT:-1025} MAILBOX_PORT=${MAILBOX_PORT:-8025}
-export DB_CONNECTION=pgsql DB_HOST=${DB_HOST:-127.0.0.1} DB_PORT=${DB_PORT:-5432} DB_USERNAME=${DB_USERNAME:-trik} DB_PASSWORD=${DB_PASSWORD:-trik} DB_DATABASE=${JOURNEY_DATABASE:-trik_journey}
+export DB_CONNECTION=pgsql DB_HOST=${DB_HOST:-127.0.0.1} DB_PORT=${DB_PORT:-} DB_USERNAME=${DB_USERNAME:-trik} DB_PASSWORD=${DB_PASSWORD:-trik} DB_DATABASE=${JOURNEY_DATABASE:-trik_journey}
 export PGPASSWORD=$DB_PASSWORD
 db() { psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d postgres -qAt "$@"; }
 say() { echo "journey: $*"; }
@@ -24,6 +24,8 @@ say() { echo "journey: $*"; }
 if [ -z "${JOURNEY_FENCED:-}" ]; then
   [ -f apps/web/.output/public/index.html ] || { say "no built app: run \`pnpm generate\` in apps/web first"; exit 1; }
   case "$DB_HOST" in 127.0.0.1|localhost) ;; *) say "the database must be on this machine, not on $DB_HOST"; exit 1 ;; esac
+  # a machine may have more than one PostgreSQL, and the one at the usual port may be somebody's real data
+  [ -n "$DB_PORT" ] || { say "say which PostgreSQL of this machine it may use: DB_PORT"; exit 1; }
   # it empties both, so it takes only what it made itself
   [[ "$DB_DATABASE" == trik_journey* ]] || { say "its database is called trik_journey…, not $DB_DATABASE"; exit 1; }
   [ ! -e "$JOURNEY_DIR" ] || [ -e "$JOURNEY_DIR/made-by-stack.sh" ] || { say "$JOURNEY_DIR is there already, and isn't an earlier journey's"; exit 1; }
@@ -63,6 +65,7 @@ fi
 api=http://localhost:$API_PORT app=http://localhost:$APP_PORT
 # as production runs it (cached settings and routes, Redis queues, no debug pages), with every feature on: outside production that is the default
 export APP_ENV=staging APP_DEBUG=false APP_NAME=Trik APP_LOCALE=en APP_URL="$api" FRONTEND_URL="$app" CORS_ALLOWED_ORIGINS="$app" SANCTUM_STATEFUL_DOMAINS="localhost:$APP_PORT" SESSION_DRIVER=database \
+  DB_URL="" DB_OWNER_URL="" DB_OWNER_USERNAME="$DB_USERNAME" DB_OWNER_PASSWORD="$DB_PASSWORD" DB_READ_HOST="" TRIK_SHARDS=1 TRIK_SHARD_PLACEMENT="" LOG_FORMAT=line \
   DB_ROLE=trik_app CACHE_STORE=redis QUEUE_CONNECTION=redis REDIS_CLIENT=phpredis REDIS_PREFIX="${JOURNEY_PREFIX:-trik-journey-}" CACHE_PREFIX="${JOURNEY_PREFIX:-trik-journey-}cache-" OCTANE_SERVER=swoole \
   LOG_CHANNEL=single LOG_LEVEL=info LOG_REDACT=true FEATURE_COMMERCE=all FEATURE_RISK=all FEATURE_CAMPAIGNS=all \
   MAIL_MAILER=smtp MAIL_HOST=127.0.0.1 MAIL_PORT="$SMTP_PORT" MAIL_FROM_ADDRESS=hello@trik.test MAIL_FROM_NAME=Trik \
@@ -90,7 +93,11 @@ start outside node apps/web/tests/journey/outside.mjs
 start app env PORT="$APP_PORT" NUXT_PUBLIC_API_BASE="$api/v1" NUXT_PUBLIC_CENTRIFUGO_URL="ws://localhost:$LIVE_PORT/connection/websocket" node apps/web/tests/e2e/serve.mjs
 (
   cd apps/api
-  php artisan config:cache && php artisan route:cache && php artisan event:cache && php artisan trik:migrate --force
+  # what apps/api/.env says is part of the settings too: nothing is migrated while any connection leads to another database
+  # shellcheck disable=SC2016 # PHP's own variables
+  php artisan config:cache && php artisan route:cache && php artisan event:cache &&
+  php -r 'foreach ((require $argv[1])["database"]["connections"] as $name => $c) if ($c["driver"] === "pgsql" && ("$c[url]|$c[host]|$c[port]|$c[database]" !== $argv[2] || isset($c["read"]))) { echo "journey: the connection $name leads to another database\n"; exit(1); }' \
+    "$APP_CONFIG_CACHE" "|$DB_HOST|$DB_PORT|$DB_DATABASE" && php artisan trik:migrate --force
 ) > "$JOURNEY_DIR/logs/migrate.log" 2>&1 || { say "the database could not be made"; tail -40 "$JOURNEY_DIR/logs/migrate.log"; exit 1; }
 if php -m | grep -qix swoole; then
   start api php apps/api/artisan octane:start --server=swoole --workers=4 --host=127.0.0.1 --port="$API_PORT"

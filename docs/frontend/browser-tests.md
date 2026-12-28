@@ -63,15 +63,15 @@ test, and reaches Trik by the webhook the real one would send, with its signatur
 
 They answer what our tests say the real ones answer: a change at Meta or Shopify isn't seen here. Every feature is on, as always outside production.
 
-**Nothing leaves the machine.** All of it, the browser included, runs in one systemd unit that may only talk to this machine (`IPAddressDeny`), and
-`stack.sh` refuses to start when that fence doesn't hold. Every secret is made for the run, and the workflow is given none.
+**Nothing leaves the machine.** The API, its workers and the browser run in one systemd unit that may only talk to this machine (`IPAddressDeny`), and
+`stack.sh` refuses to start when that fence doesn't hold. Centrifugo and Mailpit are containers beside it, open on this machine only, that are told of no other address. Every secret is made for the run, and the workflow is given none.
 
 ```bash
 cd apps/web && pnpm install && pnpm generate      # and `composer install` in apps/api
 DB_PORT=5432 DB_USERNAME=trik DB_PASSWORD=… tests/journey/stack.sh pnpm --dir apps/web test:journey
 ```
 
-Without PHP's Swoole extension the API runs without Octane, and it says so. It makes its own database, `trik_journey`, again at every start (`JOURNEY_DATABASE`, a name that begins with it), and prefixes its keys in Redis (`JOURNEY_PREFIX`). Where a port is taken: `API_PORT`,
+Without PHP's Swoole extension the API runs without Octane, and it says so. `DB_PORT` is never guessed: the PostgreSQL at the usual port may be somebody's real data. It makes its own database, `trik_journey`, again at every start (`JOURNEY_DATABASE`, a name that begins with it), and prefixes its keys in Redis (`JOURNEY_PREFIX`); it stops when a setting in `apps/api/.env` leads to another database. Where a port is taken: `API_PORT`,
 `APP_PORT`, `LIVE_PORT`, `OUTSIDE_PORT`, `SMTP_PORT` and `MAILBOX_PORT`; the app is then built with `NUXT_PUBLIC_API_BASE` and `NUXT_PUBLIC_CENTRIFUGO_URL` for them. To look
 around yourself, give it another command: `tests/journey/stack.sh sleep 1h` leaves an empty copy of Trik open. The logs are in `/tmp/trik-journey` (`JOURNEY_DIR`).
 
