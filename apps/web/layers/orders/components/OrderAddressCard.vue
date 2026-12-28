@@ -36,10 +36,11 @@ async function submit() {
 }
 
 const needsFix = computed(() => !!props.order.address?.needs_fix || props.order.next_action === 'fix_address')
+const branch = computed(() => branches.nameOf(props.order.branch_id))
 const fields = computed(() => {
   const a = props.order.address
   if (!a) return []
-  return ([
+  const parts = ([
     ['board.governorate', governorates.nameOf(a.governorate)],
     ['orders.area', a.area],
     ['orders.street', a.street],
@@ -47,8 +48,8 @@ const fields = computed(() => {
     ['order.floor', a.floor],
     ['orders.apartment', a.apartment],
     ['orders.landmark', a.landmark],
-    ['branches.one', branches.nameOf(props.order.branch_id)],
-  ] as const).filter((f): f is [typeof f[0], string] => !!f[1]).map(([key, value]) => ({ key, value }))
+  ] as const).filter((f): f is [typeof f[0], string] => !!f[1]).map(([key, value]) => ({ key: key as string, value }))
+  return branch.value && parts.length ? [...parts, { key: 'branches.one', value: branch.value }] : parts
 })
 </script>
 
@@ -81,6 +82,7 @@ const fields = computed(() => {
       </dl>
       <p v-else-if="order.address?.line" class="mt-3"><bdi>{{ order.address.line }}</bdi></p>
       <p v-else-if="!order.address?.raw" class="mt-3 text-muted">{{ t('orders.noAddress') }}</p>
+      <p v-if="branch && !fields.length" class="mt-2 text-caption"><span class="text-muted">{{ t('branches.one') }}</span> <bdi>{{ branch }}</bdi></p>
 
       <div v-if="canUpdate" class="mt-3 flex flex-wrap gap-2">
         <UiButton size="sm" variant="secondary" @click="editing = true"><UiIcon name="edit" :size="14" />{{ t('orders.editAddress') }}</UiButton>

@@ -62,7 +62,10 @@ watch(() => route.query.phone, (q) => {
   void router.replace({ query: { ...route.query, phone: undefined } })
 })
 onMounted(() => { if ('phone' in route.query) void router.replace({ query: { ...route.query, phone: undefined } }) })
-watch(() => session.workspaceId, () => { typed.value = settled.value })
+watch(() => session.workspaceId, (_, was) => {
+  typed.value = settled.value
+  if (was && filters.value.branch) setFilters({ branch: null }) // the branches are the workspace's own: another one would show nothing
+})
 
 const query = computed(() => ordersQuery(filters.value, term.value, { profit: seesProfit.value }))
 /** The list's identity. Null while it is not known yet whether this person may filter by profit: the API would refuse, and the whole list with it. */
@@ -221,7 +224,7 @@ function describe(f: OrderFilters): string[] {
 function nameOf(field: string, value: string): string {
   if (field === 'governorate') return value === NO_REGION ? t('board.noGovernorate') : governorates.nameOf(value) ?? value
   if (field === 'profit') return t(`orders.profitSign.${value}`) // a view saved while this person saw profit
-  if (field === 'branch') return branches.nameOf(value) ?? t('branches.gone')
+  if (field === 'branch') return branches.nameOf(value) ?? t(branches.known.value ? 'branches.gone' : 'branches.one') // a role that may not see branches still opens a shared view
   return field === 'source' ? sourceName(value) : value
 }
 const describeView = (v: ListView) => describe(orderFiltersOf(v.filters))
@@ -266,6 +269,7 @@ const exportChips = computed(() => [
   ...filters.value.courier,
   ...(query.value.source ? filters.value.source.map(sourceName) : []),
   ...filters.value.governorate.map((g) => nameOf('governorate', g)),
+  ...(filters.value.branch ? [nameOf('branch', filters.value.branch)] : []),
   ...(placed.value ? [placedFilter.describe(filters.value)] : []),
   ...(query.value.profit ? [t(`orders.profitSign.${query.value.profit}`)] : []),
   ...(term.value ? [`"${term.value}"`] : []),

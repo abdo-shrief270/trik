@@ -1,15 +1,20 @@
 import type { components } from '~/types/api'
 
 type Branch = components['schemas']['Branch']
-/** The workspace's branches (#291), for a name beside an order, the list's filter and the reports. Empty where the feature is off. */
+/**
+ * The workspace's branches (#291), for a name beside an order, the list's filter and the reports. Empty where the feature is off or this
+ * role may not see them; `known` tells that (and "not answered yet") from a shop without branches.
+ */
 export function useBranches() {
   const session = useSessionStore()
   const { can } = usePermissions()
   const { enabled } = useFeatures()
   const on = computed(() => enabled('branches') && can('workspace.branches.view'))
-  const { data, pending, error, refresh } = useAsyncData(() => `branches:${session.workspaceId}`, async () => (on.value ? (await call(useApi().GET('/team/branches', { params: inWorkspace() }))).data ?? [] : []), { default: (): Branch[] => [], watch: [() => session.workspaceId, on] })
-  const nameOf = (id?: string | null) => (id ? data.value.find((b) => b.id === id)?.name ?? null : null)
-  return { on, branches: data, pending, error, refresh, nameOf }
+  const { data, error, refresh } = useAsyncData(() => `branches:${session.workspaceId}`, async (): Promise<Branch[] | null> => (on.value ? (await call(useApi().GET('/team/branches', { params: inWorkspace() }))).data ?? [] : null), { default: () => null, watch: [() => session.workspaceId, on] })
+  const branches = computed(() => data.value ?? [])
+  const known = computed(() => data.value !== null)
+  const nameOf = (id?: string | null) => (id ? branches.value.find((b) => b.id === id)?.name ?? null : null)
+  return { on, branches, known, error, refresh, nameOf }
 }
 /** Names of districts, asked for one governorate at a time. */
 export function useDistrictNames() {

@@ -103,6 +103,8 @@ const phoneRows = computed<ReportRow[]>(() => rows.value.map((r) => ({
   facts: (['confirmed', 'shipped', 'delivered'] as const).map((s) => ({ label: t(`reports.funnel.stage.${s}`), value: pct(shareOf(r.stages[s], r.stages.placed)) })),
 })))
 const bys = computed(() => ([...(['source', 'governorate', 'courier'] as const), ...(branches.branches.value.length ? ['branch' as const] : [])]).map((b) => ({ value: b as string, label: t(`reports.funnel.by.${b}`) })))
+// another workspace, or the last branch was deleted: a split that is no longer offered goes back to the first
+watch(bys, (list) => { if (!list.some((b) => b.value === by.value)) by.value = 'source' })
 </script>
 
 <template>
