@@ -60,13 +60,13 @@ async function keep(page: Page) {
 const stays = (page: Page) => expect(page.locator('html'), 'the page was not loaded again').toHaveAttribute('data-journey', 'open')
 const row = (page: Page, customer: Customer) => page.locator('main table tbody tr[data-row-key]', { hasText: customer.name })
 /**
- * The numbers beside the statuses of Orders, on a page just opened. The API keeps them for 10 seconds (OrderCounts) and such a page shows what it kept
- * until the next change of an order, so it is opened again until they are fresh.
+ * The numbers beside the statuses of Orders, on a page just opened. The API keeps them for 10 seconds (OrderCounts): the page asks once more by itself
+ * when what it got first may have been a kept answer.
  */
-const beside = (page: Page, counts: Record<string, number>) => expect(async () => {
+const beside = async (page: Page, counts: Record<string, number>) => {
   await page.goto('/orders')
-  for (const [label, n] of Object.entries(counts)) await expect(page.getByRole('button', { name: new RegExp(`^${label}\\s*${n}$`) })).toBeVisible({ timeout: 3_000 })
-}).toPass({ timeout: 25_000 })
+  for (const [label, n] of Object.entries(counts)) await expect(page.getByRole('button', { name: new RegExp(`^${label}\\s*${n}$`) })).toBeVisible({ timeout: 20_000 })
+}
 /** A message in the open conversation, with what is said about it (sent, delivered, read). */
 const bubble = (page: Page, text: string) => page.locator('main div.flex', { has: page.getByText(text, { exact: true }) }).last()
 /** The numbers of the funnel in Results, from the top. */

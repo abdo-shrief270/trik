@@ -233,3 +233,21 @@ it('reduces names in the email to plain words', function (): void {
         ->and(MailText::plain('متجر نور'))->toBe('متجر نور')
         ->and(MailText::plain("Nour's Store & Co."))->toBe("Nour's Store & Co.");
 });
+
+it('stops after 20 invitations an hour, and nothing else of that person with it', function (): void {
+    $owner = ownerWithWorkspace('Nour Store');
+    $invite = fn () => inboxAs($owner['headers'] + ['Idempotency-Key' => (string) Str::uuid()])->postJson('/v1/workspace/invitations', ['email' => 'not an address', 'role' => 'agent']);
+    // connecting a store may be tried 10 times a minute
+    $connect = fn () => inboxAs($owner['headers'])->postJson('/v1/commerce/shopify/install', ['shop' => 'not a shop']);
+    config(['trik.features.commerce' => 'all']);
+
+    $connect()->assertUnprocessable();
+    foreach (range(1, 20) as $_) {
+        $invite()->assertUnprocessable();
+    }
+    $connect()->assertUnprocessable(); // refused for its own reason, not for the invitations
+    $this->travel(2)->minutes();
+    $invite()->assertTooManyRequests(); // an hour, also when a limit of a minute was used first
+    $this->travel(1)->hours();
+    $invite()->assertUnprocessable();
+});

@@ -43,9 +43,10 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::delete('members/{user}', [MemberController::class, 'destroy'])->whereUuid('user')->name('members.destroy');
 
         Route::get('invitations', [InvitationController::class, 'index'])->middleware('can:workspace.members.view')->name('invitations.index');
-        // sending mail from trik.chat: a verified sender, few per hour, and the open-invitation cap (Invitations)
+        // sending mail from trik.chat: a verified sender, few per hour, and the open-invitation cap (Invitations). The limit has a name: without one it
+        // shares a counter with every other unnamed limit of this person, and would make that counter last an hour
         Route::post('invitations', [InvitationController::class, 'store'])
-            ->middleware(['can:workspace.members.manage', 'verified.email', 'throttle:20,60', 'idempotency:required'])->name('invitations.store');
+            ->middleware(['can:workspace.members.manage', 'verified.email', 'throttle:20,60,invitations', 'idempotency:required'])->name('invitations.store');
         Route::delete('invitations/{invitation}', [InvitationController::class, 'destroy'])
             ->middleware('can:workspace.members.manage')->whereUuid('invitation')->name('invitations.destroy');
 
