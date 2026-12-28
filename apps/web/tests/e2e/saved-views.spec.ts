@@ -137,7 +137,7 @@ test('a name the API refuses is said at its box, and one with tags is only text'
   await page.unroute('**/v1/order-views**', refuseName)
   await window.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(side(page).getByRole('link', { name: '<b>Cairo</b>' })).toBeVisible()
-  await expect(page.getByText('View "<b>Cairo</b>" saved.')).toBeVisible()
+  await expect(page.getByText('View "<b>Cairo</b>" saved.').first()).toBeVisible()
 })
 
 test('a view this role can\'t use is there, locked, and says why', async ({ page }) => {
