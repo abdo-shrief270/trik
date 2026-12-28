@@ -36744,7 +36744,7 @@ export interface operations {
                 from?: string;
                 /** @description Last day, included. Default: today. */
                 to?: string;
-                /** @description The funnel's rows. `branch` (#291): each branch by its name; empty for orders without one. */
+                /** @description The funnel's rows. `branch` (#291): each branch by its name (its id for a role that may not see the branches); empty for orders without one. */
                 by?: "source" | "governorate" | "courier" | "agent" | "branch";
                 source?: string;
             };

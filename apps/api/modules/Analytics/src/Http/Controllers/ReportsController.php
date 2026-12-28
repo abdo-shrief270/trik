@@ -88,7 +88,7 @@ final class ReportsController
         }
         RateLimiter::hit($key, 60);
 
-        $table = $reports->table($report, $ws, $in, self::revenueOf((string) $request->user()?->getAuthIdentifier()));
+        $table = $reports->table($report, $ws, $in, self::revenueOf((string) $request->user()?->getAuthIdentifier()), Gate::allows('workspace.branches.view'));
         $name = "trik-{$report}-".now()->format('Y-m-d').'.csv';
 
         return response(CsvFile::render($table['columns'], $table['rows']), 200, [

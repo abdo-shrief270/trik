@@ -125,6 +125,11 @@ it('counts the orders of each branch under the other filters, and names the bran
     $csv = inboxAs($h)->get('/v1/analytics/exports/funnel?by=branch')->assertOk()->getContent();
     expect($csv)->toContain('فرع الجيزة')->toContain("'=Cairo") // a name is never a formula
         ->not->toContain($giza)->not->toContain($cairo);
+    // a marketer reads the reports but not the branches: the same rows, without the names
+    $marketer = teammate($this->ws, WorkspaceRole::Marketer);
+    inboxAs($marketer['headers'])->getJson('/v1/team/branches')->assertForbidden();
+    expect(inboxAs($marketer['headers'])->get('/v1/analytics/exports/funnel?by=branch')->assertOk()->getContent())
+        ->toContain($giza)->not->toContain('فرع الجيزة')->not->toContain('=Cairo');
 });
 
 it("sends the customer's next conversation to their branch's team", function (): void {

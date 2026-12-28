@@ -18481,7 +18481,7 @@ paths:
           - courier
           - agent
           - branch
-        description: 'The funnel''s rows. `branch` (#291): each branch by its name; empty for orders without one.'
+        description: 'The funnel''s rows. `branch` (#291): each branch by its name (its id for a role that may not see the branches); empty for orders without one.'
       - in: query
         name: source
         schema:
