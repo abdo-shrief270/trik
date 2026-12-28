@@ -6,6 +6,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+## [1.15.0] - not published yet
+
+The notes: `docs/releases/v1.15.0.md`.
+
 ### Added
 - **What the filters below ask the API.** `order`, `assignee`, `team`, `tag` and `number` of `GET /v1/inbox/conversations` take several values, comma-separated (`me`, `unassigned` and `none` among them), and `GET /v1/inbox/counts`
   the list's own filters: `total` is the list's length, and each group is counted under the others but not its own. The orders list, its counts and its export have `governorate` (several, and `none`), the board and its
