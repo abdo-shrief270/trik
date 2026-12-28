@@ -176,7 +176,7 @@ describe('settings navigation', () => {
   it('groups the sections as approved and keeps every existing route', () => {
     expect(SETTINGS_NAV.map((g) => [g.id, g.items.map((i) => i.to)])).toEqual([
       ['you', ['/settings/profile', '/settings/security']],
-      ['workspace', ['/settings/workspace', '/settings/team', '/settings/team-hours', '/settings/organisation', '/settings/billing', '/settings/features']],
+      ['workspace', ['/settings/workspace', '/settings/team', '/settings/team-hours', '/settings/branches', '/settings/organisation', '/settings/billing', '/settings/features']],
       ['channels', ['/settings/whatsapp', '/settings/stores', '/settings/social', '/settings/website-chat', '/settings/chat-links']],
       ['selling', ['/confirmations/settings', '/settings/risk', '/settings/shipping', '/settings/payments', '/settings/ai', '/settings/selling', '/settings/message-costs']],
       ['inbox', ['/settings/quick-replies', '/settings/tags', '/settings/custom-fields']],

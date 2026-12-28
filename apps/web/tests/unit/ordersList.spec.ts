@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { courierChoices, exportErrorKey, looksLikePhone, noOrderFilters, orderFiltersFrom, orderFiltersOf, orderFiltersTo, orderSearchTerm, orderViewFilters, ordersQuery, regionChoices } from '../../layers/orders/utils/list'
+import { branchChoices, courierChoices, exportErrorKey, looksLikePhone, noOrderFilters, orderFiltersFrom, orderFiltersOf, orderFiltersTo, orderSearchTerm, orderViewFilters, ordersQuery, regionChoices } from '../../layers/orders/utils/list'
 
 const sees = { profit: true }
+const BRANCH = '01900000-0000-7000-8000-00000000000a'
 describe('the orders list\'s filters', () => {
   it('go to the address and come back the same', () => {
-    const f = { ...noOrderFilters(), status: 'confirmed' as const, fix: true, payment: ['cod' as const], courier: ['Bosta', 'Mylerz'], source: ['chat' as const], governorate: ['C', 'none'], from: '2026-12-01', to: '2026-12-02', profit: 'loss' as const }
+    const f = { ...noOrderFilters(), status: 'confirmed' as const, fix: true, payment: ['cod' as const], courier: ['Bosta', 'Mylerz'], source: ['chat' as const], governorate: ['C', 'none'], branch: BRANCH, from: '2026-12-01', to: '2026-12-02', profit: 'loss' as const }
     expect(orderFiltersFrom(orderFiltersTo(f))).toEqual(f)
     expect(Object.values(orderFiltersTo(noOrderFilters())).every((v) => v === undefined)).toBe(true)
   })
@@ -38,6 +39,18 @@ describe('the orders list\'s filters', () => {
     // the numbers not known, or not this list's: no numbers; a chosen region Trik has no name for here stays
     expect(regionChoices(null, all.slice(0, 1), ['AE-DU', 'none'], 'None')).toEqual([{ value: 'ALX', label: 'Alexandria' }, { value: 'AE-DU', label: 'AE-DU' }, { value: 'none', label: 'None' }])
     expect(regionChoices([{ code: null, count: 4 }, { code: 'C', count: 2 }], all, [], 'None', false).every((r) => r.count === undefined)).toBe(true)
+  })
+  it('one branch narrows the list, stays in a saved view, and is written one way', () => {
+    const f = { ...noOrderFilters(), branch: BRANCH }
+    expect(ordersQuery(f, null, sees)).toEqual({ branch_id: BRANCH })
+    expect(orderFiltersOf(orderViewFilters(f, '2026-12-27', sees))).toEqual(f)
+    expect(orderFiltersFrom({ branch: BRANCH.toUpperCase() }).branch).toBe(BRANCH)
+    for (const branch of ['giza', '-'.repeat(36), [BRANCH, BRANCH]]) expect(orderFiltersFrom({ branch }).branch).toBeNull()
+  })
+  it('offers the branches by name, with no number until it is known', () => {
+    const branches = [{ id: 'a', name: 'Alexandria' }, { id: 'b', name: 'Giza' }]
+    expect(branchChoices([{ branch_id: 'b', count: 7 }], branches)).toEqual([{ value: 'a', label: 'Alexandria', count: 0 }, { value: 'b', label: 'Giza', count: 7 }])
+    expect(branchChoices(undefined, branches).every((b) => !('count' in b))).toBe(true)
   })
   it('reads a search as it is typed', () => {
     expect(orderSearchTerm(' ١٠٤٨ ')).toBe('1048')

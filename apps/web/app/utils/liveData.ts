@@ -104,6 +104,7 @@ export const LIVE_DATA: Readonly<Record<string, LiveData>> = {
   'feature-owner': { areas: ['members'] },
   // the team and the settings
   teams: { areas: ['teams'] },
+  branches: { areas: ['teams'] },
   'team-members': { areas: ['members'] },
   'team-invitations': { areas: ['members'] },
   'team-roles': { areas: ['members'] },

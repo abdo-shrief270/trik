@@ -48,9 +48,11 @@ export interface OrderFilters extends PlacedDays {
   source: OrderSource[]
   /** Region codes, and `none`. */
   governorate: string[]
+  /** One branch's id (#291). */
+  branch: string | null
   profit: ProfitSign | null
 }
-export const noOrderFilters = (): OrderFilters => ({ status: null, fix: false, payment: [], courier: [], source: [], governorate: [], placed: null, from: null, to: null, profit: null })
+export const noOrderFilters = (): OrderFilters => ({ status: null, fix: false, payment: [], courier: [], source: [], governorate: [], branch: null, placed: null, from: null, to: null, profit: null })
 
 const known = <T extends string>(all: readonly T[], v: unknown): T[] => { const asked = words(v); return all.filter((x) => asked.includes(x)) }
 
@@ -68,6 +70,7 @@ export function orderFiltersFrom(q: Record<string, unknown>): OrderFilters {
     courier: words(q.courier).filter((c) => [...c].length <= COURIER_LENGTH).slice(0, COURIERS_MAX),
     source: known(SOURCES, q.src),
     governorate: regionsFrom(q.gov),
+    branch: typeof q.branch === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(q.branch) ? q.branch.toLowerCase() : null,
     ...daysFrom(q, from, to),
     profit: q.profit === 'profitable' || q.profit === 'loss' ? q.profit : null,
   }
@@ -75,7 +78,7 @@ export function orderFiltersFrom(q: Record<string, unknown>): OrderFilters {
 export function orderFiltersTo(f: OrderFilters): Record<string, string | undefined> {
   return {
     status: f.status ?? undefined, fix: f.fix ? '1' : undefined, pay: f.payment.join(',') || undefined, courier: f.courier.join(',') || undefined,
-    src: f.source.join(',') || undefined, gov: f.governorate.join(',') || undefined, placed: f.placed ?? undefined, from: f.from ?? undefined, to: f.to ?? undefined, profit: f.profit ?? undefined,
+    src: f.source.join(',') || undefined, gov: f.governorate.join(',') || undefined, branch: f.branch ?? undefined, placed: f.placed ?? undefined, from: f.from ?? undefined, to: f.to ?? undefined, profit: f.profit ?? undefined,
   }
 }
 
@@ -83,7 +86,7 @@ export function orderFiltersTo(f: OrderFilters): Record<string, string | undefin
 export const placedQuery = (p: PlacedDays): { placed?: PlacedName; placed_from?: string; placed_to?: string } =>
   (p.placed ? { placed: p.placed } : { ...(p.from ? { placed_from: p.from } : {}), ...(p.to ? { placed_to: p.to } : {}) })
 
-export interface OrdersQuery { status?: OrderStatus; needs_address_fix?: boolean; payment?: string; courier?: string; source?: string; governorate?: string; placed?: PlacedName; placed_from?: string; placed_to?: string; profit?: ProfitSign; q?: string }
+export interface OrdersQuery { status?: OrderStatus; needs_address_fix?: boolean; payment?: string; courier?: string; source?: string; governorate?: string; branch_id?: string; placed?: PlacedName; placed_from?: string; placed_to?: string; profit?: ProfitSign; q?: string }
 
 /**
  * The query of GET /orders, its counts and its export. `sees.profit` false leaves the profit filter out (the API answers
@@ -97,6 +100,7 @@ export function ordersQuery(f: OrderFilters, q: string | null, sees: { profit: b
     ...(f.courier.length ? { courier: f.courier.join(',') } : {}),
     ...(f.source.length && f.source.length < SOURCES.length ? { source: f.source.join(',') } : {}),
     ...(f.governorate.length ? { governorate: f.governorate.join(',') } : {}),
+    ...(f.branch ? { branch_id: f.branch } : {}),
     ...placedQuery(f),
     ...(f.profit && sees.profit ? { profit: f.profit } : {}),
     ...(q ? { q } : {}),
@@ -113,7 +117,7 @@ export const orderViewFilters = (f: OrderFilters, today: string, sees: { profit:
 export function orderFiltersOf(filters: object): OrderFilters {
   const v = filters as ViewFilters
   return orderFiltersFrom({
-    status: v.status, fix: v.needs_address_fix ? '1' : undefined, pay: v.payment, courier: v.courier, src: v.source, gov: v.governorate, placed: v.placed, from: v.placed_from, to: v.placed_to, profit: v.profit,
+    status: v.status, fix: v.needs_address_fix ? '1' : undefined, pay: v.payment, courier: v.courier, src: v.source, gov: v.governorate, branch: v.branch_id, placed: v.placed, from: v.placed_from, to: v.placed_to, profit: v.profit,
   })
 }
 
@@ -134,6 +138,10 @@ export function courierChoices(counts: readonly { courier: string; count: number
   const shown = list.filter((c, i) => i < max || chosen.includes(c.courier)).map((c) => ({ value: c.courier, label: c.courier, count: c.count }))
   return [...shown, ...chosen.filter((c) => !list.some((x) => x.courier === c)).map((c) => ({ value: c, label: c }))]
 }
+
+/** The branches to offer (#291), by name, each with its orders. */
+export const branchChoices = (counts: readonly { branch_id: string; count: number }[] | undefined, branches: readonly { id: string; name: string }[]): { value: string; label: string; count?: number }[] =>
+  branches.map((b) => ({ value: b.id, label: b.name, ...(counts ? { count: counts.find((c) => c.branch_id === b.id)?.count ?? 0 } : {}) }))
 
 // ---------- exports ----------
 

@@ -22,6 +22,7 @@ const sources = [...files('app'), ...files('layers')].map((path) => ({ path: rel
 const STILL: Record<string, string> = {
   'app/components/AppNotFound.vue': 'one search, when a page does not exist',
   'app/composables/useApi.ts': 'the client',
+  'app/composables/useBranches.ts': 'its branches are live (LIVE_DATA); the names of districts never change',
   'app/composables/useServerSearch.ts': 'an answer to what somebody typed',
   'app/composables/useTeams.ts': 'useLiveData reads the shared list again',
   'app/composables/useTrikStatus.ts': 'asked when Help is opened',

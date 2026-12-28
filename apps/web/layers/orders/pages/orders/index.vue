@@ -3,12 +3,12 @@ import type { components } from '~/types/api'
 import { HANDOFF_MAX, ORDER_STATUSES, handoffErrors, hasLabel, itemsSummary, mergeFirstPage, paymentKind, needsCourier, withBookings } from '../../utils/orders'
 import type { TableColumn } from '../../../ui/components/UiTable.vue'
 import type { SideItem } from '../../../ui/components/UiSideGroup.vue'
-import { COURIERS_MAX, NO_REGION, PAYMENTS, SOURCES, REGIONS_MAX, courierChoices, looksLikePhone, noOrderFilters, orderFiltersFrom, orderFiltersOf, orderFiltersTo, orderSearchTerm, orderViewFilters, ordersQuery, regionChoices, type OrderFilters, type ProfitSign } from '../../utils/list'
+import { COURIERS_MAX, NO_REGION, PAYMENTS, SOURCES, REGIONS_MAX, branchChoices, courierChoices, looksLikePhone, noOrderFilters, orderFiltersFrom, orderFiltersOf, orderFiltersTo, orderSearchTerm, orderViewFilters, ordersQuery, regionChoices, type OrderFilters, type ProfitSign } from '../../utils/list'
 import { phoneFromQuery } from '../../../contacts/utils/contacts'
 
 type Order = components['schemas']['Order']
 
-// All orders, newest first (W5). The filters live in the URL (`orderFiltersFrom()`: ?status=, ?pay=, ?courier=, ?src=, ?gov=, ?placed= or
+// All orders, newest first (W5). The filters live in the URL (`orderFiltersFrom()`: ?status=, ?pay=, ?courier=, ?src=, ?gov=, ?branch=, ?placed= or
 // ?from= and ?to=, ?profit=, ?fix=1; ?v= is the saved view that was opened); what is searched for never does (`useOrderSearch()`, #91). Each filter shows how many orders it
 // would leave (GET /orders/counts). Ticked orders can be handed to couriers in one go and their labels printed (#195),
 // where couriers are on; the list can be exported (`order_exports`; ?export=<id> is the link Trik emails).
@@ -22,6 +22,7 @@ const { can, loaded: permsLoaded } = usePermissions()
 const { view, mark, optIn, loaded: featuresLoaded } = useFeatures()
 const { timeZone } = useWorkspaceSettings()
 const governorates = useGovernorates()
+const branches = useBranches()
 useHead({ title: () => `${t('nav.orders')} · ${t('brand.name')}` })
 
 const filters = computed(() => orderFiltersFrom(route.query))
@@ -61,7 +62,10 @@ watch(() => route.query.phone, (q) => {
   void router.replace({ query: { ...route.query, phone: undefined } })
 })
 onMounted(() => { if ('phone' in route.query) void router.replace({ query: { ...route.query, phone: undefined } }) })
-watch(() => session.workspaceId, () => { typed.value = settled.value })
+watch(() => session.workspaceId, (_, was) => {
+  typed.value = settled.value
+  if (was && filters.value.branch) setFilters({ branch: null }) // the branches are the workspace's own: another one would show nothing
+})
 
 const query = computed(() => ordersQuery(filters.value, term.value, { profit: seesProfit.value }))
 /** The list's identity. Null while it is not known yet whether this person may filter by profit: the API would refuse, and the whole list with it. */
@@ -157,6 +161,7 @@ const regions = computed(() => (governorates.options.value.length ? regionChoice
 const all = computed<FilterField[]>(() => [
   placedFilter.field.value,
   { id: 'governorate', title: t('board.governorate'), many: true, max: REGIONS_MAX, limit: 5, options: regions.value, more: t('board.allGovernorates', { n: formatNumber(regions.value.length - 1, locale.value) }) },
+  { id: 'branch', title: t('branches.one'), many: false, limit: 5, options: branchChoices(counts.value?.branch, branches.branches.value) },
   { id: 'payment', title: t('orders.filter.payment'), many: true, options: PAYMENTS.map((p) => ({ value: p, label: t(`orders.pay.${p}`), count: counts.value?.payment[p] })) },
   { id: 'courier', title: t('orders.filter.courier'), many: true, max: COURIERS_MAX, options: courierChoices(counts.value?.courier, filters.value.courier) },
   { id: 'source', title: t('orders.filter.store'), many: true, options: storeOptions.value.length > 1 || filters.value.source.length ? storeOptions.value.map((s) => ({ value: s, label: sourceName(s), count: counts.value?.source[s] })) : [] },
@@ -166,7 +171,7 @@ const all = computed<FilterField[]>(() => [
 /** What is offered. What is on keeps its chip without it (the governorates' names didn't come): nothing narrows the list unseen. */
 const fields = computed(() => all.value.filter((f) => f.options.length))
 const chosen = computed<Chosen>(() => ({
-  placed: [placedFilter.value.value], governorate: filters.value.governorate, payment: filters.value.payment, courier: filters.value.courier, source: filters.value.source,
+  placed: [placedFilter.value.value], governorate: filters.value.governorate, branch: filters.value.branch ? [filters.value.branch] : [], payment: filters.value.payment, courier: filters.value.courier, source: filters.value.source,
   profit: query.value.profit ? [query.value.profit] : [], also: needsFix.value ? ['fix'] : [],
 }))
 const applied = computed(() => appliedFilters(all.value, chosen.value, nameOf))
@@ -177,6 +182,7 @@ const quick = computed(() => shortcuts(fields.value, chosen.value, [['placed', '
 function patchOf(id: string, value: string): Partial<OrderFilters> {
   if (id === 'also') return { fix: !needsFix.value }
   if (id === 'profit') return { profit: filters.value.profit === value ? null : value as ProfitSign }
+  if (id === 'branch') return { branch: filters.value.branch === value ? null : value }
   const field = all.value.find((f) => f.id === id)
   return field ? { [id]: pressValue(chosen.value[id] ?? [], value, field) } : {}
 }
@@ -211,13 +217,14 @@ function describe(f: OrderFilters): string[] {
   const days = placedFilter.describe(f)
   return [
     t('orders.statusIs', { name: f.status ? t(`order.status.${f.status}`) : t('orders.all') }), ...(days ? [days] : []),
-    ...appliedFilters(all.value, { governorate: f.governorate, payment: f.payment, courier: f.courier, source: f.source, profit: f.profit ? [f.profit] : [], also: f.fix ? ['fix'] : [] }, nameOf).map((a) => a.label),
+    ...appliedFilters(all.value, { governorate: f.governorate, branch: f.branch ? [f.branch] : [], payment: f.payment, courier: f.courier, source: f.source, profit: f.profit ? [f.profit] : [], also: f.fix ? ['fix'] : [] }, nameOf).map((a) => a.label),
   ]
 }
 /** The words of a value the filters don't offer here (now). */
 function nameOf(field: string, value: string): string {
   if (field === 'governorate') return value === NO_REGION ? t('board.noGovernorate') : governorates.nameOf(value) ?? value
   if (field === 'profit') return t(`orders.profitSign.${value}`) // a view saved while this person saw profit
+  if (field === 'branch') return branches.nameOf(value) ?? t(branches.known.value ? 'branches.gone' : 'branches.one') // a role that may not see branches still opens a shared view
   return field === 'source' ? sourceName(value) : value
 }
 const describeView = (v: ListView) => describe(orderFiltersOf(v.filters))
@@ -262,6 +269,7 @@ const exportChips = computed(() => [
   ...filters.value.courier,
   ...(query.value.source ? filters.value.source.map(sourceName) : []),
   ...filters.value.governorate.map((g) => nameOf('governorate', g)),
+  ...(filters.value.branch ? [nameOf('branch', filters.value.branch)] : []),
   ...(placed.value ? [placedFilter.describe(filters.value)] : []),
   ...(query.value.profit ? [t(`orders.profitSign.${query.value.profit}`)] : []),
   ...(term.value ? [`"${term.value}"`] : []),

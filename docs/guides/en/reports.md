@@ -80,8 +80,9 @@ Choose **off** to hide the changes.
 
 1. Open **Reports** › **Funnel**.
 2. Choose the period.
-3. Above the table at the bottom, under **Split by**, choose **Store**, **Governorate** or **Courier**.
-4. To see one store, governorate or courier alone, choose it in **Show** beside it. The whole page follows.
+3. Above the table at the bottom, under **Split by**, choose **Store**, **Governorate**, **Courier**, or **Branch** if
+   you have [branches](./branches.md).
+4. To see one of them alone, choose it in **Show** beside it. The whole page follows.
 
 **From order to delivery** shows five steps: **Placed**, **Contacted on WhatsApp**, **Confirmed**, **Shipped** and
 **Delivered**. Each step shows how many orders reached it, its share of the orders placed, its share of the step

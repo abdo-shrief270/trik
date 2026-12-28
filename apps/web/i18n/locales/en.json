@@ -2499,7 +2499,8 @@
     "payments": "Payments",
     "ai": "AI agent",
     "selling": "Selling in chat",
-    "developers": "Developers"
+    "developers": "Developers",
+    "branches": "Branches"
   },
   "stores": {
     "title": "Connected stores",
@@ -7264,13 +7265,15 @@
       "by": {
         "source": "Store",
         "governorate": "Governorate",
-        "courier": "Courier"
+        "courier": "Courier",
+        "branch": "Branch"
       },
       "show": "Show",
       "all": {
         "source": "All stores",
         "governorate": "All governorates",
-        "courier": "All couriers"
+        "courier": "All couriers",
+        "branch": "All branches"
       },
       "notSet": "Not set",
       "stage": {
@@ -7295,7 +7298,8 @@
       "tableTitle": {
         "source": "By store",
         "governorate": "By governorate",
-        "courier": "By courier"
+        "courier": "By courier",
+        "branch": "By branch"
       },
       "refusedOf": "{p} of {n} that reached the door",
       "cancelledOf": "{p} of the {n} order that was decided | {p} of the {n} orders that were decided",
@@ -12844,6 +12848,78 @@
       "gone": "This view isn't there any more: somebody deleted it, or stopped sharing it.",
       "invalid": "One of these filters isn't accepted any more. Take it off, then save again.",
       "name": "This name can't be used. Write it again as plain text on one line."
+    }
+  },
+  "branches": {
+    "sub": "Where you deliver from. Each order goes to the branch that serves its address.",
+    "title": "Your branches",
+    "desc": "A place belongs to one branch. A district you name goes before its governorate.",
+    "new": "New branch",
+    "name": "Name",
+    "namePlaceholder": "Giza branch",
+    "serves": "Serves",
+    "team": "Team",
+    "noTeam": "No team",
+    "teamHint": "A customer's next chat goes to the team of the branch of their latest order.",
+    "rest": "Takes the rest",
+    "restLong": "Everywhere else",
+    "restHint": "Orders from places no other branch serves come here. One branch at a time.",
+    "restMoves": "Now it is {name}. Saving moves it here.",
+    "nothing": "No places yet",
+    "governorates": "Whole governorates",
+    "pickGovernorates": "Choose governorates",
+    "districtsTitle": "Only some districts",
+    "districtsHint": "For a governorate that two branches share.",
+    "pickOne": "Choose a governorate",
+    "districtsOf": "Districts in {place}",
+    "pickDistricts": "Choose districts",
+    "dropDistricts": "Take out the districts in {place}",
+    "taken": "{place} · {branch}",
+    "nDistricts": "{n} district in {place} | {n} districts in {place}",
+    "open": {
+      "title": "{n} governorate has no branch | {n} governorates have no branch",
+      "none": "Orders from there stay without a branch. Choose the branch that takes the rest.",
+      "rest": "Their orders go to {name}."
+    },
+    "try": {
+      "title": "Where would an order go?",
+      "desc": "Try an address before you rely on it.",
+      "district": "District",
+      "any": "Any district",
+      "to": "Goes to {name}",
+      "nowhere": "No branch",
+      "why": {
+        "district": "It serves this district.",
+        "region": "It serves the whole governorate.",
+        "rest": "No branch serves this place, and it takes the rest.",
+        "none": "No branch serves this place.",
+        "part": "Only some of its districts have a branch. The others come here.",
+        "partNone": "Only some of its districts have a branch. Choose the district."
+      }
+    },
+    "empty": "One place to ship from? You don't need this",
+    "emptyBody": "With two or more, add them here. Trik then sends each order, and its customer's next chat, to the right branch.",
+    "save": "Save branch",
+    "details": "Branch",
+    "places": "What it serves",
+    "newOnly": "Changes count for new orders and new addresses. Orders already with a branch stay there.",
+    "one": "Branch",
+    "none": "No branch",
+    "gone": "A deleted branch",
+    "delete": {
+      "title": "Delete {name}?",
+      "orders": "Its orders stay, without a branch.",
+      "rest": "New orders from its places go to {name}.",
+      "some": "New orders from its places go to {name}, or have no branch.",
+      "none": "New orders from its places will have no branch.",
+      "confirm": "Delete branch",
+      "done": "Branch deleted"
+    },
+    "errors": {
+      "overlap": "Another branch took one of these places meanwhile. Choose the places again.",
+      "name": "Another branch has this name.",
+      "many": "You have 100 branches, the most there can be. Delete one first.",
+      "team": "This team was deleted. Choose another one."
     }
   }
 }

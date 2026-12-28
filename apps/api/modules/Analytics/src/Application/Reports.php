@@ -10,6 +10,7 @@ use Modules\MessageCosts\Application\CostReport;
 use Modules\Orders\Application\OrderReports;
 use Modules\Profit\Application\AdResults;
 use Modules\Profit\Application\ProfitReport;
+use Modules\Team\Application\Branches;
 use Modules\Workspaces\Application\WorkspaceLocale;
 
 /**
@@ -31,6 +32,7 @@ final class Reports
         private readonly CostReport $costs,
         private readonly ProfitReport $profit,
         private readonly AdResults $ads,
+        private readonly Branches $branches,
     ) {}
 
     public function range(string $workspaceId, ?string $from, ?string $to, int $maxDays = 366): ReportRange
@@ -133,12 +135,13 @@ final class Reports
     }
 
     /**
-     * A report as a table, for CSV. `$revenueOf`: as agents() (the agents report's confirmed revenue).
+     * A report as a table, for CSV. `$revenueOf`: as agents() (the agents report's confirmed revenue). `$branchNames`: the
+     * reader may see the branches (#291); for the others the funnel by branch keeps the ids, as GET /analytics/funnel does.
      *
      * @param  array{from?: string|null, to?: string|null, by?: string|null, source?: string|null}  $filters
      * @return array{columns: list<string>, rows: list<array<string, int|float|string|null>>}
      */
-    public function table(string $report, string $workspaceId, array $filters, ?string $revenueOf = null): array
+    public function table(string $report, string $workspaceId, array $filters, ?string $revenueOf = null, bool $branchNames = false): array
     {
         $range = fn (int $max = 366): ReportRange => $this->range($workspaceId, $filters['from'] ?? null, $filters['to'] ?? null, $max);
         $usd = fn (int $micros): string => number_format($micros / 1_000_000, 6, '.', '');
@@ -160,9 +163,10 @@ final class Reports
                 break;
             case 'funnel':
                 $f = $this->funnel($range(), self::group($filters['by'] ?? null));
+                $names = $f['by'] === 'branch' && $branchNames ? $this->branches->names() : []; // a spreadsheet shows the name, not the id
                 $rows = [['group' => 'all', ...$f['stages']]];
                 foreach ($f['groups'] as $g) {
-                    $rows[] = ['group' => $g['key'] ?? '', ...$g['stages']];
+                    $rows[] = ['group' => $g['key'] === null ? '' : ($names[$g['key']] ?? $g['key']), ...$g['stages']];
                 }
                 break;
             case 'agents':

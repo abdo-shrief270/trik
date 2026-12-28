@@ -14,8 +14,8 @@ use Modules\Orders\Infrastructure\Models\Order;
 use stdClass;
 
 /**
- * The numbers next to the orders list's filters (W5): how many orders each status, payment, courier, store, profit sign and
- * governorate holds, each counted under all the other filters (so choosing one never empties its own list). One grouped query
+ * The numbers next to the orders list's filters (W5): how many orders each status, payment, courier, store, profit sign,
+ * governorate and branch (#291) holds, each counted under all the other filters (so choosing one never empties its own list). One grouped query
  * for all of them over the workspace's orders, kept CACHE_SECONDS: the list itself never waits for it.
  */
 final class OrderCounts
@@ -34,8 +34,8 @@ final class OrderCounts
     public function of(array $filters): array
     {
         $profit = $this->profits->visible();
-        // `facets`: the previous release keeps its own shape (without `governorate`) under `orders:counts` beside this one during a deploy
-        $key = 'orders:facets:'.$this->tenant->require().':'.hash('xxh128', serialize([$filters, $profit]));
+        // the previous release keeps its own shape (without `branch`) under `orders:facets` beside this one during a deploy
+        $key = 'orders:facets-branch:'.$this->tenant->require().':'.hash('xxh128', serialize([$filters, $profit]));
 
         /** @var array<string, mixed> */
         return BriefAnswer::remember($key, self::CACHE_SECONDS, fn (): array => $this->count($filters, $profit));
@@ -56,6 +56,7 @@ final class OrderCounts
             'source' => array_fill_keys(array_map(fn (OrderSource $s): string => $s->value, OrderSource::cases()), 0),
             'profit' => ['profitable' => 0, 'loss' => 0],
             'governorate' => [],
+            'branch_id' => [],
         ];
         $total = 0;
         foreach ($this->groups(array_diff_key($filters, $wanted), $profit) as $row) {
@@ -82,6 +83,8 @@ final class OrderCounts
             'profit' => $profit ? $counts['profit'] : null,
             // every region with orders, the most first; `none`: the address names none. The code is what the filter takes.
             'governorate' => array_map(fn (string|int $code, int $n): array => ['code' => (string) $code, 'count' => $n], array_keys($counts['governorate']), array_values($counts['governorate'])),
+            // the branches with orders; an order without one is in none of them
+            'branch' => array_map(fn (string $id, int $n): array => ['branch_id' => $id, 'count' => $n], array_keys($counts['branch_id']), array_values($counts['branch_id'])),
         ];
     }
 
@@ -94,11 +97,11 @@ final class OrderCounts
     private function groups(array $filters, bool $profit): array
     {
         $query = $this->filters->apply(Order::query(), $filters)->toBase()
-            ->select(['status', 'courier', 'source'])
+            ->select(['status', 'courier', 'source', 'branch_id'])
             ->selectRaw("case when payment_method <> 'cod' then 'prepaid' when deposit_status in ('requested', 'paid') then 'deposit' else 'cod' end as payment")
             ->selectRaw('count(*) as n')
             ->selectRaw("coalesce(address->>'governorate', '".OrderRegions::NONE."') as governorate")
-            ->groupBy('status', 'courier', 'source', 'payment', 'governorate');
+            ->groupBy('status', 'courier', 'source', 'branch_id', 'payment', 'governorate');
         if ($profit) {
             // an order whose profit isn't computed yet is neither
             $query->leftJoinSub($this->profits->signs(), 'p', 'p.order_id', '=', 'orders_orders.id')->addSelect('p.profit')->groupBy('p.profit');
