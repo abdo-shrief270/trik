@@ -54,9 +54,9 @@ if bash -c 'echo > /dev/udp/192.0.2.1/9' 2> /dev/null; then
   say "the fence doesn't hold: this machine can reach others. Nothing was started."; exit 1
 fi
 
-at() { echo "http://localhost:$1"; }
+api=http://localhost:$API_PORT app=http://localhost:$APP_PORT
 # as production runs it (cached settings and routes, Redis queues, no debug pages), with every feature on: outside production that is the default
-export APP_ENV=staging APP_DEBUG=false APP_NAME=Trik APP_LOCALE=en APP_URL="$(at "$API_PORT")" FRONTEND_URL="$(at "$APP_PORT")" CORS_ALLOWED_ORIGINS="$(at "$APP_PORT")" SANCTUM_STATEFUL_DOMAINS="localhost:$APP_PORT" SESSION_DRIVER=database \
+export APP_ENV=staging APP_DEBUG=false APP_NAME=Trik APP_LOCALE=en APP_URL="$api" FRONTEND_URL="$app" CORS_ALLOWED_ORIGINS="$app" SANCTUM_STATEFUL_DOMAINS="localhost:$APP_PORT" SESSION_DRIVER=database \
   DB_ROLE=trik_app CACHE_STORE=redis QUEUE_CONNECTION=redis REDIS_CLIENT=phpredis REDIS_PREFIX="${JOURNEY_PREFIX:-trik-journey-}" CACHE_PREFIX="${JOURNEY_PREFIX:-trik-journey-}cache-" OCTANE_SERVER=swoole \
   LOG_CHANNEL=single LOG_LEVEL=info LOG_REDACT=true FEATURE_COMMERCE=all FEATURE_RISK=all FEATURE_CAMPAIGNS=all \
   MAIL_MAILER=smtp MAIL_HOST=127.0.0.1 MAIL_PORT="$SMTP_PORT" MAIL_FROM_ADDRESS=hello@trik.test MAIL_FROM_NAME=Trik \
@@ -81,7 +81,7 @@ answers() { # <name> <address>
 }
 
 start outside node apps/web/tests/journey/outside.mjs
-start app env PORT="$APP_PORT" NUXT_PUBLIC_API_BASE="$(at "$API_PORT")/v1" NUXT_PUBLIC_CENTRIFUGO_URL="ws://localhost:$LIVE_PORT/connection/websocket" node apps/web/tests/e2e/serve.mjs
+start app env PORT="$APP_PORT" NUXT_PUBLIC_API_BASE="$api/v1" NUXT_PUBLIC_CENTRIFUGO_URL="ws://localhost:$LIVE_PORT/connection/websocket" node apps/web/tests/e2e/serve.mjs
 (
   cd apps/api
   php artisan config:cache && php artisan route:cache && php artisan event:cache && php artisan trik:migrate --force
@@ -95,7 +95,7 @@ fi
 for n in 1 2; do start "worker-$n" php -d memory_limit=384M apps/api/artisan queue:work redis --queue=default --sleep=1 --tries=3 --max-time=3600 --memory=256; done
 start scheduler php apps/api/artisan schedule:work
 answers outside "http://127.0.0.1:$OUTSIDE_PORT/up"
-answers app "$(at "$APP_PORT")"
+answers app "$app"
 answers api "http://127.0.0.1:$API_PORT/healthz"
-say "Trik runs at $(at "$APP_PORT") (its logs: $JOURNEY_DIR)"
+say "Trik runs at $app (its logs: $JOURNEY_DIR)"
 "$@"
