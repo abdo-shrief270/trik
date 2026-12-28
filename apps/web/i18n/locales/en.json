@@ -12364,7 +12364,7 @@
       "ad_spend": "What you spend on ads, per order",
       "supervision": "Live view, coaching notes and targets",
       "developer_api": "API keys, webhooks and Zapier",
-      "branches": "Orders and stock per branch",
+      "branches": "Each order goes to the branch that serves its address",
       "data_requests": "Customers who ask for their data, or to be forgotten",
       "retention": "Erase old conversations and files on a schedule",
       "notifications": "Everything that needs you, in one list",
