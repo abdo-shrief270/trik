@@ -5,13 +5,16 @@ declare(strict_types=1);
 use App\Support\Authorization\PermissionGate;
 use App\Support\Realtime\Realtime;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Confirmation\Domain\LadderStep;
 use Modules\Confirmation\Domain\RunStatus;
 use Modules\Confirmation\Infrastructure\Models\Call;
 use Modules\Confirmation\Infrastructure\Models\ConfirmationRun;
+use Modules\Orders\Application\BoardFilters;
 use Modules\Orders\Application\RecordOrder;
 use Modules\Orders\Infrastructure\Models\Order;
 use Modules\WhatsApp\Application\Jobs\SendOutgoingMessage;
@@ -54,9 +57,35 @@ it('filters the board by risk band, relative to the seller\'s own limit', functi
     inWs($this->ws, fn () => Order::query()->whereKey($this->orderA)->toBase()->update(['risk_score' => 75]));
     expect($numbers('risk=high'))->toBe(['#BN-A', '#BN-B']);
 
-    inboxAs($this->h)->getJson('/v1/orders/board?risk=huge')->assertUnprocessable();
+    foreach (['risk=huge', 'risk=high,huge', 'risk=high,', 'governorate=C,XX', 'governorate=C,,GZ', 'governorate[]=C'] as $bad) {
+        inboxAs($this->h)->getJson('/v1/orders/board?'.$bad)->assertUnprocessable();
+    }
     config(['trik.features.risk' => 'none']);
     inboxAs($this->h)->getJson('/v1/orders/board?risk=high')->assertUnprocessable();
+});
+
+it('takes several bands and governorates, in the board and its export alike', function (): void {
+    Storage::fake('local');
+    Notification::fake();
+    $all = ['#BN-A', '#BN-B', '#BN-C', '#BN-D'];
+    foreach (['risk=high,low' => ['#BN-A', '#BN-C'], 'risk=high,medium' => ['#BN-A', '#BN-B'], 'risk=high,medium,low' => ['#BN-A', '#BN-B', '#BN-C'], 'governorate=C' => ['#BN-A', '#BN-B'],
+        'governorate=C,GZ' => ['#BN-A', '#BN-B', '#BN-C'], 'governorate=none' => ['#BN-D'], 'governorate=GZ,none' => ['#BN-C', '#BN-D'], 'governorate=C,none&risk=low,medium' => ['#BN-B'], '' => $all] as $query => $expected) {
+        $board = inboxAs($this->h)->getJson('/v1/orders/board?stage=awaiting_customer&'.$query)->assertOk();
+        expect(collect($board->json('data'))->pluck('number')->sort()->values()->all())->toBe($expected)
+            ->and($board->json('counts.awaiting_customer'))->toBe(count($expected));
+
+        parse_str($query, $filters);
+        config(['orders.exports.per_day' => 50]);
+        $id = inboxAs([...$this->h, 'Idempotency-Key' => (string) Str::uuid()])->postJson('/v1/orders/exports', ['kind' => 'board', 'stage' => 'awaiting_customer', ...$filters])->assertStatus(202)->json('data.id');
+        $csv = inboxAs($this->h)->get("/v1/orders/exports/{$id}/download")->assertOk()->streamedContent();
+        expect(array_values(array_filter($all, fn (string $n): bool => str_contains($csv, $n))))->toBe($expected);
+    }
+});
+
+it('still builds a board export asked for before the filters took several values', function (): void {
+    $rows = fn (array $stored): array => inWs($this->ws, fn () => app(BoardFilters::class)->apply(Order::query(), $stored)->orderBy('number')->pluck('number')->all());
+    expect($rows(['governorate' => 'C', 'risk' => [70, null]]))->toBe(['#BN-A'])
+        ->and($rows(['risk' => [null, 50]]))->toBe(['#BN-C']);
 });
 
 it('sums up the open orders by band and city, and today\'s deposits', function (): void {

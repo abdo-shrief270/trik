@@ -24,15 +24,24 @@ final class OrderGroups
     public function __construct(private readonly TenantContext $tenant, private readonly RiskThreshold $threshold) {}
 
     /**
-     * The group's orders of one customer, for a correlated `exists`.
+     * One customer's orders in any of these groups, for a correlated `exists`.
      *
+     * @param  non-empty-list<OrderGroup>  $groups
      * @param  string  $contactColumn  the outer query's column with the customer's id, table included
      */
-    public function ofContact(OrderGroup $group, string $contactColumn): Builder
+    public function ofContact(array $groups, string $contactColumn): Builder
     {
-        $q = DB::table('orders_orders')->selectRaw('1')->where('orders_orders.workspace_id', $this->tenant->require())
-            ->whereColumn('orders_orders.contact_id', $contactColumn);
+        return DB::table('orders_orders')->selectRaw('1')->where('orders_orders.workspace_id', $this->tenant->require())
+            ->whereColumn('orders_orders.contact_id', $contactColumn)
+            ->where(function (Builder $q) use ($groups): void {
+                foreach (in_array(OrderGroup::Any, $groups, true) ? [OrderGroup::Any] : $groups as $group) { // any open order holds the rest
+                    $q->orWhere(fn (Builder $one): Builder => $this->in($one, $group));
+                }
+            });
+    }
 
+    private function in(Builder $q, OrderGroup $group): Builder
+    {
         return match ($group) {
             OrderGroup::Any => $q->whereIn('status', self::OPEN),
             OrderGroup::AwaitingConfirmation => $q->whereIn('status', ['new', 'confirming']),

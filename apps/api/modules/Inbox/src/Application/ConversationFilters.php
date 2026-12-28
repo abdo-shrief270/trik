@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Inbox\Application;
 
+use App\Support\Http\CommaList;
 use App\Support\Http\Problem;
 use App\Support\Http\QueryFlag;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,6 +25,11 @@ use Modules\Orders\Domain\OrderGroup;
  * unread, tag, priority, snoozed (hidden by default), mentioned (a note mentions me), the search (#69), the team (#84:
  * a team id or `none`), overdue (#231: a person still has to answer and the response target passed) and order (W1); in the list
  * only, contact_id and blocked (blocked contacts are hidden by default, #72).
+ *
+ * assignee, tag, priority, team, number, channel and order take several values, comma-separated: any of them within one
+ * filter, all the filters together. The words among them (me, unassigned, none) are values like the others: `me,unassigned`
+ * is mine or nobody's. `me` is whoever asks, in a saved view too. `number` and `channel` are one filter to a person (where
+ * it was written): a number chooses among the WhatsApp conversations and leaves the other channels asked for alone.
  */
 final class ConversationFilters
 {
@@ -50,9 +56,9 @@ final class ConversationFilters
 
         return [
             $prefix.'status' => ['sometimes', Rule::in(['open', 'closed', 'all'])],
-            $prefix.'assignee' => ['sometimes', 'string', 'max:36'],
+            $prefix.'assignee' => CommaList::rules(fn (string $v): bool => in_array($v, ['me', 'unassigned'], true) || Str::isUuid($v), '"me", "unassigned" or a user id'),
             $prefix.'unread' => $flag,
-            $prefix.'tag' => ['sometimes', 'uuid'],
+            $prefix.'tag' => CommaList::rules(Str::isUuid(...), 'a tag id'),
             $prefix.'priority' => ['sometimes', 'string', 'max:40', function (string $attribute, mixed $value, \Closure $fail): void {
                 if (! is_string($value) || array_diff(explode(',', $value), Priority::values()) !== []) {
                     $fail('Use priorities from: '.implode(', ', Priority::values()).' (comma-separated).');
@@ -61,10 +67,10 @@ final class ConversationFilters
             $prefix.'snoozed' => ['sometimes', Rule::in(['exclude', 'only', 'include'])],
             $prefix.'mentioned' => $flag,
             $prefix.'q' => ['sometimes', 'string', 'min:2', 'max:100'],
-            $prefix.'team' => ['sometimes', 'string', 'max:36'],
+            $prefix.'team' => CommaList::rules(fn (string $v): bool => $v === 'none' || Str::isUuid($v), '"none" or a team id'),
             $prefix.'overdue' => $flag,
-            // the WhatsApp number the conversation is on (#267)
-            $prefix.'number' => ['sometimes', 'uuid'],
+            // the WhatsApp numbers the conversation is on (#267)
+            $prefix.'number' => CommaList::rules(Str::isUuid(...), 'a number id'),
             // the channels (WP26), comma-separated: whatsapp, messenger, instagram, webchat
             $prefix.'channel' => ['sometimes', 'string', 'max:60', function (string $attribute, mixed $value, \Closure $fail): void {
                 if (! is_string($value) || array_diff(explode(',', $value), Channel::values()) !== []) {
@@ -72,28 +78,11 @@ final class ConversationFilters
                 }
             }],
             // the customer's open order (W1): `any`, `none`, or what it waits for
-            $prefix.'order' => ['sometimes', Rule::in([self::NO_ORDER, ...OrderGroup::values()])],
+            $prefix.'order' => CommaList::rules(fn (string $v): bool => $v === self::NO_ORDER || OrderGroup::tryFrom($v) !== null, 'values from: '.implode(', ', [self::NO_ORDER, ...OrderGroup::values()])),
             // the list only (not saved views): one contact's conversation, and blocked contacts (#72)
             $prefix.'contact_id' => ['sometimes', 'uuid'],
             $prefix.'blocked' => $flag,
         ];
-    }
-
-    /**
-     * Checks what rules() can't: the assignee's shape.
-     *
-     * @param  array<string, mixed>  $filters
-     */
-    public static function check(array $filters, string $field = 'assignee'): void
-    {
-        $assignee = is_string($filters['assignee'] ?? null) ? $filters['assignee'] : '';
-        if ($assignee !== '' && ! in_array($assignee, ['me', 'unassigned'], true) && ! Str::isUuid($assignee)) {
-            throw Problem::invalid([$field => ['Use "me", "unassigned" or a user id.']]);
-        }
-        $team = is_string($filters['team'] ?? null) ? $filters['team'] : '';
-        if ($team !== '' && $team !== 'none' && ! Str::isUuid($team)) {
-            throw Problem::invalid([str_replace('assignee', 'team', $field) => ['Use "none" or a team id.']]);
-        }
     }
 
     /**
@@ -103,37 +92,39 @@ final class ConversationFilters
      */
     public function apply(Builder $query, array $filters, string $userId): Builder
     {
-        self::check($filters);
         $status = (string) ($filters['status'] ?? 'open');
-        $assignee = (string) ($filters['assignee'] ?? '');
+        $assignees = array_map(fn (string $v): ?string => match ($v) {
+            'me' => $userId, 'unassigned' => null, default => $v,
+        }, CommaList::values($filters['assignee'] ?? null));
         $snoozed = (string) ($filters['snoozed'] ?? 'exclude');
-        $priorities = isset($filters['priority']) && $filters['priority'] !== '' ? array_values(array_unique(explode(',', (string) $filters['priority']))) : [];
-        $tag = isset($filters['tag']) && is_string($filters['tag']) ? $filters['tag'] : null;
-        $team = is_string($filters['team'] ?? null) ? $filters['team'] : '';
+        $priorities = CommaList::values($filters['priority'] ?? null);
+        $tags = CommaList::values($filters['tag'] ?? null);
+        $teams = array_map(fn (string $v): ?string => $v === 'none' ? null : $v, CommaList::values($filters['team'] ?? null));
+        $numbers = CommaList::values($filters['number'] ?? null);
+        $channels = CommaList::values($filters['channel'] ?? null);
+        $others = array_values(array_diff($channels, [Channel::WhatsApp->value]));
         $text = isset($filters['q']) && is_string($filters['q']) ? trim($filters['q']) : '';
 
         $query
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
-            ->when($assignee === 'me', fn ($q) => $q->where('assignee_id', $userId))
-            ->when($assignee === 'unassigned', fn ($q) => $q->whereNull('assignee_id'))
-            ->when(Str::isUuid($assignee), fn ($q) => $q->where('assignee_id', $assignee))
             ->when(self::flag($filters['unread'] ?? null), fn ($q) => $q->where('unread_count', '>', 0))
             ->when($snoozed === 'exclude', fn ($q) => $q->whereNull('snoozed_until'))
             ->when($snoozed === 'only', fn ($q) => $q->whereNotNull('snoozed_until'))
             ->when($priorities !== [], fn ($q) => $q->whereIn('priority', $priorities))
-            ->when($tag !== null, fn ($q) => $q->whereExists(fn ($s) => $s->select(DB::raw(1))->from('inbox_conversation_tags as ct')
-                ->whereColumn('ct.conversation_id', 'inbox_conversations.id')->where('ct.tag_id', $tag)))
+            ->when($tags !== [], fn ($q) => $q->whereExists(fn ($s) => $s->select(DB::raw(1))->from('inbox_conversation_tags as ct')
+                ->whereColumn('ct.conversation_id', 'inbox_conversations.id')->whereIn('ct.tag_id', $tags)))
             ->when(self::flag($filters['mentioned'] ?? null), fn ($q) => $q->whereExists(fn ($s) => $s->select(DB::raw(1))->from('inbox_mentions as m')
                 ->whereColumn('m.conversation_id', 'inbox_conversations.id')->where('m.user_id', $userId)))
-            ->when($team === 'none', fn ($q) => $q->whereNull('team_id'))
-            ->when(Str::isUuid($team), fn ($q) => $q->where('team_id', $team))
             ->when(self::flag($filters['overdue'] ?? null), fn ($q) => $q->whereNotNull('awaiting_since')->where('response_due_at', '<=', now()))
-            ->when(is_string($filters['number'] ?? null) && Str::isUuid($filters['number']), fn ($q) => $q->where('number_id', $filters['number']))
-            ->when(is_string($filters['channel'] ?? null) && $filters['channel'] !== '', fn ($q) => $q->whereIn('channel', array_values(array_intersect(explode(',', (string) $filters['channel']), Channel::values()))));
+            ->when($channels !== [] && $numbers === [], fn ($q) => $q->whereIn('channel', $channels))
+            ->when($numbers !== [], fn ($q) => $q->where(fn ($w) => $w->whereIn('number_id', $numbers)
+                ->when($others !== [], fn ($o) => $o->orWhereIn('channel', $others))));
 
-        $order = is_string($filters['order'] ?? null) ? $filters['order'] : '';
-        if ($order !== '') {
-            $this->byOrder($query, $order);
+        self::oneOf($query, 'assignee_id', $assignees);
+        self::oneOf($query, 'team_id', $teams);
+        $orders = CommaList::values($filters['order'] ?? null);
+        if ($orders !== []) {
+            $this->byOrder($query, $orders);
         }
 
         if ($text !== '') {
@@ -159,31 +150,55 @@ final class ConversationFilters
     }
 
     /**
+     * One of these values, null among them for "nobody" or "none"; no values: not filtered.
+     *
+     * @param  Builder<Conversation>  $query
+     * @param  list<string|null>  $values
+     */
+    private static function oneOf(Builder $query, string $column, array $values): void
+    {
+        $ids = array_values(array_unique(array_filter($values, fn (?string $v): bool => $v !== null)));
+        if ($values === []) {
+            return;
+        }
+        if (! in_array(null, $values, true)) {
+            $query->whereIn($column, $ids);
+        } elseif ($ids === []) {
+            $query->whereNull($column);
+        } else {
+            $query->where(fn ($q) => $q->whereNull($column)->orWhereIn($column, $ids));
+        }
+    }
+
+    /**
      * Conversations by their customer's open order (W1), also through the customer a Messenger, Instagram or website
      * chat person is linked to. Correlated `exists`: PostgreSQL reads the group once into a hash while it is small, and
      * probes each customer's own orders (orders_orders_contact_idx) when it isn't; `in (…)` had no way back once a shop's
-     * open orders outgrew its memory (minutes at 400,000). Needs the permission to see orders: without it the answer
-     * would tell who ordered.
+     * open orders outgrew its memory (minutes at 400,000). Several groups are one `exists`, not one each. Needs the
+     * permission to see orders: without it the answer would tell who ordered; checked for every value before anything else.
      *
      * @param  Builder<Conversation>  $query
+     * @param  non-empty-list<string>  $values  groups, and NO_ORDER
      */
-    private function byOrder(Builder $query, string $order): void
+    private function byOrder(Builder $query, array $values): void
     {
         if (! $this->orderRows->visible()) {
             throw Problem::forbidden('orders-not-visible', 'Filtering conversations by order needs permission to see orders.');
         }
-        if ($order === OrderGroup::HighRisk->value && ! $this->orderRows->riskVisible()) {
+        if (in_array(OrderGroup::HighRisk->value, $values, true) && ! $this->orderRows->riskVisible()) {
             throw Problem::invalid(['order' => ['The refusal risk score is not on for this workspace.']]);
         }
-        if ($order === self::NO_ORDER) {
-            $query->whereNotExists($this->orders->ofContact(OrderGroup::Any, 'inbox_conversations.contact_id'))
-                ->whereNotExists($this->identities->linkedWhere('inbox_conversations.identity_id', fn (string $contact) => $this->orders->ofContact(OrderGroup::Any, $contact)));
-
-            return;
-        }
-        $group = OrderGroup::from($order);
-        $query->where(fn ($q) => $q->whereExists($this->orders->ofContact($group, 'inbox_conversations.contact_id'))
-            ->orWhereExists($this->identities->linkedWhere('inbox_conversations.identity_id', fn (string $contact) => $this->orders->ofContact($group, $contact))));
+        $groups = array_map(OrderGroup::from(...), array_values(array_diff($values, [self::NO_ORDER])));
+        $query->where(function ($q) use ($values, $groups): void {
+            if (in_array(self::NO_ORDER, $values, true)) {
+                $q->where(fn ($none) => $none->whereNotExists($this->orders->ofContact([OrderGroup::Any], 'inbox_conversations.contact_id'))
+                    ->whereNotExists($this->identities->linkedWhere('inbox_conversations.identity_id', fn (string $contact) => $this->orders->ofContact([OrderGroup::Any], $contact))));
+            }
+            if ($groups !== []) {
+                $q->orWhereExists($this->orders->ofContact($groups, 'inbox_conversations.contact_id'))
+                    ->orWhereExists($this->identities->linkedWhere('inbox_conversations.identity_id', fn (string $contact) => $this->orders->ofContact($groups, $contact)));
+            }
+        });
     }
 
     private static function flag(mixed $value): bool

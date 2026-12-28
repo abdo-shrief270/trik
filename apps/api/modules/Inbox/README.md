@@ -123,7 +123,15 @@ around, `…` where cut), found by `Domain\SearchSnippet`, which folds the text 
 match back to the original characters. No HTML: the client shows it as text.
 
 Other list filters: `tag`, `priority` (comma list), `snoozed=exclude|only|include`, `mentioned=1` (a note mentions me),
-`team` and `overdue` (Team), with `status`, `assignee`, `unread`. Saved views (`inbox_saved_views`): a person's named filter sets, theirs alone (404
+`team` and `overdue` (Team), with `status`, `assignee`, `unread`.
+
+**The filters add up.** Different filters all hold; `assignee`, `team`, `tag`, `number`, `channel`, `priority` and `order` each take several values, comma-separated (up to 20),
+and any of them matches: `channel=whatsapp&order=awaiting_confirmation,no_reply&assignee=me,unassigned`. `me`, `unassigned` and `none` are values like the others (`team=none,{id}`: no team, or that
+one; `order=none,awaiting_deposit`: no open order, or one that waits for a deposit). `number` and `channel` are one filter to a person:
+a number chooses among the WhatsApp conversations and leaves the other channels asked for alone (`number={id}&channel=instagram`: that number's, and Instagram's). One value means what it always did, so old links and views stay as they were. Every value of `order` is checked
+for permission: `any,high_risk` is refused where `risk` is off. An id of another workspace is a value that matches nothing (row-level security), not an error.
+
+Saved views (`inbox_saved_views`): a person's named filter sets, theirs alone (404
 for anyone else), up to 20, checked like the list's filters.
 
 A saved view also keeps the list's order (`sort`: `newest` or `oldest_waiting`).
@@ -252,7 +260,7 @@ Agents get view and reply; they can take an unassigned conversation or let go of
 - **`order=`**: `any`, `none`, `awaiting_confirmation`, `awaiting_deposit`, `high_risk`, `no_reply`, `delivery_issue`
   (`Orders\OrderGroups`), also through the customer a Messenger, Instagram or website chat person is linked to. Correlated
   `exists`: hashed once while the group is small, one index probe per customer when a shop has hundreds of thousands of open
-  orders. 403 `orders-not-visible` without the permission. Saved views keep it.
+  orders. Several groups are one `exists`. 403 `orders-not-visible` without the permission. Saved views keep it.
 - **`sort=oldest_waiting`**: only the conversations a customer waits in (`awaiting_since`), the longest first
   (`inbox_conversations_oldest_waiting_idx`).
 - **`GET /v1/inbox/counts`** (`InboxCounts`): queues, channels, numbers, teammates, order groups and open comments, each

@@ -6,6 +6,12 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+### Added
+- **Filters that add up, the API's part.** In the inbox `order`, `assignee`, `team`, `tag` and `number` take several values, comma-separated, as `channel` and `priority` did: any of them within one filter, all the
+  filters together (`me`, `unassigned` and `none` may stand among them). The orders list, its counts and its export have a **governorate** filter (several, and `none` for orders whose address names no
+  region), `GET /v1/orders/counts` counts the orders per governorate, and the confirmation board and its export take several governorates and several risk bands. One value means what it always did: old links and saved
+  views keep working. No migration, no setting. A saved view with several values shows an error in the previous release (after a rollback), never the wrong list.
+
 ### Changed
 - **The same server takes about twice as many customers' messages a second** without the Go services: a test machine with 4 CPUs went from about 280 to 750 (ADR 0017 has every run). A message took PostgreSQL 52 trips and 16 plans, now 13 and about 2; what Meta sends to
   Trik's own address is stored with one statement before a request is built for it, and the drain keeps its statements' plans, tells the browsers in one call on an open connection, and builds a listener only
