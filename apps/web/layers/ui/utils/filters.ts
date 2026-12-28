@@ -3,18 +3,21 @@
  * be chosen (`FilterField`), what is chosen (`Chosen`), and what a press does. Pure; tested in tests/unit/filters.spec.ts.
  *
  * Fields add up (AND); several values of one field are alternatives (OR). A field that takes one value (`many: false`)
- * is drawn with a round mark: another value replaces the first, and a press on the chosen one takes it off. When the
- * API learns to take a list for a field, `many: true` is the whole change here.
+ * is drawn with a round mark: another value replaces the first, and a press on the chosen one takes it off.
  */
+import { formatNumber } from './format'
+
 export interface FilterOption {
   value: string
   label: string
-  /** How many rows it would leave; null or undefined shows nothing. */
-  count?: number | null
+  /** How many rows it would leave; null or undefined shows nothing. A text is shown as it is ("999+", see `capped()`). */
+  count?: number | string | null
   /** `danger`: the count is a red chip (high risk). */
   tone?: 'danger'
   /** A colour class before the words, never instead of them. */
   dot?: string
+  /** A part of the option above it (a number under WhatsApp): drawn a step in. */
+  sub?: boolean
 }
 export interface FilterField {
   id: string
@@ -30,6 +33,8 @@ export interface FilterField {
   max?: number
   /** How many options show before "Show all" (6 in a panel, 8 in a sheet). */
   limit?: number
+  /** What the button that shows them all says ("All governorates (27)"); "Show all (27)" without it. */
+  more?: string
 }
 /** The chosen values of each field, by the field's id. */
 export type Chosen = Readonly<Record<string, readonly string[]>>
@@ -57,7 +62,7 @@ export function appliedFilters(fields: readonly FilterField[], chosen: Chosen, n
 }
 
 /** The daily shortcuts that still make sense: not the ones that are on, nor another value of a field that takes one and has it. */
-export function shortcuts(fields: readonly FilterField[], chosen: Chosen, wanted: readonly (readonly [field: string, value: string])[]): (AppliedFilter & { count?: number })[] {
+export function shortcuts(fields: readonly FilterField[], chosen: Chosen, wanted: readonly (readonly [field: string, value: string])[]): (AppliedFilter & { count?: number | string })[] {
   return wanted.flatMap(([id, value]) => {
     const field = fields.find((f) => f.id === id)
     const option = field?.options.find((o) => o.value === value)
@@ -65,6 +70,17 @@ export function shortcuts(fields: readonly FilterField[], chosen: Chosen, wanted
     return [{ id: filterId(id, value), label: option.label, ...(option.count === null || option.count === undefined ? {} : { count: option.count }) }]
   })
 }
+
+/** What comes back when one of them is taken off: how many rows, and that in words. */
+export interface WayOut { n: number; words: string }
+/** Which of the filters that are on an empty list offers to take off: the last ones (the least used fields), three at most. */
+export const waysOut = (applied: readonly AppliedFilter[]): AppliedFilter[] => (applied.length > 1 ? applied.slice(-3).reverse() : [])
+
+/** A number the API gives exactly but a screen caps: "999+" from 1,000; `more`: it is "at least" so many ("120+"). */
+export const CAP = 1000
+export const capped = (n: number, more = false): number | string => (n >= CAP ? `${CAP - 1}+` : more ? `${n}+` : n)
+/** A count as it is written beside its filter: a number in Western digits, a text as it is, left to right in both languages. */
+export const countText = (count: number | string, locale: string): string => (typeof count === 'number' ? formatNumber(count, locale) : `\u2066${count}\u2069`)
 
 /** The options to show in a long field: the first `limit`, and the chosen ones wherever they are. One more than the limit is shown too: a button would take its place. */
 export function shownOptions(options: readonly FilterOption[], chosen: readonly string[], limit: number): FilterOption[] {

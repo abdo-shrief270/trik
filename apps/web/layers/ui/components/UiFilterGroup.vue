@@ -38,7 +38,7 @@ const again = (o: FilterOption) => { if (!props.field.many && !props.field.requi
         <label
           class="relative flex items-center transition-colors duration-fast has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-indigo"
           :class="[
-            look === 'rows' ? 'min-h-[31px] w-full gap-2 rounded-control px-2 py-1 hover:bg-surface-hover max-md:min-h-11' : 'h-9 gap-1.5 rounded-control border px-2.5 text-caption hit-44',
+            look === 'rows' ? ['min-h-[31px] w-full gap-2 rounded-control py-1 pe-2 hover:bg-surface-hover max-md:min-h-11', o.sub ? 'ps-7' : 'ps-2'] : 'h-9 gap-1.5 rounded-control border px-2.5 text-caption hit-44',
             look === 'chips' && (isOn(o) ? 'border-indigo-soft bg-indigo-soft text-indigo-strong' : 'border-outline bg-surface text-ink hover:bg-surface-hover'),
             isOn(o) ? 'font-medium' : '',
             full && !isOn(o) ? 'cursor-not-allowed opacity-55' : 'cursor-pointer',
@@ -57,20 +57,20 @@ const again = (o: FilterOption) => { if (!props.field.many && !props.field.requi
             @click="again(o)"
             @keyup.space="isOn(o) && !field.many && ($event.preventDefault(), again(o))"
           >
-          <UiIcon v-if="look === 'rows' && field.many" name="check" :size="12" :stroke="3" class="pointer-events-none absolute start-2.5 text-white opacity-0 peer-checked:opacity-100" />
+          <UiIcon v-if="look === 'rows' && field.many" name="check" :size="12" :stroke="3" :class="['pointer-events-none absolute text-white opacity-0 peer-checked:opacity-100', o.sub ? 'start-[30px]' : 'start-2.5']" />
           <UiIcon v-if="look === 'chips' && isOn(o)" name="check" :size="14" :stroke="2.5" />
           <span v-if="o.dot && !(look === 'chips' && isOn(o))" class="size-2 shrink-0 rounded-pill" :class="o.dot" aria-hidden="true" />
           <slot name="option" :option="o" />
           <span :class="look === 'rows' ? 'min-w-0 flex-1 truncate' : 'max-w-56 truncate'"><bdi>{{ o.label }}</bdi></span>
           <template v-if="o.count !== null && o.count !== undefined">
-            <UiChip v-if="o.tone === 'danger' && o.count" tone="bad" class="tabular-nums">{{ formatNumber(o.count, locale) }}</UiChip>
-            <span v-else class="text-caption font-normal tabular-nums" :class="look === 'chips' && isOn(o) ? '' : 'text-muted'">{{ formatNumber(o.count, locale) }}</span>
+            <UiChip v-if="o.tone === 'danger' && o.count" tone="bad" class="tabular-nums">{{ countText(o.count, locale) }}</UiChip>
+            <span v-else class="text-caption font-normal tabular-nums" :class="look === 'chips' && isOn(o) ? '' : 'text-muted'">{{ countText(o.count, locale) }}</span>
           </template>
         </label>
       </li>
       <li v-if="field.options.length > options.length || all">
         <button type="button" class="relative flex items-center gap-1 px-2 text-caption font-medium text-indigo hover:underline max-md:min-h-9" :class="look === 'rows' ? 'min-h-7' : 'h-9'" :aria-expanded="all" @click="all = !all">
-          {{ all ? t('ui.filters.less') : t('ui.filters.more', { n: formatNumber(field.options.length, locale) }) }}<UiIcon name="chevronDown" :size="14" :class="all ? 'rotate-180' : ''" />
+          {{ all ? t('ui.filters.less') : field.more ?? t('ui.filters.more', { n: formatNumber(field.options.length, locale) }) }}<UiIcon name="chevronDown" :size="14" :class="all ? 'rotate-180' : ''" />
         </button>
       </li>
     </ul>

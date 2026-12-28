@@ -76,7 +76,7 @@ const skeleton = ref<'list' | 'table' | 'cards' | 'lines' | 'chat'>('list')
 interface Order { id: string; number: string; customer: string; city: string; total: { amount: number; currency: string }; risk: number; placed: string }
 const all = computed<Order[]>(() => [
   { id: 'o1', number: '#1041', customer: L('منى أحمد', 'Mona Ahmed'), city: L('القاهرة', 'Cairo'), total: { amount: 76000, currency: 'EGP' }, risk: 12, placed: '2026-12-14T09:20:00Z' },
-  { id: 'o2', number: '#1042', customer: L('كريم عبد الله', 'Karim Abdallah'), city: L('الجيزة', 'Giza'), total: { amount: 125050, currency: 'EGP' }, risk: 67, placed: '2026-12-13T17:05:00Z' },
+  { id: 'o2', number: '#1042', customer: L('كريم حسن', 'Karim Hassan'), city: L('الجيزة', 'Giza'), total: { amount: 125050, currency: 'EGP' }, risk: 67, placed: '2026-12-13T17:05:00Z' },
   { id: 'o3', number: '#1043', customer: L('سارة محمود', 'Sara Mahmoud'), city: L('الإسكندرية', 'Alexandria'), total: { amount: 43500, currency: 'EGP' }, risk: 82, placed: '2026-12-12T11:40:00Z' },
   { id: 'o4', number: '#1044', customer: L('يوسف إبراهيم', 'Youssef Ibrahim'), city: L('أسيوط', 'Assiut'), total: { amount: 98000, currency: 'EGP' }, risk: 35, placed: '2026-12-10T08:00:00Z' },
 ])

@@ -33,6 +33,8 @@ runs:
         if [ "$LAYOUT" != none ]; then
           env_ DB_CONNECTION=pgsql; env_ DB_HOST=127.0.0.1; env_ DB_DATABASE=trik_test; env_ DB_USERNAME=trik; env_ DB_PASSWORD=trik
           env_ PGPASSWORD=trik; env_ REDIS_HOST=127.0.0.1
+          # Docker Hub sometimes answers 5xx for a minute: each image is asked for five times
+          infra/production/test-images.sh redis:8-alpine "$([ "$LAYOUT" = single ] && echo postgres:19-alpine || echo infra/docker/replica/compose.yml)"
           case "$LAYOUT" in
             single)
               env_ DB_PORT=5432

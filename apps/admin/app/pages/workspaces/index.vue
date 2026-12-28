@@ -38,18 +38,19 @@ watch(filters, () => {
   load()
 })
 const { counts } = useHqCounts()
-/** The ready views (one at a time): two of them are a state, so another state chosen in the filters leaves them. */
+/** The ready views (one at a time): two of them are a state, so another state chosen in the filters leaves them. In "Needs a look" those two are a filter like the other states: the ones on trial that need a look. */
 const VIEWS = { all: '', look: '', trial: 'trial', due: 'past_due' } as const
 type View = keyof typeof VIEWS
-const viewState = computed(() => filters.state === 'trial' || filters.state === 'past_due')
+const isView = (state: string) => state === 'trial' || state === 'past_due'
+const viewState = computed(() => !filters.look && isView(filters.state))
 const view = computed({
   get: (): string => (filters.look ? 'look' : filters.state === 'trial' ? 'trial' : filters.state === 'past_due' ? 'due' : 'all'),
-  set: (v: string | undefined) => Object.assign(filters, { look: v === 'look', state: VIEWS[v as View] || (viewState.value ? '' : filters.state) }),
+  set: (v: string | undefined) => Object.assign(filters, { look: v === 'look', state: VIEWS[v as View] || (isView(filters.state) ? '' : filters.state) }),
 })
 const tabs = computed(() => [{ id: 'all', label: t('ff.all') }, { id: 'look', label: t('workspaces.needsLook') }, { id: 'trial', label: t('workspaces.onTrial') }, { id: 'due', label: t('workspaces.states.past_due') }])
 const fields = computed<FilterField[]>(() => [
   { id: 'plan', title: t('billing.plan'), many: false, options: [...w.plans.value.filter((p) => p.key !== 'trial').map((p) => ({ value: p.key, label: w.plan(p.key) })), { value: 'none', label: t('workspaces.noPlan') }] },
-  { id: 'state', title: t('workspaces.state'), many: false, options: STATES.filter((s) => s !== 'lab' && s !== 'trial' && s !== 'past_due').map((s) => ({ value: s, label: t(`workspaces.states.${s}`) })) },
+  { id: 'state', title: t('workspaces.state'), many: false, options: STATES.filter((s) => s !== 'lab' && (filters.look || !isView(s))).map((s) => ({ value: s, label: t(`workspaces.states.${s}`) })) },
   { id: 'lab', title: t('workspaces.also'), many: true, options: [{ value: 'lab', label: t('workspaces.includeLab') }] },
 ])
 const chosen = computed<Chosen>(() => ({ plan: filters.plan ? [filters.plan] : [], state: filters.state && !viewState.value ? [filters.state] : [], lab: filters.lab ? ['lab'] : [] }))

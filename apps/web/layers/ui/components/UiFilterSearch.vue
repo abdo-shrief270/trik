@@ -61,7 +61,7 @@ function search(value: string) {
       <button v-for="(o, i) in offers" :key="filterId(o.field.id, o.option.value)" type="button" class="flex min-h-9 w-full items-center gap-2 rounded-control px-2 text-start hover:bg-surface-hover focus:bg-surface-hover max-md:min-h-11" data-offer @click="take(o)">
         <UiIcon name="filter" :size="14" class="text-muted" />
         <span class="min-w-0 flex-1 truncate">{{ o.field.title }}: <bdi class="font-semibold">{{ o.option.label }}</bdi></span>
-        <span v-if="o.option.count !== null && o.option.count !== undefined" class="text-caption text-muted tabular-nums">{{ formatNumber(o.option.count, locale) }}</span>
+        <span v-if="o.option.count !== null && o.option.count !== undefined" class="text-caption text-muted tabular-nums">{{ countText(o.option.count, locale) }}</span>
         <UiKbd v-if="i === 0" class="max-md:hidden">↓</UiKbd>
       </button>
       <button type="button" class="mt-1 flex min-h-9 w-full items-center gap-2 border-t border-line-soft px-2 text-start hover:bg-surface-hover focus:bg-surface-hover max-md:min-h-11" data-offer @click="search(model); box?.focus()">

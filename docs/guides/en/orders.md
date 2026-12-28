@@ -2,7 +2,7 @@
 title: Orders
 description: Find any order, add an order taken by phone or chat, fix its address, set its owner and note, and follow it until delivery.
 order: 10
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Orders
@@ -29,14 +29,21 @@ confirmation agents edit them; marketers and read-only members only look.
 4. Under it are the filters (on a phone, choose **Filters** under the search box). They add up with each other and with the
    status, and each choice shows how many orders it leaves:
    - **Placed**: **Today**, **Yesterday**, **Last 7 days**, or any other days with the button above the list;
+   - **Governorate**: the ones with the most orders come first; **All governorates** shows the rest, and **No governorate**
+     finds the orders whose address names none Trik knows;
    - **Payment**: **COD**, **Paid online** or **Deposit + COD**;
    - **Courier**, when your orders have one, and **Store**, when they come from more than one place;
    - **Address needs fixing**: the orders that can't be confirmed until the address is fixed.
+
+   A square mark takes several choices at once (Cairo and Giza), a round one takes one.
 5. What is on shows above the list: choose one to take it off, or **Clear all**. The status stays. When nothing matches, the
-   list says which filters are on.
+   list says which filters are on and how many orders come back without each.
 6. A filter typed in the search box is offered under it: type "bosta" and choose **Courier: Bosta**. **Enter** still
    searches for the words.
 7. Choose an order to open its page. The filters are in the page's address, so you can keep a link to a filtered list.
+8. A status with its filters can be kept as a view, for you or for the team: **Save view** at the top, or **+** beside **Saved
+   views** (on a phone: **Filters**, then **Save as view**). **Today** in a view is always the day you open it. See
+   [Saved views](./inbox.md#saved-views).
 
 ## Add an order taken by phone or chat
 

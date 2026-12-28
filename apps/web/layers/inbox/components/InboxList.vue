@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Team } from '~/composables/useTeams'
 import type { Conversation } from '../composables/useInbox'
-import type { BulkBody, InboxTag, InboxView } from '../composables/useInboxTools'
+import type { BulkBody, InboxTag } from '../composables/useInboxTools'
 import { WINDOW_FROM, heldRows, scrollToRow, windowRange } from '../utils/list'
 import type { InboxCounts } from '../composables/useInboxCounts'
 import { INBOX_QUEUES, type InboxQueue, type InboxViewState } from '../utils/tools'
@@ -39,10 +39,18 @@ const props = defineProps<{
   /** What narrows the queue: a chip for each. */
   applied: AppliedFilter[]
   /** A phone's daily shortcuts, beside what is on. */
-  shortcuts: (AppliedFilter & { count?: number })[]
-  /** How many conversations the list has ("4 conversations"), when that is known. */
+  shortcuts: (AppliedFilter & { count?: number | string })[]
+  /** The same with what is searched for: what an empty list names. */
+  narrowing: AppliedFilter[]
+  /** What comes back without one of them, by its id. */
+  leaves: Record<string, WayOut>
+  /** How many conversations the list has, when that is known. */
+  size: { n: number; more: boolean } | null
+  /** The same in words ("4 conversations"), for the row under a phone's chips. */
   total: string
-  views: InboxView[]
+  /** Whose saved view this is, when the team shares it. */
+  note?: string
+  views: ListView[]
   /** A phone's tab: a queue, or a saved view's id. */
   tab: string
   members: { user_id?: string; name?: string }[]
@@ -98,11 +106,14 @@ const desk = useMediaQuery(FRAME_QUERY.desk)
 
 const title = computed(() => t(`inbox.filters.${props.state.queue}`))
 const countOf = (id: InboxQueue) => (id === 'closed' ? 0 : props.counts?.queues[id] ?? (id === 'mentions' ? props.mentionCount : id === 'mine' ? session.workspace?.badges?.assigned_to_me ?? 0 : 0))
-const tabs = computed(() => [...INBOX_QUEUES.map((id) => ({ id: id as string, label: t(`inbox.filters.${id}`), count: countOf(id) || undefined })), ...props.views.map((v) => ({ id: v.id, label: v.name, icon: 'star' as const }))])
+const tabs = computed(() => [...INBOX_QUEUES.map((id) => ({ id: id as string, label: t(`inbox.filters.${id}`), count: countOf(id) ? capped(countOf(id)) : undefined })), ...props.views.filter((v) => v.usable).map((v) => ({ id: v.id, label: v.name, icon: 'star' as const }))])
 const tabModel = computed({ get: () => props.tab, set: (id: string | undefined) => id && emit('tab', id) })
 const TABS = 'inbox-queue'
-/** The number beside the title: the queue's own, while no filter and no search narrows it. */
-const titleCount = computed(() => (props.state.queue === 'closed' || props.applied.length || props.highlight || !props.counts ? null : countOf(props.state.queue)))
+/** The number beside the title: the queue's own, or the list's while a filter or a search narrows it. */
+const titleCount = computed(() => {
+  if (props.state.queue === 'closed' || props.applied.length || props.highlight) return props.size ? capped(props.size.n, props.size.more) : null
+  return props.counts ? capped(countOf(props.state.queue)) : null
+})
 /** Wider than a phone the sort has its own menu above the rows. */
 const chips = computed(() => props.applied.filter((a) => filterOf(a.id).field !== 'sort'))
 
@@ -215,7 +226,7 @@ defineExpose({ move, focusSearch })
       </div>
       <UiTabs :id="TABS" v-model="tabModel" class="-mx-4 px-4" :label="t('inbox.queue')" :tabs="tabs" data-inbox-tabs />
       <UiSearchField v-model="search" data-inbox-search class="mt-3" :debounce="350" :label="t('inbox.search.label')" :placeholder="t('inbox.search.placeholder')" :hint="searchHint" @search="emit('search', $event)" />
-      <UiFilterBar class="mt-2.5" button :applied="applied" :shortcuts="shortcuts" :total="total" @open="emit('filters')" @remove="emit('drop', $event)" @press="emit('press', $event)" @clear="emit('clearFilters')" />
+      <UiFilterBar class="mt-2.5" button :applied="applied" :shortcuts="shortcuts" :total="total" :note="note" @open="emit('filters')" @remove="emit('drop', $event)" @press="emit('press', $event)" @clear="emit('clearFilters')" />
     </header>
 
     <!-- From 768 px: the queue's name with "tick all", the search, the sort and what narrows the list (the filters are in the side panel) -->
@@ -228,7 +239,7 @@ defineExpose({ move, focusSearch })
           <input type="checkbox" class="size-4 accent-indigo" :checked="allPicked" :indeterminate="picked.length > 0 && !allPicked" :aria-label="t('inbox.bulk.selectAll')" data-select-all @change="toggleAll">
         </label>
         <component :is="headingTag" tabindex="-1" data-view-focus="list" class="min-w-0 truncate text-title font-semibold outline-none">{{ title }}</component>
-        <span v-if="titleCount !== null" class="text-caption text-muted tabular-nums" data-queue-count>{{ formatNumber(titleCount, locale) }}</span>
+        <span v-if="titleCount !== null" class="text-caption text-muted tabular-nums" data-queue-count>{{ countText(titleCount, locale) }}</span>
         <span class="ms-auto flex items-center gap-0.5">
           <UiButton v-if="canReply" icon="checkCircle" variant="ghost" size="sm" data-select-toggle :aria-pressed="selecting" :label="t('inbox.bulk.select')" @click="selecting = !selecting" />
         </span>
@@ -270,13 +281,13 @@ defineExpose({ move, focusSearch })
       <UiSkeletonRows v-if="loading && !loaded" shape="list" :rows="7" />
       <UiErrorState v-else-if="error" compact :message="explain(error)" :request-id="error.problem.requestId" :retrying="loading" @retry="emit('reload')" />
       <template v-else-if="!loaded">
-        <UiEmptyState v-if="searched" compact variant="filtered" :title="t('inbox.search.none')" :body="t('inbox.search.noneApi')">
+        <UiEmptyState v-if="searched && !applied.length" compact variant="filtered" :title="t('inbox.search.none')" :body="t('inbox.search.noneApi')">
           <UiButton variant="secondary" size="sm" @click="emit('clearSearch')">{{ t('inbox.search.clear') }}</UiButton>
         </UiEmptyState>
-        <UiEmptyState v-else-if="state.sort && applied.length === 1" variant="done" :title="t('inbox.sort.empty.title')" :body="t('inbox.sort.empty.body')">
+        <UiEmptyState v-else-if="state.sort && applied.length === 1 && !searched" variant="done" :title="t('inbox.sort.empty.title')" :body="t('inbox.sort.empty.body')">
           <UiButton variant="secondary" size="sm" @click="emit('change', { sort: null })">{{ t('inbox.sort.newest') }}</UiButton>
         </UiEmptyState>
-        <UiFilterNone v-else-if="applied.length" :title="t('inbox.views.emptyFiltered.title')" :applied="applied" @remove="emit('drop', $event)" @clear="emit('clearFilters')" />
+        <UiFilterNone v-else-if="applied.length" :title="t('inbox.views.emptyFiltered.title')" :applied="narrowing" :leaves="leaves" @remove="emit('drop', $event)" @clear="emit('clearFilters'); searched && emit('clearSearch')" />
         <UiEmptyState
           v-else-if="state.queue === 'open'"
           variant="first-run"

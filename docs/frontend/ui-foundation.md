@@ -290,12 +290,18 @@ what is. Write the fields once in the page and give them to the parts:
 
 - Fields add up (AND); the values of one field are alternatives (OR). `many: true` is a square mark (a real checkbox);
   `many: false` a round one (a real radio button) where another value replaces the first and a press on the chosen one takes it off.
-  Use it where the API takes one value: when it takes a list, `many: true` is the change.
+  `max`: the most values the API takes.
 - `required`: one value is always on, the first when nothing is chosen ("Newest", "Everyone"). The first is no filter: no chip, not counted.
 - `pressValue()` is what a press does, `appliedFilters()` the chips, `shortcuts()` the ones worth offering now.
-- A count beside a value is a promise: leave it out (`null`) when the list would not show that many.
+- A count beside a value is a promise: leave it out (`null`) when the list would not show that many. `capped()` writes 999+ from 1,000
+  and 120+ for "at least"; a count that is a text is shown as it is.
+- `useWaysOut()` asks how many rows come back without each filter an empty list offers to take off; give its answer to `UiFilterNone` as `leaves`.
 - The state lives in the address, so a tick navigates. `UiFrame`'s folded side panel stays open on a tick and closes on a link.
-- `usePlacedFilter()` is the field "Placed": any time, today, yesterday, the last 7 days, or the dates of a `UiDateRange`.
+- `usePlacedFilter()` is the field "Placed": any time, today, yesterday, the last 7 days, or the dates of a `UiDateRange`. The first ones are names
+  (`?placed=today`), not dates: a kept link or a saved view means the day it is opened.
+- **Saved views** (the seller app): `useListViews('inbox' | 'orders' | 'board')` reads and writes them, live; `SavedViews` lists them in the side panel, `ViewsDialog` is
+  "Save this view" (sharing, renaming, updating, deleting, every refusal in words). What a person may do with a view is the API's to say (`can_change`, `can_delete`,
+  `usable`), never worked out here. `?v=` in the address is the view that was opened.
 - The inbox (`layers/inbox/composables/useInboxFilters.ts`) and the orders page are the examples.
 
 ## Motion

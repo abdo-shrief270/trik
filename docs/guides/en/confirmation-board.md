@@ -2,7 +2,7 @@
 title: The confirmation board
 description: Work through the orders waiting for confirmation, call the ones that need a person, confirm or cancel one or many at once.
 order: 6
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # The confirmation board
@@ -147,16 +147,23 @@ The filters are under **Queue** in the side panel (on a tablet, **Filters** in t
 
 - **Placed**: **Today**, **Yesterday**, **Last 7 days**, or any other days with the button in the top bar;
 - **Refusal risk**: **High**, **Medium** or **Low**. The numbers next to them follow your own flag line
-  ([Refusal risk](./refusal-risk.md)). **Low** can't be combined with the others;
-- **Governorate**: the ones with the most orders still to confirm come first; **Show all** has the others;
+  ([Refusal risk](./refusal-risk.md)). An order without a score is in none of them;
+- **Governorate**: the ones with the most orders still to confirm come first; **All governorates** has the others, and **No
+  governorate** the orders whose address names none Trik knows;
 - **Owner**: **Everyone**, **Mine** or **Nobody yet**;
 - **Min amount** and **Max amount**.
+
+**Refusal risk** and **Governorate** take several choices at once: Cairo and Giza, high and medium.
 
 A number shows beside **Refusal risk** and **Governorate** only when the list would show that many: no filter is on, and every
 order still to confirm is in the tab you are in.
 
 What is on shows above the list: choose one to take it off, or **Clear all**. The filters apply to every tab, and are in the
 page's address, so you can keep a link to them.
+
+A tab with its filters can be kept as a view, for you or for the team: **Save view** at the top, or **+** beside **Saved views** (on a
+phone: **Filters**, then **Save as view**). **Today** in a view is always the day you open it. See
+[Saved views](./inbox.md#saved-views).
 
 ## Download the list
 
@@ -180,7 +187,8 @@ No order has arrived. Connect your store (**Connect a store**) or create an orde
 
 ### "No orders match these filters"
 
-The line under it says which filters are on. Take one off, or choose **Clear all**.
+The line under it says which filters are on, and the buttons how many orders come back without each. Take one off, or choose
+**Clear all**.
 
 ### Orders stay in "New"
 

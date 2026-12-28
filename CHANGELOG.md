@@ -7,32 +7,28 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 ## [Unreleased]
 
 ### Added
-- **Filters that add up, the API's part.** In the inbox `order`, `assignee`, `team`, `tag` and `number` take several values, comma-separated, as `channel` and `priority` did: any of them within one filter, all the
-  filters together (`me`, `unassigned` and `none` may stand among them). The orders list, its counts and its export have a **governorate** filter (several, and `none` for orders whose address names no
-  region), `GET /v1/orders/counts` counts the orders per governorate, and the confirmation board and its export take several governorates and several risk bands. One value means what it always did: old links and saved
-  views keep working. No migration, no setting. A saved view with several values shows an error in the previous release (after a rollback), never the wrong list.
-- **The inbox's numbers follow the filters, the API's part.** `GET /v1/inbox/counts` takes the list's own filters: `total` says how many conversations the list has, and channels, numbers, teammates and
-  order groups are each counted under the other filters but not their own. The queues stay whole. Without filters it answers as before, in a third of the time (55 ms instead of 150 at 11,000 open conversations): one read
-  instead of seven. No migration, no setting.
-- **Saved views can be shared with the team, the API's part**, in the inbox and now also for the orders list and the confirmation board (`/v1/order-views`). Everybody who may see the list sees a shared view, only the
-  person who saved it can change it, and owners and admins can also delete it (in the audit log). It holds the filters, never the conversations or orders: each person sees what their own permissions allow, and "assigned to me" is whoever opens it. A view with a search is never shared.
-  When its author leaves, a shared view stays; owners and admins can take it over. The orders list, its counts, the board and the exports also take `placed=today`, `yesterday` or
-  `last_7_days`, so a saved "today" is today. Two small migrations: a column with a constant default on `inbox_saved_views`, and the new table `orders_saved_views`.
+- **What the filters below ask the API.** `order`, `assignee`, `team`, `tag` and `number` of `GET /v1/inbox/conversations` take several values, comma-separated (`me`, `unassigned` and `none` among them), and `GET /v1/inbox/counts`
+  the list's own filters: `total` is the list's length, and each group is counted under the others but not its own. The orders list, its counts and its export have `governorate` (several, and `none`), the board and its
+  export several governorates and risk bands, all of them `placed=today`, `yesterday` or `last_7_days`. Saved views have `shared`, and `/v1/order-views` keeps those of orders and the board. One value means what it always did. Two
+  small migrations: a column with a constant default on `inbox_saved_views`, and the new table `orders_saved_views`. A view with several values shows an error in the previous release (after a rollback), never the
+  wrong list. The inbox's numbers without filters take a third of the time (55 ms instead of 150 at 11,000 open conversations).
 
 ### Changed
+- **Filters that add up, on every daily list.** In the inbox only one could be on: WhatsApp, or awaiting confirmation, or a teammate. Now the queue is the one choice, and everything under **Filters** adds to the others and
+  to the queue; a second press takes it off. Every filter of the inbox takes several choices (a WhatsApp number and Instagram, two teammates), and the numbers beside them follow the other filters: each says what the list shows
+  after a press (999+ from 1,000). What is on shows as chips above the list with **Clear all**, which leaves the queue as it is; an empty list says how many come back without each filter. On a phone the queues are tabs and
+  every filter is in one sheet with a search and "Show 4 conversations". Old links and saved views open as before.
+- **The same on orders, confirmations, customers and the workspaces of Trik HQ.** Orders get **Placed** (today, yesterday, last 7 days), **Store** and **Governorate** (several, the busiest first, and the orders without one);
+  confirmations every governorate and any risk bands together; customers their tags. A filter typed in the search of orders or customers is offered under the box. The confirmation board's filters and HQ's are now in the page's
+  address, so Back and a kept link open the same list.
+- **Saved views on orders and the confirmation board too, and shared with the team.** "Save this view" says what is kept and who can change it before you save. A shared view shows who shared it, opens with each person's own
+  permissions, and appears on the team's screens by itself. Only its author changes it; shop owners and admins can delete it. A search is never shared. "Today" in a view is the day it is opened. The inbox's views now keep the channel.
 - **The same server takes about twice as many customers' messages a second** without the Go services: a test machine with 4 CPUs went from about 280 to 750 (ADR 0017 has every run). A message took PostgreSQL 52 trips and 16 plans, now 13 and about 2; what Meta sends to
   Trik's own address is stored with one statement before a request is built for it, and the drain keeps its statements' plans, tells the browsers in one call on an open connection, and builds a listener only
   when it has something to do. Order, "nothing lost or doubled" and what a killed worker leaves behind are as before. One migration: a new function, which v1.14.0 doesn't know; both releases work beside each other.
   No Ansible run. `WHATSAPP_SHORT_INTAKE=false` (`app.env`) sends every delivery the usual way again.
 - Every query of the API and the workers is one trip to PostgreSQL instead of three.
 - The load test's table says what one event costs, in CPU, statements, plans and WAL.
-- **The inbox's filters add up.** In the side panel only one could be on: WhatsApp, or awaiting confirmation, or a teammate. Now the queue is the one choice, saved views are under it, and
-  everything under **Filters** is a tick box that adds to the others and to the queue; a second press takes it off. What is on shows as chips above the list, with **Clear all**; an empty list says which
-  filters are on and offers to take one off. On a phone the queues and saved views are tabs, and all filters are in one sheet with a search. A square mark takes several choices, a round one takes one
-  (order, teammate, team, tag and number, until the API takes a list). The numbers beside the filters hide while they would not match the list. Old links and saved views open as before.
-- **The same filters on orders, confirmations, customers and the workspaces of Trik HQ.** The status, the stage or the view is the one choice (tabs on a phone); the filters add up under it and show as chips with
-  **Clear all**, which leaves the status as it is. On a phone every filter is in one sheet. Orders get **Placed** (today, yesterday, last 7 days) and **Store** among the filters, confirmations every governorate, customers their
-  tags. A filter typed in the search of orders or customers is offered under the box. The confirmation board's filters and HQ's are now in the page's address, so Back and a kept link open the same list.
 
 ### Fixed
 - **The side panel on a tablet closed at every tick**, so two filters needed two trips. It stays open until a queue or a page is chosen.

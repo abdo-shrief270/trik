@@ -3,9 +3,9 @@ import { resendConfirmation, useOpsError } from '../../../orders/composables/use
 import type { CancelReasonCode } from '../../../orders/utils/orders'
 import type { BoardOrder } from '../../composables/useBoard'
 import { useBoard, useGovernorates } from '../../composables/useBoard'
-import { RISK_BANDS, STAGES, boardFiltersFrom, boardFiltersTo, confirmBlock, countsWithPinned, eligibleFor, emptyFilters, isStage, splitForConfirm, toggleBand, withPinned, type BoardFilters, type BulkAction } from '../../utils/board'
+import { RISK_BANDS, STAGES, boardFiltersFrom, boardFiltersOf, boardFiltersTo, boardQuery, boardViewFilters, confirmBlock, countsWithPinned, eligibleFor, emptyFilters, isStage, splitForConfirm, withPinned, type BoardFilters, type BulkAction } from '../../utils/board'
 import type { SideItem } from '../../../ui/components/UiSideGroup.vue'
-import type { DateRange } from '../../../ui/utils/daterange'
+import { NO_REGION, REGIONS_MAX, regionChoices } from '../../../orders/utils/list'
 
 // The confirmation board (W3, W8): the queue and filters in the side panel, orders with bulk actions, and the open
 // order in the end panel. The stage and the filters live in the URL (`boardFiltersTo()`). Confirming plays the signature (M6): the request
@@ -22,7 +22,13 @@ const governorates = useGovernorates()
 useHead({ title: () => `${t('nav.confirmations')} · ${t('brand.name')}` })
 
 const filters = ref<BoardFilters>(boardFiltersFrom(route.query))
-watch(filters, (f) => router.replace({ query: { ...route.query, ...boardFiltersTo(f) } }), { deep: true })
+// (another stage is not the saved view, `?v=`, any more, nor is the view's own stage without its filters)
+let leaveView = false
+watch(filters, (f) => {
+  const v = leaveView || f.stage !== boardFiltersFrom(route.query).stage ? { v: undefined } : {}
+  leaveView = false
+  void router.replace({ query: { ...route.query, ...boardFiltersTo(f), ...v } })
+}, { deep: true })
 // Back, or a link from Home or the rail, changes the address: the board follows it.
 watch(() => route.query, (q) => {
   const asked = boardFiltersFrom(q)
@@ -35,7 +41,7 @@ const { data: summary, changed: summaryChanged } = useLiveCounts({
   areas: ['orders'],
 })
 const bands = computed(() => summary.value?.risk_bands ?? null)
-const board = useBoard(filters, () => bands.value)
+const board = useBoard(filters)
 const desk = useMediaQuery(FRAME_QUERY.desk)
 const tablet = useMediaQuery(FRAME_QUERY.tablet)
 const phone = computed(() => !tablet.value)
@@ -61,7 +67,7 @@ const firstConfirm = useFirstConfirm()
 
 // ---- the side panel ----
 const sideOpen = ref(false)
-const stageItems = computed<SideItem[]>(() => STAGES.map((s) => ({ key: s, label: t(`board.stage.${s}`), count: counts.value[s] ?? 0, tone: s === 'needs_call' && (counts.value[s] ?? 0) > 0 ? 'danger' : 'default', active: s === filters.value.stage })))
+const stageItems = computed<SideItem[]>(() => STAGES.map((s) => ({ key: s, label: t(`board.stage.${s}`), count: counts.value[s] ?? 0, tone: s === 'needs_call' && (counts.value[s] ?? 0) > 0 ? 'danger' : 'default', active: !inView.value && s === filters.value.stage })))
 /** The numbers beside the risk and the cities are of every order still to confirm: they show only while this stage holds all of those and no filter is on. Else the list would show fewer. */
 const counted = computed(() => !Object.values({ ...boardFiltersTo(filters.value), stage: undefined }).some(Boolean) && ['new', 'awaiting_customer', 'needs_call'].includes(filters.value.stage) && summary.value?.open === board.counts.value[filters.value.stage])
 /** The three bands with the seller's own limits in their names, and how many orders still to confirm each has. */
@@ -73,11 +79,7 @@ const riskOptions = computed(() => {
 // the risk score is off here but the address still filters by it (a kept link, or turned off a moment ago): the filter's boxes are gone, and the API refuses the whole list with it
 watch(() => featuresLoaded.value && !enabled('risk') && filters.value.risk.length > 0, (stale) => { if (stale) filters.value = { ...filters.value, risk: [] } }, { immediate: true })
 /** The cities with the most orders still to confirm first; every other one after them. */
-const TOP_CITIES = 5
-const cityOptions = computed(() => {
-  const top = (summary.value?.governorates ?? []).filter((g) => g.code).slice(0, TOP_CITIES).map((g) => ({ value: g.code as string, label: governorates.nameOf(g.code) ?? (g.code as string), count: counted.value ? g.count : null }))
-  return [...top, ...governorates.options.value.filter((g) => !top.some((x) => x.value === g.value))]
-})
+const cityOptions = computed(() => (governorates.options.value.length ? regionChoices(summary.value?.governorates.map((g) => ({ code: g.code ?? null, count: g.count })), governorates.options.value, filters.value.governorate, t('board.noGovernorate'), counted.value) : []))
 /** Deposits that came in today, per currency. Null where deposits are off. */
 const deposits = computed(() => {
   const list = summary.value?.deposits_today
@@ -85,58 +87,92 @@ const deposits = computed(() => {
   const orders = list.reduce((n, d) => n + d.orders, 0)
   return { value: list.length ? list.map((d) => formatMoney(d, locale.value)).join(' + ') : formatMoney({ amount: 0, currency: currency.value }, locale.value), hint: t(`orders.count.${pluralForm(orders, locale.value)}`, { n: formatNumber(orders, locale.value) }) }
 })
-const setStage = (s: string) => { if (isStage(s)) filters.value = { ...filters.value, stage: s } }
-// "Placed": one range instead of two date fields
-const placed = computed<DateRange | null>({
-  get: () => (filters.value.from && filters.value.to ? { from: filters.value.from, to: filters.value.to } : null),
-  set: (r) => (filters.value = { ...filters.value, from: r?.from ?? '', to: r?.to ?? '' }),
-})
+// (from a saved view it is the stage as it is: the filters were the view's)
+function setStage(s: string) {
+  if (!isStage(s)) return
+  leaveView = inView.value
+  filters.value = { ...(leaveView ? emptyFilters() : filters.value), stage: s }
+}
 const today = computed(() => todayIn(timeZone.value))
 
 // ---- the filters: in the side panel, in a phone's sheet, and as chips above the list ----
-const placedFilter = usePlacedFilter(placed, () => today.value, () => t('orders.filter.placed'))
+const placedFilter = usePlacedFilter({ get: () => filters.value, set: (days) => { filters.value = { ...filters.value, ...days } }, today: () => today.value, title: () => t('orders.filter.placed') })
+const placed = placedFilter.range
 const all = computed<FilterField[]>(() => [
   placedFilter.field.value,
-  { id: 'gov', title: t('board.governorate'), many: false, limit: TOP_CITIES, options: cityOptions.value },
-  { id: 'risk', title: t('board.minRisk'), many: true, options: enabled('risk') ? riskOptions.value : [], hint: t('board.riskAlone') },
+  { id: 'gov', title: t('board.governorate'), many: true, max: REGIONS_MAX, limit: 5, options: cityOptions.value, more: t('board.allGovernorates', { n: formatNumber(cityOptions.value.length - 1, locale.value) }) },
+  { id: 'risk', title: t('board.minRisk'), many: true, options: enabled('risk') ? riskOptions.value : [] },
   { id: 'owner', title: t('board.owner'), many: false, required: true, options: [{ value: 'all', label: t('board.ownerAll') }, { value: 'me', label: t('board.ownerMe') }, { value: 'unassigned', label: t('board.ownerNone') }] },
 ])
 const fields = computed(() => all.value.filter((f) => f.options.length))
-const chosen = computed<Chosen>(() => ({ placed: [placedFilter.value.value], gov: filters.value.governorate ? [filters.value.governorate] : [], risk: filters.value.risk, owner: [filters.value.owner || 'all'] }))
+const chosen = computed<Chosen>(() => ({ placed: [placedFilter.value.value], gov: filters.value.governorate, risk: filters.value.risk, owner: [filters.value.owner || 'all'] }))
 /** The amounts as the query has them: what can't be read as money is no filter. */
-const amounts = computed(() => {
-  const { min_total: min, max_total: max } = board.query.value
+const amounts = computed(() => amountWords(board.query.value))
+function amountWords({ min_total: min, max_total: max }: { min_total?: number; max_total?: number }) {
   const money = (amount?: number) => (amount === undefined ? '' : formatMoney({ amount, currency: currency.value }, locale.value))
   if (min === undefined) return max === undefined ? '' : t('board.amountTo', { max: money(max) })
   return max === undefined ? t('board.amountFrom', { min: money(min) }) : `${money(min)} – ${money(max)}`
-})
-const applied = computed(() => [...appliedFilters(all.value, chosen.value, (field, v) => (field === 'risk' ? t('board.riskChip', { level: t(`board.risk.${v}`) }) : governorates.nameOf(v) ?? v)), ...(amounts.value ? [{ id: 'amount', label: amounts.value }] : [])])
+}
+const nameOf = (field: string, v: string) => (field === 'risk' ? t('board.riskChip', { level: t(`board.risk.${v}`) }) : v === NO_REGION ? t('board.noGovernorate') : governorates.nameOf(v) ?? v)
+const applied = computed(() => [...appliedFilters(all.value, chosen.value, nameOf), ...(amounts.value ? [{ id: 'amount', label: amounts.value }] : [])])
 /** On a wider screen the dates have their own button in the top bar. */
 const chips = computed(() => applied.value.filter((a) => filterOf(a.id).field !== 'placed'))
 const quick = computed(() => shortcuts(fields.value, chosen.value, [['placed', 'today'], ...cityOptions.value.slice(0, 1).map((c) => ['gov', c.value] as const), ['risk', 'high'], ['owner', 'me']]))
-function press(id: string, value: string) {
+/** The filters after a press on a value (the days are placedFilter's). */
+function pressed(id: string, value: string): BoardFilters {
   const f = filters.value
+  if (id === 'gov') return { ...f, governorate: pressValue(f.governorate, value, { many: true, max: REGIONS_MAX }) }
+  if (id === 'risk') { const on = pressValue(f.risk, value, { many: true }); return { ...f, risk: RISK_BANDS.filter((b) => on.includes(b)) } }
+  return { ...f, owner: value === 'me' || value === 'unassigned' ? value : '' }
+}
+function press(id: string, value: string) {
   if (id === 'placed') placedFilter.press(value)
-  else if (id === 'gov') filters.value = { ...f, governorate: f.governorate === value ? '' : value }
-  else if (id === 'risk') filters.value = { ...f, risk: toggleBand(f.risk, pressValue(f.risk, value, { many: true })) }
-  else if (id === 'owner') filters.value = { ...f, owner: value === 'me' || value === 'unassigned' ? value : '' }
+  else filters.value = pressed(id, value)
 }
 const pressId = (id: string) => press(filterOf(id).field, filterOf(id).value)
-function remove(id: string) {
-  const { field } = filterOf(id)
-  if (field === 'amount') filters.value = { ...filters.value, minTotal: '', maxTotal: '' }
-  else if (field === 'placed') press('placed', 'any')
-  else if (field === 'owner') press('owner', 'all')
-  else pressId(id)
+/** The filters without one that is on, by its chip's id. */
+function withoutOne(id: string): BoardFilters {
+  const { field, value } = filterOf(id)
+  if (field === 'amount') return { ...filters.value, minTotal: '', maxTotal: '' }
+  if (field === 'placed') return { ...filters.value, placed: null, from: null, to: null }
+  return pressed(field, field === 'owner' ? 'all' : value)
 }
+const remove = (id: string) => (filters.value = withoutOne(id))
 const clearFilters = () => (filters.value = emptyFilters(filters.value.stage))
 const sheet = ref(false)
-const stageTab = computed({ get: () => filters.value.stage as string, set: (s: string | undefined) => s && setStage(s) })
-const tabs = computed(() => STAGES.map((s) => ({ id: s, label: t(`board.stage.${s}`), count: counts.value[s] ?? 0 })))
+
+// ---- saved views: the one the board shows now stands in for its stage (its own row, or tab) ----
+const saved = useListViews('board')
+const viewsOpen = ref(false)
+const now = computed(() => boardViewFilters(filters.value, today.value, currencyKnown.value ? currency.value : null))
+const openedView = computed(() => saved.views.value.find((v) => v.id === route.query.v) ?? null)
+const activeView = computed(() => viewOnScreen(saved.views.value.filter((v) => v.usable), (v) => sameFilters(boardViewFilters(boardFiltersOf(v.filters, currency.value), today.value, currency.value), now.value), openedView.value?.id))
+const inView = computed(() => !!activeView.value && applied.value.length > 0)
+const viewAddress = (v: ListView) => ({ path: '/confirmations', query: { ...boardFiltersTo(boardFiltersOf(v.filters, currency.value)), v: v.id } })
+const openView = (v: ListView) => void router.replace(viewAddress(v))
+/** A view in words: its stage, then what narrows it. */
+function describe(f: BoardFilters): string[] {
+  const words = [placedFilter.describe(f), ...appliedFilters(all.value, { gov: f.governorate, risk: f.risk, owner: [f.owner || 'all'] }, nameOf).map((a) => a.label), amountWords(boardQuery(f, currency.value))]
+  return [t('board.queueIs', { name: t(`board.stage.${f.stage}`) }), ...words.filter(Boolean)]
+}
+const describeView = (v: ListView) => describe(boardFiltersOf(v.filters, currency.value))
+const stageTab = computed({
+  get: () => (inView.value && activeView.value ? activeView.value.id : filters.value.stage as string),
+  set: (id: string | undefined) => { const v = saved.views.value.find((x) => x.id === id); if (v) openView(v); else if (id) setStage(id) },
+})
+const tabs = computed(() => [...STAGES.map((s) => ({ id: s as string, label: t(`board.stage.${s}`), count: counts.value[s] ?? 0 })), ...saved.views.value.filter((v) => v.usable).map((v) => ({ id: v.id, label: v.name, icon: 'star' as const }))])
 /** How many orders the filters leave in this stage: the board's counts come with its rows, under the same filters. */
-const total = computed(() => {
-  const n = board.hasMore.value ? counts.value[filters.value.stage] ?? 0 : rows.value.length
-  return !board.error.value && rows.value.length ? t(`orders.count.${pluralForm(n, locale.value)}`, { n: formatNumber(n, locale.value) }) : ''
+const countWords = (n: number) => t(`orders.count.${pluralForm(n, locale.value)}`, { n: formatNumber(n, locale.value) })
+const total = computed(() => (!board.error.value && rows.value.length ? countWords(board.hasMore.value ? counts.value[filters.value.stage] ?? 0 : rows.value.length) : ''))
+/** What comes back to an empty board without each of its last filters. */
+const leaves = useWaysOut({
+  key: () => (applied.value.length && !board.loading.value && !board.error.value && !rows.value.length ? JSON.stringify(board.query.value) : null),
+  applied: () => applied.value,
+  fresh: () => summary.value,
+  ask: async (id) => {
+    const n = (await call(useApi().GET('/orders/board', { params: { ...inWorkspace(), query: { ...boardQuery(withoutOne(id), currencyKnown.value ? currency.value : null), per_page: 1 } } }))).counts[filters.value.stage]
+    return n === undefined ? null : { n, words: countWords(n) }
+  },
 })
 
 // ---- the numbers above the list: the confirmation report for the period (today unless a range is picked) ----
@@ -194,11 +230,11 @@ const exportChips = computed(() => {
   const [f, q] = [filters.value, board.query.value]
   return [
     t(`board.stage.${f.stage}`),
-    ...(q.risk || q.min_risk ? f.risk.map((b) => t('board.riskChip', { level: t(`board.risk.${b}`) })) : []),
+    ...(q.risk ? f.risk.map((b) => t('board.riskChip', { level: t(`board.risk.${b}`) })) : []),
     ...(f.owner ? [t(f.owner === 'me' ? 'board.ownerMe' : 'board.ownerNone')] : []),
-    ...(q.governorate ? [governorates.nameOf(q.governorate) ?? q.governorate] : []),
+    ...f.governorate.map((g) => nameOf('gov', g)),
     ...(amounts.value ? [amounts.value] : []),
-    ...(placed.value ? [`${formatDate(placed.value.from, locale.value, 'medium')} – ${formatDate(placed.value.to, locale.value, 'medium')}`] : []),
+    ...(placed.value ? [placedFilter.describe(f)] : []),
   ]
 })
 
@@ -417,6 +453,7 @@ useShortcuts({
   <UiFrame v-model:side-open="sideOpen" v-model:aside-open="asideOpen" :title="t('nav.confirmations')" :side-label="t(phone ? 'board.menu' : 'board.filters')" :aside-label="t('board.panel.label')">
     <template #side>
       <UiSideGroup :title="t('board.queue')" :items="stageItems" collapsible @select="setStage" />
+      <SavedViews class="mt-3.5" list="board" :active="inView ? activeView?.id ?? null : null" :to="viewAddress" @manage="viewsOpen = true" />
       <UiFilterSide v-if="!phone" :fields="fields" :chosen="chosen" :on="applied.length" @press="press" @clear="clearFilters">
         <BoardAmounts v-model="filters" class="px-2" :known="currencyKnown" />
       </UiFilterSide>
@@ -436,6 +473,7 @@ useShortcuts({
       <div class="ms-auto flex items-center gap-2">
         <UiButton v-if="callQueueOn" to="/confirmations/calls" variant="secondary" size="sm"><UiIcon name="call" :size="14" />{{ t('calls.title') }}<UiBadge v-if="callsDue" tone="alert" :count="callsDue" /></UiButton>
         <UiButton v-if="canExport" variant="secondary" size="sm" class="max-md:hidden" aria-haspopup="dialog" data-export-open @click="exporting = true"><UiIcon name="download" :size="14" />{{ t('customers.export.action') }}</UiButton>
+        <UiButton size="sm" variant="secondary" class="max-desk:hidden" aria-haspopup="dialog" data-save-view-top @click="viewsOpen = true"><UiIcon name="star" :size="14" />{{ t('views.button') }}</UiButton>
         <UiButton to="/confirmations/settings" variant="secondary" size="sm" class="max-md:hidden"><UiIcon name="sliders" :size="14" />{{ t('board.rules') }}</UiButton>
         <UiHelp :title="t(`board.stage.${filters.stage}`)" :text="t(`help.stage.${filters.stage}`)" :href="helpUrl('board-stages', locale)" />
       </div>
@@ -456,8 +494,9 @@ useShortcuts({
 
       <template v-if="phone">
         <UiTabs id="board-stage" v-model="stageTab" class="-mt-4 px-gutter" :label="t('board.queue')" :tabs="tabs" data-status-tabs />
-        <UiFilterBar class="px-gutter" button :applied="applied" :shortcuts="quick" :total="total" @open="sheet = true" @remove="remove" @press="pressId" @clear="clearFilters" />
+        <UiFilterBar class="px-gutter" button :applied="applied" :shortcuts="quick" :total="total" :note="saved.sharedWords(inView ? activeView : null)" @open="sheet = true" @remove="remove" @press="pressId" @clear="clearFilters" />
         <UiFilterSheet v-model="sheet" :fields="fields" :chosen="chosen" :on="applied.length" :done="total ? t('ui.filters.show', { count: total }) : t('shell.filters.done')" @press="press" @clear="clearFilters">
+          <template #action><UiButton size="sm" variant="ghost" aria-haspopup="dialog" data-save-view @click="viewsOpen = true"><UiIcon name="star" :size="14" />{{ t('views.asView') }}</UiButton></template>
           <section class="mt-3.5"><h3 class="pb-1.5 text-caption font-semibold">{{ t('ui.dateRange.other') }}</h3><UiDateRange v-model="placed" clearable :label="t('orders.filter.placed')" :today="today" :max="today" /></section>
           <BoardAmounts v-model="filters" :known="currencyKnown" />
         </UiFilterSheet>
@@ -486,7 +525,7 @@ useShortcuts({
         <template v-if="bulkNote" #note>{{ bulkNote }}</template>
       </UiBulkBar>
 
-      <div ref="list" class="contents" v-bind="phone ? { 'id': tabPanelId('board-stage', filters.stage), 'role': 'tabpanel', 'aria-labelledby': tabDomId('board-stage', filters.stage) } : {}">
+      <div ref="list" class="contents" v-bind="phone ? { 'id': tabPanelId('board-stage', stageTab), 'role': 'tabpanel', 'aria-labelledby': tabDomId('board-stage', stageTab) } : {}">
         <BoardCards
           v-if="phone && rows.length"
           :rows="rows"
@@ -535,7 +574,7 @@ useShortcuts({
             <UiErrorState :message="explain(board.error.value)" :request-id="board.error.value?.problem.requestId" :retrying="board.loading.value" support-to="/support" @retry="board.reload()" />
           </template>
           <template #empty>
-            <UiFilterNone v-if="emptyKind === 'filtered'" :title="t('board.emptyFiltered')" :applied="applied" @remove="remove" @clear="clearFilters" />
+            <UiFilterNone v-if="emptyKind === 'filtered'" :title="t('board.emptyFiltered')" :applied="applied" :leaves="leaves" @remove="remove" @clear="clearFilters" />
             <UiEmptyState
               v-else-if="emptyKind === 'first-run'"
               variant="first-run"
@@ -565,6 +604,7 @@ useShortcuts({
           <UiButton variant="danger" @click="doCancel">{{ t('order.cancelYes') }}</UiButton>
         </template>
       </UiModal>
+      <ViewsDialog v-model="viewsOpen" list="board" :now="{ filters: now }" :keeps="describe(filters)" :describe="describeView" :active="activeView?.id ?? null" :opened="openedView?.id === activeView?.id ? null : openedView" @apply="openView" />
       <OrderExportsDialog v-if="canExport" v-model="exporting" kind="board" :body="board.query.value" :chips="exportChips" />
       <FirstConfirmMoment />
     </div>

@@ -7,8 +7,12 @@ export interface SideItem {
   label: string
   to?: RouteLocationRaw
   icon?: IconName
-  /** A count after the label; `null` or undefined shows nothing (0 is shown: the queue exists). */
-  count?: number | null
+  /** A count after the label; `null` or undefined shows nothing (0 is shown: the queue exists). A text is shown as it is ("999+"). */
+  count?: number | string | null
+  /** A few quiet words after the label, instead of the count: who shares a view. */
+  note?: string
+  /** Drawn quietly: there, but not for this person. */
+  muted?: boolean
   /** `danger`: the count is a red chip (high risk, returned). */
   tone?: 'default' | 'danger'
   active?: boolean
@@ -41,7 +45,7 @@ const NuxtLink = resolveComponent('NuxtLink')
 const { folded: closed, toggle } = useFolded(() => props.title, props.collapsible)
 const row = (item: SideItem) => [
   'relative flex min-h-[31px] w-full items-center gap-2 rounded-control px-2 py-[5px] text-start transition-colors duration-fast max-md:min-h-11',
-  item.active ? 'bg-indigo-soft font-semibold text-indigo-strong' : item.mark === 'locked' || item.mark === 'soon' || item.mark === 'off' ? 'text-muted hover:bg-surface-hover' : 'text-ink hover:bg-surface-hover',
+  item.active ? 'bg-indigo-soft font-semibold text-indigo-strong' : item.muted || item.mark === 'locked' || item.mark === 'soon' || item.mark === 'off' ? 'text-muted hover:bg-surface-hover' : 'text-ink hover:bg-surface-hover',
 ]
 </script>
 
@@ -66,12 +70,14 @@ const row = (item: SideItem) => [
           @click="$emit('select', item.key)"
         >
           <slot name="item" :item="item"><UiIcon v-if="item.icon" :name="item.icon" :size="15" class="shrink-0" /></slot>
-          <span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
+          <!-- a name in the other script starts where the others do, and is cut at its own end -->
+          <span class="min-w-0 flex-1"><bdi class="block w-fit max-w-full truncate">{{ item.label }}</bdi></span>
           <UiFeatureMark v-if="item.mark" :state="item.mark" />
           <template v-else-if="item.count !== null && item.count !== undefined">
-            <UiChip v-if="item.tone === 'danger'" tone="bad" class="tabular-nums">{{ formatNumber(item.count, locale) }}</UiChip>
-            <span v-else class="text-caption tabular-nums" :class="item.active ? '' : 'text-muted'">{{ formatNumber(item.count, locale) }}</span>
+            <UiChip v-if="item.tone === 'danger'" tone="bad" class="tabular-nums">{{ countText(item.count, locale) }}</UiChip>
+            <span v-else class="text-caption tabular-nums" :class="item.active ? '' : 'text-muted'">{{ countText(item.count, locale) }}</span>
           </template>
+          <span v-else-if="item.note" class="max-w-20 shrink-0 truncate text-caption font-normal text-muted"><bdi>{{ item.note }}</bdi></span>
         </component>
       </li>
     </ul>

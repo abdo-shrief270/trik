@@ -1,7 +1,9 @@
+import type { components } from '~/types/api'
 import { waitParts } from '../../orders/utils/home'
-import { isDay } from '../../ui/utils/daterange'
+import { daysFrom, lastingDays, placedQuery, regionsFrom } from '../../orders/utils/list'
+import { isDay, type PlacedName, type PlacedDays } from '../../ui/utils/daterange'
 import { toWesternDigits } from '../../ui/utils/format'
-import { parseMinorUnits } from '../../ui/utils/money'
+import { minorUnitsToInput, parseMinorUnits } from '../../ui/utils/money'
 
 /** Pure helpers for the confirmation board (tested in tests/unit/board.spec.ts). */
 
@@ -13,93 +15,83 @@ export const RISK_BANDS = ['high', 'medium', 'low'] as const
 export type RiskBand = (typeof RISK_BANDS)[number]
 export interface BandLimits { high_from: number; medium_from: number }
 
-export interface BoardFilters {
+export interface BoardFilters extends PlacedDays {
   stage: Stage
   owner: '' | 'me' | 'unassigned'
-  governorate: string
-  /** The refusal-risk bands to show, high first; empty: every order. */
+  /** Region codes, and `none`. */
+  governorate: string[]
+  /** The refusal-risk bands to show, high first; empty: every order, also one without a score. */
   risk: RiskBand[]
   minTotal: string
   maxTotal: string
-  from: string
-  to: string
 }
 
 export const emptyFilters = (stage: Stage = 'new'): BoardFilters => ({
-  stage, owner: '', governorate: '', risk: [], minTotal: '', maxTotal: '', from: '', to: '',
+  stage, owner: '', governorate: [], risk: [], minTotal: '', maxTotal: '', placed: null, from: null, to: null,
 })
 
 /** Amounts are typed in pounds (or the shop's own currency, whose name may come along); the API takes minor units. Bad input is ignored. */
 function minor(v: string, currency: string): number | undefined {
   return parseMinorUnits(toWesternDigits(v).replace(/[^\d.٫]/g, '').replace(/\.$/, ''), Number.MAX_SAFE_INTEGER, currency) ?? undefined
 }
-/** The API uses the ISO 3166-2:EG suffix (C, GZ, ALX…), as GET /addresses/governorates returns it, and the whole code for a Gulf region (SA-01, AE-DU), which the summary's cities can hold. */
-const REGION = /^(?:[A-Z]{1,3}|[A-Z]{2}-[A-Z0-9]{1,3})$/
-const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v)
 
 export interface BoardQuery {
   stage: Stage
   owner?: string
   governorate?: string
-  min_risk?: number
-  risk?: RiskBand
+  risk?: string
   min_total?: number
   max_total?: number
+  placed?: PlacedName
   placed_from?: string
   placed_to?: string
 }
 
 /**
- * GET /orders/board query for the filters (only what's set). The two days go out as they are, like the orders list's: the
+ * GET /orders/board query for the filters (only what's set). The days go out as they are, like the orders list's: the
  * API reads them as whole days of the shop, the last one included.
- *
- * Risk: the API takes one band, or a lowest score. High and medium together are every order from the medium band up
- * (`bands`: the seller's own limits).
  */
-export function boardQuery(f: BoardFilters, bands: BandLimits | null = null, currency: string | null = 'EGP'): BoardQuery {
+export function boardQuery(f: BoardFilters, currency: string | null = 'EGP'): BoardQuery {
   const q: BoardQuery = { stage: f.stage }
   if (f.owner) q.owner = f.owner
-  if (REGION.test(f.governorate)) q.governorate = f.governorate
-  if (f.risk.length === 1) q.risk = f.risk[0]
-  else if (f.risk.length === 2) q.min_risk = bands?.medium_from ?? 40
+  if (f.governorate.length) q.governorate = f.governorate.join(',')
+  if (f.risk.length) q.risk = RISK_BANDS.filter((b) => f.risk.includes(b)).join(',')
   // null: the shop's currency isn't known (yet), so nobody can say how much was typed
   const min = currency ? minor(f.minTotal, currency) : undefined
   const max = currency ? minor(f.maxTotal, currency) : undefined
   if (min !== undefined) q.min_total = min
   if (max !== undefined && (min === undefined || max >= min)) q.max_total = max
-  if (isDate(f.from)) q.placed_from = f.from
-  if (isDate(f.to) && (!isDate(f.from) || f.to >= f.from)) q.placed_to = f.to
-  return q
-}
-
-/**
- * The bands after ticking or unticking one. High and medium can be on together; the API has no way to ask for low with
- * another one, so low stands alone, and all three are no filter.
- */
-export function toggleBand(on: readonly RiskBand[], next: readonly string[]): RiskBand[] {
-  const added = RISK_BANDS.find((b) => next.includes(b) && !on.includes(b))
-  if (added === 'low') return ['low']
-  return RISK_BANDS.filter((b) => next.includes(b) && (b !== 'low' || !added))
+  return { ...q, ...placedQuery(f) }
 }
 
 const text = (v: unknown, max = 20) => (typeof v === 'string' ? v.slice(0, max) : '')
-/** The board's address (`?stage=&owner=&gov=&risk=&min=&max=&from=&to=`) as filters; anything malformed is left out. */
+/** The board's address (`?stage=&owner=&gov=&risk=&min=&max=&placed=&from=&to=`) as filters; anything malformed is left out. */
 export function boardFiltersFrom(q: Record<string, unknown>): BoardFilters {
-  const [from, to] = [isDay(q.from) ? q.from : '', isDay(q.to) ? q.to : '']
   const bands = text(q.risk).split(',')
-  const risk = RISK_BANDS.filter((b) => bands.includes(b))
   return {
     stage: isStage(q.stage) ? q.stage : 'new',
     owner: q.owner === 'me' || q.owner === 'unassigned' ? q.owner : '',
-    governorate: REGION.test(text(q.gov)) ? text(q.gov) : '',
-    risk: risk.includes('low') && risk.length > 1 ? [] : risk, // the API can't ask for low with another band
+    governorate: regionsFrom(q.gov),
+    risk: RISK_BANDS.filter((b) => bands.includes(b)),
     minTotal: text(q.min),
     maxTotal: text(q.max),
-    ...(from && to && from <= to ? { from, to } : { from: '', to: '' }),
+    ...daysFrom(q, isDay(q.from) ? q.from : null, isDay(q.to) ? q.to : null),
   }
 }
 export function boardFiltersTo(f: BoardFilters): Record<string, string | undefined> {
-  return { stage: f.stage, owner: f.owner || undefined, gov: f.governorate || undefined, risk: f.risk.join(',') || undefined, min: f.minTotal || undefined, max: f.maxTotal || undefined, from: f.from || undefined, to: f.to || undefined }
+  return { stage: f.stage, owner: f.owner || undefined, gov: f.governorate.join(',') || undefined, risk: f.risk.join(',') || undefined, min: f.minTotal || undefined, max: f.maxTotal || undefined, placed: f.placed ?? undefined, from: f.from ?? undefined, to: f.to ?? undefined }
+}
+
+type ViewFilters = components['schemas']['OrderViewFilters']
+/** What a saved view of the board keeps: its own query, today's two dates as "today". */
+export const boardViewFilters = (f: BoardFilters, today: string, currency: string | null): ViewFilters => boardQuery(lastingDays(f, today), currency)
+/** A saved view back as the board's filters, its amounts as they would be typed. */
+export function boardFiltersOf(filters: object, currency: string): BoardFilters {
+  const v = filters as ViewFilters
+  return boardFiltersFrom({
+    stage: v.stage, owner: v.owner, gov: v.governorate, risk: v.risk, placed: v.placed, from: v.placed_from, to: v.placed_to,
+    min: minorUnitsToInput(v.min_total, currency), max: minorUnitsToInput(v.max_total, currency),
+  })
 }
 
 /** The ageing timer: "12 min", "7 h 12 min", "2 d 3 h"; amber after an hour, red after six. */

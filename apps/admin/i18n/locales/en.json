@@ -50,7 +50,8 @@
       "typed": "Filters with these words",
       "words": "Search for \"{q}\"",
       "offers": "Filters with these words: {n}. Arrow down to choose.",
-      "show": "Show {count}"
+      "show": "Show {count}",
+      "takeLeaves": "Remove \"{label}\" → {count}"
     },
     "checklist": {
       "progress": "{done} of {total} done",
