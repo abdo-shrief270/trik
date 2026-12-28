@@ -17,7 +17,9 @@ const toast = useToast()
 
 const provider = ref(props.account?.provider ?? props.providers[0]?.key ?? '')
 const spec = computed(() => props.providers.find((p) => p.key === provider.value))
-const name = computed(() => props.account?.name ?? spec.value?.name ?? provider.value)
+/** Connected, and waiting for its secret to be read: meanwhile the list has it, and `providers` no longer does. */
+const pendingSaved = shallowRef<Account | null>(null)
+const name = computed(() => props.account?.name ?? pendingSaved.value?.name ?? spec.value?.name ?? provider.value)
 const fields = computed(() => spec.value?.credentials ?? [])
 const label = ref(props.account?.label ?? '')
 const isDefault = ref(props.account?.is_default ?? false)
@@ -58,15 +60,14 @@ async function save() {
     credentials.value = {}
     emit('dirty', false)
     // connecting returns the webhook secret, this once
-    if (saved.webhook_secret) { secret.value = saved.webhook_secret; pendingSaved = saved } else emit('saved', saved)
+    if (saved.webhook_secret) { secret.value = saved.webhook_secret; pendingSaved.value = saved } else emit('saved', saved)
   }, t(props.account ? 'settingsUi.saved' : 'connect.connected', { name: name.value }), explain)
 }
 // the panel is replaced when the list takes the new account, so the secret is read first
-let pendingSaved: Account | null = null
 watch(secret, (v) => {
-  if (v !== null || !pendingSaved) return
-  emit('saved', { ...pendingSaved, webhook_secret: undefined })
-  pendingSaved = null
+  if (v !== null || !pendingSaved.value) return
+  emit('saved', { ...pendingSaved.value, webhook_secret: undefined })
+  pendingSaved.value = null
 })
 async function rotate() {
   const account = props.account
