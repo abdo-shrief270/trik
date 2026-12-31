@@ -43,7 +43,7 @@ jobs:
           if docker compose config | grep -i 'verify.tls' || grep -rIi 'verify.tls' ../ansible; then
             echo "::error::compose.yml or Ansible turns off TLS verification"; exit 1
           fi
-          # port 443 and Cloudflare's word alone; behind a front door the port is the server's own and the door's network is believed too
+          # port 443 and Cloudflare's word alone; behind a front door the port is the server's own and the door's one address is believed too
           edge() { docker compose config --format json | jq -c '.services.edge | [(.ports[0] | .host_ip, .published), .environment.FRONT_DOOR_RANGE]'; }
           [ "$(edge)" = '["0.0.0.0","443","127.0.0.1/32"]' ]
           printf '%s\n' EDGE_BIND=127.0.0.1 EDGE_PORT=8443 FRONT_DOOR_RANGE=172.31.221.250/32 >> .env

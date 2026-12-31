@@ -5,6 +5,23 @@
 # live only in the server's vars, never in Trik's code. With `shared_sites` empty, nothing is shared and the
 # override file is removed.
 
+# Without that network the edge could not start again, and no later deploy either. So it is looked at before anything is written.
+- name: The front door's address is in its range
+  ansible.builtin.assert:
+    that:
+      - front_door.subnet is match('^([0-9]+[.]){3}0/24$')
+      - front_door.address is match('^([0-9]+[.]){3}[0-9]+$')
+      - front_door.address.split('.')[:3] == front_door.subnet.split('.')[:3]
+    fail_msg: "front_door.address must be an address in front_door.subnet, and that a range ending in .0/24"
+  when: front_door | default({}) | length > 0
+
+- name: The front door's network is there, with the range the settings say
+  ansible.builtin.command: docker network inspect -f '{{ '{{range .IPAM.Config}}{{.Subnet}}{{end}}' }}' {{ front_door.network | quote }}
+  register: front_door_network
+  changed_when: false
+  failed_when: front_door_network.rc != 0 or front_door_network.stdout | trim != front_door.subnet
+  when: front_door | default({}) | length > 0
+
 - name: Shared site folders (mounted into the edge)
   ansible.builtin.file:
     path: "{{ app_dir }}/infra/production/{{ item }}"
@@ -62,14 +79,6 @@
   loop: "{{ shared_existing.files | rejectattr('path', 'in', shared_sites | map(attribute='name') | map('regex_replace', '^(.*)$', app_dir ~ '/infra/production/sites/\\1.caddy') | list) | list }}"
   loop_control: { label: "{{ item.path | basename }}" }
   register: shared_removed
-
-# Without it the edge could not start again, and no later deploy either: it is looked at before anything names it.
-- name: The front door's network is there, with the range the settings say
-  ansible.builtin.command: docker network inspect -f '{{ '{{range .IPAM.Config}}{{.Subnet}}{{end}}' }}' {{ front_door.network | quote }}
-  register: front_door_network
-  changed_when: false
-  failed_when: front_door_network.rc != 0 or front_door_network.stdout | trim != front_door.subnet
-  when: front_door | default({}) | length > 0
 
 # Docker Compose reads compose.override.yml next to compose.yml by itself: it adds the shared networks to the edge.
 - name: The edge joins the shared networks (compose.override.yml)

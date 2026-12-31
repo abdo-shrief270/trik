@@ -61,12 +61,14 @@ Cloudflare said when the request came from Cloudflare's ranges, else the address
 one address for the rate limits; so after the switch, never go back to an older release.
 
 **The order**, in one sitting, with no Trik deploy in between:
-1. The door runs on another port with all its entries, and every name answers through it.
-2. `front_door` goes into the vars: `--tags app` writes `EDGE_BIND`, `EDGE_PORT` and `FRONT_DOOR_RANGE` into `.env`. Nothing restarts yet.
-3. `--tags shared_sites` puts the edge on the door's network and recreates it: **port 443 is empty from here.**
-4. The door takes port 443 at once.
+1. The door runs on another port with all its entries. `front_door` goes into the vars.
+2. `--tags shared_sites`: the edge joins the door's network. It is made anew for that, a pause of seconds, and keeps port 443.
+3. Every name, Trik's too, is asked through the door's other port. If one doesn't answer, stop here: nothing has moved.
+4. `--tags app` writes `EDGE_BIND`, `EDGE_PORT` and `FRONT_DOOR_RANGE` into `.env`. Nothing restarts.
+5. `docker compose up -d --no-deps edge` in `infra/production`: the edge leaves port 443, **which is empty from here.**
+6. The door takes port 443 at once.
 
-A later change of the address or the port alone recreates nothing: `docker compose up -d --no-deps edge`. **The way back:** the door leaves port 443, `front_door: {}`, both tags again.
+A later change of the address or the port: `--tags app`, then step 5's command. **The way back:** the door leaves port 443, `front_door: {}`, `--tags app`, then `--tags shared_sites`, which makes the edge anew on port 443.
 
 ## Its deploy login (optional)
 If the app deploys over SSH from its CI, give it a user of its own, never Trik's `deploy` (which has sudo):
