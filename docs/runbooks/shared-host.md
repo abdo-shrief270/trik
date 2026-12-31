@@ -44,6 +44,34 @@ certificate and routing live only in the server's settings (`/root/trik-ops`), n
 5. **The app** puts its entry container on that network under the name the site block uses (for example
    `myapp-edge`), and stays off port 443.
 
+## A front door of its own
+A server can have one small front door that belongs to no app: it takes port 443, and Trik's edge becomes one of the entries behind it. A Trik deploy then
+no longer pauses the apps whose sites moved to the door; those still in `shared_sites` pause as before. In the server's vars:
+```yaml
+front_door:
+  network: trik-edge        # the Docker network between the door and Trik's edge. Only these two may join it. Not one of `shared_sites`
+  subnet: 172.31.221.0/24   # its range; the door's owner creates the network with it
+  address: 172.31.221.250   # the door's fixed address there: from it alone the edge believes CF-Connecting-IP, as it does from Cloudflare
+  port: 8443                # where the edge listens then, on the server itself only (8443 without this line)
+```
+**What the door must do:** pass Trik's names on over TLS with the name kept (`https://trik-edge:443`, SNI and Host = the visitor's host), and write `CF-Connecting-IP` itself: what
+Cloudflare said when the request came from Cloudflare's ranges, else the address it came from. Never what a caller wrote: other containers on the server can reach the door.
+
+**Before the switch:** the Trik release that runs, and the one before it, must know `FRONT_DOOR_RANGE` (the first release after v1.15.0). An older edge ignores it, and all visitors share
+one address for the rate limits; so after the switch, never go back to an older release.
+
+**The order**, in one sitting, with no Trik deploy in between:
+1. The door runs on another port with all its entries. `front_door` goes into the vars.
+2. `--tags shared_sites`: the edge joins the door's network. It is made anew for that, a pause of seconds, and keeps port 443.
+3. Every name, Trik's too, is asked through the door's other port. If one doesn't answer, stop here: nothing has moved.
+   To stop: `front_door: {}`, then `--tags shared_sites`. **Never leave it in the vars:** the next `--tags app` would write the new port, and the next Trik deploy would leave port 443 empty.
+4. `--tags app` writes `EDGE_BIND`, `EDGE_PORT` and `FRONT_DOOR_RANGE` into `.env`. Nothing restarts.
+5. `docker compose up -d --no-deps edge` in `infra/production`: the edge leaves port 443, **which is empty from here.**
+6. The door takes port 443 at once. Now look at the visitor's address in Trik's log: before step 5 the edge doesn't believe the door.
+
+A later change of the address or the port: `--tags shared_sites` (it checks them), `--tags app`, then step 5's command.
+**The way back:** `front_door: {}` and `--tags app`, which restarts nothing; the door leaves port 443; at once `--tags shared_sites`, which makes the edge anew on port 443. Do this before the door's network is ever removed.
+
 ## Its deploy login (optional)
 If the app deploys over SSH from its CI, give it a user of its own, never Trik's `deploy` (which has sudo):
 ```yaml

@@ -278,6 +278,8 @@ services:
       ADMIN_DOMAIN: ${ADMIN_DOMAIN:-trikhq.cloud}
       # Trik's pages inside the Shopify admin (docs/integrations/shopify-pages.md)
       EMBED_DOMAIN: ${EMBED_DOMAIN:-embed.trik.chat}
+      # the address of a front door before this edge: it may name the visitor's address too (docs/runbooks/shared-host.md)
+      FRONT_DOOR_RANGE: ${FRONT_DOOR_RANGE:-127.0.0.1/32}
     # TURNSTILE_SITE_KEY and BOT_CHECK_HOST, for the bot check on sign-up and password reset (docs/runbooks/bot-check.md). Ansible writes the
     # file with a site key and removes it without one: then the web app may load nothing from Cloudflare, and the edge stays the container it is
     env_file: [{ path: edge.env, required: false }]

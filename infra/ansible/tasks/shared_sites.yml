@@ -5,6 +5,25 @@
 # live only in the server's vars, never in Trik's code. With `shared_sites` empty, nothing is shared and the
 # override file is removed.
 
+# Without that network the edge could not start again, and no later deploy either. So it is looked at before anything is written.
+- name: The front door's address is in its range
+  ansible.builtin.assert:
+    that:
+      - front_door.subnet is match('^([0-9]+[.]){3}0/24$')
+      - front_door.address is match('^([0-9]+[.]){3}[0-9]+$')
+      - front_door.address.split('.')[:3] == front_door.subnet.split('.')[:3]
+      # .1 is the network's gateway: other containers' requests can come from it
+      - front_door.address.split('.')[3] | int >= 2 and front_door.address.split('.')[3] | int <= 254
+    fail_msg: "front_door.address must be an address (.2 to .254) in front_door.subnet, and that a range ending in .0/24"
+  when: front_door | default({}) | length > 0
+
+- name: The front door's network is there, with the range the settings say
+  ansible.builtin.command: docker network inspect -f '{{ '{{range .IPAM.Config}}{{.Subnet}}{{end}}' }}' {{ front_door.network | quote }}
+  register: front_door_network
+  changed_when: false
+  failed_when: front_door_network.rc != 0 or front_door_network.stdout | trim != front_door.subnet
+  when: front_door | default({}) | length > 0
+
 - name: Shared site folders (mounted into the edge)
   ansible.builtin.file:
     path: "{{ app_dir }}/infra/production/{{ item }}"
@@ -78,19 +97,26 @@
       {% for site in shared_sites %}
             {{ site.network }}: {}
       {% endfor %}
+      {% if front_door | default({}) %}
+            {{ front_door.network }}: { aliases: [trik-edge] }
+      {% endif %}
       networks:
       {% for site in shared_sites %}
         {{ site.network }}:
           external: true
       {% endfor %}
-  when: shared_sites | length > 0
+      {% if front_door | default({}) %}
+        {{ front_door.network }}:
+          external: true
+      {% endif %}
+  when: shared_sites | length > 0 or front_door | default({}) | length > 0
   register: shared_override
 
 - name: No shared sites, no override
   ansible.builtin.file:
     path: "{{ app_dir }}/infra/production/compose.override.yml"
     state: absent
-  when: shared_sites | length == 0
+  when: shared_sites | length == 0 and front_door | default({}) | length == 0
   register: shared_override_removed
 
 # Caddy's admin API is off (no live reload): a changed site, certificate or network recreates the edge

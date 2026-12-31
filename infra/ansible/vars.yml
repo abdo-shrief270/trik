@@ -18,6 +18,14 @@ shared_sites: []
 #        reverse_proxy example-edge:80
 #      }
 
+# A front door that belongs to no app and has port 443 instead of Trik's edge (docs/runbooks/shared-host.md): the Docker network between the
+# two (made by the door's owner), its range, and the door's own fixed address there. Empty: Trik's edge has port 443 itself.
+front_door: {}
+#  network: trik-edge
+#  subnet: 172.31.221.0/24
+#  address: 172.31.221.250
+#  port: 8443 # where the edge listens then, on the server itself only
+
 # Other apps' deploy logins (docs/runbooks/shared-host.md): a user per app, for its CI, with its own key, no sudo,
 # in the docker group (root-equivalent: only for apps you trust), owning the app's folder (`owns`). Empty: none.
 app_users: []
