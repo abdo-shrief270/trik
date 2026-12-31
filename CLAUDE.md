@@ -254,6 +254,7 @@ production; they are turned on in **HQ › Features**, not with `FEATURE_*` sett
 queue of their own (`long`), stored messages always sent or marked failed.
 
 **v1.15.0 is live** (since 2026-12-28, from `06eea2fe`; notes in `docs/releases/v1.15.0.md`): filters that add up and saved views for the team, and about twice as many received messages a second.
+**v1.16.0 is next** (not published; notes in `docs/releases/v1.16.0.md`): live updates that no longer stop for a minute, right numbers beside the filters, the screens for branches (off), and an edge that can stand behind a front door (off).
 
 **The status page is live** (https://status.trikhq.cloud, since 2026-12-28; `services/status-worker`). Unlike the rest, it deploys itself: a merge to `main` that touches `services/status-worker/`,
 `packages/design-tokens/` or its workflow puts the page live. Ask the owner before merging one.

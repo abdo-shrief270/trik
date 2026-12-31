@@ -29,8 +29,11 @@ The notes: `docs/releases/v1.16.0.md`.
   ("3 orders" beside "All orders 2"). They are now asked for once more when a kept answer has run out: orders, confirmations and the inbox.
 - **After about ten invitations in an hour, connecting a store could be refused for up to an hour.** The limit on invitations shared one counter with other limits of the same person and made it last an hour. It has its own now.
 
+### Changed
+- Laravel 13.49 and Guzzle 8.9. Settings › Features no longer promises "stock per branch", and the Help Center has a guide to branches.
+
 ### Security
-- Fixed versions of packages with new advisories: league/commonmark in the API; node-forge, js-yaml, tar and ws among the build and test tools of the web apps and the status page.
+- Fixed versions of packages with new advisories: league/commonmark and egulias/email-validator in the API (neither could be reached through Trik); node-forge, js-yaml, tar and ws among the build and test tools of the web apps and the status page.
 
 ## [1.15.0] - 2026-12-28
 
