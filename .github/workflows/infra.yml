@@ -46,8 +46,8 @@ jobs:
           # port 443 and Cloudflare's word alone; behind a front door the port is the server's own and the door's network is believed too
           edge() { docker compose config --format json | jq -c '.services.edge | [(.ports[0] | .host_ip, .published), .environment.FRONT_DOOR_RANGE]'; }
           [ "$(edge)" = '["0.0.0.0","443","127.0.0.1/32"]' ]
-          printf '%s\n' EDGE_BIND=127.0.0.1 EDGE_PORT=8443 FRONT_DOOR_RANGE=172.31.221.0/24 >> .env
-          [ "$(edge)" = '["127.0.0.1","8443","172.31.221.0/24"]' ]
+          printf '%s\n' EDGE_BIND=127.0.0.1 EDGE_PORT=8443 FRONT_DOOR_RANGE=172.31.221.250/32 >> .env
+          [ "$(edge)" = '["127.0.0.1","8443","172.31.221.250/32"]' ]
           rm .env app.env
 
       - name: Ansible syntax
@@ -127,8 +127,8 @@ jobs:
           # without a front door the server's settings say nothing about one
           if grep -E '^(EDGE_BIND|EDGE_PORT|FRONT_DOOR_RANGE)=' /tmp/go.env; then exit 1; fi
           ansible -i localhost, -c local localhost -o -m ansible.builtin.template -a "src=templates/env.j2 dest=/tmp/door.env" -e @vault.example.yml -e @vars.yml \
-            -e '{"front_door": {"network": "trik-edge", "subnet": "172.31.221.0/24"}}' > /dev/null
-          [ "$(grep -E '^(EDGE_BIND|EDGE_PORT|FRONT_DOOR_RANGE)=' /tmp/door.env | xargs)" = "EDGE_BIND=127.0.0.1 EDGE_PORT=8443 FRONT_DOOR_RANGE=172.31.221.0/24" ]
+            -e '{"image_tag": "v1", "front_door": {"network": "trik-edge", "subnet": "172.31.221.0/24", "address": "172.31.221.250"}}' > /dev/null
+          [ "$(grep -E '^(EDGE_BIND|EDGE_PORT|FRONT_DOOR_RANGE)=' /tmp/door.env | xargs)" = "EDGE_BIND=127.0.0.1 EDGE_PORT=8443 FRONT_DOOR_RANGE=172.31.221.250/32" ]
           # the API trusts the address the edge has, and webhook-intake gets the same from compose.yml
           grep -qx 'EDGE_ADDRESS=172.30.0.250' /tmp/go.env
           grep -qx 'TRUSTED_PROXIES=172.30.0.250' /tmp/go.app.env

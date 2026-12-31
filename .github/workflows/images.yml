@@ -109,7 +109,7 @@ jobs:
           for site in landing.test admin.test; do get "$site" / > /dev/null; if grep -i cloudflare.com /tmp/head; then exit 1; fi; done
           docker rm -f edge > /dev/null
 
-      # Who may name the visitor's address: Cloudflare, and a front door's network when the server names one (docs/runbooks/shared-host.md).
+      # Who may name the visitor's address: Cloudflare, and a front door's address when the server names one (docs/runbooks/shared-host.md).
       # The stand-in for the API answers with the address the edge gave it; the request comes from Docker's own network, never from Cloudflare.
       - name: The visitor's address is believed from the front door only
         run: |
@@ -123,5 +123,11 @@ jobs:
             curl -ksS --retry 10 --retry-delay 1 --retry-all-errors --resolve api.test:8443:127.0.0.1 -H 'CF-Connecting-IP: 203.0.113.9' https://api.test:8443/v1/x
           }
           [[ "$(seen)" == 172.31.221.* ]]
-          [ "$(seen -e FRONT_DOOR_RANGE=172.31.221.0/24)" = 203.0.113.9 ]
+          # the door is one address: from it the header is believed, from another container on its network it isn't
+          seen -e FRONT_DOOR_RANGE=172.31.221.250/32 > /dev/null
+          from() { docker run --rm --network door --ip "$1" caddy:2-alpine sh -c "wget -qO- --no-check-certificate --header 'CF-Connecting-IP: 203.0.113.9' https://api.test/v1/x"; }
+          docker network disconnect door edge; docker network connect --alias api.test door edge
+          docker exec edge sh -c 'nc -z api 8080'
+          [ "$(from 172.31.221.250)" = 203.0.113.9 ]
+          [ "$(from 172.31.221.249)" = 172.31.221.249 ]
           docker rm -f edge api > /dev/null; docker network rm door > /dev/null

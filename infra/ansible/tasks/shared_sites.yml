@@ -63,6 +63,14 @@
   loop_control: { label: "{{ item.path | basename }}" }
   register: shared_removed
 
+# Without it the edge could not start again, and no later deploy either: it is looked at before anything names it.
+- name: The front door's network is there, with the range the settings say
+  ansible.builtin.command: docker network inspect -f '{{ '{{range .IPAM.Config}}{{.Subnet}}{{end}}' }}' {{ front_door.network | quote }}
+  register: front_door_network
+  changed_when: false
+  failed_when: front_door_network.rc != 0 or front_door_network.stdout | trim != front_door.subnet
+  when: front_door | default({}) | length > 0
+
 # Docker Compose reads compose.override.yml next to compose.yml by itself: it adds the shared networks to the edge.
 - name: The edge joins the shared networks (compose.override.yml)
   ansible.builtin.copy:
