@@ -6,6 +6,10 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 
 ## [Unreleased]
 
+## [1.16.0] - Unreleased
+
+The notes: `docs/releases/v1.16.0.md`.
+
 ### Added
 - **Screens for branches** (#291; `branches`, off in production until it is turned on in Trik HQ). Settings › **Branches**: the shop's branches with the places and the team of each, who takes the rest, how many governorates have
   no branch, and a try-out of one address. A place another branch serves can't be chosen and says whose it is; a save sends only what was changed. The orders list has a **Branch** filter with its numbers, which saved views keep;
@@ -24,6 +28,9 @@ A version goes live when its GitHub release is published (see `docs/runbooks/dep
 - **The numbers beside the filters could be ten seconds old, and stay so.** The API keeps them for a few seconds; a page opened in that time showed the ones from before the last change until the next one
   ("3 orders" beside "All orders 2"). They are now asked for once more when a kept answer has run out: orders, confirmations and the inbox.
 - **After about ten invitations in an hour, connecting a store could be refused for up to an hour.** The limit on invitations shared one counter with other limits of the same person and made it last an hour. It has its own now.
+
+### Security
+- Fixed versions of packages with new advisories: league/commonmark in the API; node-forge, js-yaml, tar and ws among the build and test tools of the web apps and the status page.
 
 ## [1.15.0] - 2026-12-28
 
