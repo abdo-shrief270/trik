@@ -3,4 +3,4 @@ allowBuilds:
   workerd: true
 overrides:
   # advisory 2026-12 on ws (dev only: wrangler and miniflare)
-  "ws@<8.23.0": "^8.23.0"
+  "ws@<8.23.4": "^8.23.4"
