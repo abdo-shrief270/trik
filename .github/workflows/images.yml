@@ -108,3 +108,20 @@ jobs:
           get app.test /sign-up > /dev/null; grep -ic 'script-src [^;]*https://challenges.cloudflare.com; frame-src [^;]*https://challenges.cloudflare.com;' /tmp/head
           for site in landing.test admin.test; do get "$site" / > /dev/null; if grep -i cloudflare.com /tmp/head; then exit 1; fi; done
           docker rm -f edge > /dev/null
+
+      # Who may name the visitor's address: Cloudflare, and a front door's network when the server names one (docs/runbooks/shared-host.md).
+      # The stand-in for the API answers with the address the edge gave it; the request comes from Docker's own network, never from Cloudflare.
+      - name: The visitor's address is believed from the front door only
+        run: |
+          set -euo pipefail
+          docker network create --subnet 172.31.221.0/24 door > /dev/null
+          docker run -d --name api --network door caddy:2-alpine caddy respond --listen :8080 '{http.request.header.X-Forwarded-For}' > /dev/null
+          seen() {
+            docker rm -f edge > /dev/null 2>&1 || true
+            docker run -d --name edge --network door -p 127.0.0.1:8443:443 -v /tmp/certs:/certs:ro -e LANDING_DOMAIN=landing.test -e APP_DOMAIN=app.test \
+              -e API_DOMAIN=api.test -e ADMIN_DOMAIN=admin.test "$@" trik-edge:check > /dev/null
+            curl -ksS --retry 10 --retry-delay 1 --retry-all-errors --resolve api.test:8443:127.0.0.1 -H 'CF-Connecting-IP: 203.0.113.9' https://api.test:8443/v1/x
+          }
+          [[ "$(seen)" == 172.31.221.* ]]
+          [ "$(seen -e FRONT_DOOR_RANGE=172.31.221.0/24)" = 203.0.113.9 ]
+          docker rm -f edge api > /dev/null; docker network rm door > /dev/null

@@ -78,19 +78,26 @@
       {% for site in shared_sites %}
             {{ site.network }}: {}
       {% endfor %}
+      {% if front_door | default({}) %}
+            {{ front_door.network }}: { aliases: [trik-edge] }
+      {% endif %}
       networks:
       {% for site in shared_sites %}
         {{ site.network }}:
           external: true
       {% endfor %}
-  when: shared_sites | length > 0
+      {% if front_door | default({}) %}
+        {{ front_door.network }}:
+          external: true
+      {% endif %}
+  when: shared_sites | length > 0 or front_door | default({}) | length > 0
   register: shared_override
 
 - name: No shared sites, no override
   ansible.builtin.file:
     path: "{{ app_dir }}/infra/production/compose.override.yml"
     state: absent
-  when: shared_sites | length == 0
+  when: shared_sites | length == 0 and front_door | default({}) | length == 0
   register: shared_override_removed
 
 # Caddy's admin API is off (no live reload): a changed site, certificate or network recreates the edge

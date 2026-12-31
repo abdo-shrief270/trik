@@ -44,6 +44,18 @@ certificate and routing live only in the server's settings (`/root/trik-ops`), n
 5. **The app** puts its entry container on that network under the name the site block uses (for example
    `myapp-edge`), and stays off port 443.
 
+## A front door of its own
+A server can have one small front door that belongs to no app: it takes port 443, and Trik's edge becomes one of the entries behind it. A Trik deploy then
+no longer pauses the other apps. In the server's vars:
+```yaml
+front_door:
+  network: trik-edge        # the Docker network between the door and Trik's edge; the door's owner creates it
+  subnet: 172.31.221.0/24   # its range: from there the edge believes CF-Connecting-IP, as it does from Cloudflare
+```
+`--tags app` writes `EDGE_BIND`, `EDGE_PORT` and `FRONT_DOOR_RANGE` into `.env`, `--tags shared_sites` puts the edge on that network. The door must pass
+Trik's names on over TLS with the name kept (`https://trik-edge:443`, SNI = the visitor's host), leave `CF-Connecting-IP` as Cloudflare sent it, and be reachable by Cloudflare
+only: whoever reaches the door can name any address. Without `front_door` nothing changes: the edge has port 443 itself.
+
 ## Its deploy login (optional)
 If the app deploys over SSH from its CI, give it a user of its own, never Trik's `deploy` (which has sudo):
 ```yaml
