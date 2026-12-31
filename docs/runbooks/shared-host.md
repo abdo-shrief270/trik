@@ -57,8 +57,8 @@ front_door:
 **What the door must do:** pass Trik's names on over TLS with the name kept (`https://trik-edge:443`, SNI and Host = the visitor's host), and write `CF-Connecting-IP` itself: what
 Cloudflare said when the request came from Cloudflare's ranges, else the address it came from. Never what a caller wrote: other containers on the server can reach the door.
 
-**Before the switch:** the Trik release that runs, and the one before it, must know `FRONT_DOOR_RANGE` (the first release after v1.15.0). An older edge ignores it, and all visitors share
-one address for the rate limits; so after the switch, never go back to an older release.
+**Before the switch:** the Trik release that runs must know `FRONT_DOOR_RANGE` (v1.16.0 or later). An older edge ignores it, and all visitors share
+one address for the rate limits; so after the switch, go back from the door first if an older release is ever needed.
 
 **The order**, in one sitting, with no Trik deploy in between:
 1. The door runs on another port with all its entries. `front_door` goes into the vars.
