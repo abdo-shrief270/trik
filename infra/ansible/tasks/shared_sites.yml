@@ -12,7 +12,9 @@
       - front_door.subnet is match('^([0-9]+[.]){3}0/24$')
       - front_door.address is match('^([0-9]+[.]){3}[0-9]+$')
       - front_door.address.split('.')[:3] == front_door.subnet.split('.')[:3]
-    fail_msg: "front_door.address must be an address in front_door.subnet, and that a range ending in .0/24"
+      # .1 is the network's gateway: other containers' requests can come from it
+      - front_door.address.split('.')[3] | int >= 2 and front_door.address.split('.')[3] | int <= 254
+    fail_msg: "front_door.address must be an address (.2 to .254) in front_door.subnet, and that a range ending in .0/24"
   when: front_door | default({}) | length > 0
 
 - name: The front door's network is there, with the range the settings say

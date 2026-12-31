@@ -64,11 +64,13 @@ one address for the rate limits; so after the switch, never go back to an older 
 1. The door runs on another port with all its entries. `front_door` goes into the vars.
 2. `--tags shared_sites`: the edge joins the door's network. It is made anew for that, a pause of seconds, and keeps port 443.
 3. Every name, Trik's too, is asked through the door's other port. If one doesn't answer, stop here: nothing has moved.
+   To stop: `front_door: {}`, then `--tags shared_sites`. **Never leave it in the vars:** the next `--tags app` would write the new port, and the next Trik deploy would leave port 443 empty.
 4. `--tags app` writes `EDGE_BIND`, `EDGE_PORT` and `FRONT_DOOR_RANGE` into `.env`. Nothing restarts.
 5. `docker compose up -d --no-deps edge` in `infra/production`: the edge leaves port 443, **which is empty from here.**
-6. The door takes port 443 at once.
+6. The door takes port 443 at once. Now look at the visitor's address in Trik's log: before step 5 the edge doesn't believe the door.
 
-A later change of the address or the port: `--tags app`, then step 5's command. **The way back:** the door leaves port 443, `front_door: {}`, `--tags app`, then `--tags shared_sites`, which makes the edge anew on port 443.
+A later change of the address or the port: `--tags shared_sites` (it checks them), `--tags app`, then step 5's command.
+**The way back:** `front_door: {}` and `--tags app`, which restarts nothing; the door leaves port 443; at once `--tags shared_sites`, which makes the edge anew on port 443. Do this before the door's network is ever removed.
 
 ## Its deploy login (optional)
 If the app deploys over SSH from its CI, give it a user of its own, never Trik's `deploy` (which has sudo):
